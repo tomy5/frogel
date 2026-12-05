@@ -209,11 +209,24 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const reloadToDrawnSeconds = (Date.now() - reloadStarted) / 1000;
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
+  // 開いているテーブルを CSV に保存する（ダウンロードが始まるまで）
+  const saveFileAs = async (format: RegExp) => {
+    await page.getByRole("button", { name: "ファイルに保存" }).click();
+    const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
+    await dialog.getByRole("radio", { name: format }).check();
+    const downloading = page.waitForEvent("download", { timeout: 120_000 });
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    return downloading;
+  };
+  const csvSaveStarted = Date.now();
+  const csvDownload = await saveFileAs(/^CSV/);
+  const csvSaveSeconds = (Date.now() - csvSaveStarted) / 1000;
+  await csvDownload.saveAs("test-results/100万行.csv");
+  const csvSizeMb = statSync("test-results/100万行.csv").size / 1024 / 1024;
+
   // 専用ファイル（.sheetless）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
   const fileSaveStarted = Date.now();
-  const downloading = page.waitForEvent("download", { timeout: 120_000 });
-  await page.getByRole("button", { name: "ファイルに保存" }).click();
-  const download = await downloading;
+  const download = await saveFileAs(/^Sheetless/);
   const fileSaveSeconds = (Date.now() - fileSaveStarted) / 1000;
   // ダウンロードの置き場のファイル名には拡張子がないので、名前を付けて置き直す
   const savedFile = "test-results/100万行.sheetless";
@@ -251,6 +264,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     /** 「ファイルに保存」を押してから、ダウンロードが始まるまで */
     fileSaveSeconds,
     fileSizeMb: Number(fileSizeMb.toFixed(1)),
+    csvSaveSeconds,
+    csvSizeMb: Number(csvSizeMb.toFixed(1)),
     /** 保存したファイルを選んでから、描けるまで */
     fileOpenSeconds,
   };

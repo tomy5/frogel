@@ -23,8 +23,12 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   await page.keyboard.press("Enter");
   await saveBook(page, "12月の売上");
 
-  const downloading = page.waitForEvent("download");
+  // 形式を選ぶ画面が出る。最初は Sheetless のファイルが選ばれている
   await page.getByRole("button", { name: "ファイルに保存" }).click();
+  const formatDialog = page.getByRole("dialog", { name: "ファイルに保存" });
+  await expect(formatDialog.getByRole("radio", { name: /^Sheetless のファイル（12月の売上\.sheetless）/ })).toBeChecked();
+  const downloading = page.waitForEvent("download");
+  await formatDialog.getByRole("button", { name: "保存", exact: true }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("12月の売上.sheetless");
   await expect(page.getByTestId("notice")).toHaveText("「12月の売上.sheetless」に保存しました（ダウンロード）");
@@ -43,6 +47,47 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   expect(await cellText(page, 0, 3)).toBe("9,600");
   // 開いただけなので、元に戻す操作はない
   await expect(page.getByRole("button", { name: "元に戻す" })).toBeDisabled();
+});
+
+test("「ファイルに保存」で CSV を選ぶと、開いているテーブルだけを元の値で書き出す。読み込み直すと同じ値に戻る", async ({ page }) => {
+  await importCsv(page, SMALL_CSV);
+  await page.getByRole("button", { name: "ファイルに保存" }).click();
+  const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
+  const csvOption = dialog.getByRole("radio", { name: /^CSV（sales-small\.csv）/ });
+  await expect(dialog).toContainText("開いているテーブル「sales-small」だけを、値だけで保存します");
+  await csvOption.check();
+  const downloading = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("sales-small.csv");
+  await expect(page.getByTestId("notice")).toHaveText("「sales-small.csv」に保存しました（ダウンロード）");
+
+  const bytes = readFileSync(await download.path());
+  // BOM 付き UTF-8・CRLF。金額は桁区切りなしの元の値
+  expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  const text = bytes.subarray(3).toString("utf-8");
+  const lines = text.split("\r\n");
+  expect(lines[0]).toBe(readFileSync(SMALL_CSV, "utf-8").split(/\r?\n/)[0]);
+  expect(lines).toHaveLength(7);
+  expect(text).toContain("9600");
+  expect(text).not.toContain("9,600");
+  // 保存したのはファイルだけで、ブラウザの中の保存の状態は変わらない
+  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+
+  // 書き出した CSV を開き直すと、同じ表になる
+  await openFromFile(page, { name: "戻し.csv", mimeType: "text/csv", buffer: bytes });
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600");
+});
+
+test("「ファイルに保存」の形式選びは、キャンセルできる", async ({ page }) => {
+  await page.getByRole("button", { name: "ファイルに保存" }).click();
+  const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "ファイルに保存" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
 
 test("「開く」から CSV を選ぶと新しいブックとして開く。今のブックの変更は先に聞く", async ({ page }) => {

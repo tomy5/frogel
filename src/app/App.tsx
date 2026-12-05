@@ -23,7 +23,7 @@ import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
+import { OpenBookDialog, SaveAsDialog, SaveFileDialog, UnsavedDialog, type FileFormatChoice } from "./BookDialogs";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -135,6 +135,8 @@ export function App() {
   const [bookList, setBookList] = useState<{ books: SavedBook[] | null } | null>(null);
   /** 新しいブックを初めて保存するときの名前の入力 */
   const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void } | null>(null);
+  /** 「ファイルに保存」で形式を選ぶ画面 */
+  const [fileDialog, setFileDialog] = useState(false);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV） */
@@ -451,28 +453,41 @@ export function App() {
   }, [showBookList, status.kind, busy]);
 
   /** 今のブックを専用ファイルに保存する（ダウンロード）。ブラウザの中への保存とは別 */
-  const saveToFile = useCallback(async () => {
-    if (!engine) return;
-    if (grid.current && !(await grid.current.commitEdit())) {
-      setError("入力中のセルの値が型に合わないため、ファイルに保存していません。値を直すか、Esc で入力を取り消してから保存してください");
-      return;
-    }
-    const label = "ファイルを作っています（圧縮しています）…";
-    setBusy({ label, loaded: 0, total: 0 });
-    try {
-      const r = await engine.request({ type: "saveFile" }, (loaded, total) => setBusy({ label, loaded, total }));
-      if (!r.ok) {
-        setError(r.message);
+  /** 選んだ形式でファイルを作り、ダウンロードする。CSV は開いているテーブルだけ */
+  const saveToFile = useCallback(
+    async (format: FileFormatChoice) => {
+      if (!engine) return;
+      if (grid.current && !(await grid.current.commitEdit())) {
+        setError("入力中のセルの値が型に合わないため、ファイルに保存していません。値を直すか、Esc で入力を取り消してから保存してください");
         return;
       }
-      download(r.file, r.fileName);
-      setNotice(`「${r.fileName}」に保存しました（ダウンロード）`);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  }, [engine, fail]);
+      const tableId = activeId;
+      if (format === "csv" && !tableId) {
+        setError("CSV にするテーブルがありません。左の一覧でテーブルを選んでください");
+        return;
+      }
+      const label = format === "csv" ? "CSV を作っています…" : "ファイルを作っています（圧縮しています）…";
+      setBusy({ label, loaded: 0, total: 0 });
+      try {
+        const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
+        const r =
+          format === "csv" && tableId
+            ? await engine.request({ type: "exportCsv", tableId }, onProgress)
+            : await engine.request({ type: "saveFile" }, onProgress);
+        if (!r.ok) {
+          setError(r.message);
+          return;
+        }
+        download(r.file, r.fileName);
+        setNotice(`「${r.fileName}」に保存しました（ダウンロード）`);
+      } catch (e) {
+        fail(e);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [engine, activeId, fail],
+  );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
   useEffect(() => {
@@ -905,8 +920,8 @@ export function App() {
               icon={<DownloadIcon size={22} />}
               label="ファイルに保存"
               disabled={!ready || busy !== null}
-              title="今のブックを Sheetless のファイル（.sheetless）としてダウンロードします"
-              onClick={() => void saveToFile()}
+              title="Sheetless のファイル（ブック全体）か CSV（開いているテーブルだけ）を選んで、ダウンロードします"
+              onClick={() => setFileDialog(true)}
             />
           </RibbonGroup>
           <RibbonGroup label="編集">
@@ -1103,6 +1118,17 @@ export function App() {
           onSave={() => answerUnsaved("save")}
           onDiscard={() => answerUnsaved("discard")}
           onCancel={() => answerUnsaved("cancel")}
+        />
+      )}
+      {fileDialog && (
+        <SaveFileDialog
+          bookName={book.name}
+          tableName={activeTable?.name ?? null}
+          onSave={(format) => {
+            setFileDialog(false);
+            void saveToFile(format);
+          }}
+          onCancel={() => setFileDialog(false)}
         />
       )}
       {saveAs && <SaveAsDialog initialName={book.name} onSave={saveWithName} onCancel={cancelSaveAs} />}

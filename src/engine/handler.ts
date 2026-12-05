@@ -1,3 +1,4 @@
+import { writeCsv } from "./io/csvWriter";
 import { TYPE_LABELS } from "../shared/schema";
 import {
   ENGINE_PROTOCOL_VERSION,
@@ -43,6 +44,11 @@ export type EngineOptions = {
  * 計算エンジン本体。Worker に届いたリクエストを処理する。
  * postMessage から切り離しておき、単体テストで直接呼べるようにする。
  */
+/** ファイル名に使えない文字（\ / : * ? " < > | と制御文字）を _ にする */
+function safeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+}
+
 export function createEngine(options: EngineOptions = {}) {
   /** 開いているブックの中身 */
   let wb = new Workbook(defaultContext);
@@ -247,12 +253,18 @@ export function createEngine(options: EngineOptions = {}) {
   async function saveFile(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
       const file = await writeSheetless(wb, { onProgress });
-      const safe = book.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
-      return { ok: true, file, fileName: `${safe}${FILE_EXTENSION}` };
+      return { ok: true, file, fileName: `${safeFileName(book.name)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };
     }
+  }
+
+  /** テーブル1つを CSV にする。ファイル名はテーブルの名前から作る */
+  async function exportCsv(tableId: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    const table = wb.tables.find((t) => t.id === tableId);
+    if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
+    return { ok: true, file: await writeCsv(table, onProgress), fileName: `${safeFileName(table.name)}.csv` };
   }
 
   /** 保存してあるブックを消す。開いているブックは消せない */
@@ -287,6 +299,8 @@ export function createEngine(options: EngineOptions = {}) {
         return deleteBook(request.bookId);
       case "saveFile":
         return saveFile(onProgress);
+      case "exportCsv":
+        return exportCsv(request.tableId, onProgress);
       case "openFile":
         return openFile(request.file, request.fileName, onProgress);
 

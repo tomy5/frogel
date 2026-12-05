@@ -226,6 +226,21 @@ describe("ブックと保存", () => {
     expect((await send({ type: "listBooks" })).books).toHaveLength(2);
   });
 
+  it("開いているテーブルを CSV にする。ファイル名はテーブル名から作り、進み具合を知らせる", async () => {
+    const { send, emitted } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, "支店,金額\n東京,\"1,200\"\n大阪,300\n");
+    await send({ type: "renameTable", tableId, name: "12月/売上" });
+    emitted.length = 0;
+    const r = await send({ type: "exportCsv", tableId });
+    if (!r.ok) throw new Error(r.message);
+    expect(r.fileName).toBe("12月_売上.csv");
+    expect(new TextDecoder("utf-8", { ignoreBOM: true }).decode(await r.file.arrayBuffer())).toBe("\uFEFF支店,金額\r\n東京,1200\r\n大阪,300\r\n");
+    expect(emitted.filter((m) => m.kind === "progress").at(-1)).toMatchObject({ loaded: 2, total: 2 });
+    // 見つからないテーブルなら、理由を返す
+    expect(await send({ type: "exportCsv", tableId: "t99" })).toMatchObject({ ok: false, message: expect.stringContaining("テーブルが見つかりません") });
+  });
+
   it("ブックの一覧が読めなければ、上書きしないよう保存を止める", async () => {
     const store = new MemoryStore();
     store.data.set("books", { version: 999, nextBookId: 1, books: [] });

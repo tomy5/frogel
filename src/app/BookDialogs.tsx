@@ -298,3 +298,82 @@ function BookNameInput({ name, onDone }: { name: string; onDone: (name: string |
     />
   );
 }
+
+export type FileFormatChoice = "sheetless" | "csv";
+
+/**
+ * 「ファイルに保存」で、ファイルの形式を選ぶ。
+ * Sheetless のファイルはブック全体を型・書式ごと、CSV は開いているテーブルだけを値だけで保存する
+ */
+export function SaveFileDialog({
+  bookName,
+  tableName,
+  onSave,
+  onCancel,
+}: {
+  bookName: string;
+  /** 開いているテーブル。ないときは CSV を選べない */
+  tableName: string | null;
+  onSave: (format: FileFormatChoice) => void;
+  onCancel: () => void;
+}) {
+  const [format, setFormat] = useState<FileFormatChoice>("sheetless");
+  const option = (value: FileFormatChoice, title: string, detail: string, disabled = false) => (
+    <label className={`format-option${format === value ? " selected" : ""}${disabled ? " disabled" : ""}`}>
+      <input
+        type="radio"
+        name="file-format"
+        value={value}
+        checked={format === value}
+        disabled={disabled}
+        data-autofocus={format === value ? true : undefined}
+        onChange={() => setFormat(value)}
+      />
+      <span>
+        <span className="format-title">{title}</span>
+        <span className="format-detail">{detail}</span>
+      </span>
+    </label>
+  );
+  return (
+    <Modal
+      title="ファイルに保存"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onCancel}>
+            キャンセル
+          </button>
+          <button type="submit" form="save-file-form" className="btn primary">
+            保存
+          </button>
+        </>
+      }
+    >
+      <form
+        id="save-file-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(format);
+        }}
+      >
+        <fieldset className="format-options">
+          <legend className="modal-lead">ファイルの形式を選んでください。ファイルはダウンロードされます。</legend>
+          {option(
+            "sheetless",
+            `Sheetless のファイル（${bookName}.sheetless）`,
+            "ブック全体（すべてのテーブル）を、型と書式ごと保存します。あとで「開く」から開き直せます",
+          )}
+          {option(
+            "csv",
+            tableName ? `CSV（${tableName}.csv）` : "CSV（.csv）",
+            tableName
+              ? `開いているテーブル「${tableName}」だけを、値だけで保存します。ほかのソフトに渡すとき向けです。型・書式・ほかのテーブルは入りません`
+              : "CSV にするテーブルがありません。左の一覧でテーブルを選んでください",
+            tableName === null,
+          )}
+        </fieldset>
+      </form>
+    </Modal>
+  );
+}
