@@ -55,12 +55,21 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
+  /**
+   * 起動したら、いつも空の表を出す。一度も使っていない空のテーブルがあればそれを、なければ新しく作る
+   * （元に戻す記録には残さない）
+   */
+  function opened_(result: { restoredMs: number | null; warning: string | null }): EngineResult {
+    const activeTableId = wb.untouchedBlankId() ?? wb.createTable(false);
+    return { workbook: wb.info(), activeTableId, ...result };
+  }
+
   async function open(): Promise<EngineResult> {
-    if (opened) return { workbook: wb.info(), restoredMs: null, warning: null };
+    if (opened) return { workbook: wb.info(), activeTableId: wb.untouchedBlankId(), restoredMs: null, warning: null };
     opened = true;
     if (!options.openStore) {
       notify({ type: "saveStatus", status: "unavailable" });
-      return { workbook: wb.info(), restoredMs: null, warning: null };
+      return opened_({ restoredMs: null, warning: null });
     }
     let store: KeyValueStore;
     try {
@@ -68,7 +77,7 @@ export function createEngine(options: EngineOptions = {}) {
     } catch {
       const message = "このブラウザでは保存できません。閉じると内容は消えます";
       notify({ type: "saveStatus", status: "unavailable", message });
-      return { workbook: wb.info(), restoredMs: null, warning: message };
+      return opened_({ restoredMs: null, warning: message });
     }
     const started = performance.now();
     let restored: boolean;
@@ -79,7 +88,7 @@ export function createEngine(options: EngineOptions = {}) {
       const reason = e instanceof RestoreError ? e.message : "保存されているデータを読めませんでした";
       const message = `${reason}。保存を止めています`;
       notify({ type: "saveStatus", status: "unavailable", message });
-      return { workbook: wb.info(), restoredMs: null, warning: message };
+      return opened_({ restoredMs: null, warning: message });
     }
     const restoredMs = restored ? performance.now() - started : null;
     saver = new AutoSaver(wb, store, (status, message) =>
@@ -88,7 +97,7 @@ export function createEngine(options: EngineOptions = {}) {
     );
     wb.onChange = () => saver?.schedule();
     notify({ type: "saveStatus", status: "saved" });
-    return { workbook: wb.info(), restoredMs, warning: null };
+    return opened_({ restoredMs, warning: null });
   }
 
   async function run(request: EngineRequest, emit: Emit): Promise<EngineResult> {
@@ -119,14 +128,14 @@ export function createEngine(options: EngineOptions = {}) {
           return { status: "failures", pendingId: request.importId, rowCount: table.rowCount, failures };
         }
         imports.delete(request.importId);
-        wb.addTable(table);
+        wb.addTable(table, undefined, true);
         return { status: "done", tableId: table.id, workbook: wb.info() };
       }
       case "commitImport": {
         const p = pendingImport(request.pendingId);
         if (!p.table) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
         imports.delete(request.pendingId);
-        wb.addTable(p.table);
+        wb.addTable(p.table, undefined, true);
         return { tableId: p.table.id, workbook: wb.info() };
       }
       case "discardImport": {
@@ -144,14 +153,18 @@ export function createEngine(options: EngineOptions = {}) {
       }
       case "getEditText":
         return { text: wb.getEditText(request.tableId, request.row, request.columnId) };
+      case "createTable": {
+        const tableId = wb.createTable();
+        return { tableId, workbook: wb.info() };
+      }
       case "setCell": {
-        const result = tryEdit(() =>
-          wb.setCell(request.tableId, request.row, request.columnId, request.input, request.addChoice ?? false),
-        );
+        let done = { col: -1, typeNotice: null as string | null };
+        const result = tryEdit(() => {
+          done = wb.setCell(request.tableId, request.row, request.columnId, request.input, request.addChoice ?? false);
+        });
         if (!result.ok) return result;
-        const table = wb.table(request.tableId);
-        const display = table.readRows(request.row, 1)[table.columnIndex(request.columnId)]?.[0] ?? "";
-        return { ...result, display };
+        const display = done.col < 0 ? "" : (wb.table(request.tableId).readRows(request.row, 1)[done.col]?.[0] ?? "");
+        return { ...result, display, typeNotice: done.typeNotice };
       }
       case "pasteCells": {
         const summary = wb.pasteCells(request.tableId, request.row, request.col, request.values);
@@ -169,13 +182,12 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteRows(request.tableId, request.start, request.end);
         return { workbook: wb.info() };
 
-      case "addColumn": {
-        const columnId = wb.addColumn(request.tableId, request.at, request.columnType);
-        return { columnId, workbook: wb.info() };
+      case "addColumns": {
+        const columnIds = wb.addColumns(request.tableId, request.at, request.count);
+        return { columnIds, workbook: wb.info() };
       }
-      case "deleteColumn":
-        wb.deleteColumn(request.tableId, request.columnId);
-        return { workbook: wb.info() };
+      case "deleteColumns":
+        return tryEdit(() => wb.deleteColumns(request.tableId, request.columnIds));
       case "updateColumn":
         return tryEdit(() => wb.updateColumn(request.tableId, request.columnId, request.changes));
       case "countChoiceUse":

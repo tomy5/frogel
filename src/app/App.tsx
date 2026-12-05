@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import type { CellRange, CsvPreview, ImportFailure, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
-import type { FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
+import type { ContextMenuKind, FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ImportFailuresDialog, ImportTypesDialog, specsFor } from "./ImportDialog";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -61,6 +62,12 @@ declare global {
 
 const debug = new URLSearchParams(location.search).has("debug");
 
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl+";
+
+/** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
+const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
+
 export function App() {
   const [engine, setEngine] = useState<EngineClient | null>(null);
   const [status, setStatus] = useState<EngineStatus>({ kind: "connecting" });
@@ -77,6 +84,7 @@ export function App() {
   const [loadSeconds, setLoadSeconds] = useState<number | null>(null);
   const [restoreSeconds, setRestoreSeconds] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [menu, setMenu] = useState<{ kind: ContextMenuKind; x: number; y: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -105,7 +113,7 @@ export function App() {
       await client.request({ type: "ping" });
       const opened = await client.request({ type: "open" });
       if (!active) return;
-      apply(opened.workbook);
+      apply(opened.workbook, opened.activeTableId ?? undefined);
       if (opened.restoredMs !== null) setRestoreSeconds(opened.restoredMs / 1000);
       if (opened.warning) setError(opened.warning);
       setStatus({ kind: "ready" });
@@ -253,7 +261,8 @@ export function App() {
         const r = await need().request({ type: "setCell", tableId, row, columnId, input, addChoice });
         if (!r.ok) return r;
         apply(r.workbook);
-        return { ok: true, display: r.display };
+        if (r.typeNotice) setNotice(r.typeNotice);
+        return { ok: true, display: r.display, table: r.workbook.tables.find((t) => t.id === tableId) ?? null };
       },
       clearCells: (tableId, range) => {
         need()
@@ -279,7 +288,8 @@ export function App() {
             apply(r.workbook);
             const notes: string[] = [];
             if (r.rowsAdded > 0) notes.push(`${nf.format(r.rowsAdded)}行を追加しました`);
-            if (r.skippedColumns > 0) notes.push(`表の右端を超えた${nf.format(r.skippedColumns)}列は貼り付けませんでした`);
+            if (r.columnsAdded > 0) notes.push(`${nf.format(r.columnsAdded)}列を追加しました`);
+            if (r.typeNotice) notes.push(r.typeNotice);
             if (r.rejected > 0) {
               setError(`${nf.format(r.rejected)}セルは型に合わないため貼り付けませんでした（${r.firstError ?? ""}）`);
             }
@@ -295,6 +305,7 @@ export function App() {
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
       headerClicked: () => setPanelOpen(true),
+      contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
     };
   }, [engine, apply, fail, undo, redo]);
 
@@ -308,7 +319,20 @@ export function App() {
         colEnd: Math.max(selection.anchor.col, selection.focus.col) + 1,
       }
     : null;
-  const activeCol = activeTable ? Math.min(selection.anchor.col, activeTable.columns.length - 1) : 0;
+  // 右端の空の列を選んでいるときは columns.length（列の設定にはその旨を出す）
+  const activeCol = activeTable ? Math.min(selection.anchor.col, activeTable.columns.length) : 0;
+  /** 選んだ範囲のうち、値の入る行・列（一番下の空の行と右端の空の列を除く） */
+  const dataRange: CellRange | null =
+    activeTable && range
+      ? {
+          rowStart: Math.min(range.rowStart, activeTable.rowCount),
+          rowEnd: Math.min(range.rowEnd, activeTable.rowCount),
+          colStart: Math.min(range.colStart, activeTable.columns.length),
+          colEnd: Math.min(range.colEnd, activeTable.columns.length),
+        }
+      : null;
+  const selectedRows = dataRange ? dataRange.rowEnd - dataRange.rowStart : 0;
+  const selectedCols = dataRange ? dataRange.colEnd - dataRange.colStart : 0;
 
   const tableOp = async <T extends { workbook: WorkbookInfo }>(request: Promise<T>): Promise<T | null> => {
     try {
@@ -323,25 +347,110 @@ export function App() {
     }
   };
 
-  const addRow = async () => {
-    if (!engine || !activeTable || !range) return;
-    const at = activeTable.rowCount === 0 ? 0 : Math.min(range.rowEnd, activeTable.rowCount);
-    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at, count: 1 }));
-    if (r) setTimeout(() => grid.current?.select(single(at, selection.anchor.col)));
+  /** 選んだ行の数だけ、上（above）か下に行を足し、足した行を選ぶ */
+  const insertRows = async (above: boolean) => {
+    if (!engine || !activeTable || !range || !dataRange) return;
+    const count = Math.max(1, selectedRows);
+    const at = above ? dataRange.rowStart : Math.min(range.rowEnd, activeTable.rowCount);
+    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at, count }));
+    // 新しい表の情報がグリッドに届いてから選ぶ
+    const col = selection.anchor.col;
+    if (r) setTimeout(() => grid.current?.select({ anchor: { row: at, col }, focus: { row: at + count - 1, col } }));
   };
 
   const deleteRows = () => {
-    if (!engine || !activeTable || !range || activeTable.rowCount === 0) return;
-    void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: range.rowStart, end: range.rowEnd }));
+    if (!engine || !activeTable || !dataRange || selectedRows === 0) return;
+    void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: dataRange.rowStart, end: dataRange.rowEnd }));
   };
 
-  const addColumn = async () => {
-    if (!engine || !activeTable) return;
-    const at = range ? range.colEnd : activeTable.columns.length;
-    const r = await tableOp(engine.request({ type: "addColumn", tableId: activeTable.id, at, columnType: "text" }));
-    if (r) {
-      setPanelOpen(true);
-      setTimeout(() => grid.current?.select(single(selection.anchor.row, at)));
+  /** 選んだ列の数だけ、左（left）か右に列を足し、足した列を選ぶ。型は最初に入力した値で決まる */
+  const insertColumns = async (left: boolean, openPanel = false) => {
+    if (!engine || !activeTable || !range || !dataRange) return;
+    const count = Math.max(1, selectedCols);
+    const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
+    const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at, count }));
+    if (!r) return;
+    if (openPanel) setPanelOpen(true);
+    const row = selection.anchor.row;
+    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at + count - 1 } }));
+  };
+
+  const deleteColumns = (columnIds: string[]) => {
+    if (!engine || !activeTable || columnIds.length === 0) return;
+    const tableId = activeTable.id;
+    void engine
+      .request({ type: "deleteColumns", tableId, columnIds })
+      .then((r) => (r.ok ? apply(r.workbook) : setError(r.message)), fail)
+      .finally(() => grid.current?.focus());
+  };
+
+  const selectedColumnIds = () =>
+    activeTable && dataRange ? activeTable.columns.slice(dataRange.colStart, dataRange.colEnd).map((c) => c.id) : [];
+
+  const pasteFromClipboard = () => {
+    navigator.clipboard
+      .readText()
+      .then((text) => grid.current?.pasteText(text))
+      .catch(() => setError(`クリップボードを読めませんでした。${MOD}V で貼り付けてください`))
+      .finally(() => grid.current?.focus());
+  };
+
+  const menuItems = (kind: ContextMenuKind): MenuItem[] => {
+    const rows = Math.max(1, selectedRows);
+    const cols = Math.max(1, selectedCols);
+    const clipboard: MenuItem[] = [
+      { kind: "item", label: "切り取り", shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
+      { kind: "item", label: "コピー", shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
+      { kind: "item", label: "貼り付け", shortcut: `${MOD}V`, onSelect: pasteFromClipboard },
+      { kind: "separator" },
+    ];
+    const rowItems: MenuItem[] = [
+      { kind: "item", label: `上に${counted(rows, "行")}を挿入`, onSelect: () => void insertRows(true) },
+      { kind: "item", label: `下に${counted(rows, "行")}を挿入`, onSelect: () => void insertRows(false) },
+    ];
+    const columnItems: MenuItem[] = [
+      { kind: "item", label: `左に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(true) },
+      { kind: "item", label: `右に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(false) },
+    ];
+    const deleteRowItem: MenuItem = {
+      kind: "item",
+      label: `${counted(selectedRows, "行")}を削除`,
+      danger: true,
+      disabled: selectedRows === 0,
+      onSelect: deleteRows,
+    };
+    const deleteColumnItem: MenuItem = {
+      kind: "item",
+      label: `${counted(selectedCols, "列")}を削除`,
+      danger: true,
+      disabled: selectedCols === 0,
+      onSelect: () => deleteColumns(selectedColumnIds()),
+    };
+    switch (kind) {
+      case "row":
+        return [...clipboard, ...rowItems, { kind: "separator" }, deleteRowItem];
+      case "column":
+        return [
+          ...clipboard,
+          ...columnItems,
+          { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
+          { kind: "separator" },
+          deleteColumnItem,
+        ];
+      case "cell":
+        return [...clipboard, ...rowItems, ...columnItems, { kind: "separator" }, deleteRowItem, deleteColumnItem];
+    }
+  };
+
+  const createTable = async () => {
+    if (!engine) return;
+    try {
+      const r = await engine.request({ type: "createTable" });
+      apply(r.workbook, r.tableId);
+      setPanelOpen(false);
+      grid.current?.focus();
+    } catch (e) {
+      fail(e);
     }
   };
 
@@ -365,7 +474,7 @@ export function App() {
           countChoiceUse: async (columnId, optionId) =>
             (await engine.request({ type: "countChoiceUse", tableId: activeTable.id, columnId, optionId })).count,
           setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
-          deleteColumn: (columnId) => void tableOp(engine.request({ type: "deleteColumn", tableId: activeTable.id, columnId })),
+          deleteColumn: (columnId) => deleteColumns([columnId]),
           confirm: setConfirm,
         }
       : null;
@@ -411,6 +520,11 @@ export function App() {
     setLoadSeconds((performance.now() - t.startedAt) / 1000);
   }, []);
 
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    grid.current?.focus();
+  }, []);
+
   const onReady = useCallback((g: GridView | null) => {
     grid.current = g;
     if (debug) window.__sheetless = { grid: g };
@@ -445,9 +559,14 @@ export function App() {
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
-          <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => fileInput.current?.click()}>
-            CSVを読み込む
-          </button>
+          <div className="sidebar-actions">
+            <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => void createTable()}>
+              新しいテーブル
+            </button>
+            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => fileInput.current?.click()}>
+              CSVを読み込む
+            </button>
+          </div>
           <input
             ref={fileInput}
             type="file"
@@ -520,13 +639,13 @@ export function App() {
             {activeTable && (
               <>
                 <span className="toolbar-sep" />
-                <button type="button" className="btn" onClick={() => void addRow()}>
+                <button type="button" className="btn" onClick={() => void insertRows(false)}>
                   行を追加
                 </button>
-                <button type="button" className="btn" disabled={activeTable.rowCount === 0} onClick={deleteRows}>
-                  {range && range.rowEnd - range.rowStart > 1 ? `${nf.format(range.rowEnd - range.rowStart)}行を削除` : "行を削除"}
+                <button type="button" className="btn" disabled={selectedRows === 0} onClick={deleteRows}>
+                  {counted(selectedRows, "行")}を削除
                 </button>
-                <button type="button" className="btn" onClick={() => void addColumn()}>
+                <button type="button" className="btn" onClick={() => void insertColumns(false, true)}>
                   列を追加
                 </button>
                 <button type="button" className={`btn${panelOpen ? " pressed" : ""}`} aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
@@ -551,7 +670,7 @@ export function App() {
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">CSVファイルをここにドロップするか、「CSVを読み込む」を押してください</p>
+                <p className="empty-message">「新しいテーブル」を押すか、CSVファイルをここにドロップしてください</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">
@@ -563,7 +682,7 @@ export function App() {
                 </div>
               )}
             </div>
-            {panelOpen && activeTable && panelOps && activeTable.columns.length > 0 && (
+            {panelOpen && activeTable && panelOps && (
               <ColumnPanel table={activeTable} colIndex={activeCol} ops={panelOps} onClose={() => setPanelOpen(false)} />
             )}
           </div>
@@ -625,8 +744,24 @@ export function App() {
         />
       )}
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
+      {menu && activeTable && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={menu.kind === "row" ? "行のメニュー" : menu.kind === "column" ? "列のメニュー" : "セルのメニュー"}
+          items={menuItems(menu.kind)}
+          onClose={closeMenu}
+        />
+      )}
     </div>
   );
+}
+
+/** 入力欄の幅（size）に使う文字数。全角の文字は2文字分に数える */
+function displayWidth(text: string): number {
+  let n = 0;
+  for (const ch of text) n += ch.codePointAt(0)! > 0xff ? 2 : 1;
+  return n;
 }
 
 function TableTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<boolean> }) {
@@ -637,7 +772,7 @@ function TableTitle({ name, onRename }: { name: string; onRename: (name: string)
       className="table-title-input"
       aria-label="テーブル名"
       value={value}
-      size={Math.max(4, value.length + 1)}
+      size={Math.max(4, displayWidth(value) + 1)}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => {
         if (value.trim() === "") setValue(name);

@@ -47,17 +47,29 @@ type Props = {
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
 export function ColumnPanel({ table, colIndex, ops, onClose }: Props) {
   const column = table.columns[colIndex];
-  if (!column) return null;
+  const header = (
+    <div className="panel-header">
+      <h2>列の設定</h2>
+      <button type="button" className="btn icon" aria-label="列の設定を閉じる" onClick={onClose}>
+        ×
+      </button>
+    </div>
+  );
+  if (!column) {
+    // 右端のいつも空いている列
+    return (
+      <aside className="column-panel" aria-label="列の設定">
+        {header}
+        <p className="panel-note">右端の空の列です。値を入力すると新しい列になり、入力した値から型が決まります。</p>
+      </aside>
+    );
+  }
+  const undecided = table.undecided.includes(column.id);
   return (
     <aside className="column-panel" aria-label="列の設定">
-      <div className="panel-header">
-        <h2>列の設定</h2>
-        <button type="button" className="btn icon" aria-label="列の設定を閉じる" onClick={onClose}>
-          ×
-        </button>
-      </div>
+      {header}
       <NameField key={`name-${column.id}`} column={column} ops={ops} />
-      <TypeField column={column} ops={ops} />
+      <TypeField column={column} undecided={undecided} ops={ops} />
       <FormatFields column={column} ops={ops} />
       {column.type === "choice" && <ChoiceEditor key={`choices-${column.id}`} column={column} ops={ops} />}
       <section className="panel-section">
@@ -134,7 +146,10 @@ function NameField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   );
 }
 
-function TypeField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
+/** 型を決めていない列のときに、型の選択に出す値 */
+const AUTO = "auto";
+
+function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: boolean; ops: PanelOps }) {
   const [checking, setChecking] = useState(false);
 
   const change = async (type: ColumnType) => {
@@ -171,7 +186,12 @@ function TypeField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
     <section className="panel-section">
       <label className="field">
         <span>型</span>
-        <select value={column.type} disabled={checking} onChange={(e) => void change(e.target.value as ColumnType)}>
+        <select
+          value={undecided ? AUTO : column.type}
+          disabled={checking}
+          onChange={(e) => e.target.value !== AUTO && void change(e.target.value as ColumnType)}
+        >
+          {undecided && <option value={AUTO}>自動（最初の値で決める）</option>}
           {COLUMN_TYPES.map((t) => (
             <option key={t} value={t}>
               {TYPE_LABELS[t]}
@@ -179,6 +199,13 @@ function TypeField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
           ))}
         </select>
       </label>
+      {column.autoType && (
+        <p className="panel-note">
+          {undecided
+            ? "最初に入力した値から型を決めます。決めたあとは、ここで変えられます。"
+            : "入力した値から型を決めました。列の値をすべて消すと、次の入力で決め直します。"}
+        </p>
+      )}
     </section>
   );
 }

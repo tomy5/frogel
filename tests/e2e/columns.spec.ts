@@ -125,9 +125,8 @@ test("編集は自動で保存され、開き直しても残る", async ({ page 
 
   await page.reload();
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
-  await expect(page.getByRole("button", { name: /sales-small\s*5行/ })).toBeVisible();
   await expect(page.getByTestId("restore-time")).toBeVisible();
-  await waitForGridDrawn(page);
-  expect(await cellText(page, 0, 1)).toBe("仙台");
+  await page.getByRole("button", { name: /sales-small\s*5行/ }).click();
+  await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 0, 3)).toBe("9,600");
 });

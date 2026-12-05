@@ -35,6 +35,7 @@ export function GridHost({ table, actions, onFrame, onReady }: Props) {
       redo: () => latest().redo(),
       selectionChanged: (s) => latest().selectionChanged?.(s),
       headerClicked: (c) => latest().headerClicked?.(c),
+      contextMenu: (kind, x, y) => latest().contextMenu?.(kind, x, y),
     };
     const grid = new GridView(containerRef.current!, proxy);
     gridRef.current = grid;

@@ -48,7 +48,8 @@ test("型の確認でキャンセルすると、何も読み込まない", async
   await page.getByTestId("csv-input").setInputFiles(SMALL_CSV);
   await page.getByRole("dialog").getByRole("button", { name: "キャンセル" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(page.getByText("まだありません")).toBeVisible();
+  // 最初からある空のテーブルだけが残る
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/テーブル1/]);
 });
 
 test("2つ目のCSVを読み込むと一覧に足され、クリックで切り替えられる", async ({ page }) => {

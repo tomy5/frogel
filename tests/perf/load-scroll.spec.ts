@@ -158,12 +158,22 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 60_000 });
 
-  // 開き直して復元
+  // 開き直して復元（起動したときは空の表を出す。そのあと 100万行の表に切り替えて描けるまで）
   const reloadStarted = Date.now();
   await page.reload();
   const restoreTime = page.getByTestId("restore-time");
   await expect(restoreTime).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(/^テーブル\d+$/);
+  const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
+  const switchStarted = Date.now();
+  await page.getByRole("button", { name: /sales-1m/ }).click();
+  await expect(page.getByTestId("table-size")).toHaveText(/^1,000,000行/);
+  // 前の表（空の表）の描画を数えないよう、先頭のセルの値が届くのを待つ
+  await expect
+    .poll(() => page.evaluate(() => window.__sheetless?.grid?.cellText(0, 0) ?? null), { timeout: 60_000 })
+    .not.toBeNull();
   await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells), { timeout: 60_000 }).toBe(0);
+  const switchToDrawnSeconds = (Date.now() - switchStarted) / 1000;
   const reloadToDrawnSeconds = (Date.now() - reloadStarted) / 1000;
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
@@ -180,6 +190,11 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     jumps,
     edits,
     restoreSeconds,
+    /** 開き直してから空の表が出るまで */
+    reloadToBlankSeconds,
+    /** 一覧で 100万行の表を押してから描けるまで */
+    switchToDrawnSeconds,
+    /** 開き直してから、100万行の表に切り替えて描けるまで（押す操作を含む） */
     reloadToDrawnSeconds,
   };
   mkdirSync("test-results", { recursive: true });

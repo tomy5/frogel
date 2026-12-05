@@ -116,17 +116,28 @@ describe("保存", () => {
     const store = new MemoryStore();
     const events: EngineEvent[] = [];
     const first = setup({ openStore: async () => store, onEvent: (e) => events.push(e), autosaveDelayMs: 0 });
-    expect((await first.send({ type: "open" })).restoredMs).toBeNull();
-    await importSales(first.send);
-    await first.send({ type: "setCell", tableId: "t1", row: 1, columnId: "c1", input: "名古屋" });
+    const firstOpen = await first.send({ type: "open" });
+    expect(firstOpen.restoredMs).toBeNull();
+    // 何もなければ、空のテーブルを1つ用意する
+    expect(firstOpen.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["テーブル1", 1]]);
+    expect(firstOpen.activeTableId).toBe(firstOpen.workbook.tables[0]!.id);
+    const { result: imported } = await importSales(first.send);
+    if (imported.status !== "done") throw new Error("読み込めていない");
+    const tableId = imported.tableId;
+    await first.send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "名古屋" });
     await first.engine.flush();
     expect(events.at(-1)).toEqual({ type: "saveStatus", status: "saved" });
 
     const second = setup({ openStore: async () => store });
     const opened = await second.send({ type: "open" });
     expect(opened.restoredMs).not.toBeNull();
-    expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
-    expect(await second.send({ type: "getRows", tableId: "t1", start: 0, count: 2 })).toEqual({
+    // 読み込んだ CSV が使っていない空の表を置き換え、開き直すとまた空の表を出す
+    expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([
+      ["売上", 2],
+      ["テーブル1", 1],
+    ]);
+    expect(opened.activeTableId).toBe(opened.workbook.tables[1]!.id);
+    expect(await second.send({ type: "getRows", tableId, start: 0, count: 2 })).toEqual({
       start: 0,
       columns: [
         ["東京", "名古屋"],
@@ -135,7 +146,21 @@ describe("保存", () => {
     });
     // 新しいテーブルの番号は重ならない
     const { result } = await importSales(second.send);
-    expect(result.status === "done" && result.tableId).toBe("t2");
+    expect(result.status === "done" && result.tableId).toBe("t4");
+    // 使っていない空の表は、開き直しても増えない
+    const third = setup({ openStore: async () => store });
+    await second.engine.flush();
+    const reopened = await third.send({ type: "open" });
+    expect(reopened.workbook.tables.filter((t) => t.name.startsWith("テーブル"))).toHaveLength(1);
+  });
+
+  it("空のテーブルを作り、右端の空の列への入力で列が増え、型の知らせが返る", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const created = await send({ type: "createTable" });
+    expect(created.workbook.tables.map((t) => t.name)).toEqual(["テーブル1", "テーブル2"]);
+    const r = await send({ type: "setCell", tableId: created.tableId, row: 0, columnId: null, input: "¥1,000" });
+    expect(r).toMatchObject({ ok: true, display: "¥1,000", typeNotice: "「列2」を通貨の列にしました（型は「列の設定」で変えられます）" });
   });
 
   it("保存したデータが読めなければ、上書きしないよう保存を止める", async () => {

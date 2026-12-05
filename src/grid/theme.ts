@@ -1,12 +1,19 @@
 // グリッドの見た目。フォントはシステム標準（読み込みが要らず、起動が速いため）。
+// セルの値と行番号は等幅（桁がそろい、値を見比べやすい）。列の見出しは画面のほかの部分と同じフォント。
+// 入力欄（src/app/app.css の .cell-editor）も MONO_FAMILY と同じにする。
 
 export const FONT_FAMILY = 'system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
 
+/** 等幅。英数字は各OSの等幅フォント、日本語は Windows では等幅の BIZ UDゴシック、Mac ではヒラギノ角ゴ */
+export const MONO_FAMILY =
+  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
+
 export const theme = {
-  font: `13px ${FONT_FAMILY}`,
+  /** セルの値と行番号 */
+  font: `13px ${MONO_FAMILY}`,
   headerFont: `600 13px ${FONT_FAMILY}`,
   typeFont: `11px ${FONT_FAMILY}`,
-  chipFont: `12px ${FONT_FAMILY}`,
+  chipFont: `12px ${MONO_FAMILY}`,
   rowHeight: 28,
   headerHeight: 44,
   cellPaddingX: 10,

@@ -93,7 +93,7 @@ describe("保存と復元", () => {
     wb.deleteRows("t1", 0, 3);
     wb.addRows("t1", 2, 2);
     wb.setCell("t1", 2, "c2", "追加");
-    wb.deleteColumn("t1", "c4");
+    wb.deleteColumns("t1", ["c4"]);
     wb.deleteTable("t2");
     const restored = await saveAndRestore(wb, store);
     expect(all(restored)).toEqual(all(wb));

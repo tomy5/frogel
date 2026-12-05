@@ -96,22 +96,36 @@ describe("セルの入力", () => {
 });
 
 describe("貼り付け", () => {
-  it("合わない値は入れずに数え、はみ出した行は足す", () => {
+  it("合わない値は入れずに数え、はみ出した行と列は足す", () => {
     const r = wb.pasteCells("t1", 2, 0, [
-      ["メロン", "300", "完了", "余り"],
+      ["メロン", "300", "完了", "12"],
       ["いちご", "高い", "未着手"],
     ]);
     expect(r).toEqual({
-      applied: 5,
+      applied: 7,
       rejected: 1,
       firstError: "4行目の「金額」：金額として読めません：「高い」",
       rowsAdded: 1,
-      skippedColumns: 1,
+      columnsAdded: 1,
+      typeNotice: "「列4」を数値の列にしました（型は「列の設定」で変えられます）",
     });
     expect(cells(wb)[0]).toEqual(["りんご", "みかん", "メロン", "いちご"]);
+    expect(wb.tableInfo("t1").columns[3]).toMatchObject({ name: "列4", type: "number", autoType: true });
     wb.undo();
     expect(wb.table("t1").rowCount).toBe(3);
+    expect(wb.tableInfo("t1").columns).toHaveLength(3);
     expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+  });
+
+  it("型が決まっていない列は、貼り付けた値から型を決める", () => {
+    const [id] = wb.addColumns("t1", 3, 1);
+    const r = wb.pasteCells("t1", 0, 3, [["2026/12/01"], ["2026/12/02"], [""]]);
+    expect(r.typeNotice).toBe("「列4」を日付の列にしました（型は「列の設定」で変えられます）");
+    expect(cells(wb)[3]).toEqual(["2026/12/01", "2026/12/02", ""]);
+    expect(wb.tableInfo("t1").undecided).toEqual([]);
+    wb.undo();
+    expect(wb.tableInfo("t1").columns[3]!.type).toBe("text");
+    expect(wb.tableInfo("t1").undecided).toEqual([id]);
   });
 
   it("コピーと貼り付けで往復できる", () => {
@@ -157,10 +171,12 @@ describe("行", () => {
 describe("列", () => {
   it("列を足すと重ならない名前が付き、固定列の数も合わせる", () => {
     wb.setFrozen("t1", 1);
-    const id = wb.addColumn("t1", 0, "number");
+    const [id] = wb.addColumns("t1", 0, 1);
     const info = wb.tableInfo("t1");
     expect(info.columns[0]!.id).toBe(id);
     expect(info.columns[0]!.name).toBe("列4");
+    expect(info.columns[0]!.autoType).toBe(true);
+    expect(info.undecided).toEqual([id]);
     expect(info.frozenColumns).toBe(2);
     expect(cells(wb)[0]).toEqual(["", "", ""]);
     wb.undo();
@@ -168,15 +184,33 @@ describe("列", () => {
     expect(wb.tableInfo("t1").frozenColumns).toBe(1);
   });
 
-  it("列を消すと保存先からも消す。最後の1列は消せない", () => {
-    wb.deleteColumn("t1", "c2");
+  it("いくつかの列をまとめて足す", () => {
+    const ids = wb.addColumns("t1", 1, 2);
+    expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["商品", "列4", "列5", "金額", "状態"]);
+    expect(wb.info().undoLabel).toBe("2列の追加");
+    wb.undo();
+    expect(wb.tableInfo("t1").columns.map((c) => c.id)).not.toContain(ids[0]);
+  });
+
+  it("列を消すと保存先からも消す。すべての列は消せない", () => {
+    wb.deleteColumns("t1", ["c2"]);
     expect(wb.pendingDeletes).toContain("t1/c2/");
     expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["商品", "状態"]);
     wb.undo();
     expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["商品", "金額", "状態"]);
-    wb.deleteColumn("t1", "c2");
-    wb.deleteColumn("t1", "c3");
-    expect(() => wb.deleteColumn("t1", "c1")).toThrow("最後の列は削除できません");
+    expect(() => wb.deleteColumns("t1", ["c1", "c2", "c3"])).toThrow("すべての列は削除できません");
+    expect(wb.tableInfo("t1").columns).toHaveLength(3);
+  });
+
+  it("離れた列をまとめて消し、元に戻すと元の位置に戻る", () => {
+    wb.setFrozen("t1", 2);
+    wb.deleteColumns("t1", ["c3", "c1"]);
+    expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["金額"]);
+    expect(wb.tableInfo("t1").frozenColumns).toBe(1);
+    expect(wb.info().undoLabel).toBe("2列の削除");
+    wb.undo();
+    expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["商品", "金額", "状態"]);
+    expect(wb.tableInfo("t1").frozenColumns).toBe(2);
   });
 
   it("列名は空や重複にできない", () => {
@@ -246,5 +280,107 @@ describe("テーブル", () => {
     expect(() => wb.table("t1")).toThrow("テーブルが見つかりません");
     wb.undo();
     expect(wb.info().tables[0]!.name).toBe("売上2026");
+  });
+});
+
+describe("空のテーブルと、一番下・右端の空の行・列", () => {
+  it("空のテーブルは1行1列で、型は決まっていない", () => {
+    const id = wb.createTable();
+    const info = wb.tableInfo(id);
+    expect(info.name).toBe("テーブル1");
+    expect(info.rowCount).toBe(1);
+    expect(info.columns.map((c) => c.name)).toEqual(["列1"]);
+    expect(info.undecided).toEqual([info.columns[0]!.id]);
+    expect(wb.tableInfo(wb.createTable()).name).toBe("テーブル2");
+    expect(wb.info().undoLabel).toBe("テーブルの作成");
+  });
+
+  it("最初に入力した値で型を決め、元に戻すと型も戻る", () => {
+    const id = wb.createTable();
+    const col = wb.tableInfo(id).columns[0]!.id;
+    const r = wb.setCell(id, 0, col, "1,200");
+    expect(r).toEqual({ col: 0, typeNotice: "「列1」を数値の列にしました（型は「列の設定」で変えられます）" });
+    expect(wb.tableInfo(id).columns[0]!.type).toBe("number");
+    expect(wb.tableInfo(id).undecided).toEqual([]);
+    // 決まったあとは、型に合わない値を入れられない
+    expect(() => wb.setCell(id, 0, col, "千二百")).toThrow("数値として読めません");
+    wb.undo();
+    expect(wb.tableInfo(id).columns[0]!.type).toBe("text");
+    expect(wb.tableInfo(id).undecided).toEqual([col]);
+  });
+
+  it("列の値をすべて消すと、次の入力で型を決め直す", () => {
+    const id = wb.createTable();
+    const col = wb.tableInfo(id).columns[0]!.id;
+    wb.setCell(id, 0, col, "メモ");
+    expect(wb.tableInfo(id).columns[0]!.type).toBe("text");
+    wb.clearCells(id, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 });
+    wb.setCell(id, 0, col, "2026/12/06");
+    expect(wb.tableInfo(id).columns[0]!.type).toBe("date");
+  });
+
+  it("型を選んだ列は、値から決め直さない", () => {
+    const id = wb.createTable();
+    const col = wb.tableInfo(id).columns[0]!.id;
+    wb.changeType(id, col, "text");
+    expect(wb.tableInfo(id).columns[0]!.autoType).toBe(false);
+    wb.setCell(id, 0, col, "100");
+    expect(wb.tableInfo(id).columns[0]!.type).toBe("text");
+  });
+
+  it("一番下の空の行・右端の空の列に入力すると、行や列が増える", () => {
+    const id = wb.createTable();
+    expect(wb.setCell(id, 1, null, "TRUE")).toEqual({
+      col: 1,
+      typeNotice: "「列2」を真偽値の列にしました（型は「列の設定」で変えられます）",
+    });
+    const info = wb.tableInfo(id);
+    expect(info.rowCount).toBe(2);
+    expect(info.columns.map((c) => `${c.name}:${c.type}`)).toEqual(["列1:text", "列2:boolean"]);
+    expect(wb.table(id).readRows(0, 2)).toEqual([["", ""], ["", "TRUE"]]);
+    // 1回の「元に戻す」で、行も列も戻る
+    wb.undo();
+    expect(wb.tableInfo(id).rowCount).toBe(1);
+    expect(wb.tableInfo(id).columns).toHaveLength(1);
+    wb.redo();
+    expect(wb.table(id).readRows(1, 1)).toEqual([[""], ["TRUE"]]);
+  });
+
+  it("空の行・列に何も入れなければ、何も変えない", () => {
+    const id = wb.createTable();
+    const undo = wb.info().undoLabel;
+    expect(wb.setCell(id, 1, null, "  ")).toEqual({ col: -1, typeNotice: null });
+    expect(wb.tableInfo(id).rowCount).toBe(1);
+    expect(wb.info().undoLabel).toBe(undo);
+  });
+
+  it("入力が型に合わなければ、足した行も残さない", () => {
+    expect(() => wb.setCell("t1", 3, "c2", "高い")).toThrow("金額として読めません");
+    expect(wb.tableInfo("t1").rowCount).toBe(3);
+    expect(wb.info().undoLabel).toBeNull();
+  });
+});
+
+describe("使っていない空のテーブル", () => {
+  it("CSV の読み込みで置き換え、元に戻すと空のテーブルも戻る", () => {
+    const blank = wb.createTable();
+    const used = wb.createTable();
+    wb.setCell(used, 0, wb.tableInfo(used).columns[0]!.id, "メモ");
+    wb.addTable(new Table("t9", "テーブル1"), undefined, true);
+    // 使っていない空のテーブルだけが消え、名前は空いたものを使える
+    expect(wb.info().tables.map((t) => t.name)).toEqual(["売上", "テーブル2", "テーブル1"]);
+    expect(wb.pendingDeletes).toContain(`${blank}/`);
+    wb.undo();
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", blank, used]);
+  });
+
+  it("名前や列名を変えたら、使ったとみなす", () => {
+    const id = wb.createTable();
+    expect(wb.untouchedBlankId()).toBe(id);
+    wb.updateColumn(id, wb.tableInfo(id).columns[0]!.id, { name: "品名" });
+    expect(wb.untouchedBlankId()).toBeNull();
+    wb.undo();
+    wb.renameTable(id, "メモ");
+    expect(wb.untouchedBlankId()).toBeNull();
   });
 });

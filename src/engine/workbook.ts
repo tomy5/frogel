@@ -6,9 +6,10 @@ import {
   CHOICE_COLOR_ORDER,
   DEFAULT_FORMAT,
   MAX_CHOICES,
+  MAX_COLUMNS,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
-  defaultWidth,
+  TYPE_LABELS,
   type ColumnMeta,
   type ColumnType,
 } from "../shared/schema";
@@ -18,6 +19,7 @@ import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
 import { Table, type TableColumn } from "./store/table";
 import { convertColumn } from "./types/convert";
+import { inferType } from "./types/infer";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
@@ -60,6 +62,34 @@ class CellChanges {
   }
 }
 
+/** 操作の1つの手順。いくつかをまとめて1つの「元に戻す」にする */
+type Step = { undo(): void; redo(): void };
+
+function combine(steps: readonly Step[]): Step {
+  return {
+    undo: () => {
+      for (let i = steps.length - 1; i >= 0; i--) steps[i]!.undo();
+    },
+    redo: () => {
+      for (const step of steps) step.redo();
+    },
+  };
+}
+
+/** 値から型を決めた列 */
+type Decided = { name: string; type: ColumnType };
+
+function typeNotice(decided: readonly Decided[]): string | null {
+  if (decided.length === 0) return null;
+  const tail = "（型は「列の設定」で変えられます）";
+  if (decided.length === 1) return `「${decided[0]!.name}」を${TYPE_LABELS[decided[0]!.type]}の列にしました${tail}`;
+  const list = decided.map((d) => `${d.name}：${TYPE_LABELS[d.type]}`).join("、");
+  return `${decided.length}列の型を値から決めました（${list}）${tail}`;
+}
+
+/** 新しく作る列の幅 */
+const NEW_COLUMN_WIDTH = 120;
+
 function range(start: number, end: number): number[] {
   return Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
 }
@@ -96,7 +126,9 @@ export class Workbook {
   }
 
   newTableId(): string {
-    return `t${this.nextTableId++}`;
+    let id = `t${this.nextTableId++}`;
+    while (this.tables.some((t) => t.id === id)) id = `t${this.nextTableId++}`;
+    return id;
   }
 
   /** 保存されていない変更があることを知らせる */
@@ -122,19 +154,52 @@ export class Workbook {
 
   // ---- テーブル ----
 
-  /** 読み込んだテーブルを足す */
-  addTable(table: Table, label = "CSVの読み込み"): void {
-    table.name = this.uniqueTableName(table.name);
+  /**
+   * テーブルを足す。replaceBlank なら、一度も使っていない空のテーブルを消して置き換える
+   * （CSV の読み込み。元に戻すと空のテーブルも戻る）
+   */
+  addTable(table: Table, label = "CSVの読み込み", replaceBlank = false): void {
+    const blanks = replaceBlank ? this.tables.filter((t) => t.isUntouchedBlank()) : [];
+    const blankIndices = blanks.map((t) => this.tables.indexOf(t));
+    table.name = this.uniqueTableName(table.name, blanks);
     const add = () => {
+      this.tables = this.tables.filter((t) => !blanks.includes(t));
+      for (const t of blanks) this.pendingDeletes.push(`${t.id}/`);
       this.tables.push(table);
       this.markTableDirty(table);
     };
     const remove = () => {
       this.tables = this.tables.filter((t) => t !== table);
       this.pendingDeletes.push(`${table.id}/`);
+      blanks.forEach((t, i) => {
+        this.tables.splice(blankIndices[i]!, 0, t);
+        this.markTableDirty(t);
+      });
     };
     add();
     this.commit({ label, undo: remove, redo: add });
+  }
+
+  /** 一度も使っていない空のテーブルの id（なければ null） */
+  untouchedBlankId(): string | null {
+    return this.tables.find((t) => t.isUntouchedBlank())?.id ?? null;
+  }
+
+  /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
+  createTable(record = true): string {
+    let n = 1;
+    while (this.tables.some((t) => t.name === `テーブル${n}`)) n++;
+    const table = new Table(this.newTableId(), `テーブル${n}`);
+    this.insertColumnsStep(table, 0, 1);
+    this.insertRowsStep(table, 0, 1);
+    if (record) {
+      this.addTable(table, "テーブルの作成");
+    } else {
+      this.tables.push(table);
+      this.markTableDirty(table);
+      this.changed();
+    }
+    return table.id;
   }
 
   renameTable(tableId: string, name: string): void {
@@ -172,9 +237,11 @@ export class Workbook {
     });
   }
 
-  private uniqueTableName(base: string): string {
+  /** ignore のテーブル（これから消すもの）の名前とは重なってよい */
+  private uniqueTableName(base: string, ignore: readonly Table[] = []): string {
+    const taken = (name: string) => this.tables.some((t) => !ignore.includes(t) && t.name === name);
     let name = base;
-    for (let n = 2; this.tables.some((t) => t.name === name); n++) name = `${base} (${n})`;
+    for (let n = 2; taken(name); n++) name = `${base} (${n})`;
     return name;
   }
 
@@ -193,32 +260,90 @@ export class Workbook {
     return column.data.isNull(slot) ? "" : editText(column.meta, column.data.get(slot));
   }
 
-  /** 1つのセルに入力する。型に合わなければ EditError。addChoice なら選択肢にない値を選択肢に足す */
-  setCell(tableId: string, row: number, columnId: string, input: string, addChoice = false): void {
+  /**
+   * 1つのセルに入力する。型に合わなければ EditError。addChoice なら選択肢にない値を選択肢に足す。
+   * row が行数と同じなら新しい行を、columnId が null なら右端に新しい列を足して入力する（いつも見えている空の行・列）。
+   * 型がまだ決まっていない列なら、入力した値から型を決める。
+   */
+  setCell(
+    tableId: string,
+    row: number,
+    columnId: string | null,
+    input: string,
+    addChoice = false,
+  ): { col: number; typeNotice: string | null } {
     const table = this.table(tableId);
-    this.checkRow(table, row);
-    const { column } = this.column(table, columnId);
-    const metaBefore = column.meta;
-    let parsed = parseInput(column.meta, input, this.context());
-    if (!parsed.ok && parsed.notInChoices && addChoice) {
-      column.meta = this.withNewChoice(column.meta, input.trim());
-      parsed = parseInput(column.meta, input, this.context());
+    if (!Number.isInteger(row) || row < 0 || row > table.rowCount) throw new EditError("行が見つかりません");
+    const existing = columnId === null ? null : this.column(table, columnId);
+    // 空の行・列に何も入れなければ、何も変えない
+    if (input.trim() === "" && (row === table.rowCount || existing === null)) {
+      return { col: existing?.index ?? -1, typeNotice: null };
     }
-    if (!parsed.ok) throw new EditError(parsed.message, parsed.notInChoices);
-    const metaAfter = column.meta;
-    const changes = new CellChanges();
-    changes.record(column.data, table.slot(row), parsed.value);
-    this.commit({
-      label: "セルの編集",
-      undo: () => {
-        changes.undo();
-        column.meta = metaBefore;
-      },
-      redo: () => {
+    const steps: Step[] = [];
+    try {
+      if (row === table.rowCount) steps.push(this.insertRowsStep(table, row, 1));
+      let column: TableColumn;
+      let col: number;
+      if (existing) {
+        ({ column, index: col } = existing);
+      } else {
+        const added = this.insertColumnsStep(table, table.columns.length, 1);
+        steps.push(added.step);
+        column = added.columns[0]!;
+        col = table.columns.length - 1;
+      }
+      const decided = this.decideTypeStep(table, column, [input]);
+      if (decided?.step) steps.push(decided.step);
+      let parsed = parseInput(column.meta, input, this.context());
+      if (!parsed.ok && parsed.notInChoices && addChoice) {
+        const metaBefore = column.meta;
+        const metaAfter = this.withNewChoice(column.meta, input.trim());
         column.meta = metaAfter;
-        changes.redo();
-      },
-    });
+        steps.push({ undo: () => (column.meta = metaBefore), redo: () => (column.meta = metaAfter) });
+        parsed = parseInput(column.meta, input, this.context());
+      }
+      if (!parsed.ok) throw new EditError(parsed.message, parsed.notInChoices);
+      const changes = new CellChanges();
+      changes.record(column.data, table.slot(row), parsed.value);
+      steps.push(changes);
+      this.commit({ label: "セルの編集", ...combine(steps) });
+      return { col, typeNotice: typeNotice(decided ? [decided.decided] : []) };
+    } catch (e) {
+      combine(steps).undo();
+      throw e;
+    }
+  }
+
+  /**
+   * 型がまだ決まっていない列（autoType で空の列）なら、入る値から型を決めて列を作り直す。
+   * 決めなかったら null。型が今と同じなら step は null
+   */
+  private decideTypeStep(table: Table, column: TableColumn, values: readonly string[]): { step: Step | null; decided: Decided } | null {
+    if (!column.meta.autoType || !table.isEmpty(column.data)) return null;
+    const present = values.filter((v) => v.trim() !== "");
+    if (present.length === 0) return null;
+    const inferred = inferType(present, this.context());
+    const decided = { name: column.meta.name, type: inferred.type };
+    const same =
+      inferred.type === column.meta.type &&
+      inferred.type !== "choice" &&
+      inferred.format.currency === column.meta.format.currency;
+    if (same) return { step: null, decided };
+    const before = { meta: column.meta, data: column.data };
+    const data = createColumn(inferred.type);
+    data.ensureLength(table.slotCount);
+    const after = {
+      meta: { ...column.meta, type: inferred.type, format: inferred.format, options: inferred.options },
+      data,
+    };
+    const apply = (state: { meta: ColumnMeta; data: Column }) => {
+      column.meta = state.meta;
+      column.data = state.data;
+      this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
+      state.data.markAllDirty();
+    };
+    apply(after);
+    return { step: { undo: () => apply(before), redo: () => apply(after) }, decided };
   }
 
   private withNewChoice(meta: ColumnMeta, label: string): ColumnMeta {
@@ -230,26 +355,32 @@ export class Workbook {
     return { ...meta, options: [...meta.options, { id, label, color }] };
   }
 
-  /** 貼り付け。表の下にはみ出した分は行を足す。型に合わない値は入力せず数える */
+  /**
+   * 貼り付け。表の下や右にはみ出した分は行や列を足す。型に合わない値は入力せず数える。
+   * 型がまだ決まっていない列は、貼り付ける値から型を決める
+   */
   pasteCells(tableId: string, row: number, col: number, values: string[][]): PasteSummary {
     const table = this.table(tableId);
     const cells = values.reduce((n, r) => n + r.length, 0);
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
       throw new EditError(`一度に貼り付けられるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
     }
-    if (row < 0 || row > table.rowCount || col < 0 || col >= table.columns.length) {
+    if (row < 0 || row > table.rowCount || col < 0 || col > table.columns.length) {
       throw new EditError("貼り付ける場所が表の外です");
     }
     const ctx = this.context();
     const width = values.reduce((w, r) => Math.max(w, r.length), 0);
-    const usable = Math.min(width, table.columns.length - col);
+    const columnsAdded = Math.max(0, col + width - table.columns.length);
     const rowsAdded = Math.max(0, row + values.length - table.rowCount);
-    const addedAt = table.rowCount;
-    let addedSlots: number[] = [];
-    if (rowsAdded > 0) {
-      const first = table.allocateSlots(rowsAdded);
-      addedSlots = range(first, first + rowsAdded);
-      table.insertRows(addedAt, addedSlots);
+    const steps: Step[] = [];
+    if (columnsAdded > 0) steps.push(this.insertColumnsStep(table, table.columns.length, columnsAdded).step);
+    if (rowsAdded > 0) steps.push(this.insertRowsStep(table, table.rowCount, rowsAdded));
+    const decided: Decided[] = [];
+    for (let j = 0; j < width; j++) {
+      const d = this.decideTypeStep(table, table.columns[col + j]!, values.map((line) => line[j] ?? ""));
+      if (!d) continue;
+      if (d.step) steps.push(d.step);
+      decided.push(d.decided);
     }
     const changes = new CellChanges();
     let rejected = 0;
@@ -257,7 +388,7 @@ export class Workbook {
     for (let i = 0; i < values.length; i++) {
       const slot = table.slot(row + i);
       const line = values[i]!;
-      for (let j = 0; j < usable; j++) {
+      for (let j = 0; j < width; j++) {
         const { meta, data } = table.columns[col + j]!;
         const parsed = parseInput(meta, line[j] ?? "", ctx);
         if (!parsed.ok) {
@@ -268,20 +399,9 @@ export class Workbook {
         changes.record(data, slot, parsed.value);
       }
     }
-    if (changes.size > 0 || rowsAdded > 0) {
-      this.commit({
-        label: "貼り付け",
-        undo: () => {
-          changes.undo();
-          if (rowsAdded > 0) table.removeRows(range(addedAt, addedAt + rowsAdded));
-        },
-        redo: () => {
-          if (rowsAdded > 0) table.insertRows(addedAt, addedSlots);
-          changes.redo();
-        },
-      });
-    }
-    return { applied: changes.size, rejected, firstError, rowsAdded, skippedColumns: width - usable };
+    steps.push(changes);
+    if (changes.size > 0 || steps.length > 1) this.commit({ label: "貼り付け", ...combine(steps) });
+    return { applied: changes.size, rejected, firstError, rowsAdded, columnsAdded, typeNotice: typeNotice(decided) };
   }
 
   private clampRange(table: Table, r: CellRange): CellRange {
@@ -333,15 +453,21 @@ export class Workbook {
 
   addRows(tableId: string, at: number, count: number): void {
     const table = this.table(tableId);
-    if (count < 1 || at < 0 || at > table.rowCount) throw new EditError("行を追加する位置が正しくありません");
+    if (!Number.isInteger(count) || count < 1 || at < 0 || at > table.rowCount) {
+      throw new EditError("行を追加する位置が正しくありません");
+    }
+    const step = this.insertRowsStep(table, at, count);
+    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, ...step });
+  }
+
+  private insertRowsStep(table: Table, at: number, count: number): Step {
     const first = table.allocateSlots(count);
     const slots = range(first, first + count);
     table.insertRows(at, slots);
-    this.commit({
-      label: "行の追加",
+    return {
       undo: () => table.removeRows(range(at, at + count)),
       redo: () => table.insertRows(at, slots),
-    });
+    };
   }
 
   deleteRows(tableId: string, start: number, end: number): void {
@@ -358,58 +484,83 @@ export class Workbook {
 
   // ---- 列 ----
 
-  addColumn(tableId: string, at: number, type: ColumnType): string {
+  /** at 列目の前に、空の列を count 列足す。型は最初に入力した値で決める。足した列の id を返す */
+  addColumns(tableId: string, at: number, count: number): string[] {
     const table = this.table(tableId);
-    const index = Math.max(0, Math.min(at, table.columns.length));
-    let n = table.columns.length + 1;
-    while (table.columns.some((c) => c.meta.name === `列${n}`)) n++;
-    const meta: ColumnMeta = {
-      id: table.newColumnId(),
-      name: `列${n}`,
-      type,
-      format: { ...DEFAULT_FORMAT },
-      options: [],
-      width: defaultWidth(type),
-    };
-    const data = createColumn(type);
-    data.ensureLength(table.slotCount);
-    const column: TableColumn = { meta, data };
-    const frozenBefore = table.frozenColumns;
-    const add = () => {
-      table.columns.splice(index, 0, column);
-      if (index < frozenBefore) table.frozenColumns = frozenBefore + 1;
-      data.markAllDirty();
-    };
-    add();
-    this.commit({
-      label: "列の追加",
-      undo: () => {
-        table.columns.splice(table.columns.indexOf(column), 1);
-        table.frozenColumns = frozenBefore;
-        this.pendingDeletes.push(`${table.id}/${meta.id}/`);
-      },
-      redo: add,
-    });
-    return meta.id;
+    if (!Number.isInteger(count) || count < 1) throw new EditError("追加する列の数が正しくありません");
+    const { columns, step } = this.insertColumnsStep(table, at, count);
+    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, ...step });
+    return columns.map((c) => c.meta.id);
   }
 
-  deleteColumn(tableId: string, columnId: string): void {
-    const table = this.table(tableId);
-    const { index, column } = this.column(table, columnId);
-    if (table.columns.length === 1) throw new EditError("最後の列は削除できません");
+  private insertColumnsStep(table: Table, at: number, count: number): { columns: TableColumn[]; step: Step } {
+    if (table.columns.length + count > MAX_COLUMNS) {
+      throw new EditError(`列は${MAX_COLUMNS.toLocaleString("ja-JP")}列までです`);
+    }
+    const index = Math.max(0, Math.min(at, table.columns.length));
+    const names = new Set(table.columns.map((c) => c.meta.name));
+    const columns: TableColumn[] = [];
+    let n = table.columns.length + 1;
+    for (let k = 0; k < count; k++) {
+      while (names.has(`列${n}`)) n++;
+      names.add(`列${n}`);
+      const meta: ColumnMeta = {
+        id: table.newColumnId(),
+        name: `列${n}`,
+        type: "text",
+        format: { ...DEFAULT_FORMAT },
+        options: [],
+        width: NEW_COLUMN_WIDTH,
+        autoType: true,
+      };
+      const data = createColumn(meta.type);
+      data.ensureLength(table.slotCount);
+      columns.push({ meta, data });
+    }
     const frozenBefore = table.frozenColumns;
+    const add = () => {
+      table.columns.splice(index, 0, ...columns);
+      if (index < frozenBefore) table.frozenColumns = frozenBefore + count;
+      for (const c of columns) c.data.markAllDirty();
+    };
+    add();
+    return {
+      columns,
+      step: {
+        undo: () => {
+          table.columns.splice(index, count);
+          table.frozenColumns = frozenBefore;
+          for (const c of columns) this.pendingDeletes.push(`${table.id}/${c.meta.id}/`);
+        },
+        redo: add,
+      },
+    };
+  }
+
+  /** 列を消す。すべての列は消せない（テーブルごと消すのは deleteTable） */
+  deleteColumns(tableId: string, columnIds: readonly string[]): void {
+    const table = this.table(tableId);
+    const targets = [...new Set(columnIds)].map((id) => this.column(table, id)).sort((a, b) => a.index - b.index);
+    if (targets.length === 0) return;
+    if (targets.length >= table.columns.length) {
+      throw new EditError("すべての列は削除できません。テーブルごと消すときは「テーブルを削除」を使ってください");
+    }
+    const frozenBefore = table.frozenColumns;
+    const frozenAfter = frozenBefore - targets.filter((t) => t.index < frozenBefore).length;
     const remove = () => {
-      table.columns.splice(index, 1);
-      if (index < frozenBefore) table.frozenColumns = frozenBefore - 1;
-      this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
+      for (let i = targets.length - 1; i >= 0; i--) table.columns.splice(targets[i]!.index, 1);
+      table.frozenColumns = frozenAfter;
+      for (const t of targets) this.pendingDeletes.push(`${table.id}/${t.column.meta.id}/`);
     };
     remove();
     this.commit({
-      label: "列の削除",
+      label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
       undo: () => {
-        table.columns.splice(index, 0, column);
+        for (const t of targets) {
+          table.columns.splice(t.index, 0, t.column);
+          t.column.data.markAllDirty();
+        }
         table.frozenColumns = frozenBefore;
-        column.data.markAllDirty();
       },
       redo: remove,
     });
@@ -505,10 +656,19 @@ export class Workbook {
   changeType(tableId: string, columnId: string, type: ColumnType): void {
     const table = this.table(tableId);
     const { index, column } = this.column(table, columnId);
-    if (column.meta.type === type) return;
+    if (column.meta.type === type) {
+      // 値から型を決める列で、今と同じ型を選んだら、その型に決める
+      if (!column.meta.autoType) return;
+      const before = column.meta;
+      const after = { ...before, autoType: false };
+      column.meta = after;
+      this.commit({ label: "型の変更", undo: () => (column.meta = before), redo: () => (column.meta = after) });
+      return;
+    }
     const conversion = convertColumn(table, index, type, this.context());
     const before = { meta: column.meta, data: column.data };
-    const after = { meta: conversion.meta, data: conversion.data };
+    // 利用者が選んだ型なので、これからは値から決め直さない
+    const after = { meta: { ...conversion.meta, autoType: false }, data: conversion.data };
     const apply = (state: { meta: ColumnMeta; data: Column }) => {
       column.meta = state.meta;
       column.data = state.data;

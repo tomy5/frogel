@@ -32,6 +32,8 @@ export class CellEditor {
   private readonly choiceList: HTMLDivElement;
   private editing = false;
   private busy = false;
+  /** 確定を待つあいだに押された Enter・Tab（end はそのときの入力欄の文字数） */
+  private queue: { move: AfterCommit; end: number }[] = [];
   private composing = false;
   private choices: ChoiceOption[] = [];
   private highlighted = -1;
@@ -124,6 +126,7 @@ export class CellEditor {
   cancel(): void {
     this.editing = false;
     this.busy = false;
+    this.queue = [];
     this.textarea.value = "";
     this.textarea.classList.add("idle");
     this.textarea.style.width = "";
@@ -135,7 +138,11 @@ export class CellEditor {
   /** 入力中なら確定する。型に合わなければ入力を続ける（false を返す） */
   async commit(move: AfterCommit, addChoice = false, text = this.textarea.value): Promise<boolean> {
     if (!this.editing) return true;
-    if (this.busy) return false;
+    if (this.busy) {
+      // 確定を待っているあいだに押した Enter や Tab は、そこまでに打った文字の区切りとして覚え、あとで順に行う
+      this.queue.push({ move, end: this.textarea.value.length });
+      return false;
+    }
     this.busy = true;
     let result: CommitResult;
     try {
@@ -144,14 +151,40 @@ export class CellEditor {
       result = { ok: false, message: e instanceof Error ? e.message : String(e) };
     }
     this.busy = false;
+    const queue = this.queue;
+    this.queue = [];
     if (!this.editing) return true;
     if (!result.ok) {
       this.showError(result.message, result.notInChoices ? text : null);
       return false;
     }
+    // 確定を待つあいだに打った文字とキーは、移った先のセルで続ける（速く打っても落とさない）
+    const typed = this.textarea.value;
+    const carried = typed.startsWith(text);
+    const rest = carried ? typed.slice(text.length) : "";
+    const pending = carried ? queue.map((q) => ({ move: q.move, end: q.end - text.length })) : [];
     this.cancel();
     this.host.afterCommit(move);
-    return true;
+    return this.replay(rest, pending);
+  }
+
+  /** 確定を待つあいだに打った文字（rest）と、そのあいだの Enter・Tab（end は rest の中の位置）を順に行う */
+  private async replay(rest: string, pending: { move: AfterCommit; end: number }[]): Promise<boolean> {
+    let text = rest;
+    let keys = pending;
+    // 文字を打たずに押した Enter・Tab は、移るだけ
+    while (keys.length > 0 && keys[0]!.end <= 0) {
+      this.host.afterCommit(keys[0]!.move);
+      keys = keys.slice(1);
+    }
+    if (text === "") return true;
+    this.textarea.value = text;
+    await this.begin(text);
+    if (keys.length === 0) return true;
+    const [first, ...others] = keys;
+    this.queue = others;
+    text = text.slice(0, first!.end);
+    return this.commit(first!.move, false, text);
   }
 
   destroy(): void {

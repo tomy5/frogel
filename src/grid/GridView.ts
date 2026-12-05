@@ -4,6 +4,7 @@ import {
   CURRENCIES,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
+  DEFAULT_FORMAT,
   TYPE_LABELS,
   isRightAligned,
   type ColumnMeta,
@@ -22,7 +23,7 @@ import {
   type Thumb,
 } from "./geometry";
 import { RowCache, type FetchRows } from "./rowCache";
-import { clampSelection, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
+import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { theme } from "./theme";
 
 export type FrameInfo = {
@@ -32,18 +33,37 @@ export type FrameInfo = {
   drawMs: number;
 };
 
+/** 右端のいつも空いている列の幅 */
+const GHOST_WIDTH = 120;
+/** 右端の空の列に入力するときの列の定義（型は入力した値で決まる） */
+const GHOST_META: ColumnMeta = {
+  id: "",
+  name: "",
+  type: "text",
+  format: DEFAULT_FORMAT,
+  options: [],
+  width: GHOST_WIDTH,
+  autoType: true,
+};
+
+/** 右クリックで出すメニューの種類（どこを押したか） */
+export type ContextMenuKind = "cell" | "row" | "column";
+
 /** グリッドから画面（App）へ頼む操作 */
 export interface GridActions {
   fetchRows(tableId: string, start: number, count: number): Promise<string[][]>;
   getEditText(tableId: string, row: number, columnId: string): Promise<string>;
-  /** 入力を確定する。成功したら表示用の文字列を返す */
+  /**
+   * 入力を確定する。成功したら表示用の文字列と、入力のあとの表の情報を返す。
+   * row が行数と同じなら一番下の空の行、columnId が null なら右端の空の列への入力
+   */
   setCell(
     tableId: string,
     row: number,
-    columnId: string,
+    columnId: string | null,
     input: string,
     addChoice: boolean,
-  ): Promise<{ ok: true; display: string } | { ok: false; message: string; notInChoices?: boolean }>;
+  ): Promise<{ ok: true; display: string; table: TableInfo | null } | { ok: false; message: string; notInChoices?: boolean }>;
   clearCells(tableId: string, range: CellRange): void;
   copyCells(tableId: string, range: CellRange, cut: boolean): void;
   pasteCells(tableId: string, row: number, col: number, values: string[][]): void;
@@ -52,6 +72,8 @@ export interface GridActions {
   redo(): void;
   selectionChanged?(selection: Selection): void;
   headerClicked?(col: number): void;
+  /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
+  contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
 }
 
 type Drag =
@@ -75,6 +97,8 @@ const noRows: FetchRows = async () => [];
  * Canvas に表を描くグリッド。DOM のセルは作らず、見えている範囲だけを毎フレーム描く。
  * スクロールはブラウザの要素の高さの上限（Chrome で約3,300万px）を避けるため、
  * 位置の計算もスクロールバーも自前で行う。左から frozenColumns 列は横にスクロールしない。
+ * 一番下に空の行、右端に空の列をいつも出し、そこへ入力すると行や列が増える
+ * （行番号 rowCount・列番号 columns.length が、その空の行・列）。
  */
 export class GridView {
   readonly canvas: HTMLCanvasElement;
@@ -83,6 +107,9 @@ export class GridView {
   private readonly editor: CellEditor;
   private readonly resizeObserver: ResizeObserver;
   private table: TableInfo | null = null;
+  /** 空の行・列を含めた行数・列数 */
+  private rows = 0;
+  private cols = 0;
   private widths: number[] = [];
   private offsets: Float64Array = new Float64Array(1);
   /** 横にスクロールする列だけの位置（先頭を 0 にしたもの） */
@@ -98,6 +125,8 @@ export class GridView {
   private frame = 0;
   private drag: Drag | null = null;
   private sel: Selection = single(0, 0);
+  /** Tab で右へ入力していったときの、始めの列（Enter で次の行のその列へ戻る） */
+  private tabRun: { originCol: number; at: Cell } | null = null;
   private readonly frameListeners = new Set<(info: FrameInfo) => void>();
 
   constructor(
@@ -125,6 +154,7 @@ export class GridView {
     this.canvas.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("pointercancel", this.onPointerUp);
     this.canvas.addEventListener("dblclick", this.onDoubleClick);
+    this.canvas.addEventListener("contextmenu", this.onContextMenu);
     this.resize();
   }
 
@@ -144,19 +174,24 @@ export class GridView {
       this.editor.cancel();
       this.cache.reset(fetch);
     } else {
-      const sameColumns =
-        prev.columns.length === table.columns.length && prev.columns.every((c, i) => c.id === table.columns[i]!.id);
-      if (sameColumns) this.cache.invalidate();
+      // 列が同じか、右に足しただけなら、取り置いた値を見せたまま取り直す
+      const keepsColumns =
+        prev.columns.length <= table.columns.length && prev.columns.every((c, i) => c.id === table.columns[i]!.id);
+      if (keepsColumns) this.cache.invalidate();
       else this.cache.reset(fetch);
+      // 入力中の列が消えたり入れ替わったりしたら入力をやめる
+      // （右端の空の列への入力で、その位置に列ができたときは続ける）
       const active = prev.columns[this.sel.anchor.col];
-      if (this.editor.isEditing && active?.id !== table.columns[this.sel.anchor.col]?.id) this.editor.cancel();
+      if (this.editor.isEditing && active && active.id !== table.columns[this.sel.anchor.col]?.id) this.editor.cancel();
     }
+    this.rows = table ? table.rowCount + 1 : 0;
+    this.cols = table ? table.columns.length + 1 : 0;
     this.layoutColumns();
     this.ctx.font = theme.font;
     const digits = (table?.rowCount ?? 0).toLocaleString("ja-JP");
     this.rowNumberWidth = Math.max(48, Math.ceil(this.ctx.measureText(digits).width) + theme.cellPaddingX * 2);
     // 行や列が減ってはみ出したら収める（画面側にも知らせる）
-    if (table) this.setSelection(clampSelection(this.sel, table.rowCount, table.columns.length), sameTable);
+    if (table) this.setSelection(clampSelection(this.sel, this.rows, this.cols), sameTable);
     this.scrollTo(this.scrollX, this.scrollY);
     this.invalidate();
   }
@@ -191,8 +226,18 @@ export class GridView {
 
   select(selection: Selection): void {
     if (!this.table) return;
-    this.setSelection(clampSelection(selection, this.table.rowCount, this.table.columns.length));
+    this.setSelection(clampSelection(selection, this.rows, this.cols));
     this.reveal(this.sel.focus);
+  }
+
+  /** 選んだ範囲をクリップボードへ（cut なら値を消す） */
+  copySelection(cut: boolean): void {
+    if (this.table) this.actions.copyCells(this.table.id, rangeOf(this.sel), cut);
+  }
+
+  /** タブ区切りのテキストを、選んだセルを起点に貼り付ける */
+  pasteText(text: string): void {
+    this.editorHost.paste(text);
   }
 
   /** 取り置いた表示用の値（テスト用） */
@@ -221,6 +266,10 @@ export class GridView {
     this.chipColors = columns.map((c) =>
       c.type === "choice" ? new Map(c.options.map((o) => [o.label, CHOICE_COLORS[o.color]])) : null,
     );
+    if (this.table) {
+      this.widths.push(GHOST_WIDTH);
+      this.chipColors.push(null);
+    }
     this.frozen = Math.min(this.table?.frozenColumns ?? 0, columns.length);
     this.updateOffsets();
   }
@@ -232,7 +281,7 @@ export class GridView {
   }
 
   private contentHeight(): number {
-    return (this.table?.rowCount ?? 0) * theme.rowHeight;
+    return this.rows * theme.rowHeight;
   }
 
   private scrollContentWidth(): number {
@@ -287,7 +336,7 @@ export class GridView {
 
   /** セルの画面上の位置。固定していない列が固定列の下に隠れていれば null */
   private cellRect(row: number, col: number): Rect | null {
-    if (!this.table || row >= this.table.rowCount || col >= this.table.columns.length) return null;
+    if (!this.table || row >= this.rows || col >= this.cols) return null;
     const x = this.columnX(col);
     const w = this.widths[col]!;
     const y = this.rowTop(row);
@@ -342,10 +391,43 @@ export class GridView {
     this.scrollTo(x, y);
   }
 
-  private moveSelection(dRow: number, dCol: number, extend: boolean): void {
-    if (!this.table) return;
-    this.setSelection(move(this.sel, dRow, dCol, extend, this.table.rowCount, this.table.columns.length));
+  /** 選択を動かす。toData なら、値の入る範囲（空の行・列の手前）までで止める（Ctrl+矢印など） */
+  private moveSelection(dRow: number, dCol: number, extend: boolean, toData = false): void {
+    const table = this.table;
+    if (!table) return;
+    const rows = toData ? Math.max(1, table.rowCount) : this.rows;
+    const cols = toData ? Math.max(1, table.columns.length) : this.cols;
+    this.setSelection(move(this.sel, dRow, dCol, extend, rows, cols));
     this.reveal(this.sel.focus);
+  }
+
+  /** Tab で横へ動く。続けて Tab で動いているあいだは、始めの列を覚えておく */
+  private tabMove(dCol: number): void {
+    const { anchor } = this.sel;
+    const continuing = this.tabRun !== null && this.tabRun.at.row === anchor.row && this.tabRun.at.col === anchor.col;
+    const originCol = continuing ? this.tabRun!.originCol : anchor.col;
+    this.moveSelection(0, dCol, false);
+    this.tabRun = { originCol, at: { ...this.sel.anchor } };
+  }
+
+  /** Tab で横へ入力してきたあとの Enter なら、次の行の始めの列へ移る。移ったら true */
+  private returnFromTabRun(): boolean {
+    const run = this.tabRun;
+    this.tabRun = null;
+    const { anchor } = this.sel;
+    if (!run || run.at.row !== anchor.row || run.at.col !== anchor.col) return false;
+    this.setSelection(single(Math.min(anchor.row + 1, this.rows - 1), run.originCol));
+    this.reveal(this.sel.anchor);
+    return true;
+  }
+
+  /** 値の入る範囲の最後の行・列（空の表なら 0） */
+  private lastDataRow(): number {
+    return Math.max(0, (this.table?.rowCount ?? 0) - 1);
+  }
+
+  private lastDataCol(): number {
+    return Math.max(0, (this.table?.columns.length ?? 0) - 1);
   }
 
   // ---- 描画 ----
@@ -380,7 +462,7 @@ export class GridView {
     const left = this.rowNumberWidth;
     const bodyW = this.bodyWidth();
     const bodyH = this.bodyHeight();
-    const rows = visibleRows(this.scrollY, bodyH, theme.rowHeight, table.rowCount);
+    const rows = visibleRows(this.scrollY, bodyH, theme.rowHeight, this.rows);
     const scrolled = visibleColumns(this.scrollOffsets, this.scrollX, this.scrollViewWidth());
     const scrollCols = { first: scrolled.first + this.frozen, last: scrolled.last + this.frozen };
     const frozenCols = { first: 0, last: this.frozen };
@@ -404,7 +486,7 @@ export class GridView {
     ctx.beginPath();
     ctx.rect(0, headerH, left, bodyH);
     ctx.clip();
-    const allColumns = range.colStart === 0 && range.colEnd === table.columns.length;
+    const allColumns = range.colStart === 0 && range.colEnd >= table.columns.length;
     for (let r = Math.max(rows.first, range.rowStart); r < Math.min(rows.last, range.rowEnd); r++) {
       ctx.fillStyle = allColumns ? c.headerSelected : c.selection;
       ctx.fillRect(0, this.rowTop(r), left, theme.rowHeight);
@@ -414,14 +496,16 @@ export class GridView {
     ctx.fillStyle = c.muted;
     ctx.textAlign = "right";
     for (let r = rows.first; r < rows.last; r++) {
-      ctx.fillText((r + 1).toLocaleString("ja-JP"), left - theme.cellPaddingX, this.rowTop(r) + theme.rowHeight / 2);
+      // 一番下の空の行は、番号の代わりに「+」
+      const label = r < table.rowCount ? (r + 1).toLocaleString("ja-JP") : "+";
+      ctx.fillText(label, left - theme.cellPaddingX, this.rowTop(r) + theme.rowHeight / 2);
     }
     ctx.restore();
 
     // 見出し（上に固定）：列名と型
     ctx.fillStyle = c.headerBackground;
     ctx.fillRect(0, 0, width, headerH);
-    const allRows = range.rowStart === 0 && range.rowEnd === table.rowCount;
+    const allRows = range.rowStart === 0 && range.rowEnd >= table.rowCount;
     this.drawHeaders(scrollCols, frozenRight, left + bodyW, range, allRows);
     if (this.frozen > 0) this.drawHeaders(frozenCols, left, frozenRight, range, allRows);
 
@@ -475,15 +559,18 @@ export class GridView {
     // セルの値
     ctx.font = theme.font;
     ctx.textBaseline = "middle";
+    // 一番下の空の行は値がない
+    const dataRows = { first: rows.first, last: Math.min(rows.last, table.rowCount) };
     for (let col = cols.first; col < cols.last; col++) {
-      const meta = table.columns[col]!;
+      const meta = table.columns[col];
+      if (!meta) continue; // 右端の空の列
       const x = this.columnX(col);
       const w = this.widths[col]!;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, headerH, w, bodyH);
       ctx.clip();
-      missing += this.drawColumnCells(meta, col, x, w, rows);
+      missing += this.drawColumnCells(meta, col, x, w, dataRows);
       ctx.restore();
     }
 
@@ -638,12 +725,20 @@ export class GridView {
     ctx.fillRect(clipLeft, 0, clipRight - clipLeft, headerH);
     ctx.textBaseline = "middle";
     for (let col = cols.first; col < cols.last; col++) {
-      const meta = table.columns[col]!;
+      const meta = table.columns[col];
       const x = this.columnX(col);
       const w = this.widths[col]!;
       if (col >= range.colStart && col < range.colEnd) {
         ctx.fillStyle = allRows ? c.headerSelected : c.selection;
         ctx.fillRect(x, 0, w, headerH);
+      }
+      if (!meta) {
+        // 右端の空の列は、名前の代わりに「+」
+        ctx.font = theme.headerFont;
+        ctx.fillStyle = c.muted;
+        ctx.textAlign = "left";
+        ctx.fillText("+", x + theme.cellPaddingX, headerH / 2);
+        continue;
       }
       const right = isRightAligned(meta.type);
       ctx.textAlign = right ? "right" : "left";
@@ -657,8 +752,11 @@ export class GridView {
       ctx.fillText(meta.name, textX, 16);
       ctx.font = theme.typeFont;
       ctx.fillStyle = c.muted;
-      const typeLabel =
-        meta.type === "currency" ? `${TYPE_LABELS.currency}（${CURRENCIES[meta.format.currency].symbol}）` : TYPE_LABELS[meta.type];
+      const typeLabel = table.undecided.includes(meta.id)
+        ? "自動"
+        : meta.type === "currency"
+          ? `${TYPE_LABELS.currency}（${CURRENCIES[meta.format.currency].symbol}）`
+          : TYPE_LABELS[meta.type];
       ctx.fillText(typeLabel, textX, 32);
       ctx.restore();
     }
@@ -715,7 +813,7 @@ export class GridView {
       return col < 0 ? { kind: "none" } : { kind: "header", col };
     }
     const row = Math.floor((y - headerH + this.scrollY) / theme.rowHeight);
-    if (row < 0 || row >= table.rowCount) return { kind: "none" };
+    if (row < 0 || row >= this.rows) return { kind: "none" };
     if (x < left) return { kind: "rowHeader", row };
     const col = this.columnAtX(x);
     return col < 0 ? { kind: "none" } : { kind: "cell", row, col };
@@ -744,9 +842,9 @@ export class GridView {
     const table = this.table;
     if (!table) return null;
     const headerH = theme.headerHeight;
-    const row = clamp(Math.floor((y - headerH + this.scrollY) / theme.rowHeight), 0, table.rowCount - 1);
+    const row = clamp(Math.floor((y - headerH + this.scrollY) / theme.rowHeight), 0, this.rows - 1);
     let col = this.columnAtX(Math.max(x, this.rowNumberWidth));
-    if (col < 0) col = table.columns.length - 1;
+    if (col < 0) col = this.cols - 1;
     return { row, col };
   }
 
@@ -793,34 +891,23 @@ export class GridView {
       return;
     }
     this.editor.focus();
-    const lastRow = table.rowCount - 1;
-    const lastCol = table.columns.length - 1;
+    this.selectHit(hit, event.shiftKey);
     switch (hit.kind) {
       case "resize":
         this.drag = { kind: "resize", col: hit.col, startX: x, startWidth: this.widths[hit.col]! };
         break;
       case "corner":
-        this.setSelection({ anchor: { row: 0, col: 0 }, focus: { row: lastRow, col: lastCol } });
         return;
       case "header": {
-        const next = event.shiftKey
-          ? { anchor: { row: 0, col: this.sel.anchor.col }, focus: { row: lastRow, col: hit.col } }
-          : { anchor: { row: 0, col: hit.col }, focus: { row: lastRow, col: hit.col } };
-        this.setSelection(next);
-        this.actions.headerClicked?.(hit.col);
+        if (hit.col < table.columns.length) this.actions.headerClicked?.(hit.col);
         this.drag = { kind: "columns" };
         break;
       }
       case "rowHeader": {
-        const next = event.shiftKey
-          ? { anchor: { row: this.sel.anchor.row, col: 0 }, focus: { row: hit.row, col: lastCol } }
-          : { anchor: { row: hit.row, col: 0 }, focus: { row: hit.row, col: lastCol } };
-        this.setSelection(next);
         this.drag = { kind: "rows" };
         break;
       }
       case "cell": {
-        this.setSelection(event.shiftKey ? extendTo(this.sel, hit) : single(hit.row, hit.col));
         if (!event.shiftKey && this.onCheckbox(hit, x)) {
           this.toggleBoolean(hit);
           return;
@@ -831,6 +918,68 @@ export class GridView {
     }
     this.canvas.setPointerCapture(event.pointerId);
   };
+
+  /** 押した場所に合わせて選ぶ（見出しなら列、行番号なら行、左上の角ならすべて） */
+  private selectHit(hit: Hit, extend: boolean): void {
+    const lastRow = this.lastDataRow();
+    const lastCol = this.lastDataCol();
+    switch (hit.kind) {
+      case "corner":
+        this.setSelection({ anchor: { row: 0, col: 0 }, focus: { row: lastRow, col: lastCol } });
+        return;
+      case "header":
+        this.setSelection(
+          extend
+            ? { anchor: { row: 0, col: this.sel.anchor.col }, focus: { row: lastRow, col: hit.col } }
+            : { anchor: { row: 0, col: hit.col }, focus: { row: lastRow, col: hit.col } },
+        );
+        return;
+      case "rowHeader":
+        this.setSelection(
+          extend
+            ? { anchor: { row: this.sel.anchor.row, col: 0 }, focus: { row: hit.row, col: lastCol } }
+            : { anchor: { row: hit.row, col: 0 }, focus: { row: hit.row, col: lastCol } },
+        );
+        return;
+      case "cell":
+        this.setSelection(extend ? extendTo(this.sel, hit) : single(hit.row, hit.col));
+        return;
+      default:
+        return;
+    }
+  }
+
+  private readonly onContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+    if (!this.table || this.drag) return;
+    const { x, y } = this.localPoint(event);
+    const hit = this.hitTest(x, y);
+    if (hit.kind !== "cell" && hit.kind !== "rowHeader" && hit.kind !== "header") return;
+    const open = () => {
+      // 選んだ範囲の外を押したら、押したところを選び直す（中なら範囲のまま）
+      const range = rangeOf(this.sel);
+      const inside =
+        hit.kind === "cell"
+          ? contains(range, hit.row, hit.col)
+          : hit.kind === "rowHeader"
+            ? hit.row >= range.rowStart && hit.row < range.rowEnd && range.colStart === 0
+            : hit.col >= range.colStart && hit.col < range.colEnd && range.rowStart === 0;
+      if (!inside) this.selectHit(hit, false);
+      this.editor.focus();
+      this.actions.contextMenu?.(hit.kind === "cell" ? "cell" : hit.kind === "rowHeader" ? "row" : "column", event.clientX, event.clientY);
+    };
+    if (this.editor.isEditing) void this.editor.commit("none").then((ok) => ok && open());
+    else open();
+  };
+
+  /** キーボード（メニューキー・Shift+F10）で、選んだセルのところにメニューを出す */
+  private openMenuAtActive(): void {
+    const rect = this.cellRect(this.sel.anchor.row, this.sel.anchor.col);
+    const box = this.canvas.getBoundingClientRect();
+    const x = box.left + (rect ? rect.x + rect.w / 2 : this.rowNumberWidth);
+    const y = box.top + (rect ? rect.y + rect.h : theme.headerHeight);
+    this.actions.contextMenu?.("cell", x, y);
+  }
 
   private onCheckbox(cell: Cell, x: number): boolean {
     const meta = this.table?.columns[cell.col];
@@ -896,8 +1045,8 @@ export class GridView {
           drag.kind === "cells"
             ? cell
             : drag.kind === "rows"
-              ? { row: cell.row, col: table.columns.length - 1 }
-              : { row: table.rowCount - 1, col: cell.col };
+              ? { row: cell.row, col: this.lastDataCol() }
+              : { row: this.lastDataRow(), col: cell.col };
         this.setSelection(extendTo(this.sel, focus));
         this.reveal(cell);
         return;
@@ -968,29 +1117,31 @@ export class GridView {
         return true;
       }
       if (k === "a") {
-        this.setSelection({ anchor: { row: 0, col: 0 }, focus: { row: table.rowCount - 1, col: table.columns.length - 1 } });
+        this.selectHit({ kind: "corner" }, false);
         return true;
       }
     }
-    const rows = table.rowCount;
-    const cols = table.columns.length;
+    if (key === "ContextMenu" || (key === "F10" && e.shiftKey)) {
+      this.openMenuAtActive();
+      return true;
+    }
     const page = Math.max(1, Math.floor(this.bodyHeight() / theme.rowHeight) - 1);
     const far = 1e9;
     switch (key) {
       case "ArrowDown":
-        this.moveSelection(mod ? far : 1, 0, e.shiftKey);
+        this.moveSelection(mod ? far : 1, 0, e.shiftKey, mod);
         return true;
       case "ArrowUp":
-        this.moveSelection(mod ? -far : -1, 0, e.shiftKey);
+        this.moveSelection(mod ? -far : -1, 0, e.shiftKey, mod);
         return true;
       case "ArrowRight":
-        this.moveSelection(0, mod ? far : 1, e.shiftKey);
+        this.moveSelection(0, mod ? far : 1, e.shiftKey, mod);
         return true;
       case "ArrowLeft":
-        this.moveSelection(0, mod ? -far : -1, e.shiftKey);
+        this.moveSelection(0, mod ? -far : -1, e.shiftKey, mod);
         return true;
       case "Tab":
-        this.moveSelection(0, e.shiftKey ? -1 : 1, false);
+        this.tabMove(e.shiftKey ? -1 : 1);
         return true;
       case "PageDown":
         this.moveSelection(page, 0, e.shiftKey);
@@ -999,14 +1150,14 @@ export class GridView {
         this.moveSelection(-page, 0, e.shiftKey);
         return true;
       case "Home":
-        this.moveSelection(mod ? -far : 0, -far, e.shiftKey);
+        this.moveSelection(mod ? -far : 0, -far, e.shiftKey, true);
         return true;
       case "End":
-        this.moveSelection(mod ? far : 0, far, e.shiftKey);
+        this.moveSelection(mod ? far : 0, far, e.shiftKey, true);
         return true;
       case "Delete":
       case "Backspace":
-        if (rows > 0 && cols > 0) this.actions.clearCells(table.id, rangeOf(this.sel));
+        this.actions.clearCells(table.id, rangeOf(this.sel));
         return true;
       case " ":
         if (table.columns[this.sel.anchor.col]?.type === "boolean" && !mod) {
@@ -1021,25 +1172,38 @@ export class GridView {
 
   private readonly editorHost = {
     activeRect: () => this.cellRect(this.sel.anchor.row, this.sel.anchor.col),
-    activeColumn: () => this.table?.columns[this.sel.anchor.col] ?? null,
+    activeColumn: () => {
+      const table = this.table;
+      if (!table) return null;
+      return table.columns[this.sel.anchor.col] ?? (this.sel.anchor.col === table.columns.length ? GHOST_META : null);
+    },
     revealActive: () => this.reveal(this.sel.anchor),
     loadText: async () => {
       const table = this.table;
       const meta = table?.columns[this.sel.anchor.col];
-      if (!table || !meta) return "";
+      // 空の行・列はいつも空
+      if (!table || !meta || this.sel.anchor.row >= table.rowCount) return "";
       return this.actions.getEditText(table.id, this.sel.anchor.row, meta.id);
     },
     commit: async (text: string, addChoice: boolean): Promise<CommitResult> => {
       const table = this.table;
       const { row, col } = this.sel.anchor;
-      const meta = table?.columns[col];
-      if (!table || !meta) return { ok: true };
-      const result = await this.actions.setCell(table.id, row, meta.id, text, addChoice);
+      if (!table || row > table.rowCount || col > table.columns.length) return { ok: true };
+      const meta = table.columns[col];
+      const result = await this.actions.setCell(table.id, row, meta?.id ?? null, text, addChoice);
       if (!result.ok) return result;
+      // 空の行・列に入力して表が広がったら、次の移動（Enter で下へ など）の前に広げておく
+      if (result.table && this.table?.id === result.table.id) this.setTable(result.table);
       this.patchCell(row, col, result.display);
       return { ok: true };
     },
     afterCommit: (move: AfterCommit) => {
+      if (move === "right" || move === "left") {
+        this.tabMove(move === "right" ? 1 : -1);
+        return;
+      }
+      if (move === "down" && this.returnFromTabRun()) return;
+      this.tabRun = null;
       const d: Record<AfterCommit, [number, number]> = { down: [1, 0], up: [-1, 0], right: [0, 1], left: [0, -1], none: [0, 0] };
       const [dr, dc] = d[move];
       if (dr !== 0 || dc !== 0) this.moveSelection(dr, dc, false);
@@ -1054,7 +1218,7 @@ export class GridView {
       this.actions.pasteCells(table.id, row, col, values);
       // 貼り付けた範囲を選ぶ（行が増えた分は、新しい表の情報が届いたときに収まる）
       const width = values.reduce((w, r) => Math.max(w, r.length), 0);
-      this.sel = { anchor: { row, col }, focus: { row: row + values.length - 1, col: Math.min(col + width - 1, table.columns.length - 1) } };
+      this.sel = { anchor: { row, col }, focus: { row: row + values.length - 1, col: col + width - 1 } };
       this.actions.selectionChanged?.(this.sel);
       this.invalidate();
     },

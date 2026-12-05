@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 3;
+export const ENGINE_PROTOCOL_VERSION = 4;
 
 export type TableInfo = {
   id: string;
@@ -14,6 +14,8 @@ export type TableInfo = {
   /** 左から何列を固定するか */
   frozenColumns: number;
   columns: ColumnMeta[];
+  /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
+  undecided: string[];
 };
 
 /** 操作のたびに返す、ワークブック全体の状態 */
@@ -70,7 +72,7 @@ export type EditResult =
 
 /** セルの入力の結果。成功したら、そのセルの表示用の文字列も返す（取り直しを待たずに描けるように） */
 export type SetCellResult =
-  | { ok: true; workbook: WorkbookInfo; display: string }
+  | { ok: true; workbook: WorkbookInfo; display: string; typeNotice: string | null }
   | { ok: false; message: string; notInChoices?: boolean };
 
 export type PasteResult = {
@@ -80,8 +82,9 @@ export type PasteResult = {
   rejected: number;
   firstError: string | null;
   rowsAdded: number;
-  /** 列が足りず貼り付けなかった列の数 */
-  skippedColumns: number;
+  columnsAdded: number;
+  /** 型を値から決めた列の知らせ（なければ null） */
+  typeNotice: string | null;
 };
 
 export type ColumnChanges = {
@@ -110,14 +113,16 @@ export type EngineRequestBody =
   | { type: "discardImport"; importId: string }
   | { type: "getRows"; tableId: string; start: number; count: number }
   | { type: "getEditText"; tableId: string; row: number; columnId: string }
-  | { type: "setCell"; tableId: string; row: number; columnId: string; input: string; addChoice?: boolean }
+  | { type: "createTable" }
+  /** row が行数と同じなら新しい行に、columnId が null なら右端の新しい列に入力する */
+  | { type: "setCell"; tableId: string; row: number; columnId: string | null; input: string; addChoice?: boolean }
   | { type: "pasteCells"; tableId: string; row: number; col: number; values: string[][] }
   | { type: "clearCells"; tableId: string; range: CellRange }
   | { type: "copyCells"; tableId: string; range: CellRange }
   | { type: "addRows"; tableId: string; at: number; count: number }
   | { type: "deleteRows"; tableId: string; start: number; end: number }
-  | { type: "addColumn"; tableId: string; at: number; columnType: ColumnType }
-  | { type: "deleteColumn"; tableId: string; columnId: string }
+  | { type: "addColumns"; tableId: string; at: number; count: number }
+  | { type: "deleteColumns"; tableId: string; columnIds: string[] }
   | { type: "updateColumn"; tableId: string; columnId: string; changes: ColumnChanges }
   | { type: "countChoiceUse"; tableId: string; columnId: string; optionId: number }
   | { type: "previewTypeChange"; tableId: string; columnId: string; columnType: ColumnType }
@@ -132,7 +137,8 @@ export type EngineRequest = EngineRequestBody & { id: number };
 
 export type EngineResultMap = {
   ping: { protocolVersion: number };
-  open: { workbook: WorkbookInfo; restoredMs: number | null; warning: string | null };
+  /** activeTableId：起動したときに出す空の表 */
+  open: { workbook: WorkbookInfo; activeTableId: string | null; restoredMs: number | null; warning: string | null };
   previewCsv: CsvPreview;
   importCsv: ImportResult;
   commitImport: { tableId: string; workbook: WorkbookInfo };
@@ -140,14 +146,15 @@ export type EngineResultMap = {
   /** columns[列][行]。表示用の文字列で、空値は空文字 */
   getRows: { start: number; columns: string[][] };
   getEditText: { text: string };
+  createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;
   pasteCells: PasteResult;
   clearCells: { workbook: WorkbookInfo };
   copyCells: { text: string };
   addRows: { workbook: WorkbookInfo };
   deleteRows: { workbook: WorkbookInfo };
-  addColumn: { columnId: string; workbook: WorkbookInfo };
-  deleteColumn: { workbook: WorkbookInfo };
+  addColumns: { columnIds: string[]; workbook: WorkbookInfo };
+  deleteColumns: EditResult;
   updateColumn: EditResult;
   countChoiceUse: { count: number };
   previewTypeChange: TypeChangePreview;

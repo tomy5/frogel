@@ -72,7 +72,15 @@ export type ColumnMeta = {
   options: ChoiceOption[];
   /** 列幅（px） */
   width: number;
+  /**
+   * 型を入力した値から決める列（新しく作った列）。列が空のあいだは、最初に入った値で型を決め直す。
+   * 利用者が型を選んだら false にする。CSV から読み込んだ列は読み込むときに型を確かめているので持たない
+   */
+  autoType?: boolean;
 };
+
+/** 1つのテーブルに持てる列の数の上限 */
+export const MAX_COLUMNS = 1000;
 
 export function defaultWidth(type: ColumnType): number {
   return type === "text" ? 160 : 120;

@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import { HEADER_HEIGHT, SMALL_CSV, cellCenter, cellText, clickCell, importCsv, openApp, selection, waitForGridDrawn } from "./helpers";
+
+// 新しく作る列の幅と、右端の空の列の幅はどちらも 120
+const W = [120, 120, 120, 120];
+
+async function rightClick(page: Page, x: number, y: number) {
+  await page.mouse.click(x, y, { button: "right" });
+}
+
+test.beforeEach(async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
+});
+
+test("最初に入れた値で列の型が決まり、一番下の空の行に続けて入力できる", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("1200");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("1,200");
+  await expect(page.getByTestId("notice")).toHaveText("「列1」を数値の列にしました（型は「列の設定」で変えられます）");
+
+  // Enter で一番下の空の行へ移り、そのまま入力すると行が増える
+  expect((await selection(page)).anchor).toEqual({ row: 1, col: 0 });
+  await page.keyboard.type("300");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 1列");
+  await expect.poll(() => cellText(page, 1, 0)).toBe("300");
+  expect((await selection(page)).anchor).toEqual({ row: 2, col: 0 });
+
+  // 型が決まった列には、型に合わない値は入らない
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("千円");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("数値として読めません：「千円」");
+});
+
+test("右端の空の列に入力すると列が増え、元に戻すと消える", async ({ page }) => {
+  await clickCell(page, 0, 1, W);
+  await page.keyboard.type("2026/12/06");
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("2026/12/06");
+  await expect(page.getByTestId("notice")).toContainText("「列2」を日付の列にしました");
+  expect((await selection(page)).anchor).toEqual({ row: 0, col: 2 });
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
+});
+
+test("確定を待たずに続けて打っても、文字や Enter を落とさない。Tab のあとの Enter は次の行の始めの列へ", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  // 待たずに打つ（前のセルの確定の返事が届く前に、次のキーが届く）
+  for (const [text, key] of [["10", "Tab"], ["20", "Enter"], ["30", "Tab"], ["40", "Enter"]] as const) {
+    await page.keyboard.type(text);
+    await page.keyboard.press(key);
+  }
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
+  for (const [r, c, v] of [[0, 0, "10"], [0, 1, "20"], [1, 0, "30"], [1, 1, "40"]] as const) {
+    await expect.poll(() => cellText(page, r, c)).toBe(v);
+  }
+});
+
+test("表より大きい範囲を貼り付けると、行と列が増えて型も決まる", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("りんご\t100\nみかん\t200\nぶどう\t300"));
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(page.getByTestId("table-size")).toHaveText("3行 × 2列");
+  await expect(page.getByTestId("notice")).toContainText("2列の型を値から決めました（列1：テキスト、列2：数値）");
+  await expect.poll(() => cellText(page, 2, 1)).toBe("300");
+});
+
+test("右クリックのメニューで行や列を足したり消したりする", async ({ page }) => {
+  // 2行2列にしておく
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("A");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("B");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
+
+  // セルの上で：下に行を挿入
+  const cell = await cellCenter(page, 0, 0, W);
+  await rightClick(page, cell.x, cell.y);
+  const menu = page.getByRole("menu", { name: "セルのメニュー" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "行を削除" })).toBeEnabled();
+  await menu.getByRole("menuitem", { name: "下に行を挿入" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
+  expect((await selection(page)).anchor.row).toBe(1);
+
+  // 列の見出しの上で：左に列を挿入して、その列を削除
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await rightClick(page, box.x + 48 + 120 + 60, box.y + HEADER_HEIGHT / 2);
+  const columnMenu = page.getByRole("menu", { name: "列のメニュー" });
+  await columnMenu.getByRole("menuitem", { name: "左に列を挿入" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 3列");
+  await rightClick(page, box.x + 48 + 120 + 60, box.y + HEADER_HEIGHT / 2);
+  await columnMenu.getByRole("menuitem", { name: "列を削除" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("B");
+
+  // 行番号の上で：行を削除
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 28 + 14);
+  await page.getByRole("menu", { name: "行のメニュー" }).getByRole("menuitem", { name: "行を削除" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
+
+  // 一番下の空の行には消す行がない。Esc で閉じる
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 28 + 14);
+  const rowMenu = page.getByRole("menu", { name: "行のメニュー" });
+  await expect(rowMenu.getByRole("menuitem", { name: "行を削除" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(rowMenu).toBeHidden();
+});
+
+test("すべての列は消せず、理由と代わりの方法を出す", async ({ page }) => {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await rightClick(page, box.x + 48 + 60, box.y + HEADER_HEIGHT / 2);
+  await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "列を削除" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "すべての列は削除できません。テーブルごと消すときは「テーブルを削除」を使ってください",
+  );
+});
+
+test("「新しいテーブル」で空の表を足す", async ({ page }) => {
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
+  await waitForGridDrawn(page);
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
+});
+
+test("CSV を読み込むと使っていない空の表を置き換え、開き直すといつも空の表を出す", async ({ page }) => {
+  const list = page.getByRole("navigation", { name: "テーブル" }).getByRole("button");
+  await importCsv(page, SMALL_CSV);
+  await expect(list).toHaveText([/sales-small/]);
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+
+  await page.reload();
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
+  await expect(list).toHaveText([/sales-small/, /テーブル1/]);
+
+  // 空の表は開き直しても増えない
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+  await page.reload();
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(list).toHaveText([/sales-small/, /テーブル1/]);
+});
