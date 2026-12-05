@@ -108,7 +108,8 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await title.press("Enter");
   await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "テーブルを削除" }).click();
+  await page.getByRole("button", { name: /12月の売上\s*5行/ }).click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "テーブルを削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page.getByRole("button", { name: /12月の売上/ })).toBeHidden();
   await page.getByRole("button", { name: "元に戻す" }).click();

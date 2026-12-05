@@ -132,7 +132,7 @@ test("すべての列は消せず、理由と代わりの方法を出す", async
   await rightClick(page, box.x + 48 + 60, box.y + HEADER_HEIGHT / 2);
   await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "列を削除" }).click();
   await expect(page.getByRole("alert")).toContainText(
-    "すべての列は削除できません。テーブルごと消すときは「テーブルを削除」を使ってください",
+    "すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください",
   );
 });
 

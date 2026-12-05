@@ -555,7 +555,7 @@ export class Workbook {
     const targets = [...new Set(columnIds)].map((id) => this.column(table, id)).sort((a, b) => a.index - b.index);
     if (targets.length === 0) return;
     if (targets.length >= table.columns.length) {
-      throw new EditError("すべての列は削除できません。テーブルごと消すときは「テーブルを削除」を使ってください");
+      throw new EditError("すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください");
     }
     const frozenBefore = table.frozenColumns;
     const frozenAfter = frozenBefore - targets.filter((t) => t.index < frozenBefore).length;
