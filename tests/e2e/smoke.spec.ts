@@ -26,3 +26,24 @@ test("タブのアイコン（水たまりに飛び込むカエル）が読め�
   const touch = await request.get((await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"))!);
   expect(touch.ok()).toBe(true);
 });
+
+test("ボタンは上のリボンに、まとまりごとに並ぶ", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
+  const groups: Record<string, string[]> = {
+    ブック: ["開く", "新しいブック", "保存", "ファイルに保存"],
+    編集: ["元に戻す", "やり直す"],
+    行: ["行を追加", "行を削除"],
+    列: ["列を追加", "列の設定"],
+  };
+  for (const [group, buttons] of Object.entries(groups)) {
+    await expect(ribbon.getByRole("group", { name: group }).getByRole("button")).toHaveText(buttons);
+  }
+  // 「列の設定」は押すたびに開け閉めする
+  const settings = ribbon.getByRole("button", { name: "列の設定" });
+  await settings.click();
+  await expect(settings).toHaveAttribute("aria-pressed", "true");
+  await settings.click();
+  await expect(settings).toHaveAttribute("aria-pressed", "false");
+});
