@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook, activeTable } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook, activeTable, downloadAs, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -10,32 +10,27 @@ test.beforeEach(async ({ page }) => {
 
 /** 「開く」→「ファイルから開く…」でファイルを選ぶ */
 async function openFromFile(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await (await ribbonButton(page, "開く")).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await (await chooser).setFiles(file);
 }
 
-test("「ファイルに保存」で .sheetless をダウンロードし、「開く」からそのファイルを開ける", async ({ page }) => {
+test("「ダウンロード」で .sheetless をダウンロードし、「開く」からそのファイルを開ける", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
   await saveBook(page, "12月の売上");
 
-  // 形式を選ぶ画面が出る。最初は Sheetless のファイルが選ばれている
-  await page.getByRole("button", { name: "ファイルに保存" }).click();
-  const formatDialog = page.getByRole("dialog", { name: "ファイルに保存" });
-  await expect(formatDialog.getByRole("radio", { name: /^Sheetless のファイル（12月の売上\.sheetless）/ })).toBeChecked();
-  const downloading = page.waitForEvent("download");
-  await formatDialog.getByRole("button", { name: "保存", exact: true }).click();
-  const download = await downloading;
+  // マウスを当てると形式のメニューが出る
+  const download = await downloadAs(page, "Sheetless");
   expect(download.suggestedFilename()).toBe("12月の売上.sheetless");
-  await expect(page.getByTestId("notice")).toHaveText("「12月の売上.sheetless」に保存しました（ダウンロード）");
+  await expect(page.getByTestId("notice")).toHaveText("「12月の売上.sheetless」をダウンロードしました");
   const saved = await download.path();
 
   // 新しいブックにしてから、保存したファイルを開く
-  await page.getByRole("button", { name: "新規", exact: true }).click();
+  await (await ribbonButton(page, "新規")).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openFromFile(page, { name: "12月の売上.sheetless", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる。ブラウザの中にはまだ保存していない
@@ -46,21 +41,16 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 0, 3)).toBe("9,600");
   // 開いただけなので、元に戻す操作はない
-  await expect(page.getByRole("button", { name: "元に戻す" })).toBeDisabled();
+  await expect((await ribbonButton(page, "元に戻す"))).toBeDisabled();
 });
 
-test("「ファイルに保存」で CSV を選ぶと、開いているテーブルだけを元の値で書き出す。読み込み直すと同じ値に戻る", async ({ page }) => {
+test("「ダウンロード」で CSV を選ぶと、開いているテーブルだけを元の値で書き出す。読み込み直すと同じ値に戻る", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
-  await page.getByRole("button", { name: "ファイルに保存" }).click();
-  const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
-  const csvOption = dialog.getByRole("radio", { name: /^CSV（sales-small\.csv）/ });
-  await expect(dialog).toContainText("開いているテーブル「sales-small」だけを、値だけで保存します");
-  await csvOption.check();
-  const downloading = page.waitForEvent("download");
-  await dialog.getByRole("button", { name: "保存", exact: true }).click();
-  const download = await downloading;
+  await (await ribbonButton(page, "ダウンロード")).hover();
+  await expect(page.getByRole("menu", { name: "ダウンロードする形式" })).toContainText("開いているテーブル「sales-small」の値だけを、カンマ区切りで");
+  const download = await downloadAs(page, "CSV");
   expect(download.suggestedFilename()).toBe("sales-small.csv");
-  await expect(page.getByTestId("notice")).toHaveText("「sales-small.csv」に保存しました（ダウンロード）");
+  await expect(page.getByTestId("notice")).toHaveText("「sales-small.csv」をダウンロードしました");
 
   const bytes = readFileSync(await download.path());
   // BOM 付き UTF-8・CRLF。金額は桁区切りなしの元の値
@@ -80,14 +70,49 @@ test("「ファイルに保存」で CSV を選ぶと、開いているテーブ
   await expect.poll(() => cellText(page, 0, 3)).toBe("9,600");
 });
 
-test("「ファイルに保存」の形式選びは、キャンセルできる", async ({ page }) => {
-  await page.getByRole("button", { name: "ファイルに保存" }).click();
-  const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
-  await dialog.getByRole("button", { name: "キャンセル" }).click();
-  await expect(dialog).toBeHidden();
-  await page.getByRole("button", { name: "ファイルに保存" }).click();
+test("「ダウンロード」にフォーカスを移すとメニューが出て、キーボードで TSV を選べる。Esc でボタンへ戻る", async ({ page }) => {
+  await importCsv(page, SMALL_CSV);
+  const button = await ribbonButton(page, "ダウンロード");
+  const menu = page.getByRole("menu", { name: "ダウンロードする形式" });
+  await button.focus();
+  await expect(menu).toBeVisible();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Sheetless 形式（\.sheetless）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
+
+  // ↓ でメニューへ。Esc でボタンへ戻り、メニューは閉じる
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // ↓↓↓ で TSV、Enter でダウンロード
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: /^TSV/ })).toBeFocused();
+  const downloading = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("sales-small.tsv");
+  await expect(menu).toBeHidden();
+  const text = readFileSync(await download.path()).subarray(3).toString("utf-8");
+  expect(text.split("\r\n")[0]).toBe(readFileSync(SMALL_CSV, "utf-8").split(/\r?\n/)[0]!.replaceAll(",", "\t"));
+  expect(text).toContain("\t9600\r\n");
+
+  // ダウンロードした TSV は「開く」から開き直せる
+  await openFromFile(page, { name: "戻し.tsv", mimeType: "text/tab-separated-values", buffer: readFileSync(await download.path()) });
+  await expect(page.getByTestId("book-name")).toHaveText("戻し");
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600");
+
+  // フォーカスを外すと閉じる。⌥⌘S（Ctrl+Alt+S）でも開いて最初の項目へ移る
+  await page.getByRole("tab", { name: "ホーム" }).click();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyS");
+  await expect(page.getByRole("tab", { name: "ファイル" })).toHaveAttribute("aria-selected", "true");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
 });
 
 test("「開く」から CSV を選ぶと新しいブックとして開く。今のブックの変更は先に聞く", async ({ page }) => {
@@ -107,14 +132,14 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
   await expect(page.getByTestId("save-status")).toBeEmpty();
 
   // 保存したブックは「開く」の一覧に残っている
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await (await ribbonButton(page, "開く")).click();
   await expect(page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^メモ帳/ })).toBeVisible();
 });
 
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {
   await openFromFile(page, { name: "メモ.txt.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
   await expect(page.getByRole("alert")).toContainText(
-    "「メモ.txt.docx」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください",
+    "「メモ.txt.docx」は開けません。Sheetless のファイル（.sheetless）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
   );
 
   await openFromFile(page, { name: "壊れた.sheetless", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });

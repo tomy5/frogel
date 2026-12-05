@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CsvSyntaxError, CsvTokenizer } from "./csvTokenizer";
+import { CsvSyntaxError, CsvTokenizer, type Delimiter } from "./csvTokenizer";
 
 /** 直前の tokenize で、各行が空行と知らされたか */
 let blanks: boolean[] = [];
 
 /** テスト用：行の配列に組み立てる（本番のコードは行の配列を作らない） */
-function tokenize(chunks: string[]): string[][] {
+function tokenize(chunks: string[], delimiter: Delimiter = ","): string[][] {
   blanks = [];
   const rows: string[][] = [];
   let row: string[] = [];
@@ -19,21 +19,28 @@ function tokenize(chunks: string[]): string[][] {
       rows.push(row);
       row = [];
     },
-  });
+  }, delimiter);
   for (const c of chunks) t.push(c);
   t.end();
   return rows;
 }
 
 /** 文字列をあらゆる位置で2つに分けても、同じ結果になることを確かめる */
-function expectAllSplits(input: string, expected: string[][]): void {
-  expect(tokenize([input])).toEqual(expected);
+function expectAllSplits(input: string, expected: string[][], delimiter: Delimiter = ","): void {
+  expect(tokenize([input], delimiter)).toEqual(expected);
   for (let k = 0; k <= input.length; k++) {
-    expect(tokenize([input.slice(0, k), input.slice(k)]), `分割位置 ${k}`).toEqual(expected);
+    expect(tokenize([input.slice(0, k), input.slice(k)], delimiter), `分割位置 ${k}`).toEqual(expected);
   }
 }
 
 describe("CsvTokenizer", () => {
+  it("TSV はタブで区切り、カンマは値の一部。引用符で囲んだタブ・改行も読める。終わりのタブは空の項目", () => {
+    expectAllSplits('a\tb,c\t"x\ty"\r\n1\t"2\n3"\t\r\n', [
+      ["a", "b,c", "x\ty"],
+      ["1", "2\n3", ""],
+    ], "\t");
+  });
+
   it("カンマと改行で区切る", () => {
     expectAllSplits("a,b,c\n1,2,3\n", [
       ["a", "b", "c"],

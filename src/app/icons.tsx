@@ -43,7 +43,7 @@ export const NewBookIcon = (p: Props) => (
   </Icon>
 );
 
-/** ファイルに保存：下向きの矢印（ダウンロード） */
+/** ダウンロード：下向きの矢印 */
 export const DownloadIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M12 4v11" />
@@ -154,5 +154,87 @@ export const SearchIcon = (p: Props) => (
   <Icon {...p}>
     <circle cx="11" cy="11" r="6" />
     <path d="M20 20l-4.5-4.5" />
+  </Icon>
+);
+
+/** 上に行を追加：プラスと、その下の横の線（行） */
+export const AddRowAboveIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 4v6M9 7h6" />
+    <rect x="3" y="14" width="18" height="6" rx="1" />
+  </Icon>
+);
+
+/** 左に列を追加：プラスと、その右の縦の線（列） */
+export const AddColumnLeftIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 9v6M4 12h6" />
+    <rect x="14" y="3" width="6" height="18" rx="1" />
+  </Icon>
+);
+
+/** 列を削除：縦の線（列）とバツ */
+export const DeleteColumnIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="4" y="3" width="6" height="18" rx="1" />
+    <path d="M14.5 9.5l5 5M19.5 9.5l-5 5" />
+  </Icon>
+);
+
+/** 新しいテーブル：表とプラス */
+export const NewTableIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6" />
+    <path d="M3 9h18M9 4v16" />
+    <path d="M18 15v6M15 18h6" />
+  </Icon>
+);
+
+/** 切り取り：はさみ */
+export const CutIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="18" cy="18" r="3" />
+    <path d="M8.5 16L18 3M15.5 16L6 3" />
+  </Icon>
+);
+
+/** コピー：重なった2枚の紙 */
+export const CopyIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </Icon>
+);
+
+/** 貼り付け：クリップボード */
+export const PasteIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M9 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3" />
+    <rect x="9" y="2" width="6" height="4" rx="1" />
+  </Icon>
+);
+
+/** 拡大：プラスの虫めがね */
+export const ZoomInIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M21 21l-5-5M11 8v6M8 11h6" />
+  </Icon>
+);
+
+/** 縮小：マイナスの虫めがね */
+export const ZoomOutIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M21 21l-5-5M8 11h6" />
+  </Icon>
+);
+
+/** 100%：四角の中の 1:1 */
+export const ZoomResetIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M7 10l1.5-1v6M16 10l1.5-1v6M12 10.5v.01M12 13.5v.01" />
   </Icon>
 );

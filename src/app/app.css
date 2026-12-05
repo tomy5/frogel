@@ -40,14 +40,59 @@ body,
 
 /* ---- リボン（Excel のように、アイコンと名前のボタンをまとまりごとに並べる） ---- */
 
-.ribbon {
+/* リボンのタブ（ファイル・ホーム・挿入・表示）。選んだタブは下のボタンの欄とつながって見えるようにする */
+.ribbon-tabs {
   display: flex;
-  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.ribbon-tab {
+  position: relative;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: #57606a;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ribbon-tab:hover {
+  color: #1f2328;
+  background: #eaeef2;
+}
+
+.ribbon-tab.active {
+  /* 下の欄の上の線を隠して、欄とつなげる */
+  z-index: 1;
+  margin-bottom: -1px;
+  border-color: #d8dee4;
+  background: #f6f8fa;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.ribbon-tab:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+}
+
+.ribbon {
   padding: 4px 8px 2px;
   background: #f6f8fa;
   border-top: 1px solid #d8dee4;
   /* 画面が狭いときは、ボタンを折り返さず横にスクロールする */
   overflow-x: auto;
+}
+
+/* タブを切り替えても高さを変えない（下の表が上下に動かないように） */
+.ribbon-toolbar {
+  display: flex;
+  align-items: stretch;
+  min-height: 74px;
 }
 
 .ribbon-group {
@@ -961,59 +1006,6 @@ input:focus-visible {
   flex: 1;
 }
 
-/* 「ファイルに保存」の形式の選択 */
-.format-options {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.format-options legend {
-  margin-bottom: 8px;
-  padding: 0;
-}
-
-.format-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.format-option.selected {
-  border-color: #1d4ed8;
-  background: #f0f5ff;
-}
-
-.format-option.disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.format-option input {
-  margin: 3px 0 0;
-  accent-color: #1d4ed8;
-}
-
-.format-title {
-  display: block;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.format-detail {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: #57606a;
-}
-
 .book-name-input {
   width: 100%;
   padding: 9px 11px;
@@ -1146,4 +1138,64 @@ input:focus-visible {
 
 .table-item-input.active {
   font-weight: 600;
+}
+
+/* ---- リボンのボタンから出すメニュー（「ダウンロード」の形式） ---- */
+
+.ribbon-menu {
+  display: flex;
+}
+
+/* リボンは横にスクロールするので、画面に対する位置（DownloadMenu が left・top を付ける）で出す */
+.ribbon-dropdown {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  padding: 4px;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+}
+
+.dropdown-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dropdown-item:hover:not(:disabled),
+.dropdown-item:focus-visible {
+  outline: none;
+  background: #ddf4ff;
+}
+
+.dropdown-item:disabled {
+  color: #8c959f;
+  cursor: default;
+}
+
+.dropdown-title {
+  font-weight: 600;
+}
+
+.dropdown-detail {
+  max-width: 340px;
+  color: #656d76;
+  font-size: 12px;
+}
+
+.dropdown-item:disabled .dropdown-detail {
+  color: #8c959f;
 }

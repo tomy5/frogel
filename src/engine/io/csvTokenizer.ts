@@ -1,4 +1,4 @@
-// CSV の字句解析（RFC 4180 準拠＋よくある崩れへの寛容さ）。
+// CSV・TSV の字句解析（RFC 4180 準拠＋よくある崩れへの寛容さ）。区切り文字はカンマかタブ。
 // 文字列を分割して受け取り、項目ごとに sink を呼ぶ。行の配列は作らない。
 // 引用符のない項目と、"" を含まない引用符付きの項目は、元の文字列の範囲（start, end）で渡し、
 // 部分文字列を作るかどうかは受け取る側に任せる。
@@ -21,7 +21,8 @@ export class CsvSyntaxError extends Error {
 }
 
 const QUOTE = 0x22;
-const COMMA = 0x2c;
+/** 区切り文字。CSV はカンマ、TSV はタブ */
+export type Delimiter = "," | "\t";
 const CR = 0x0d;
 const LF = 0x0a;
 
@@ -31,12 +32,19 @@ export class CsvTokenizer {
   private record = 0;
   /** 直前のチャンクが CR で終わったので、次のチャンク先頭の LF を読み飛ばす */
   private skipLeadingLf = false;
-  /** 直前のチャンクがカンマで終わり、次の項目がまだ始まっていない */
+  /** 直前のチャンクが区切り文字で終わり、次の項目がまだ始まっていない */
   private afterComma = false;
   /** 今の行に、引用符付きの項目か空でない項目があったか */
   private rowHasContent = false;
 
-  constructor(private readonly sink: CsvSink) {}
+  private readonly sep: number;
+
+  constructor(
+    private readonly sink: CsvSink,
+    delimiter: Delimiter = ",",
+  ) {
+    this.sep = delimiter.charCodeAt(0);
+  }
 
   push(chunk: string): void {
     this.parse(this.leftover + chunk, false);
@@ -56,6 +64,7 @@ export class CsvTokenizer {
 
   private parse(buf: string, eof: boolean): void {
     const n = buf.length;
+    const SEP = this.sep;
     let i = 0;
     if (this.skipLeadingLf) {
       if (n === 0 && !eof) return;
@@ -109,7 +118,7 @@ export class CsvTokenizer {
         i = close + 1;
         if (i < n) {
           const c = buf.charCodeAt(i);
-          if (c !== COMMA && c !== CR && c !== LF) {
+          if (c !== SEP && c !== CR && c !== LF) {
             throw new CsvSyntaxError("引用符で囲んだ値のあとに、区切りのない文字があります", this.record);
           }
         }
@@ -117,7 +126,7 @@ export class CsvTokenizer {
         let j = i;
         while (j < n) {
           const c = buf.charCodeAt(j);
-          if (c === COMMA || c === CR || c === LF) break;
+          if (c === SEP || c === CR || c === LF) break;
           j++;
         }
         if (j === n && !eof) {
@@ -135,7 +144,7 @@ export class CsvTokenizer {
         break;
       }
       const c = buf.charCodeAt(i);
-      if (c === COMMA) {
+      if (c === SEP) {
         this.col++;
         i++;
         if (i >= n) {

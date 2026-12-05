@@ -38,6 +38,18 @@ test("CSV をドラッグ＆ドロップすると、そのファイルを新し�
   await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
 });
 
+test("TSV（.tsv）はタブ区切りで開く。.txt でもタブ区切りなら見分ける", async ({ page }) => {
+  await openApp(page);
+  await importCsv(page, { name: "顧客.tsv", mimeType: "text/tab-separated-values", buffer: Buffer.from("顧客\t住所\tメモ\nA社\t東京\t1,200\nB社\t大阪\ta,b\n") });
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 3列");
+  await expect.poll(() => cellText(page, 1, 2)).toBe("a,b");
+  expect(await cellText(page, 0, 1)).toBe("東京");
+
+  await importCsv(page, { name: "メモ.txt", mimeType: "text/plain", buffer: Buffer.from("名前\t数\nりんご\t3\n") });
+  await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("3");
+});
+
 test("Shift_JIS のCSVも開ける", async ({ page }) => {
   await openApp(page);
   // "名前,値\r\n東京,1\r\n" を Shift_JIS で表したもの
@@ -63,7 +75,7 @@ test("CSV・Sheetless 以外のファイルは、ドロップしても開かず�
   await openApp(page);
   await dropFile(page, { name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(page.getByRole("alert")).toContainText(
-    "「memo.pdf」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください",
+    "「memo.pdf」は開けません。Sheetless のファイル（.sheetless）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
   );
 });
 

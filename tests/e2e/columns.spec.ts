@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn, activeTable } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn, activeTable, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -29,7 +29,7 @@ test("見出しを押すと列の設定が開き、列名を変えられる", as
 
   await name.fill("拠点");
   await name.press("Enter");
-  await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /列の設定の変更/);
+  await expect((await ribbonButton(page, "元に戻す"))).toHaveAttribute("title", /列の設定の変更/);
   await panel.getByRole("button", { name: "列の設定を閉じる" }).click();
   await expect(panel).toBeHidden();
 });
@@ -80,7 +80,7 @@ test("選択肢を足し、使われている選択肢は確かめてから消�
 
 test("列の追加・固定・削除", async ({ page }) => {
   await clickCell(page, 0, 0, W);
-  await page.getByRole("button", { name: "列を追加" }).click();
+  await (await ribbonButton(page, "右に列を追加")).click();
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 5列");
   const panel = page.getByRole("complementary", { name: "列の設定" });
   await expect(panel.getByRole("textbox", { name: "列名" })).toHaveValue("列5");
@@ -116,7 +116,7 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "テーブルを削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page.getByRole("button", { name: /12月の売上/ })).toBeHidden();
-  await page.getByRole("button", { name: "元に戻す" }).click();
+  await (await ribbonButton(page, "元に戻す")).click();
   await expect(page.getByRole("button", { name: /12月の売上$/ })).toBeVisible();
 });
 

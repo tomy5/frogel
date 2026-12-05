@@ -22,7 +22,7 @@ describe("matchesShortcut", () => {
   it("修飾キーが多くても少なくても合わない", () => {
     expect(matchesShortcut(key("KeyS", { meta: true, shift: true }), SHORTCUTS.save, true)).toBe(false);
     expect(matchesShortcut(key("KeyS", { meta: true, shift: true }), SHORTCUTS.saveAs, true)).toBe(true);
-    expect(matchesShortcut(key("KeyS", { meta: true, alt: true }), SHORTCUTS.saveFile, true)).toBe(true);
+    expect(matchesShortcut(key("KeyS", { meta: true, alt: true }), SHORTCUTS.download, true)).toBe(true);
     expect(matchesShortcut(key("KeyG", { meta: true }), SHORTCUTS.addRows, true)).toBe(false);
   });
 

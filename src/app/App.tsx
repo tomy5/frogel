@@ -1,20 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   AddColumnIcon,
+  AddColumnLeftIcon,
+  AddRowAboveIcon,
   AddRowIcon,
   CloseIcon,
+  CopyIcon,
+  CutIcon,
+  DeleteColumnIcon,
   ColumnSettingsIcon,
   DeleteRowIcon,
   DownloadIcon,
   MinusIcon,
   NewBookIcon,
+  NewTableIcon,
   OpenIcon,
+  PasteIcon,
   PlusIcon,
   RedoIcon,
   SaveAsIcon,
   SaveIcon,
   SearchIcon,
   UndoIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+  ZoomResetIcon,
 } from "./icons";
 import type { BookInfo, CellRange, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
@@ -27,7 +37,8 @@ import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { CommandPalette, type Command } from "./CommandPalette";
 import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
-import { OpenBookDialog, SaveAsDialog, SaveFileDialog, UnsavedDialog, type FileFormatChoice } from "./BookDialogs";
+import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
+import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -50,8 +61,9 @@ const SAVE_LABELS: Record<SaveStatus, string> = {
   unavailable: "保存されません",
 };
 
+/** CSV・TSV（区切りは計算エンジンがファイル名と中身から決める） */
 function isCsvFile(file: File): boolean {
-  return /\.(csv|txt)$/i.test(file.name) || file.type === "text/csv";
+  return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
 }
 
 /** 専用ファイル（.sheetless） */
@@ -138,6 +150,7 @@ export function App() {
   /** 左の一覧で名前を変えているテーブル */
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingBook, setRenamingBook] = useState(false);
+  const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
@@ -147,15 +160,15 @@ export function App() {
   /** 新しいブックを初めて保存するときの名前の入力 */
   /** 名前を聞く画面。asNew は「名前を付けて保存」（保存してあるブックでも、別の名前の新しいブックとして保存する） */
   const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void; asNew: boolean } | null>(null);
-  /** 「ファイルに保存」で形式を選ぶ画面 */
-  const [fileDialog, setFileDialog] = useState(false);
+  /** 「ダウンロード」のメニューを開く（ショートカットキーから。リボンのファイルのタブに切り替えてから開く） */
+  const [downloadOpen, setDownloadOpen] = useState(false);
   /** 操作を探す画面（コマンドパレット） */
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
-  /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV） */
+  /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV・TSV） */
   const openFileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -490,34 +503,34 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [showBookList, status.kind, busy]);
 
-  /** 今のブックを専用ファイルに保存する（ダウンロード）。ブラウザの中への保存とは別 */
-  /** 選んだ形式でファイルを作り、ダウンロードする。CSV は開いているテーブルだけ */
+  /** 選んだ形式でファイルを作り、ダウンロードする。CSV・TSV は開いているテーブルだけ */
   const saveToFile = useCallback(
-    async (format: FileFormatChoice) => {
+    async (format: DownloadFormat) => {
       if (!engine) return;
       if (grid.current && !(await grid.current.commitEdit())) {
-        setError("入力中のセルの値が型に合わないため、ファイルに保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+        setError("入力中のセルの値が型に合わないため、ダウンロードしていません。値を直すか、Esc で入力を取り消してからダウンロードしてください");
         return;
       }
       const tableId = activeId;
-      if (format === "csv" && !tableId) {
-        setError("CSV にするテーブルがありません。左の一覧でテーブルを選んでください");
+      const table = format !== "sheetless";
+      if (table && !tableId) {
+        setError(`${format.toUpperCase()} にするテーブルがありません。左の一覧でテーブルを選んでください`);
         return;
       }
-      const label = format === "csv" ? "CSV を作っています…" : "ファイルを作っています（圧縮しています）…";
+      const label = table ? `${format.toUpperCase()} を作っています…` : "ファイルを作っています（圧縮しています）…";
       setBusy({ label, loaded: 0, total: 0 });
       try {
         const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
         const r =
-          format === "csv" && tableId
-            ? await engine.request({ type: "exportCsv", tableId }, onProgress)
+          table && tableId
+            ? await engine.request({ type: "exportCsv", tableId, delimiter: format === "tsv" ? "\t" : "," }, onProgress)
             : await engine.request({ type: "saveFile" }, onProgress);
         if (!r.ok) {
           setError(r.message);
           return;
         }
         download(r.file, r.fileName);
-        setNotice(`「${r.fileName}」に保存しました（ダウンロード）`);
+        setNotice(`「${r.fileName}」をダウンロードしました`);
       } catch (e) {
         fail(e);
       } finally {
@@ -584,14 +597,14 @@ export function App() {
 
   /**
    * ファイルを新しいブックとして開く（「開く」の「ファイルから開く…」と、ドラッグ＆ドロップ）。
-   * CSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
+   * CSV・TSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
    */
   const openFromFile = async (file: File) => {
     if (!engine || busy) return;
     setBookList(null);
     const csv = isCsvFile(file);
     if (!csv && !isSheetlessFile(file)) {
-      setError(`「${file.name}」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください`);
+      setError(`「${file.name}」は開けません。Sheetless のファイル（.sheetless）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください`);
       return;
     }
     if (grid.current && !(await grid.current.commitEdit())) {
@@ -986,7 +999,8 @@ export function App() {
       label: "保存",
       keywords: "ブラウザに保存",
       shortcut: "save",
-      disabledReason: !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : null,
+      disabledReason:
+        !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : save.status === "saving" ? "保存しています" : null,
       run: () => void saveNow(),
     },
     {
@@ -995,18 +1009,37 @@ export function App() {
       label: "名前を付けて保存",
       keywords: "別名で保存 コピー 複製",
       shortcut: "saveAs",
-      disabledReason: !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : noBook,
+      disabledReason:
+        !ready || save.status === "unavailable"
+          ? (save.message ?? "このブラウザでは保存できません")
+          : save.status === "saving"
+            ? "保存しています"
+            : noBook,
       run: () => void saveAsNew(),
     },
     { id: "renameBook", group: "ブック", label: "ブックの名前を変更", keywords: "名前を変更", disabledReason: noBook, run: () => setRenamingBook(true) },
-    { id: "saveFile", group: "ブック", label: "ファイルに保存", keywords: "csv sheetless ダウンロード 書き出し エクスポート", shortcut: "saveFile", disabledReason: noBook, run: () => setFileDialog(true) },
+    {
+      id: "download",
+      group: "ブック",
+      label: "ダウンロード（形式を選ぶ）",
+      keywords: "ファイルに保存 書き出し エクスポート",
+      shortcut: "download",
+      disabledReason: noBook,
+      run: () => {
+        setRibbonTab("file");
+        setDownloadOpen(true);
+      },
+    },
+    { id: "downloadSheetless", group: "ブック", label: "ダウンロード：Sheetless 形式（.sheetless）", keywords: "ファイルに保存 書き出し", disabledReason: noBook, run: () => void saveToFile("sheetless") },
+    { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable, run: () => void saveToFile("csv") },
+    { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable, run: () => void saveToFile("tsv") },
     {
       id: "undo",
       group: "編集",
       label: workbook.undoLabel ? `元に戻す：${workbook.undoLabel}` : "元に戻す",
       keywords: "取り消し アンドゥ",
       shortcut: "undo",
-      disabledReason: workbook.undoLabel ? null : "元に戻す操作はありません",
+      disabledReason: busy !== null ? "読み込み中は使えません" : workbook.undoLabel ? null : "元に戻す操作はありません",
       run: () => void undo(),
     },
     {
@@ -1015,7 +1048,7 @@ export function App() {
       label: workbook.redoLabel ? `やり直す：${workbook.redoLabel}` : "やり直す",
       keywords: "リドゥ",
       shortcut: "redo",
-      disabledReason: workbook.redoLabel ? null : "やり直す操作はありません",
+      disabledReason: busy !== null ? "読み込み中は使えません" : workbook.redoLabel ? null : "やり直す操作はありません",
       run: () => void redo(),
     },
     { id: "cut", group: "編集", label: "切り取り", shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
@@ -1088,6 +1121,8 @@ export function App() {
     { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
     { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
   ];
+  const commandById = new Map(commands.map((c) => [c.id, c]));
+  const cmd = (id: string): Command => commandById.get(id)!;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
 
@@ -1137,99 +1172,99 @@ export function App() {
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
           </button>
         </div>
-        <div className="ribbon" role="toolbar" aria-label="メニュー">
-          <RibbonGroup label="ブック">
-            <RibbonButton icon={<OpenIcon size={22} />} label="開く" title={withShortcut("開く", "open")} disabled={!ready || busy !== null} onClick={() => void showBookList()} />
-            <RibbonButton
-              icon={<NewBookIcon size={22} />}
-              label="新規"
-              title={withShortcut("新しいブックを作る", "newBook")}
-              disabled={!ready || busy !== null}
-              onClick={() => void newBook()}
-            />
-            <RibbonButton
-              icon={<SaveIcon size={22} />}
-              label="保存"
-              disabled={!ready || save.status === "saving" || save.status === "unavailable"}
-              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `このブラウザの中に保存します（${formatShortcut(SHORTCUTS.save)}）。別のブラウザやパソコンでは開けないので、持ち出すときは「ファイルに保存」を使ってください`}
-              onClick={() => void saveNow()}
-            />
-            <RibbonButton
-              icon={<SaveAsIcon size={22} />}
-              label="名前を付けて保存"
-              disabled={!ready || busy !== null || save.status === "saving" || save.status === "unavailable"}
-              title={
-                save.status === "unavailable"
-                  ? (save.message ?? "このブラウザでは保存できません")
-                  : withShortcut("今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します", "saveAs")
-              }
-              onClick={() => void saveAsNew()}
-            />
-            <RibbonButton
-              icon={<DownloadIcon size={22} />}
-              label="ファイルに保存"
-              disabled={!ready || busy !== null}
-              title={`Sheetless のファイル（ブック全体）か CSV（開いているテーブルだけ）を選んで、ダウンロードします（${formatShortcut(SHORTCUTS.saveFile)}）`}
-              onClick={() => setFileDialog(true)}
-            />
-          </RibbonGroup>
-          <RibbonGroup label="編集">
-            <RibbonButton
-              icon={<UndoIcon size={22} />}
-              label="元に戻す"
-              disabled={!workbook.undoLabel || busy !== null}
-              title={workbook.undoLabel ? withShortcut(`元に戻す：${workbook.undoLabel}`, "undo") : `元に戻す操作はありません（${formatShortcut(SHORTCUTS.undo)}）`}
-              onClick={() => void undo()}
-            />
-            <RibbonButton
-              icon={<RedoIcon size={22} />}
-              label="やり直す"
-              disabled={!workbook.redoLabel || busy !== null}
-              title={workbook.redoLabel ? withShortcut(`やり直す：${workbook.redoLabel}`, "redo") : `やり直す操作はありません（${formatShortcut(SHORTCUTS.redo)}）`}
-              onClick={() => void redo()}
-            />
-          </RibbonGroup>
-          <RibbonGroup label="行">
-            <RibbonButton
-              icon={<AddRowIcon size={22} />}
-              label="行を追加"
-              title={withShortcut("選んだ行の下に行を追加", "addRows")}
-              disabled={!activeTable || busy !== null}
-              onClick={() => void insertRows(false)}
-            />
-            <RibbonButton
-              icon={<DeleteRowIcon size={22} />}
-              label={`${counted(selectedRows, "行")}を削除`}
-              title={withShortcut("選んだ行を削除", "deleteRows")}
-              disabled={!activeTable || selectedRows === 0 || busy !== null}
-              onClick={deleteRows}
-            />
-          </RibbonGroup>
-          <RibbonGroup label="列">
-            <RibbonButton
-              icon={<AddColumnIcon size={22} />}
-              label="列を追加"
-              title={withShortcut("選んだ列の右に列を追加", "addColumns")}
-              disabled={!activeTable || busy !== null}
-              onClick={() => void insertColumns(false, true)}
-            />
-            <RibbonButton
-              icon={<ColumnSettingsIcon size={22} />}
-              label="列の設定"
-              title={withShortcut("列の名前・型・書式を変える", "columnSettings")}
-              disabled={!activeTable}
-              pressed={panelOpen}
-              onClick={() => toggleColumnSettings(false)}
-            />
-          </RibbonGroup>
-        </div>
+        <Ribbon tab={ribbonTab} onTab={setRibbonTab}>
+          {ribbonTab === "file" && (
+            <>
+              <RibbonGroup label="ブック">
+                <RibbonCommand command={cmd("newBook")} icon={<NewBookIcon size={22} />} title="新しいブックを作る" />
+                <RibbonCommand command={cmd("open")} icon={<OpenIcon size={22} />} title="保存してあるブックかファイルを開く" />
+              </RibbonGroup>
+              <RibbonGroup label="保存">
+                <RibbonCommand
+                  command={cmd("save")}
+                  icon={<SaveIcon size={22} />}
+                  title="このブラウザの中に保存します。別のブラウザやパソコンでは開けないので、持ち出すときは「ダウンロード」を使ってください"
+                />
+                <RibbonCommand
+                  command={cmd("saveAs")}
+                  icon={<SaveAsIcon size={22} />}
+                  title="今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します"
+                />
+                <DownloadMenu
+                  icon={<DownloadIcon size={22} />}
+                  title={withShortcut("Sheetless 形式（ブック全体）か、CSV・TSV 形式（開いているテーブルだけ）を選んでダウンロードします", "download")}
+                  disabledReason={cmd("download").disabledReason ?? null}
+                  bookName={book.name}
+                  tableName={activeTable?.name ?? null}
+                  openNow={downloadOpen}
+                  onOpened={() => setDownloadOpen(false)}
+                  onChoose={(format) => void saveToFile(format)}
+                />
+              </RibbonGroup>
+            </>
+          )}
+          {ribbonTab === "home" && (
+            <>
+              <RibbonGroup label="編集">
+                <RibbonCommand command={cmd("undo")} icon={<UndoIcon size={22} />} label="元に戻す" />
+                <RibbonCommand command={cmd("redo")} icon={<RedoIcon size={22} />} label="やり直す" />
+              </RibbonGroup>
+              <RibbonGroup label="クリップボード">
+                <RibbonCommand command={cmd("paste")} icon={<PasteIcon size={22} />} />
+                <RibbonCommand command={cmd("cut")} icon={<CutIcon size={22} />} />
+                <RibbonCommand command={cmd("copy")} icon={<CopyIcon size={22} />} />
+              </RibbonGroup>
+              <RibbonGroup label="削除">
+                <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} title="選んだ行を削除" />
+                <RibbonCommand command={cmd("deleteColumns")} icon={<DeleteColumnIcon size={22} />} title="選んだ列を削除" />
+              </RibbonGroup>
+              <RibbonGroup label="列">
+                <RibbonCommand
+                  command={cmd("columnSettings")}
+                  icon={<ColumnSettingsIcon size={22} />}
+                  label="列の設定"
+                  title="列の名前・型・書式を変える"
+                  pressed={panelOpen}
+                  onClick={() => toggleColumnSettings(false)}
+                />
+              </RibbonGroup>
+            </>
+          )}
+          {ribbonTab === "insert" && (
+            <>
+              <RibbonGroup label="テーブル">
+                <RibbonCommand command={cmd("newTable")} icon={<NewTableIcon size={22} />} title="今のブックに空のテーブルを足す" />
+              </RibbonGroup>
+              <RibbonGroup label="行">
+                <RibbonCommand command={cmd("addRowsAbove")} icon={<AddRowAboveIcon size={22} />} title="選んだ行の上に行を追加" />
+                <RibbonCommand command={cmd("addRows")} icon={<AddRowIcon size={22} />} title="選んだ行の下に行を追加" />
+              </RibbonGroup>
+              <RibbonGroup label="列">
+                <RibbonCommand command={cmd("addColumnsLeft")} icon={<AddColumnLeftIcon size={22} />} title="選んだ列の左に列を追加" />
+                <RibbonCommand
+                  command={cmd("addColumns")}
+                  icon={<AddColumnIcon size={22} />}
+                  title="選んだ列の右に列を追加"
+                  onClick={() => void insertColumns(false, true)}
+                />
+              </RibbonGroup>
+            </>
+          )}
+          {ribbonTab === "view" && (
+            <RibbonGroup label="表示倍率">
+              <RibbonCommand command={cmd("zoomIn")} icon={<ZoomInIcon size={22} />} />
+              <RibbonCommand command={cmd("zoomOut")} icon={<ZoomOutIcon size={22} />} />
+              <RibbonCommand command={cmd("zoomReset")} icon={<ZoomResetIcon size={22} />} label="100%" />
+            </RibbonGroup>
+          )}
+        </Ribbon>
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
           <input
             ref={openFileInput}
             type="file"
-            accept=".sheetless,.csv,.txt,text/csv"
+            accept=".sheetless,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
             hidden
             data-testid="open-file-input"
             onChange={(e) => {
@@ -1316,7 +1351,7 @@ export function App() {
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
+                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">
@@ -1402,17 +1437,6 @@ export function App() {
           }}
         />
       )}
-      {fileDialog && (
-        <SaveFileDialog
-          bookName={book.name}
-          tableName={activeTable?.name ?? null}
-          onSave={(format) => {
-            setFileDialog(false);
-            void saveToFile(format);
-          }}
-          onCancel={() => setFileDialog(false)}
-        />
-      )}
       {saveAs && (
         <SaveAsDialog
           title={saveAs.asNew ? "名前を付けて保存" : "ブックを保存"}
@@ -1470,14 +1494,77 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-/** リボンのボタン。アイコンを上に、名前を下に出す。pressed を渡すと押したままの状態を示すトグルになる */
-function RibbonButton(props: { icon: ReactNode; label: string; title?: string; disabled?: boolean; pressed?: boolean; onClick: () => void }) {
-  const { icon, label, title, disabled, pressed, onClick } = props;
+type RibbonTab = "file" | "home" | "insert" | "view";
+
+const RIBBON_TABS: { id: RibbonTab; label: string }[] = [
+  { id: "file", label: "ファイル" },
+  { id: "home", label: "ホーム" },
+  { id: "insert", label: "挿入" },
+  { id: "view", label: "表示" },
+];
+
+/**
+ * リボン。上にタブ（ファイル・ホーム・挿入・表示）を並べ、選んだタブのボタンだけを下に出す。
+ * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）
+ */
+function Ribbon({ tab, onTab, children }: { tab: RibbonTab; onTab: (tab: RibbonTab) => void; children: ReactNode }) {
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const move = (index: number) => {
+    const next = (index + RIBBON_TABS.length) % RIBBON_TABS.length;
+    onTab(RIBBON_TABS[next]!.id);
+    tabs.current[next]?.focus();
+  };
+  const current = RIBBON_TABS.findIndex((t) => t.id === tab);
+  return (
+    <>
+      <div className="ribbon-tabs" role="tablist" aria-label="リボンのタブ">
+        {RIBBON_TABS.map((t, i) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              tabs.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`ribbon-tab-${t.id}`}
+            aria-selected={t.id === tab}
+            aria-controls="ribbon-panel"
+            tabIndex={t.id === tab ? 0 : -1}
+            className={`ribbon-tab${t.id === tab ? " active" : ""}`}
+            onClick={() => onTab(t.id)}
+            onKeyDown={(e) => {
+              const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TABS.length - 1 }[e.key];
+              if (to === undefined) return;
+              e.preventDefault();
+              move(to);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div id="ribbon-panel" className="ribbon" role="tabpanel" aria-labelledby={`ribbon-tab-${tab}`}>
+        <div className="ribbon-toolbar" role="toolbar" aria-label="メニュー">
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * リボンのボタン。アイコンを上に、名前を下に出す。名前・使えるか・ショートカットキーは「操作を探す」と同じ操作（command）から取る。
+ * 説明（title）にはショートカットキーを付け、使えないときはその理由を出す。pressed を渡すと押したままの状態を示すトグルになる
+ */
+function RibbonCommand(props: { command: Command; icon: ReactNode; label?: string; title?: string; pressed?: boolean; onClick?: () => void }) {
+  const { command, icon, label = command.label, title = command.label, pressed, onClick = () => void command.run() } = props;
+  const keys = command.shortcut ? `（${formatShortcut(SHORTCUTS[command.shortcut])}）` : "";
+  const disabled = !!command.disabledReason;
   return (
     <button
       type="button"
       className={`ribbon-button${pressed ? " pressed" : ""}`}
-      title={title}
+      title={`${disabled ? command.disabledReason : title}${keys}`}
       disabled={disabled}
       aria-pressed={pressed}
       onClick={onClick}

@@ -144,7 +144,8 @@ export type EngineRequestBody =
   /** 今のブックを専用ファイル（.sheetless）の中身にする */
   | { type: "saveFile" }
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
-  | { type: "exportCsv"; tableId: string }
+  /** delimiter が "\t" なら TSV（.tsv）にする */
+  | { type: "exportCsv"; tableId: string; delimiter?: "," | "\t" }
   /** 専用ファイルを、新しいブックとして開く */
   | { type: "openFile"; file: Blob; fileName: string }
   | { type: "undo" }

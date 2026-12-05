@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SMALL_CSV, activeTable, importCsv, openApp, selection, waitForGridDrawn } from "./helpers";
+import { SMALL_CSV, activeTable, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
 
 // すべての操作をキーボードだけで行える：ショートカットキーと「操作を探す」（⌘K / Ctrl+K）
 
@@ -13,10 +13,11 @@ const rowsOf = (page: import("@playwright/test").Page) => page.getByTestId("tabl
 
 test("ボタンにマウスを当てると、ショートカットキーが出る", async ({ page }) => {
   const isMac = await page.evaluate(() => /Mac/.test(navigator.platform));
-  const ribbon = page.getByRole("toolbar", { name: "メニュー" });
-  await expect(ribbon.getByRole("button", { name: "新規", exact: true })).toHaveAttribute("title", isMac ? /（⌥⌘N）/ : /（Ctrl\+Alt\+N）/);
-  await expect(ribbon.getByRole("button", { name: "保存", exact: true })).toHaveAttribute("title", isMac ? /（⌘S）/ : /（Ctrl\+S）/);
-  await expect(ribbon.getByRole("button", { name: "行を追加" })).toHaveAttribute("title", isMac ? /（⌥⌘G）/ : /（Ctrl\+Alt\+G）/);
+  await expect(await ribbonButton(page, "新規")).toHaveAttribute("title", isMac ? /（⌥⌘N）/ : /（Ctrl\+Alt\+N）/);
+  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? /（⌘S）/ : /（Ctrl\+S）/);
+  await expect(await ribbonButton(page, "下に行を追加")).toHaveAttribute("title", isMac ? /（⌥⌘G）/ : /（Ctrl\+Alt\+G）/);
+  // 使えないときは理由を出す
+  await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /元に戻す操作はありません/);
 });
 
 test("「操作を探す」で名前を打って Enter で実行する。Esc で閉じる", async ({ page }) => {

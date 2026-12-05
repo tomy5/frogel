@@ -44,10 +44,10 @@ export function activeTable(page: Page) {
   return page.getByRole("navigation", { name: "テーブル" }).locator('[aria-current="page"] .table-name');
 }
 
-/** CSV を「開く」から新しいブックとして開き、その表が開くのを待つ（型は値から推測される） */
+/** CSV・TSV を「開く」から新しいブックとして開き、その表が開くのを待つ（型は値から推測される） */
 export async function importCsv(page: Page, file: FileInput): Promise<void> {
   await chooseFileToOpen(page, file);
-  const name = (typeof file === "string" ? file.split("/").at(-1)! : file.name).replace(/\.csv$/i, "");
+  const name = (typeof file === "string" ? file.split("/").at(-1)! : file.name).replace(/\.(csv|tsv|txt)$/i, "");
   await expect(page.getByTestId("book-name")).toHaveText(name);
   await expect(activeTable(page)).toHaveText(name);
 }
@@ -87,7 +87,7 @@ export async function clickCell(page: Page, row: number, col: number, widths: nu
 
 /** 上の「保存」を押す。新しいブックなら名前を入れて保存する */
 export async function saveBook(page: Page, name?: string): Promise<void> {
-  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  await (await ribbonButton(page, "保存")).click();
   if (name !== undefined) {
     const dialog = page.getByRole("dialog", { name: "ブックを保存" });
     await dialog.getByRole("textbox", { name: "ブックの名前" }).fill(name);
@@ -99,9 +99,46 @@ export async function saveBook(page: Page, name?: string): Promise<void> {
 
 /** 「開く」の一覧から、保存してあるブックを開く */
 export async function openBook(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await (await ribbonButton(page, "開く")).click();
   const dialog = page.getByRole("dialog", { name: "ブックを開く" });
   await dialog.getByRole("button", { name: new RegExp(`^${name}`) }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("book-name")).toHaveText(name);
+}
+
+/** リボンのボタンがあるタブ */
+const RIBBON_TAB: Record<string, string> = {
+  新規: "ファイル",
+  開く: "ファイル",
+  保存: "ファイル",
+  名前を付けて保存: "ファイル",
+  ダウンロード: "ファイル",
+  元に戻す: "ホーム",
+  やり直す: "ホーム",
+  貼り付け: "ホーム",
+  切り取り: "ホーム",
+  コピー: "ホーム",
+  列の設定: "ホーム",
+  新しいテーブル: "挿入",
+  上に行を追加: "挿入",
+  下に行を追加: "挿入",
+  左に列を追加: "挿入",
+  右に列を追加: "挿入",
+  拡大: "表示",
+  縮小: "表示",
+  "100%": "表示",
+};
+
+/** リボンのボタン。そのボタンのあるタブを開いてから返す（「2行を削除」などの削除はホーム） */
+export async function ribbonButton(page: Page, name: string) {
+  await page.getByRole("tab", { name: RIBBON_TAB[name] ?? (name.endsWith("を削除") ? "ホーム" : "") }).click();
+  return page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name, exact: true });
+}
+
+/** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */
+export async function downloadAs(page: Page, format: "Sheetless" | "CSV" | "TSV", timeout?: number) {
+  await (await ribbonButton(page, "ダウンロード")).hover();
+  const downloading = page.waitForEvent("download", timeout === undefined ? {} : { timeout });
+  await page.getByRole("menu", { name: "ダウンロードする形式" }).getByRole("menuitem", { name: new RegExp(`^${format} 形式`) }).click();
+  return downloading;
 }

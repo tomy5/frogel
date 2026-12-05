@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { Workbook } from "../workbook";
-import { importCsv, previewCsv } from "./csvLoader";
+import { delimiterFromFileName, detectDelimiter, importCsv, previewCsv } from "./csvLoader";
 import { plainNumber, quoteCsv, writeCsv } from "./csvWriter";
 
 const decode = async (blob: Blob) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await blob.arrayBuffer());
@@ -43,6 +43,17 @@ describe("CSV の書き出し", () => {
     expect(await decode(await writeCsv(wb.table(tableId)))).toBe(
       '﻿名前,"メモ, 備考"\r\n"株式会社""ABC""","1行目\n2行目"\r\n"A,B",ふつう\r\n',
     );
+  });
+
+  it("TSV はタブで区切る。タブ・引用符・改行を含む値は囲み、カンマは囲まない", async () => {
+    const { wb, tableId } = tableOf([
+      ["名前", "メモ\t備考"],
+      ["A,B", "1行目\n2行目"],
+      ["a\tb", '株式会社"ABC"'],
+    ]);
+    const blob = await writeCsv(wb.table(tableId), undefined, "\t");
+    expect(blob.type).toBe("text/tab-separated-values;charset=utf-8");
+    expect(await decode(blob)).toBe('﻿名前\t"メモ\t備考"\r\nA,B\t"1行目\n2行目"\r\n"a\tb"\t"株式会社""ABC"""\r\n');
   });
 
   it("選択肢は名前で書き、行は表示順に並べ、消した行は書かない", async () => {
@@ -99,6 +110,9 @@ describe("quoteCsv", () => {
     expect(quoteCsv("a,b")).toBe('"a,b"');
     expect(quoteCsv('a"b')).toBe('"a""b"');
     expect(quoteCsv("a\r\nb")).toBe('"a\r\nb"');
+    // TSV ではタブのときに囲み、カンマでは囲まない
+    expect(quoteCsv("a\tb", "\t")).toBe('"a\tb"');
+    expect(quoteCsv("a,b", "\t")).toBe("a,b");
   });
 });
 
@@ -114,5 +128,43 @@ describe("plainNumber", () => {
     expect(plainNumber(1.5e22)).toBe("15000000000000000000000");
     expect(plainNumber(-0)).toBe("0");
     for (const n of [1e-7, 1.2345e-10, 1.5e22, 123.456e-9]) expect(Number(plainNumber(n))).toBe(n);
+  });
+});
+
+describe("TSV の読み込み", () => {
+  it("書き出した TSV を読み込み直すと、同じ型と値に戻る。.txt でも1行目から区切りを見分ける", async () => {
+    const { wb, tableId } = tableOf([
+      ["店舗", "数量", "メモ"],
+      ["東京", "1,200", "a,b"],
+      ["大阪", "-12.25", "タブ\tあり"],
+    ]);
+    const blob = await writeCsv(wb.table(tableId), undefined, "\t");
+    const ctx = defaultContext();
+    for (const delimiter of [delimiterFromFileName("売上.tsv"), delimiterFromFileName("売上.txt")]) {
+      const preview = await previewCsv(blob, ctx, delimiter);
+      expect(preview.columns.map((c) => [c.name, c.type])).toEqual([
+        ["店舗", "text"],
+        ["数量", "number"],
+        ["メモ", "text"],
+      ]);
+      const specs = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
+      const { table } = await importCsv(blob, specs, { id: "t9", name: "戻し", ctx, delimiter });
+      expect(table.readRows(0, 2)).toEqual([
+        ["東京", "大阪"],
+        // 表示は小数の桁を列でそろえる
+        ["1,200.00", "-12.25"],
+        ["a,b", "タブ\tあり"],
+      ]);
+    }
+  });
+
+  it("区切りはファイル名で決め、.txt などは1行目（引用符の中は数えない）のタブとカンマの多いほう", () => {
+    expect(delimiterFromFileName("a.TSV")).toBe("\t");
+    expect(delimiterFromFileName("a.csv")).toBe(",");
+    expect(delimiterFromFileName("a.txt")).toBe("auto");
+    expect(detectDelimiter("名前\t金額\n1,2,3")).toBe("\t");
+    expect(detectDelimiter("名前,金額\tメモ,日付")).toBe(",");
+    expect(detectDelimiter('"a\tb\tc",d\n')).toBe(",");
+    expect(detectDelimiter("")).toBe(",");
   });
 });

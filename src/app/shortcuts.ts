@@ -26,7 +26,7 @@ export const SHORTCUTS = {
   newBook: { keys: ["KeyN"], mod: true, alt: true },
   save: { keys: ["KeyS"], mod: true },
   saveAs: { keys: ["KeyS"], mod: true, shift: true },
-  saveFile: { keys: ["KeyS"], mod: true, alt: true },
+  download: { keys: ["KeyS"], mod: true, alt: true },
   undo: { keys: ["KeyZ"], mod: true },
   redo: { keys: ["KeyZ"], mod: true, shift: true, windows: { keys: ["KeyY"], mod: true } },
   cut: { keys: ["KeyX"], mod: true },
