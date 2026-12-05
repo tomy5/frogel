@@ -25,13 +25,95 @@ body,
   height: 100%;
 }
 
+/* 上の帯（アプリ名・ブック名・保存の状態）とリボンをまとめた欄 */
+.app-header {
+  border-bottom: 1px solid #d0d7de;
+}
+
 .topbar {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 48px;
+  height: 40px;
   padding: 0 16px;
-  border-bottom: 1px solid #d0d7de;
+}
+
+/* ---- リボン（Excel のように、アイコンと名前のボタンをまとまりごとに並べる） ---- */
+
+.ribbon {
+  display: flex;
+  align-items: stretch;
+  padding: 4px 8px 2px;
+  background: #f6f8fa;
+  border-top: 1px solid #d8dee4;
+  /* 画面が狭いときは、ボタンを折り返さず横にスクロールする */
+  overflow-x: auto;
+}
+
+.ribbon-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 8px;
+  border-right: 1px solid #d0d7de;
+}
+
+.ribbon-group:last-child {
+  border-right: 0;
+}
+
+.ribbon-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.ribbon-group-label {
+  padding: 2px 0 0;
+  font-size: 11px;
+  color: #656d76;
+}
+
+.ribbon-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 60px;
+  height: 56px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: #1f2328;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ribbon-button:hover:not(:disabled) {
+  background: #e7ecf2;
+}
+
+.ribbon-button:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -1px;
+}
+
+.ribbon-button.pressed {
+  background: #dde5f7;
+  border-color: #9fb3e6;
+}
+
+.ribbon-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ribbon-button .icon {
+  flex: none;
 }
 
 .app-title {
@@ -677,14 +759,6 @@ input:focus-visible {
   background: #d8dee4;
 }
 
-.sidebar-book {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #d0d7de;
-}
-
 /* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、目立ちすぎない枠線だけのボタン */
 .btn.add-table {
   width: 100%;
@@ -754,11 +828,6 @@ input:focus-visible {
   height: 22px;
   padding: 0 4px;
   font-variant-numeric: tabular-nums;
-}
-
-.save-button {
-  height: 32px;
-  padding: 0 16px;
 }
 
 .save-status.unsaved {

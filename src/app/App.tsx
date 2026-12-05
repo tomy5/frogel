@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   AddColumnIcon,
   AddRowIcon,
@@ -838,61 +838,84 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1 className="app-title">Sheetless</h1>
-        {book.name && (
-          <span className="book-title" data-testid="book-name" title={book.id === null ? "まだ保存していないブック" : undefined}>
-            {book.name}
-          </span>
-        )}
-        <span className="spacer" />
-        {status.kind === "ready" && (
-          <span
-            className={`save-status ${save.status}`}
-            data-testid="save-status"
-            data-status={save.status}
-            title={save.message ?? (save.status === "unavailable" ? "閉じると内容は消えます" : undefined)}
-          >
-            {save.status === "saved" && book.id === null ? "まだ保存していません" : SAVE_LABELS[save.status]}
-          </span>
-        )}
-        {status.kind === "ready" && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy !== null}
-            title="今のブックを Sheetless のファイル（.sheetless）としてダウンロードします"
-            onClick={() => void saveToFile()}
-          >
-            <DownloadIcon />
-            ファイルに保存
-          </button>
-        )}
-        {status.kind === "ready" && (
-          <button
-            type="button"
-            className="btn primary save-button"
-            disabled={save.status === "saving" || save.status === "unavailable"}
-            title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `保存（${MOD}S）`}
-            onClick={() => void saveNow()}
-          >
-            <SaveIcon />
-            保存
-          </button>
-        )}
+      <header className="app-header">
+        <div className="topbar">
+          <h1 className="app-title">Sheetless</h1>
+          {book.name && (
+            <span className="book-title" data-testid="book-name" title={book.id === null ? "まだ保存していないブック" : undefined}>
+              {book.name}
+            </span>
+          )}
+          <span className="spacer" />
+          {status.kind === "ready" && (
+            <span
+              className={`save-status ${save.status}`}
+              data-testid="save-status"
+              data-status={save.status}
+              title={save.message ?? (save.status === "unavailable" ? "閉じると内容は消えます" : undefined)}
+            >
+              {save.status === "saved" && book.id === null ? "まだ保存していません" : SAVE_LABELS[save.status]}
+            </span>
+          )}
+        </div>
+        <div className="ribbon" role="toolbar" aria-label="メニュー">
+          <RibbonGroup label="ブック">
+            <RibbonButton icon={<OpenIcon size={22} />} label="開く" title={`開く（${MOD}O）`} disabled={!ready || busy !== null} onClick={() => void showBookList()} />
+            <RibbonButton icon={<NewBookIcon size={22} />} label="新しいブック" disabled={!ready || busy !== null} onClick={() => void newBook()} />
+            <RibbonButton
+              icon={<SaveIcon size={22} />}
+              label="保存"
+              disabled={!ready || save.status === "saving" || save.status === "unavailable"}
+              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `保存（${MOD}S）`}
+              onClick={() => void saveNow()}
+            />
+            <RibbonButton
+              icon={<DownloadIcon size={22} />}
+              label="ファイルに保存"
+              disabled={!ready || busy !== null}
+              title="今のブックを Sheetless のファイル（.sheetless）としてダウンロードします"
+              onClick={() => void saveToFile()}
+            />
+          </RibbonGroup>
+          <RibbonGroup label="編集">
+            <RibbonButton
+              icon={<UndoIcon size={22} />}
+              label="元に戻す"
+              disabled={!workbook.undoLabel}
+              title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
+              onClick={() => void undo()}
+            />
+            <RibbonButton
+              icon={<RedoIcon size={22} />}
+              label="やり直す"
+              disabled={!workbook.redoLabel}
+              title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
+              onClick={() => void redo()}
+            />
+          </RibbonGroup>
+          <RibbonGroup label="行">
+            <RibbonButton icon={<AddRowIcon size={22} />} label="行を追加" disabled={!activeTable} onClick={() => void insertRows(false)} />
+            <RibbonButton
+              icon={<DeleteRowIcon size={22} />}
+              label={`${counted(selectedRows, "行")}を削除`}
+              disabled={!activeTable || selectedRows === 0}
+              onClick={deleteRows}
+            />
+          </RibbonGroup>
+          <RibbonGroup label="列">
+            <RibbonButton icon={<AddColumnIcon size={22} />} label="列を追加" disabled={!activeTable} onClick={() => void insertColumns(false, true)} />
+            <RibbonButton
+              icon={<ColumnSettingsIcon size={22} />}
+              label="列の設定"
+              disabled={!activeTable}
+              pressed={panelOpen}
+              onClick={() => setPanelOpen((o) => !o)}
+            />
+          </RibbonGroup>
+        </div>
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
-          <div className="sidebar-book" role="group" aria-label="ブック">
-            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void showBookList()}>
-              <OpenIcon />
-              開く
-            </button>
-            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void newBook()}>
-              <NewBookIcon />
-              新しいブック
-            </button>
-          </div>
           <input
             ref={openFileInput}
             type="file"
@@ -969,53 +992,11 @@ export function App() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          <div className="table-toolbar" role="toolbar" aria-label="表の操作">
+          <div className="table-toolbar">
             {activeTable ? (
               <TableTitle key={activeTable.id} name={activeTable.name} onRename={(name) => renameTable(activeTable.id, name)} />
             ) : (
               <h2 className="table-title">表</h2>
-            )}
-            <span className="toolbar-sep" />
-            <button
-              type="button"
-              className="btn"
-              disabled={!workbook.undoLabel}
-              title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
-              onClick={() => void undo()}
-            >
-              <UndoIcon />
-              元に戻す
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!workbook.redoLabel}
-              title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
-              onClick={() => void redo()}
-            >
-              <RedoIcon />
-              やり直す
-            </button>
-            {activeTable && (
-              <>
-                <span className="toolbar-sep" />
-                <button type="button" className="btn" onClick={() => void insertRows(false)}>
-                  <AddRowIcon />
-                  行を追加
-                </button>
-                <button type="button" className="btn" disabled={selectedRows === 0} onClick={deleteRows}>
-                  <DeleteRowIcon />
-                  {counted(selectedRows, "行")}を削除
-                </button>
-                <button type="button" className="btn" onClick={() => void insertColumns(false, true)}>
-                  <AddColumnIcon />
-                  列を追加
-                </button>
-                <button type="button" className={`btn${panelOpen ? " pressed" : ""}`} aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
-                  <ColumnSettingsIcon />
-                  列の設定
-                </button>
-              </>
             )}
           </div>
           {error && (
@@ -1129,6 +1110,36 @@ export function App() {
         />
       )}
     </div>
+  );
+}
+
+/** リボンのまとまり。ボタンを横に並べ、下にまとまりの名前を出す */
+function RibbonGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="ribbon-group" role="group" aria-label={label}>
+      <div className="ribbon-buttons">{children}</div>
+      <div className="ribbon-group-label" aria-hidden="true">
+        {label}
+      </div>
+    </div>
+  );
+}
+
+/** リボンのボタン。アイコンを上に、名前を下に出す。pressed を渡すと押したままの状態を示すトグルになる */
+function RibbonButton(props: { icon: ReactNode; label: string; title?: string; disabled?: boolean; pressed?: boolean; onClick: () => void }) {
+  const { icon, label, title, disabled, pressed, onClick } = props;
+  return (
+    <button
+      type="button"
+      className={`ribbon-button${pressed ? " pressed" : ""}`}
+      title={title}
+      disabled={disabled}
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      {icon}
+      <span className="ribbon-label">{label}</span>
+    </button>
   );
 }
 
