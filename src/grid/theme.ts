@@ -13,9 +13,13 @@ export const theme = {
   font: `13px ${MONO_FAMILY}`,
   headerFont: `600 13px ${FONT_FAMILY}`,
   typeFont: `11px ${FONT_FAMILY}`,
+  /** 見出しの一番上の列番号（1, 2, 3…）。行番号と同じ等幅 */
+  columnNumberFont: `11px ${MONO_FAMILY}`,
   chipFont: `12px ${MONO_FAMILY}`,
   rowHeight: 28,
-  headerHeight: 44,
+  /** 見出しの高さ。上から列番号の帯（columnNumberHeight）、列名、型 */
+  headerHeight: 64,
+  columnNumberHeight: 20,
   cellPaddingX: 10,
   scrollbarSize: 12,
   minThumb: 24,

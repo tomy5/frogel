@@ -976,7 +976,6 @@ export function App() {
             }}
           />
           <nav className="table-list" aria-label="テーブル">
-            <div className="section-label">テーブル</div>
             {tables.length === 0 ? (
               <p className="sidebar-empty">まだありません</p>
             ) : (

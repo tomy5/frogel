@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 export const SMALL_CSV = "tests/fixtures/sales-small.csv";
 
 /** グリッドの寸法（src/grid/theme.ts と合わせる） */
-export const HEADER_HEIGHT = 44;
+export const HEADER_HEIGHT = 64;
 export const ROW_HEIGHT = 28;
 
 /** アプリを開き、計算エンジンの起動を待つ。ページのエラーを集める */
