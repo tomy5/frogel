@@ -9,7 +9,7 @@ import {
   type CurrencyCode,
 } from "../../shared/schema";
 import { parseNumber } from "../io/parseNumber";
-import { parseBoolean, parseCurrency, parseDate, type ParseContext } from "./values";
+import { parseBoolean, parseCurrency, parseDate, parseDatetime, type ParseContext } from "./values";
 
 export type Inferred = { type: ColumnType; format: ColumnFormat; options: ChoiceOption[] };
 
@@ -36,7 +36,7 @@ export function makeOptions(labels: Iterable<string>): ChoiceOption[] {
 
 /**
  * 値（空欄は含めない）から型を推定する。判定の順：
- * 真偽値 → 数値 → 通貨 → 日付 → 選択肢 → テキスト
+ * 真偽値 → 数値 → 通貨 → 日付 → 日時 → 選択肢 → テキスト
  */
 export function inferType(values: readonly string[], ctx: ParseContext): Inferred {
   const result = (type: ColumnType, format: Partial<ColumnFormat> = {}, options: ChoiceOption[] = []): Inferred => ({
@@ -65,6 +65,8 @@ export function inferType(values: readonly string[], ctx: ParseContext): Inferre
   if (allCurrency && sawSymbol) return result("currency", { currency: SYMBOL_TO_CURRENCY[symbol!] ?? "JPY" });
 
   if (values.every((v) => parseDate(v, ctx) !== null)) return result("date");
+  // 日付だけの値と時刻付きの値が混ざっていれば日時（日付だけの値は 0:00）
+  if (values.every((v) => parseDatetime(v, ctx) !== null)) return result("datetime");
 
   const distinct = new Set<string>();
   let choiceLike = true;

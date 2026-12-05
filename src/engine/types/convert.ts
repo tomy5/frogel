@@ -1,5 +1,6 @@
 // 列の型を変える。値は「表示の文字列にして、新しい型で読み直す」ことで変換する。
 // ただし数値・通貨・真偽値の間は、文字列を通さずに数のまま移す（「¥1,200」を数値として読めない、などを避ける）。
+// 日付と日時の間も値のまま移す（日付は 0:00 の日時に、日時は時刻を除いた日付にする）。
 
 import {
   CHOICE_COLOR_ORDER,
@@ -12,7 +13,7 @@ import {
 } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
-import { formatValue, parseInput, type CellRaw, type ParseContext } from "./values";
+import { SECONDS_PER_DAY, formatValue, parseInput, type CellRaw, type ParseContext } from "./values";
 
 const MAX_EXAMPLES = 5;
 
@@ -21,6 +22,8 @@ export type Conversion = {
   data: Column;
   failures: number;
   examples: { row: number; value: string }[];
+  /** 日時を日付にしたとき、時刻が 0:00 でなかった（時刻が消えた）行の数 */
+  timesDropped: number;
 };
 
 function isNumeric(type: ColumnType): boolean {
@@ -70,13 +73,21 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
   const examples: Conversion["examples"] = [];
 
   const direct = (isNumeric(from.type) || from.type === "boolean") && isNumeric(type);
+  const dateToDatetime = from.type === "date" && type === "datetime";
+  const datetimeToDate = from.type === "datetime" && type === "date";
+  let timesDropped = 0;
   for (let r = 0; r < table.rowCount; r++) {
     const slot = table.slot(r);
     if (old.isNull(slot)) continue;
     const raw = old.get(slot);
     let value: CellRaw | null;
     if (direct) value = raw;
-    else {
+    else if (dateToDatetime) value = (raw as number) * SECONDS_PER_DAY;
+    else if (datetimeToDate) {
+      const days = Math.floor((raw as number) / SECONDS_PER_DAY);
+      if ((raw as number) !== days * SECONDS_PER_DAY) timesDropped++;
+      value = days;
+    } else {
       const text = formatValue(from, raw);
       const parsed = parseInput(meta, text, ctx);
       if (parsed.ok) value = parsed.value;
@@ -89,7 +100,7 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
     if (value !== null) data.set(slot, value);
   }
   data.markAllDirty();
-  return { meta, data, failures, examples };
+  return { meta, data, failures, examples, timesDropped };
 }
 
 function tooManyChoices(from: ColumnMeta, type: ColumnType, table: Table): Conversion {
@@ -100,5 +111,6 @@ function tooManyChoices(from: ColumnMeta, type: ColumnType, table: Table): Conve
     data,
     failures: table.rowCount,
     examples: [{ row: 1, value: `値の種類が${MAX_CHOICES.toLocaleString("ja-JP")}を超えるため、選択肢にできません` }],
+    timesDropped: 0,
   };
 }

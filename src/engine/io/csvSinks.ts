@@ -6,7 +6,15 @@ import { CHOICE_COLOR_ORDER, DEFAULT_FORMAT, MAX_CHOICES, defaultWidth, type Col
 import type { ImportColumnSpec, ImportFailure } from "../../shared/protocol";
 import { createColumn, TypedColumn, type Column } from "../store/column";
 import { Table } from "../store/table";
-import { parseBoolean, parseCurrency, parseDate, parseYmdAscii, type ParseContext } from "../types/values";
+import {
+  parseBoolean,
+  parseCurrency,
+  parseDate,
+  parseDatetime,
+  parseDatetimeAscii,
+  parseYmdAscii,
+  type ParseContext,
+} from "../types/values";
 import { CsvSyntaxError, type CsvSink } from "./csvTokenizer";
 import { parseNumber } from "./parseNumber";
 
@@ -89,8 +97,17 @@ const KIND_DATE = 2;
 const KIND_BOOLEAN = 3;
 const KIND_CHOICE = 4;
 const KIND_TEXT = 5;
+const KIND_DATETIME = 6;
 
-const KINDS = { number: KIND_NUMBER, currency: KIND_CURRENCY, date: KIND_DATE, boolean: KIND_BOOLEAN, choice: KIND_CHOICE, text: KIND_TEXT };
+const KINDS = {
+  number: KIND_NUMBER,
+  currency: KIND_CURRENCY,
+  date: KIND_DATE,
+  datetime: KIND_DATETIME,
+  boolean: KIND_BOOLEAN,
+  choice: KIND_CHOICE,
+  text: KIND_TEXT,
+};
 
 /** 決めた型で、列ストアへ直接書き込む。行の配列は作らず、1行分の作業領域を使い回す */
 export class CsvImportSink implements CsvSink {
@@ -147,6 +164,9 @@ export class CsvImportSink implements CsvSink {
     } else if (kind === KIND_DATE) {
       const fast = parseYmdAscii(text, s, e);
       value = fast === undefined ? parseDate(text.slice(s, e), this.ctx) : fast;
+    } else if (kind === KIND_DATETIME) {
+      const fast = parseDatetimeAscii(text, s, e);
+      value = fast === undefined ? parseDatetime(text.slice(s, e), this.ctx) : fast;
     } else {
       const raw = text.slice(s, e);
       switch (kind) {

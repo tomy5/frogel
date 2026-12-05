@@ -90,6 +90,8 @@ export type TypeChangePreview = {
   /** 変換できず空値になる行の数 */
   failures: number;
   examples: { row: number; value: string }[];
+  /** 日時を日付にするとき、時刻が 0:00 でなく、時刻が消える行の数 */
+  timesDropped: number;
 };
 
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない

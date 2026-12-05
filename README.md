@@ -2,6 +2,10 @@
 
 型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。設計は [docs/design.md](docs/design.md)、開発の約束は [CLAUDE.md](CLAUDE.md) を参照。
 
+**アプリ：https://tomy5.github.io/sheetless/**
+
+main に push すると GitHub Actions でビルドし、このURLに公開する。ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。
+
 ## コマンド
 
 | コマンド | 内容 |

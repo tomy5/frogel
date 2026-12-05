@@ -662,8 +662,8 @@ export class Workbook {
   previewTypeChange(tableId: string, columnId: string, type: ColumnType): TypeChangePreview {
     const table = this.table(tableId);
     const { index } = this.column(table, columnId);
-    const { failures, examples } = convertColumn(table, index, type, this.context());
-    return { failures, examples };
+    const { failures, examples, timesDropped } = convertColumn(table, index, type, this.context());
+    return { failures, examples, timesDropped };
   }
 
   /** 型を変える。変換できない値は空値にする（確認は画面側で previewTypeChange を使って行う） */

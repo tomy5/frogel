@@ -29,11 +29,11 @@ test("タブのアイコン（水たまりに飛び込むカエル）が読め�
   expect(touch.ok()).toBe(true);
 });
 
-test("リボンはタブ（ファイル・ホーム・挿入・表示）に分かれ、ボタンはまとまりごとに並ぶ", async ({ page }) => {
+test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘルプ）に分かれ、ボタンはまとまりごとに並ぶ", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "リボンのタブ" }).getByRole("tab");
-  await expect(tabs).toHaveText(["ファイル", "ホーム", "挿入", "表示"]);
+  await expect(tabs).toHaveText(["ファイル", "ホーム", "挿入", "表示", "ヘルプ"]);
   // 初めはホーム
   await expect(page.getByRole("tab", { name: "ホーム" })).toHaveAttribute("aria-selected", "true");
 
@@ -43,6 +43,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示）に分�
     ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 削除: ["行を削除", "列を削除"], 列: ["列の設定"] },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
     表示: { 表示倍率: ["拡大", "縮小", "100%"] },
+    ヘルプ: { ヘルプ: ["Sheetless について", "ショートカットキー", "操作を探す"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
@@ -57,13 +58,13 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示）に分�
     expect(await gridTop()).toBe(top);
   }
 
-  // タブは ←→ でも移れる
-  await page.getByRole("tab", { name: "表示" }).focus();
+  // タブは ←→ でも移れる（右端の次は左端）
+  await page.getByRole("tab", { name: "ヘルプ" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "ファイル" })).toBeFocused();
   await expect(page.getByRole("tab", { name: "ファイル" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "表示" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "ヘルプ" })).toHaveAttribute("aria-selected", "true");
 
   // 「列の設定」は押すたびに開け閉めする
   const settings = await ribbonButton(page, "列の設定");
@@ -71,4 +72,39 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示）に分�
   await expect(settings).toHaveAttribute("aria-pressed", "true");
   await settings.click();
   await expect(settings).toHaveAttribute("aria-pressed", "false");
+});
+
+test("ヘルプのタブから、このアプリの趣旨とショートカットキーの一覧を開ける", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await page.getByRole("tab", { name: "ヘルプ" }).click();
+  const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
+
+  await ribbon.getByRole("button", { name: "Sheetless について" }).click();
+  const about = page.getByRole("dialog", { name: "Sheetless について" });
+  await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
+  await expect(about.getByRole("heading", { level: 3 })).toHaveText([
+    "大事にしていること",
+    "できないようにしていることと、代わりの方法",
+    "作らないもの",
+    "データの置き場所",
+  ]);
+  // 閉じるボタンにフォーカスがあり、Enter・Esc で閉じる
+  await expect(about.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(about).toBeHidden();
+
+  await ribbon.getByRole("button", { name: "ショートカットキー" }).click();
+  const keys = page.getByRole("dialog", { name: "ショートカットキー" });
+  const isMac = await page.evaluate(() => /Mac/.test(navigator.platform));
+  await expect(keys.getByRole("row", { name: /^保存/ })).toContainText(isMac ? "⌘S" : "Ctrl+S");
+  await expect(keys.getByRole("row", { name: /^名前を付けて保存/ })).toContainText(isMac ? "⇧⌘S" : "Ctrl+Shift+S");
+  await keys.getByRole("button", { name: "閉じる" }).click();
+  await expect(keys).toBeHidden();
+
+  // 「操作を探す」からも開ける
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  await page.keyboard.type("趣旨");
+  await page.keyboard.press("Enter");
+  await expect(about).toBeVisible();
 });
