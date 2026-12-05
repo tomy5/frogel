@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn, activeTable } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -94,18 +94,22 @@ test("列の追加・固定・削除", async ({ page }) => {
 });
 
 test("テーブル名を変え、テーブルを削除して元に戻す", async ({ page }) => {
-  const title = page.getByRole("textbox", { name: "テーブル名" });
-  // 同じ名前のテーブルがあれば、理由を出して元の名前に戻す
+  const list = page.getByRole("navigation", { name: "テーブル" });
+  const rename = async (from: RegExp, to: string) => {
+    await list.getByRole("button", { name: from }).click({ button: "right" });
+    await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "名前を変更" }).click();
+    const input = list.getByRole("textbox", { name: "テーブル名の変更" });
+    await input.fill(to);
+    await input.press("Enter");
+  };
+  // 同じ名前のテーブルがあれば、理由を出して元の名前のままにする
   await page.getByRole("button", { name: "新しいテーブル" }).click();
-  await expect(title).toHaveValue("テーブル1");
-  await title.fill("sales-small");
-  await title.press("Enter");
+  await expect(activeTable(page)).toHaveText("テーブル1");
+  await rename(/テーブル1/, "sales-small");
   await expect(page.getByRole("alert")).toContainText("同じ名前のテーブルがすでにあります：「sales-small」");
-  await expect(title).toHaveValue("テーブル1");
-  await page.getByRole("button", { name: /sales-small/ }).click();
+  await expect(activeTable(page)).toHaveText("テーブル1");
 
-  await title.fill("12月の売上");
-  await title.press("Enter");
+  await rename(/sales-small/, "12月の売上");
   await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
 
   await page.getByRole("button", { name: /12月の売上\s*5行/ }).click({ button: "right" });
@@ -155,7 +159,7 @@ test("自動では保存せず、「保存」を押すと名前を付けて保�
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openBook(page, "売上ブック");
   await expect(page.getByTestId("restore-time")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("sales-small");
+  await expect(activeTable(page)).toHaveText("sales-small");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 1, 1)).toBe("札幌");
   expect(await cellText(page, 2, 1)).toBe("東京");

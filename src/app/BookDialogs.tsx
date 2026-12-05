@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { SavedBook } from "../shared/protocol";
 import { ContextMenu } from "./ContextMenu";
+import { TrashIcon } from "./icons";
 import { Modal } from "./Modal";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -114,6 +115,8 @@ type BookOps = {
 };
 
 /** 保存してあるブックの一覧。押すと開く。右クリック（Shift+F10）で名前の変更・削除。ファイルからも開ける */
+const OPEN_BOOK_DELETE = "開いているブックは削除できません。別のブックを開くか、新しいブックにしてから削除してください";
+
 export function OpenBookDialog({
   books,
   currentId,
@@ -152,7 +155,7 @@ export function OpenBookDialog({
           <button type="button" className="btn" onClick={ops.chooseFile}>
             ファイルから開く…
           </button>
-          <span className="modal-note">Sheetless のファイル（.sheetless）と CSV を開けます。一覧は右クリックで名前の変更・削除</span>
+          <span className="modal-note">Sheetless のファイル（.sheetless）と CSV を開けます。名前の変更は右クリックから</span>
           <button type="button" className="btn" onClick={onClose}>
             閉じる
           </button>
@@ -216,6 +219,21 @@ export function OpenBookDialog({
                   <span className="book-saved">{dateFormat.format(b.savedAt)}</span>
                 </button>
               )}
+              {renaming !== b.id && deleting?.id !== b.id && (
+                <button
+                  type="button"
+                  className="book-delete-button"
+                  aria-label={`「${b.name}」を削除`}
+                  title="削除"
+                  onClick={() => {
+                    // 開いているブックは消せない。確かめる前に、理由と代わりの方法を出す
+                    if (b.id === currentId) setProblem(OPEN_BOOK_DELETE);
+                    else setDeleting(b);
+                  }}
+                >
+                  <TrashIcon />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -240,7 +258,12 @@ export function OpenBookDialog({
               },
             },
             { kind: "separator" },
-            { kind: "item", label: "ブックを削除", danger: true, onSelect: () => setDeleting(menu.book) },
+            {
+              kind: "item",
+              label: "ブックを削除",
+              danger: true,
+              onSelect: () => (menu.book.id === currentId ? setProblem(OPEN_BOOK_DELETE) : setDeleting(menu.book)),
+            },
           ]}
           onClose={() => setMenu(null)}
         />
