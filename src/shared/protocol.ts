@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 7;
+export const ENGINE_PROTOCOL_VERSION = 8;
 
 export type TableInfo = {
   id: string;
@@ -136,6 +136,8 @@ export type EngineRequestBody =
   | { type: "deleteBook"; bookId: string }
   /** 今のブックを専用ファイル（.sheetless）の中身にする */
   | { type: "saveFile" }
+  /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
+  | { type: "exportCsv"; tableId: string }
   /** 専用ファイルを、新しいブックとして開く */
   | { type: "openFile"; file: Blob; fileName: string }
   | { type: "undo" }
@@ -180,6 +182,7 @@ export type EngineResultMap = {
   renameBook: BookListResult;
   deleteBook: BookListResult;
   saveFile: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
+  exportCsv: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   openFile: { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo } | { ok: false; message: string };
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
