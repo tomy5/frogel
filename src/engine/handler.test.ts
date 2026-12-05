@@ -190,6 +190,65 @@ describe("ブックと保存", () => {
     expect([...store.data.keys()].filter((k) => k.startsWith("b1/"))).toEqual([]);
   });
 
+  it("専用ファイルに書き出し、新しいブックとして開く。開いただけでは保存していない変更にしない", async () => {
+    const store = new MemoryStore();
+    const events: EngineEvent[] = [];
+    const { send } = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
+    await send({ type: "open" });
+    await importSales(send);
+    await send({ type: "save", name: "12月/売上?" });
+    const saved = await send({ type: "saveFile" });
+    if (!saved.ok) throw new Error(saved.message);
+    expect(saved.fileName).toBe("12月_売上_.sheetless");
+
+    await send({ type: "newBook" });
+    events.length = 0;
+    const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.sheetless" });
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.book).toEqual({ id: null, name: "12月の売上" });
+    expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
+    expect(opened.workbook.undoLabel).toBeNull();
+    expect(events).toEqual([{ type: "saveStatus", status: "saved" }]);
+    expect(await send({ type: "getRows", tableId: opened.activeTableId!, start: 0, count: 2 })).toEqual({
+      start: 0,
+      columns: [
+        ["東京", "大阪"],
+        ["1,200", "300"],
+      ],
+    });
+    // 開いたブックはブラウザの中にも保存できる（中身をすべて書く）
+    expect(await send({ type: "save", name: "12月の売上" })).toMatchObject({ ok: true, book: { id: "b2" } });
+    expect([...store.data.keys()].some((k) => k.startsWith("b2/"))).toBe(true);
+
+    // 開けないファイルなら、今のブックのまま理由を返す
+    expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.sheetless" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("「x.sheetless」を開けませんでした。Sheetless のファイルとして読めません"),
+    });
+    expect((await send({ type: "listBooks" })).books).toHaveLength(2);
+  });
+
+  it("CSV を新しいブックとして開くと、その表だけのブックになり、元のブックはそのまま残る", async () => {
+    const { send } = setup({ openStore: async () => new MemoryStore() });
+    await send({ type: "open" });
+    await importSales(send);
+    const preview = await send({ type: "previewCsv", file: csv("名前\n山田\n"), fileName: "名簿.csv", asNewBook: true });
+    const result = await send({ type: "importCsv", importId: preview.importId, columns: preview.columns });
+    if (result.status !== "done") throw new Error("読み込めていない");
+    expect(result.book).toEqual({ id: null, name: "名簿" });
+    expect(result.workbook.tables.map((t) => t.name)).toEqual(["名簿"]);
+    // ファイルから開いただけなので、元に戻す対象にしない
+    expect(result.workbook.undoLabel).toBeNull();
+
+    // 型に合わない値があって「空値で読み込む」を選んだときも、新しいブックになる
+    const bad = await send({ type: "previewCsv", file: csv("金額\n1\nなし\n"), fileName: "金額.csv", asNewBook: true });
+    const failed = await send({ type: "importCsv", importId: bad.importId, columns: [{ type: "number" }] });
+    if (failed.status !== "failures") throw new Error("失敗の確認が出ていない");
+    const committed = await send({ type: "commitImport", pendingId: failed.pendingId });
+    expect(committed.book).toEqual({ id: null, name: "金額" });
+    expect(committed.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["金額", 2]]);
+  });
+
   it("ブックの一覧が読めなければ、上書きしないよう保存を止める", async () => {
     const store = new MemoryStore();
     store.data.set("books", { version: 999, nextBookId: 1, books: [] });

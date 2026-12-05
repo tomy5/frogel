@@ -106,12 +106,14 @@ export function UnsavedDialog({
 
 type BookOps = {
   open(book: SavedBook): void;
+  /** ファイル（.sheetless・CSV）を選んで開く */
+  chooseFile(): void;
   /** 失敗したら理由を返す */
   rename(book: SavedBook, name: string): Promise<string | null>;
   remove(book: SavedBook): Promise<string | null>;
 };
 
-/** 保存してあるブックの一覧。押すと開く。右クリック（Shift+F10）で名前の変更・削除 */
+/** 保存してあるブックの一覧。押すと開く。右クリック（Shift+F10）で名前の変更・削除。ファイルからも開ける */
 export function OpenBookDialog({
   books,
   currentId,
@@ -147,7 +149,10 @@ export function OpenBookDialog({
       }}
       footer={
         <>
-          <span className="modal-note">右クリックで名前の変更・削除ができます</span>
+          <button type="button" className="btn" onClick={ops.chooseFile}>
+            ファイルから開く…
+          </button>
+          <span className="modal-note">Sheetless のファイル（.sheetless）と CSV を開けます。一覧は右クリックで名前の変更・削除</span>
           <button type="button" className="btn" onClick={onClose}>
             閉じる
           </button>

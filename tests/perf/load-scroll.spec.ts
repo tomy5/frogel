@@ -189,6 +189,30 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const reloadToDrawnSeconds = (Date.now() - reloadStarted) / 1000;
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
+  // 専用ファイル（.sheetless）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
+  const fileSaveStarted = Date.now();
+  const downloading = page.waitForEvent("download", { timeout: 120_000 });
+  await page.getByRole("button", { name: "ファイルに保存" }).click();
+  const download = await downloading;
+  const fileSaveSeconds = (Date.now() - fileSaveStarted) / 1000;
+  // ダウンロードの置き場のファイル名には拡張子がないので、名前を付けて置き直す
+  const savedFile = "test-results/100万行.sheetless";
+  await download.saveAs(savedFile);
+  const fileSizeMb = statSync(savedFile).size / 1024 / 1024;
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  const fileOpenStarted = Date.now();
+  await (await chooser).setFiles(savedFile);
+  // 開いているブックも「100万行」なので、ブラウザにまだ保存していない新しいブックになったことで見分ける
+  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません", { timeout: 60_000 });
+  await expect(page.getByTestId("table-size")).toHaveText(/^1,000,000行/);
+  await expect
+    .poll(() => page.evaluate(() => window.__sheetless?.grid?.cellText(0, 0) ?? null), { timeout: 60_000 })
+    .not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells), { timeout: 60_000 }).toBe(0);
+  const fileOpenSeconds = (Date.now() - fileOpenStarted) / 1000;
+
   const results = {
     measuredAt: new Date().toISOString(),
     browser: browserName,
@@ -210,6 +234,11 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     switchToDrawnSeconds,
     /** 開き直してから、100万行のブックを開いて描けるまで（押す操作を含む） */
     reloadToDrawnSeconds,
+    /** 「ファイルに保存」を押してから、ダウンロードが始まるまで */
+    fileSaveSeconds,
+    fileSizeMb: Number(fileSizeMb.toFixed(1)),
+    /** 保存したファイルを選んでから、描けるまで */
+    fileOpenSeconds,
   };
   mkdirSync("test-results", { recursive: true });
   writeFileSync("test-results/perf-results.json", JSON.stringify(results, null, 2));

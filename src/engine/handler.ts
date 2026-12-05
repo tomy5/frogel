@@ -11,6 +11,7 @@ import {
 import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
 import {
   BOOKS_KEY,
+  MAX_BOOK_NAME,
   PrefixedStore,
   bookDeletePrefixes,
   checkBookName,
@@ -19,6 +20,8 @@ import {
   type BookEntry,
   type BookIndex,
 } from "./persist/books";
+import { FILE_EXTENSION, FileFormatError, readSheetlessInto, writeSheetless } from "./file/sheetless";
+import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
 import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import type { Table } from "./store/table";
@@ -34,7 +37,8 @@ export type EngineOptions = {
   onEvent?: (event: EngineEvent) => void;
 };
 
-type PendingImport = { file: Blob; name: string; table: Table | null };
+/** asNewBook：読み込んだ表を新しいブックとして開く（そのときのブックの名前） */
+type PendingImport = { file: Blob; name: string; table: Table | null; asNewBook: string | null };
 
 /**
  * 計算エンジン本体。Worker に届いたリクエストを処理する。
@@ -87,13 +91,12 @@ export function createEngine(options: EngineOptions = {}) {
   }
 
   /**
-   * ブックを切り替える。新しいブック（entry が null）なら空の表を1つ用意し、それを開く。
-   * 保存してあるブックなら最初のテーブルを開く。開いたところを「保存済み」とする
+   * ブックを切り替え、最初のテーブルを開く。テーブルがなければ（新しいブック）空の表を1つ用意する。開いたところを「保存済み」とする
    */
   function switchBook(next: Workbook, entry: BookEntry | null, name: string): string | null {
     wb = next;
     book = { entry, name };
-    const activeTableId = entry === null ? wb.createTable(false) : (wb.tables[0]?.id ?? wb.createTable(false));
+    const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
     // 開いたときの空の表は、変更に数えない。ここから先の変更で「未保存」にする
     unsaved = false;
     wb.onChange = () => {
@@ -200,6 +203,51 @@ export function createEngine(options: EngineOptions = {}) {
     return { ok: true, books: savedBooks(), book: bookInfo() };
   }
 
+  /** ファイル名から、新しいブックの名前を作る（拡張子を除く） */
+  function bookNameFromFile(fileName: string): string {
+    const base = fileName.replace(/\.[^.]*$/, "").trim().slice(0, MAX_BOOK_NAME);
+    return base === "" ? newBookName() : base;
+  }
+
+  /** 読み込んだ表を足す。新しいブックとして開く読み込みなら、その表だけのブックに切り替える */
+  function addImported(p: PendingImport, table: Table) {
+    if (p.asNewBook === null) {
+      wb.addTable(table, undefined, true);
+      return { tableId: table.id, workbook: wb.info() };
+    }
+    const next = new Workbook(defaultContext);
+    next.addTable(table);
+    // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
+    next.history.clear();
+    switchBook(next, null, p.asNewBook);
+    return { tableId: table.id, workbook: wb.info(), book: bookInfo() };
+  }
+
+  /** 専用ファイルを新しいブックとして開く。開けなければ今のブックのまま、理由を返す */
+  async function openFile(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    const next = new Workbook(defaultContext);
+    try {
+      await readSheetlessInto(next, file, onProgress);
+    } catch (e) {
+      if (!(e instanceof FileFormatError)) throw e;
+      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
+    }
+    const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+    return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo() };
+  }
+
+  /** 今のブックを専用ファイルの中身にする。ファイル名はブックの名前から作る */
+  async function saveFile(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    try {
+      const file = await writeSheetless(wb, { onProgress });
+      const safe = book.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
+      return { ok: true, file, fileName: `${safe}${FILE_EXTENSION}` };
+    } catch (e) {
+      if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
+      return { ok: false, message: e.message };
+    }
+  }
+
   /** 保存してあるブックを消す。開いているブックは消せない */
   async function deleteBook(bookId: string): Promise<EngineResult> {
     const entry = index?.books.find((b) => b.id === bookId);
@@ -230,12 +278,17 @@ export function createEngine(options: EngineOptions = {}) {
         return renameBook(request.bookId, request.name);
       case "deleteBook":
         return deleteBook(request.bookId);
+      case "saveFile":
+        return saveFile(onProgress);
+      case "openFile":
+        return openFile(request.file, request.fileName, onProgress);
 
       case "previewCsv": {
         const preview = await previewCsv(request.file, defaultContext());
         const importId = `i${nextImportId++}`;
         const tableName = tableNameFromFile(request.fileName);
-        imports.set(importId, { file: request.file, name: tableName, table: null });
+        const asNewBook = request.asNewBook ? bookNameFromFile(request.fileName) : null;
+        imports.set(importId, { file: request.file, name: tableName, table: null, asNewBook });
         return { importId, tableName, ...preview };
       }
       case "importCsv": {
@@ -251,15 +304,13 @@ export function createEngine(options: EngineOptions = {}) {
           return { status: "failures", pendingId: request.importId, rowCount: table.rowCount, failures };
         }
         imports.delete(request.importId);
-        wb.addTable(table, undefined, true);
-        return { status: "done", tableId: table.id, workbook: wb.info() };
+        return { status: "done", ...addImported(p, table) };
       }
       case "commitImport": {
         const p = pendingImport(request.pendingId);
         if (!p.table) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
         imports.delete(request.pendingId);
-        wb.addTable(p.table, undefined, true);
-        return { tableId: p.table.id, workbook: wb.info() };
+        return addImported(p, p.table);
       }
       case "discardImport": {
         // 読み込んだ表だけを捨てる（型を選び直す）か、準備ごと捨てる

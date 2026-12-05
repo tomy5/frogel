@@ -210,6 +210,11 @@ export class TextColumn extends Column {
     return this.dict;
   }
 
+  /** 辞書の番号（辞書化している列だけ） */
+  code(slot: number): number {
+    return this.codes![slot]!;
+  }
+
   codeSlice(from: number, to: number): Uint32Array {
     return this.codes!.slice(from, to);
   }

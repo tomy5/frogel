@@ -40,6 +40,23 @@ function isCsvFile(file: File): boolean {
   return /\.(csv|txt)$/i.test(file.name) || file.type === "text/csv";
 }
 
+/** 専用ファイル（.sheetless） */
+function isSheetlessFile(file: File): boolean {
+  return /\.sheetless$/i.test(file.name);
+}
+
+/** ダウンロードとして保存する（どのブラウザでも同じ動きにする） */
+function download(file: Blob, fileName: string): void {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -105,6 +122,8 @@ export function App() {
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV） */
+  const openFileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
 
@@ -370,6 +389,7 @@ export function App() {
   const bookOps = useMemo(
     () => ({
       open: (b: SavedBook) => void openBook(b),
+      chooseFile: () => openFileInput.current?.click(),
       rename: async (b: SavedBook, name: string) => {
         if (!engine) return null;
         const r = await engine.request({ type: "renameBook", bookId: b.id, name });
@@ -393,6 +413,42 @@ export function App() {
     if (book.name) document.title = `${book.name} - Sheetless`;
   }, [book.name]);
 
+  // ⌘O / Ctrl+O で「開く」（ブラウザの「ファイルを開く」は出さない）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "o") return;
+      e.preventDefault();
+      if (document.querySelector("[role=dialog]") || status.kind !== "ready" || busy) return;
+      void showBookList();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [showBookList, status.kind, busy]);
+
+  /** 今のブックを専用ファイルに保存する（ダウンロード）。ブラウザの中への保存とは別 */
+  const saveToFile = useCallback(async () => {
+    if (!engine) return;
+    if (grid.current && !(await grid.current.commitEdit())) {
+      setError("入力中のセルの値が型に合わないため、ファイルに保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+      return;
+    }
+    const label = "ファイルを作っています（圧縮しています）…";
+    setBusy({ label, loaded: 0, total: 0 });
+    try {
+      const r = await engine.request({ type: "saveFile" }, (loaded, total) => setBusy({ label, loaded, total }));
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+      download(r.file, r.fileName);
+      setNotice(`「${r.fileName}」に保存しました（ダウンロード）`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  }, [engine, fail]);
+
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -415,7 +471,7 @@ export function App() {
   // ---- CSV の読み込み ----
 
   const loadFile = useCallback(
-    async (file: File) => {
+    async (file: File, asNewBook = false) => {
       if (!engine || busy || importState) return;
       setError(null);
       if (!isCsvFile(file)) {
@@ -424,7 +480,7 @@ export function App() {
       }
       setBusy({ label: `「${file.name}」を確かめています…`, loaded: 0, total: 0 });
       try {
-        const preview = await engine.request({ type: "previewCsv", file, fileName: file.name });
+        const preview = await engine.request({ type: "previewCsv", file, fileName: file.name, asNewBook });
         setImportState({ phase: "types", preview, types: preview.columns.map((c) => c.type) });
       } catch (e) {
         setError(`「${file.name}」を読み込めませんでした。${message(e)}`);
@@ -453,7 +509,8 @@ export function App() {
       }
       timing.current = { tableId: result.tableId, startedAt };
       setLoadSeconds(null);
-      apply(result.workbook, result.tableId);
+      if (result.book) showBook({ workbook: result.workbook, activeTableId: result.tableId, book: result.book });
+      else apply(result.workbook, result.tableId);
       grid.current?.focus();
     } catch (e) {
       setError(`「${preview.tableName}」を読み込めませんでした。${message(e)}`);
@@ -468,7 +525,8 @@ export function App() {
     setImportState(null);
     try {
       const r = await engine.request({ type: "commitImport", pendingId: state.pendingId });
-      apply(r.workbook, r.tableId);
+      if (r.book) showBook({ workbook: r.workbook, activeTableId: r.tableId, book: r.book });
+      else apply(r.workbook, r.tableId);
       grid.current?.focus();
     } catch (e) {
       fail(e);
@@ -479,6 +537,44 @@ export function App() {
     if (!engine) return;
     await engine.request({ type: "discardImport", importId: state.pendingId }).catch(() => {});
     setImportState({ phase: "types", preview: state.preview, types: state.types });
+  };
+
+  /**
+   * ファイルからブックを開く（「開く」の「ファイルから開く…」と、専用ファイルのドロップ）。
+   * 専用ファイルはそのまま、CSV は型を確かめてから、新しいブックとして開く
+   */
+  const openFromFile = async (file: File) => {
+    if (!engine || busy || importState) return;
+    setBookList(null);
+    if (!isSheetlessFile(file) && !isCsvFile(file)) {
+      setError(`「${file.name}」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください`);
+      return;
+    }
+    if (grid.current && !(await grid.current.commitEdit())) {
+      setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
+      return;
+    }
+    if (!(await confirmDiscard())) return;
+    if (isCsvFile(file)) {
+      await loadFile(file, true);
+      return;
+    }
+    const label = `「${file.name}」を開いています…`;
+    setBusy({ label, loaded: 0, total: 0 });
+    try {
+      const r = await engine.request({ type: "openFile", file, fileName: file.name }, (loaded, total) => setBusy({ label, loaded, total }));
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+      showBook(r);
+      setRestoreSeconds(null);
+      setNotice(`「${file.name}」を開きました`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const cancelImport = (state: ImportState) => {
@@ -790,7 +886,8 @@ export function App() {
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer.files[0];
-    if (file) void loadFile(file);
+    // 専用ファイルはブックとして開き、CSV は今のブックに表として足す
+    if (file) void (isSheetlessFile(file) ? openFromFile(file) : loadFile(file));
   };
 
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
@@ -816,6 +913,17 @@ export function App() {
           >
             {save.status === "saved" && book.id === null ? "まだ保存していません" : SAVE_LABELS[save.status]}
           </span>
+        )}
+        {status.kind === "ready" && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy !== null}
+            title="今のブックを Sheetless のファイル（.sheetless）としてダウンロードします"
+            onClick={() => void saveToFile()}
+          >
+            ファイルに保存
+          </button>
         )}
         {status.kind === "ready" && (
           <button
@@ -857,6 +965,18 @@ export function App() {
               const file = e.target.files?.[0];
               e.target.value = "";
               if (file) void loadFile(file);
+            }}
+          />
+          <input
+            ref={openFileInput}
+            type="file"
+            accept=".sheetless,.csv,.txt,text/csv"
+            hidden
+            data-testid="open-file-input"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void openFromFile(file);
             }}
           />
           <nav className="table-list" aria-label="テーブル">

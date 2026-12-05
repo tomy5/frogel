@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 5;
+export const ENGINE_PROTOCOL_VERSION = 6;
 
 export type TableInfo = {
   id: string;
@@ -60,8 +60,11 @@ export type ImportFailure = {
   examples: { row: number; value: string }[];
 };
 
+/** 読み込んだ表を足した結果。CSV を新しいブックとして開いたときは book も返す */
+export type ImportDone = { tableId: string; workbook: WorkbookInfo; book?: BookInfo };
+
 export type ImportResult =
-  | { status: "done"; tableId: string; workbook: WorkbookInfo }
+  | ({ status: "done" } & ImportDone)
   | { status: "failures"; pendingId: string; rowCount: number; failures: ImportFailure[] };
 
 // ---- 編集 ----
@@ -118,7 +121,8 @@ export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable
 export type EngineRequestBody =
   | { type: "ping" }
   | { type: "open" }
-  | { type: "previewCsv"; file: Blob; fileName: string }
+  /** asNewBook：読み込んだ表を、今のブックに足さず新しいブックとして開く */
+  | { type: "previewCsv"; file: Blob; fileName: string; asNewBook?: boolean }
   | { type: "importCsv"; importId: string; columns: ImportColumnSpec[] }
   | { type: "commitImport"; pendingId: string }
   | { type: "discardImport"; importId: string }
@@ -149,6 +153,10 @@ export type EngineRequestBody =
   | { type: "openBook"; bookId: string }
   | { type: "renameBook"; bookId: string; name: string }
   | { type: "deleteBook"; bookId: string }
+  /** 今のブックを専用ファイル（.sheetless）の中身にする */
+  | { type: "saveFile" }
+  /** 専用ファイルを、新しいブックとして開く */
+  | { type: "openFile"; file: Blob; fileName: string }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -160,7 +168,7 @@ export type EngineResultMap = {
   open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null };
   previewCsv: CsvPreview;
   importCsv: ImportResult;
-  commitImport: { tableId: string; workbook: WorkbookInfo };
+  commitImport: ImportDone;
   discardImport: { workbook: WorkbookInfo };
   /** columns[列][行]。表示用の文字列で、空値は空文字 */
   getRows: { start: number; columns: string[][] };
@@ -191,6 +199,8 @@ export type EngineResultMap = {
     | { ok: false; message: string };
   renameBook: BookListResult;
   deleteBook: BookListResult;
+  saveFile: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
+  openFile: { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo } | { ok: false; message: string };
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
 };

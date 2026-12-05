@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { defaultContext } from "../types/values";
+import { Workbook } from "../workbook";
+import { FileFormatError, readSheetlessInto, writeSheetless } from "./sheetless";
+import { ZipReader, writeZip } from "./zip";
+
+const text = (s: string) => new TextEncoder().encode(s);
+
+/** 型の違う列を持つ表を作る（値は入力と同じ道で入れる） */
+function sample(): { wb: Workbook; tableId: string } {
+  const wb = new Workbook(defaultContext);
+  const tableId = wb.createTable();
+  const rows = [
+    ["東京", "1200", "2026/12/01", "TRUE", "¥500"],
+    ["大阪", "", "2026/12/02", "FALSE", "¥600"],
+    ["", "3.5", "", "", ""],
+    ["東京", "-4", "2026/12/04", "TRUE", "¥700"],
+  ];
+  rows.forEach((row, r) => row.forEach((v, c) => wb.setCell(tableId, r, c < wb.table(tableId).columns.length ? wb.table(tableId).columns[c]!.meta.id : null, v, false)));
+  return { wb, tableId };
+}
+
+async function roundTrip(wb: Workbook): Promise<Workbook> {
+  const back = new Workbook(defaultContext);
+  await readSheetlessInto(back, await writeSheetless(wb));
+  return back;
+}
+
+const rowsOf = (wb: Workbook, tableId: string) => {
+  const t = wb.table(tableId);
+  return t.readRows(0, t.rowCount);
+};
+
+describe("専用ファイル（.sheetless）", () => {
+  it("書き出して読み戻すと、型・書式・値・空値がそのまま戻る", async () => {
+    const { wb, tableId } = sample();
+    const back = await roundTrip(wb);
+    expect(back.info().tables).toEqual(wb.info().tables);
+    expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
+    // 元に戻す操作の記録は持ち込まない。開いた中身はすべて保存の対象
+    expect(back.history.undoLabel).toBeNull();
+    expect(back.table(tableId).columns.every((c) => c.data.dirtyChunks.size > 0)).toBe(true);
+  });
+
+  it("行は表示順に並べ直して書き、消した行や使わなくなった値は残さない", async () => {
+    const { wb, tableId } = sample();
+    wb.deleteRows(tableId, 0, 1);
+    wb.addRows(tableId, 0, 1);
+    wb.setCell(tableId, 0, "c1", "名古屋", false);
+    const zip = await ZipReader.open(await writeSheetless(wb));
+    const dict = JSON.parse(new TextDecoder().decode(await zip.read("columns/t1/c1.dict"))) as string[];
+    expect(dict).toEqual(["名古屋", "大阪", "東京"]);
+    const manifest = JSON.parse(new TextDecoder().decode(await zip.read("manifest.json")));
+    expect(manifest).toMatchObject({ format: "sheetless", version: 1, byteOrder: "little", tables: [{ id: tableId, rowCount: 4 }] });
+    const back = new Workbook(defaultContext);
+    await readSheetlessInto(back, await writeSheetless(wb));
+    expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
+  });
+
+  it("値がほとんど重ならないテキスト列は、文字列のまま書いて読み戻す", async () => {
+    const wb = new Workbook(defaultContext);
+    const tableId = wb.createTable();
+    const values = Array.from({ length: 10_000 }, (_, i) => [`電話${i}`]);
+    wb.pasteCells(tableId, 0, 0, values);
+    const zip = await ZipReader.open(await writeSheetless(wb));
+    expect(zip.has("columns/t1/c1.strings")).toBe(true);
+    const back = await roundTrip(wb);
+    expect(back.table(tableId).readRows(9_998, 2)).toEqual([["電話9998", "電話9999"]]);
+  });
+
+  it("Sheetless のファイルでないもの・新しい形式・壊れた値は、理由を返して開かない", async () => {
+    const open = async (entries: { name: string; data: Uint8Array }[]) =>
+      readSheetlessInto(new Workbook(defaultContext), await writeZip(entries)).then(
+        () => "開けた",
+        (e: unknown) => (e instanceof FileFormatError ? e.message : `想定外：${String(e)}`),
+      );
+    const manifest = (m: unknown) => ({ name: "manifest.json", data: text(JSON.stringify(m)) });
+    const table = (columns: unknown[], rowCount = 1) => ({ format: "sheetless", version: 1, byteOrder: "little", tables: [{ id: "t1", name: "表", rowCount, frozenColumns: 0, nextColumnId: 2, columns }] });
+    const numberColumn = { id: "c1", name: "金額", type: "number", format: {}, options: [], width: 120, encoding: "f64" };
+
+    expect(await readSheetlessInto(new Workbook(defaultContext), new Blob(["a,b\n1,2\n"])).catch((e: Error) => e.message)).toContain(
+      "Sheetless のファイルとして読めません",
+    );
+    expect(await open([{ name: "a.txt", data: text("x") }])).toBe("Sheetless のファイルではありません（manifest.json がありません）");
+    expect(await open([manifest({ format: "sheetless", version: 2 })])).toContain("新しいバージョンの Sheetless で保存されたファイルです");
+    expect(await open([manifest(table([{ ...numberColumn, type: "money" }]))])).toBe("テーブル「表」の列「金額」の型が正しくありません");
+    expect(await open([manifest(table([numberColumn, { ...numberColumn, id: "c2" }]))])).toBe("テーブル「表」に同じ名前の列があります");
+    expect(await open([manifest(table([numberColumn]))])).toBe("テーブル「表」の列「金額」のデータ（columns/t1/c1.null）がありません");
+    const nan = new Uint8Array(new Float64Array([NaN]).buffer);
+    expect(
+      await open([manifest(table([numberColumn])), { name: "columns/t1/c1.null", data: new Uint8Array(1) }, { name: "columns/t1/c1.bin", data: nan }]),
+    ).toBe("テーブル「表」の列「金額」に数として読めない値があります");
+    expect(
+      await open([manifest(table([numberColumn], 2)), { name: "columns/t1/c1.null", data: new Uint8Array(1) }, { name: "columns/t1/c1.bin", data: new Uint8Array(8) }]),
+    ).toBe("テーブル「表」の列「金額」の値のデータの大きさが合いません");
+  });
+
+  it("読み込みに失敗したら、ワークブックの中身はそのまま", async () => {
+    const { wb } = sample();
+    const before = wb.info();
+    await expect(readSheetlessInto(wb, new Blob(["x"]))).rejects.toThrow(FileFormatError);
+    expect(wb.info()).toEqual(before);
+  });
+});
