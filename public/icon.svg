@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="スキューバダイビングの格好で水たまりに飛び込むカエル">
+  <!-- 背景 -->
+  <rect width="128" height="128" rx="28" fill="#E6F4FF"/>
+
+  <!-- 飛び散ったしずく（カエルの後ろ） -->
+  <g fill="#5BA4F5">
+    <circle cx="40" cy="78" r="3"/>
+    <circle cx="47" cy="68" r="2"/>
+    <circle cx="108" cy="74" r="3"/>
+    <circle cx="101" cy="64" r="2"/>
+  </g>
+
+  <!-- カエル（スキューバダイビングの格好で、横から見て頭から水たまりへ飛び込む）。水に入った頭の先は、あとで描く水面で隠れる -->
+  <g transform="translate(62 70) rotate(50)">
+    <!-- 後ろ足（奥）とフィン -->
+    <path d="M-14 -3 L-38 -12" stroke="#179344" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M-36 -14 L-58 -26 Q-63 -18 -60 -10 L-37 -8 Z" fill="#EA580C" stroke="#EA580C" stroke-width="2" stroke-linejoin="round"/>
+    <!-- 後ろ足（手前）とフィン -->
+    <path d="M-14 5 L-39 9" stroke="#1E9E4A" stroke-width="8" stroke-linecap="round"/>
+    <path d="M-38 6 L-61 0 Q-64 9 -59 16 L-38 12 Z" fill="#F97316" stroke="#F97316" stroke-width="2" stroke-linejoin="round"/>
+    <!-- 体と頭 -->
+    <ellipse cx="0" cy="0" rx="24" ry="14.5" fill="#2DBE5C"/>
+    <circle cx="17" cy="-1" r="13.5" fill="#2DBE5C"/>
+    <!-- おなか -->
+    <path d="M-21 4 Q2 19 28 6 Q6 12 -21 4z" fill="#B6F0C8"/>
+    <!-- ボンベを留めるベルト -->
+    <path d="M-12 -14 Q-15 0 -12 14" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+    <!-- 背中の空気ボンベ -->
+    <rect x="-29" y="-26" width="30" height="12" rx="6" fill="#FBBF24" stroke="#B45309" stroke-width="1.6"/>
+    <rect x="-24" y="-23.5" width="14" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.6"/>
+    <rect x="0" y="-24" width="5" height="7" rx="1.5" fill="#475569"/>
+    <!-- ホース（ボンベから口のレギュレーターへ） -->
+    <path d="M4 -18 C-2 -4 12 12 27 8" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="25" y="4" width="7" height="7" rx="2" fill="#1F2937"/>
+    <!-- 目 -->
+    <circle cx="15" cy="-14" r="8.5" fill="#2DBE5C"/>
+    <circle cx="16.5" cy="-14.5" r="5.6" fill="#FFFFFF"/>
+    <circle cx="18.6" cy="-13.8" r="2.8" fill="#14321F"/>
+    <circle cx="19.5" cy="-14.9" r="0.9" fill="#FFFFFF"/>
+    <!-- 水中マスク（ガラス越しに目が見える）とストラップ -->
+    <path d="M9 -16 L-3 -12" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="9" y="-22" width="17" height="15" rx="4.5" fill="#A5F3FC" fill-opacity="0.35" stroke="#0F172A" stroke-width="2.6"/>
+    <path d="M12 -19 L15 -19" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+    <!-- ほお -->
+    <ellipse cx="20" cy="2" rx="3" ry="1.8" fill="#FF9DB0" opacity="0.85"/>
+  </g>
+
+  <!-- 水たまり（カエルの上に重ね、水に入った頭の先を隠す） -->
+  <ellipse cx="66" cy="103" rx="52" ry="15" fill="#2F7BEA"/>
+  <ellipse cx="66" cy="101" rx="42" ry="10.5" fill="#5BA4F5"/>
+  <!-- 飛び込んだところの波紋 -->
+  <ellipse cx="76" cy="99" rx="15" ry="4.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" opacity="0.9"/>
+  <ellipse cx="76" cy="99" rx="26" ry="7" fill="none" stroke="#FFFFFF" stroke-width="1.6" opacity="0.5"/>
+
+  <!-- しぶき（飛び込んだところの両側に上がる） -->
+  <g fill="#5BA4F5">
+    <path d="M60 96 C54 90 51 83 53 79 C57 83 60 89 60 96z"/>
+    <path d="M93 96 C99 90 102 83 100 79 C96 83 93 89 93 96z"/>
+  </g>
+</svg>

@@ -15,3 +15,14 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
   await expect(page.getByRole("button", { name: "開く", exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test("タブのアイコン（水たまりに飛び込むカエル）が読める", async ({ page, request }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="icon"]').getAttribute("href");
+  expect(href).toBe("/icon.svg");
+  const icon = await request.get(href!);
+  expect(icon.ok()).toBe(true);
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+  const touch = await request.get((await page.locator('link[rel="apple-touch-icon"]').getAttribute("href"))!);
+  expect(touch.ok()).toBe(true);
+});
