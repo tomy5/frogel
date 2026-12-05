@@ -1,11 +1,14 @@
 import type { ColumnMeta } from "../../shared/schema";
 import type { TableInfo } from "../../shared/protocol";
-import { formatValue } from "../types/values";
-import type { Column } from "./column";
+import { formatValue, fractionDigits } from "../types/values";
+import type { Column, TypedColumn } from "./column";
 
 export type TableColumn = { meta: ColumnMeta; data: Column };
 
 const INITIAL_ORDER = 1024;
+
+/** TableInfo を作った順の番号（TableInfo.revision） */
+let infoRevision = 0;
 
 /**
  * テーブル：列の集まりと、行の表示順。
@@ -23,6 +26,10 @@ export class Table {
   nextColumnId = 1;
   /** 表示順が変わり、まだ保存していない */
   orderDirty = true;
+  /** 表示順が変わるたびに増える番号 */
+  orderVersion = 0;
+  /** 列ごとの「いちばん長い小数の桁数」と、求めたときの番号 */
+  private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; digits: number }>();
 
   constructor(
     readonly id: string,
@@ -37,6 +44,7 @@ export class Table {
       frozenColumns: this.frozenColumns,
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
+      revision: ++infoRevision,
     };
   }
 
@@ -65,6 +73,7 @@ export class Table {
     for (let i = 0; i < slotCount; i++) this.order[i] = i;
     this.rowCount = slotCount;
     this.orderDirty = true;
+    this.orderVersion++;
   }
 
   /** 保存した表示順を書き戻す（復元用） */
@@ -74,6 +83,7 @@ export class Table {
     this.order.set(order);
     this.rowCount = order.length;
     this.orderDirty = false;
+    this.orderVersion++;
   }
 
   /** 新しいスロットを count 個作る（値はすべて空値）。最初のスロット番号を返す */
@@ -92,6 +102,7 @@ export class Table {
     for (let i = 0; i < n; i++) this.order[at + i] = slots[i]!;
     this.rowCount += n;
     this.orderDirty = true;
+    this.orderVersion++;
   }
 
   /**
@@ -111,6 +122,7 @@ export class Table {
     }
     this.rowCount -= rows.length;
     this.orderDirty = true;
+    this.orderVersion++;
     return removed;
   }
 
@@ -127,17 +139,42 @@ export class Table {
     }
     this.rowCount = total;
     this.orderDirty = true;
+    this.orderVersion++;
+  }
+
+  /**
+   * 小数の桁数が「自動」の数値の列なら、表のすべての行（消した行は見ない）の中でいちばん長い小数の桁数。
+   * そろえて出すと小数点の位置が縦にそろう。ほかの列は undefined。値か表示順が変わるまで覚えておく
+   */
+  autoDecimals({ meta, data }: TableColumn): number | undefined {
+    if (meta.type !== "number" || meta.format.decimals !== null) return undefined;
+    const cached = this.decimalsCache.get(data);
+    if (cached && cached.version === data.version && cached.orderVersion === this.orderVersion) return cached.digits;
+    const values = (data as TypedColumn).values as Float64Array;
+    let digits = 0;
+    for (let r = 0; r < this.rowCount; r++) {
+      const slot = this.order[r]!;
+      const v = values[slot]!;
+      // 整数（ほとんどの値）は数えずに飛ばす
+      if (Number.isInteger(v) || data.isNull(slot)) continue;
+      const d = fractionDigits(v);
+      if (d > digits) digits = d;
+    }
+    this.decimalsCache.set(data, { version: data.version, orderVersion: this.orderVersion, digits });
+    return digits;
   }
 
   /** start 行目から count 行分を、列ごとの表示用文字列の配列で返す。空値は空文字 */
   readRows(start: number, count: number): string[][] {
     const from = Math.max(0, Math.min(start, this.rowCount));
     const to = Math.min(this.rowCount, from + Math.max(0, count));
-    return this.columns.map(({ meta, data }) => {
+    return this.columns.map((column) => {
+      const { meta, data } = column;
+      const auto = this.autoDecimals(column);
       const out = new Array<string>(to - from);
       for (let r = from; r < to; r++) {
         const slot = this.order[r]!;
-        out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot));
+        out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot), auto);
       }
       return out;
     });

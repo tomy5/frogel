@@ -235,7 +235,7 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
       return (
         <section className="panel-section">
           <h3>表示の形式</h3>
-          {decimalsSelect("入力どおり", 6)}
+          {decimalsSelect("自動（いちばん長い桁に合わせる）", 6)}
           <label className="check">
             <input type="checkbox" checked={f.thousands} onChange={(e) => set({ thousands: e.target.checked })} />
             3桁ごとに区切る（1,234）

@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 8;
+export const ENGINE_PROTOCOL_VERSION = 9;
 
 export type TableInfo = {
   id: string;
@@ -16,6 +16,11 @@ export type TableInfo = {
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
+  /**
+   * この情報を作った順の番号（あとで作ったものほど大きい）。画面には、編集の返事と React の再描画の
+   * 2つの道で届くので、古い情報があとから届いても新しい情報を上書きしないよう見分けるのに使う
+   */
+  revision: number;
 };
 
 /** 操作のたびに返す、ワークブック全体の状態 */

@@ -1,9 +1,13 @@
+import type { TableInfo } from "../../shared/protocol";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
 import { CHUNK_ROWS, createColumn, TextColumn } from "../store/column";
 import { Table } from "../store/table";
 import { Workbook } from "../workbook";
 import { MemoryStore, hasUnsaved, restoreInto, takeSaveBatch, type KeyValueStore } from "./snapshot";
+
+/** 比べるときは、情報を作った順の番号（revision）を除く */
+const withoutRevision = (tables: TableInfo[]) => tables.map(({ revision: _revision, ...rest }) => rest);
 
 const ctx = () => ({ currentYear: 2026 });
 
@@ -61,7 +65,7 @@ describe("保存と復元", () => {
     const store = new MemoryStore();
     const restored = await saveAndRestore(wb, store);
     expect((wb.table("t1").columns[2]!.data as TextColumn).encoding).toBe("plain");
-    expect(restored.info().tables).toEqual(wb.info().tables.map((t) => ({ ...t })));
+    expect(withoutRevision(restored.info().tables)).toEqual(withoutRevision(wb.info().tables));
     expect(all(restored)).toEqual(all(wb));
     expect(hasUnsaved(restored)).toBe(false);
     // 復元したあとも編集できる

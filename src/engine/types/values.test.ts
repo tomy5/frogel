@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
-import { daysFromYmd, editText, formatValue, parseDate, parseInput, parseYmdAscii, ymdFromDays, type CellRaw } from "./values";
+import { daysFromYmd, editText, formatValue, fractionDigits, parseDate, parseInput, parseYmdAscii, ymdFromDays, type CellRaw } from "./values";
 
 const ctx = { currentYear: 2026 };
 
@@ -118,6 +118,16 @@ describe("formatValue", () => {
     expect(formatValue(fixed, 1234.5)).toBe("1234.50");
   });
 
+  it("数値：小数の桁数が「自動」なら、渡した桁数（列でいちばん長い桁）にそろえる。決めた桁数があればそちらを使う", () => {
+    expect(formatValue(meta("number"), 1, 4)).toBe("1.0000");
+    expect(formatValue(meta("number"), 1.2222, 4)).toBe("1.2222");
+    expect(formatValue(meta("number"), 1234.5, 2)).toBe("1,234.50");
+    // 計算の誤差は有効数字15桁で丸めて出す
+    expect(formatValue(meta("number"), 0.1 + 0.2, 1)).toBe("0.3");
+    const fixed = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 1 } });
+    expect(formatValue(fixed, 1.2222, 4)).toBe("1.2");
+  });
+
   it("通貨：通貨ごとの記号と小数の桁数、マイナス", () => {
     expect(formatValue(meta("currency"), -1200)).toBe("-¥1,200");
     const usd = meta("currency", { format: { ...DEFAULT_FORMAT, currency: "USD" } });
@@ -189,5 +199,46 @@ describe("parseYmdAscii（日付の速い道）", () => {
       expect(parseYmdAscii(s, 0, s.length)).toBeUndefined();
     }
     expect(parseDate("２０２６/12/5", ctx)).toBe(daysFromYmd(2026, 12, 5));
+  });
+});
+
+describe("fractionDigits（表示に要る小数の桁数）", () => {
+  it("入力どおりの桁を数え、末尾の0は数えない", () => {
+    expect(fractionDigits(1)).toBe(0);
+    expect(fractionDigits(-1200)).toBe(0);
+    expect(fractionDigits(1.2222)).toBe(4);
+    expect(fractionDigits(-12.25)).toBe(2);
+    expect(fractionDigits(0.07)).toBe(2);
+    expect(fractionDigits(1e-7)).toBe(7);
+  });
+
+  it("Excel と同じく有効数字15桁で丸めて数える（計算の誤差で桁が伸びない）。上限は15桁", () => {
+    expect(fractionDigits(0.1 + 0.2)).toBe(1);
+    expect(fractionDigits(1.1 * 3)).toBe(1);
+    expect(fractionDigits(123456789.12345679)).toBe(6);
+    expect(fractionDigits(123456789012345.6)).toBe(0);
+    expect(fractionDigits(1 / 3)).toBe(15);
+    expect(fractionDigits(1e-16)).toBe(15);
+  });
+
+  it("速い道で数えた桁は、有効数字15桁の10進数にして数えた桁と同じ", () => {
+    const reference = (n: number) => {
+      const s = Math.abs(n).toPrecision(15);
+      const e = s.indexOf("e");
+      const mantissa = e < 0 ? s : s.slice(0, e);
+      const exponent = e < 0 ? 0 : Number(s.slice(e + 1));
+      const dot = mantissa.indexOf(".");
+      const fraction = dot < 0 ? 0 : mantissa.slice(dot + 1).replace(/0+$/, "").length;
+      return Math.min(15, Math.max(0, fraction - exponent));
+    };
+    // 決まった並びの乱数（テストを毎回同じにする）
+    let seed = 1;
+    const random = () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646;
+    for (let i = 0; i < 20_000; i++) {
+      const k = i % 16;
+      const n = i % 3 === 0 ? (random() - 0.5) * 10 ** (random() * 24 - 10) : Math.round((random() - 0.5) * 10 ** (k + 3)) / 10 ** k;
+      if (Number.isInteger(n)) continue;
+      expect(fractionDigits(n), String(n)).toBe(reference(n));
+    }
   });
 });

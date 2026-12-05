@@ -176,6 +176,32 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
+/** 小数の桁数の上限。Excel と同じく有効数字15桁で丸めて数える */
+export const MAX_DECIMALS = 15;
+
+const POW10 = Array.from({ length: MAX_DECIMALS + 1 }, (_, i) => 10 ** i);
+
+/**
+ * 数を表示するのに要る小数の桁数（有効数字15桁で丸め、末尾の0は数えない。上限15）。
+ * 1.25 → 2、1 → 0、0.1 + 0.2（0.30000000000000004）→ 1、1/3 → 15
+ */
+export function fractionDigits(n: number): number {
+  if (Number.isInteger(n) || !Number.isFinite(n)) return 0;
+  const a = Math.abs(n);
+  // 速い道：d 桁の10進数にいちばん近い数そのものなら d 桁（入力された値はほとんどこれで決まる）
+  for (let d = 1; d <= MAX_DECIMALS && a < POW10[MAX_DECIMALS - d]!; d++) {
+    if (Math.round(a * POW10[d]!) / POW10[d]! === a) return d;
+  }
+  // 計算の誤差を含む数など：有効数字15桁の10進数にして数える
+  const s = a.toPrecision(MAX_DECIMALS);
+  const e = s.indexOf("e");
+  const mantissa = e < 0 ? s : s.slice(0, e);
+  const exponent = e < 0 ? 0 : Number(s.slice(e + 1));
+  const dot = mantissa.indexOf(".");
+  const fraction = dot < 0 ? 0 : mantissa.slice(dot + 1).replace(/0+$/, "").length;
+  return Math.min(MAX_DECIMALS, Math.max(0, fraction - exponent));
+}
+
 function numberFormat(decimals: number | null, thousands: boolean): Intl.NumberFormat {
   const key = `${decimals}:${thousands}`;
   let f = numberFormats.get(key);
@@ -183,7 +209,7 @@ function numberFormat(decimals: number | null, thousands: boolean): Intl.NumberF
     f = new Intl.NumberFormat("ja-JP", {
       useGrouping: thousands,
       minimumFractionDigits: decimals ?? 0,
-      maximumFractionDigits: decimals ?? 10,
+      maximumFractionDigits: decimals ?? MAX_DECIMALS,
     });
     numberFormats.set(key, f);
   }
@@ -206,13 +232,17 @@ export function formatDate(days: number, format: ColumnFormat): string {
   }
 }
 
-/** 値を表示用の文字列に直す。真偽値は TRUE / FALSE（グリッドはチェックボックスで描く） */
-export function formatValue(meta: ColumnMeta, raw: CellRaw): string {
+/**
+ * 値を表示用の文字列に直す。真偽値は TRUE / FALSE（グリッドはチェックボックスで描く）。
+ * autoDecimals：小数の桁数が「自動」の数値の列で、列の中でいちばん長い小数の桁数（Table.autoDecimals）。
+ * 渡すと、すべての値をその桁数で出して小数点の位置をそろえる（1 → 1.0000）
+ */
+export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: number): string {
   switch (meta.type) {
     case "text":
       return raw as string;
     case "number":
-      return numberFormat(meta.format.decimals, meta.format.thousands).format(raw as number);
+      return numberFormat(meta.format.decimals ?? autoDecimals ?? null, meta.format.thousands).format(raw as number);
     case "currency": {
       const c = CURRENCIES[meta.format.currency];
       const n = raw as number;

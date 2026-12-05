@@ -48,6 +48,43 @@ test("最初に入れた値で列の型が決まり、一番下の空の行に�
   await expect(page.getByRole("alert")).toContainText("数値として読めません：「千円」");
 });
 
+test("一番下の空の行に続けて入力しても、前の行を上書きしない（古い表の情報があとから届いても選んだセルが戻らない）", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  const values = ["10", "20", "30", "40", "50", "60"];
+  for (const [i, v] of values.entries()) {
+    await page.keyboard.type(v);
+    await page.keyboard.press("Enter");
+    // 確定した値が見えたらすぐ次を打つ（画面の再描画より先に打つことがある）
+    await expect.poll(() => cellText(page, i, 0)).toBe(v);
+  }
+  await expect(page.getByTestId("table-size")).toHaveText("6行 × 1列");
+  for (const [i, v] of values.entries()) expect(await cellText(page, i, 0)).toBe(v);
+});
+
+test("数値の列は、小数の桁を列でいちばん長い桁にそろえて出す。値を消すと桁を数え直す", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("1");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("20");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 0)).toBe("20");
+  // 小数を入れると、ほかの行も同じ桁で出る（入力した行より上の行も）
+  await page.keyboard.type("1.2222");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 2, 0)).toBe("1.2222");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("1.0000");
+  expect(await cellText(page, 1, 0)).toBe("20.0000");
+  // 値そのものは変わらない（編集を始めると元の値）
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.press("F2");
+  await expect(page.getByRole("textbox", { name: "セルの入力" })).toHaveValue("1");
+  await page.keyboard.press("Escape");
+  // 小数の値を消すと、元の桁に戻る
+  await clickCell(page, 2, 0, W);
+  await page.keyboard.press("Delete");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("1");
+});
+
 test("右端の空の列に入力すると列が増え、元に戻すと消える", async ({ page }) => {
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("2026/12/06");

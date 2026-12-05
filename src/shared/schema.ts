@@ -27,7 +27,7 @@ export const DATE_PATTERNS: readonly DatePattern[] = ["yyyy/MM/dd", "yyyy-MM-dd"
 
 /** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern） */
 export type ColumnFormat = {
-  /** 小数の桁数。null は「入力どおり」 */
+  /** 小数の桁数。null は「自動」（数値の列は、列の中でいちばん長い小数の桁数にそろえる。通貨は通貨ごとの桁数） */
   decimals: number | null;
   /** 3桁ごとの桁区切り */
   thousands: boolean;
