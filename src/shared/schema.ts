@@ -1,14 +1,15 @@
 // 列の定義（型・書式・選択肢）。画面側と Worker の両方から使う。
 
-export type ColumnType = "text" | "number" | "currency" | "date" | "boolean" | "choice";
+export type ColumnType = "text" | "number" | "currency" | "date" | "datetime" | "boolean" | "choice";
 
-export const COLUMN_TYPES: readonly ColumnType[] = ["text", "number", "currency", "date", "boolean", "choice"];
+export const COLUMN_TYPES: readonly ColumnType[] = ["text", "number", "currency", "date", "datetime", "boolean", "choice"];
 
 export const TYPE_LABELS: Record<ColumnType, string> = {
   text: "テキスト",
   number: "数値",
   currency: "通貨",
   date: "日付",
+  datetime: "日時",
   boolean: "真偽値",
   choice: "選択肢",
 };
@@ -25,7 +26,11 @@ export type DatePattern = "yyyy/MM/dd" | "yyyy-MM-dd" | "yyyy年M月d日";
 
 export const DATE_PATTERNS: readonly DatePattern[] = ["yyyy/MM/dd", "yyyy-MM-dd", "yyyy年M月d日"];
 
-/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern） */
+export type DatetimePattern = "yyyy/MM/dd HH:mm" | "yyyy/MM/dd HH:mm:ss" | "yyyy-MM-dd HH:mm" | "yyyy年M月d日 H:mm";
+
+export const DATETIME_PATTERNS: readonly DatetimePattern[] = ["yyyy/MM/dd HH:mm", "yyyy/MM/dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy年M月d日 H:mm"];
+
+/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
 export type ColumnFormat = {
   /** 小数の桁数。null は「自動」（数値の列は、列の中でいちばん長い小数の桁数にそろえる。通貨は通貨ごとの桁数） */
   decimals: number | null;
@@ -33,6 +38,8 @@ export type ColumnFormat = {
   thousands: boolean;
   currency: CurrencyCode;
   datePattern: DatePattern;
+  /** 前に保存したブックの列にはない（そのときは DEFAULT_FORMAT の形で出す） */
+  datetimePattern?: DatetimePattern;
 };
 
 export const DEFAULT_FORMAT: ColumnFormat = {
@@ -40,6 +47,7 @@ export const DEFAULT_FORMAT: ColumnFormat = {
   thousands: true,
   currency: "JPY",
   datePattern: "yyyy/MM/dd",
+  datetimePattern: "yyyy/MM/dd HH:mm",
 };
 
 export type ChoiceColor = "gray" | "blue" | "green" | "orange" | "red" | "purple" | "teal" | "pink";
@@ -83,7 +91,7 @@ export type ColumnMeta = {
 export const MAX_COLUMNS = 1000;
 
 export function defaultWidth(type: ColumnType): number {
-  return type === "text" ? 160 : 120;
+  return type === "text" || type === "datetime" ? 160 : 120;
 }
 
 export const MIN_COLUMN_WIDTH = 48;

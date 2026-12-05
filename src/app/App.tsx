@@ -11,6 +11,8 @@ import {
   ColumnSettingsIcon,
   DeleteRowIcon,
   DownloadIcon,
+  InfoIcon,
+  KeyboardIcon,
   MinusIcon,
   NewBookIcon,
   NewTableIcon,
@@ -39,6 +41,7 @@ import { CommandPalette, type Command } from "./CommandPalette";
 import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
 import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
+import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -151,6 +154,8 @@ export function App() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
+  /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
+  const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
@@ -1117,6 +1122,9 @@ export function App() {
         run: () => showTable(t.id),
       }),
     ),
+    { id: "about", group: "ヘルプ", label: "Sheetless について", keywords: "趣旨 目的 使い方 説明 ヘルプ", run: () => setHelp("about") },
+    { id: "shortcutList", group: "ヘルプ", label: "ショートカットキーの一覧", keywords: "キー 一覧 ヘルプ", run: () => setHelp("shortcuts") },
+    { id: "commandPalette", group: "ヘルプ", label: "操作を探す", shortcut: "commandPalette", run: () => setPaletteOpen(true) },
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
     { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
     { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
@@ -1255,6 +1263,13 @@ export function App() {
               <RibbonCommand command={cmd("zoomIn")} icon={<ZoomInIcon size={22} />} />
               <RibbonCommand command={cmd("zoomOut")} icon={<ZoomOutIcon size={22} />} />
               <RibbonCommand command={cmd("zoomReset")} icon={<ZoomResetIcon size={22} />} label="100%" />
+            </RibbonGroup>
+          )}
+          {ribbonTab === "help" && (
+            <RibbonGroup label="ヘルプ">
+              <RibbonCommand command={cmd("about")} icon={<InfoIcon size={22} />} title="このアプリの趣旨・目的と考え方" />
+              <RibbonCommand command={cmd("shortcutList")} icon={<KeyboardIcon size={22} />} label="ショートカットキー" />
+              <RibbonCommand command={cmd("commandPalette")} icon={<SearchIcon size={22} />} title="すべての操作を名前で探して実行します" />
             </RibbonGroup>
           )}
         </Ribbon>
@@ -1428,9 +1443,11 @@ export function App() {
           onCancel={() => answerUnsaved("cancel")}
         />
       )}
+      {help === "about" && <AboutDialog onClose={() => setHelp(null)} />}
+      {help === "shortcuts" && <ShortcutsDialog onClose={() => setHelp(null)} />}
       {paletteOpen && (
         <CommandPalette
-          commands={commands}
+          commands={commands.filter((c) => c.id !== "commandPalette")}
           onClose={() => {
             setPaletteOpen(false);
             grid.current?.focus();
@@ -1494,13 +1511,14 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-type RibbonTab = "file" | "home" | "insert" | "view";
+type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [
   { id: "file", label: "ファイル" },
   { id: "home", label: "ホーム" },
   { id: "insert", label: "挿入" },
   { id: "view", label: "表示" },
+  { id: "help", label: "ヘルプ" },
 ];
 
 /**

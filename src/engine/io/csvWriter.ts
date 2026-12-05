@@ -3,14 +3,14 @@
 // - 文字コードは UTF-8（BOM 付き。Excel で開いても日本語が化けないように）、改行は CRLF（RFC 4180）
 // - 1行目は列名。値は書式を付けない「元の値」で書き、ほかのソフトでそのまま計算・読み込みできるようにする
 //     数値・通貨：1200、-12.5（桁区切り・通貨記号なし。指数表記にはしない）
-//     日付：2026-12-06 / 真偽値：TRUE・FALSE / 選択肢：選択肢の名前 / 空値：空の項目
+//     日付：2026-12-06 / 日時：2026-12-06 14:30:00 / 真偽値：TRUE・FALSE / 選択肢：選択肢の名前 / 空値：空の項目
 // - 区切り文字（, かタブ）・引用符（"）・改行を含む値は "…" で囲み、" は "" にする（TSV も同じ。Excel・Google スプレッドシートで読める）
 // - 100万行でも1つの巨大な文字列を作らないよう、行のまとまりごとにバイト列にして Blob にまとめる
 
 import type { ColumnMeta } from "../../shared/schema";
 import { TextColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
-import { ymdFromDays } from "../types/values";
+import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
 import type { Delimiter } from "./csvTokenizer";
 
 export const CSV_BOM = "﻿";
@@ -70,6 +70,23 @@ function cellWriter(meta: ColumnMeta, data: Column, delimiter: Delimiter): (slot
           cache.set(days, s);
         }
         return s;
+      };
+    }
+    case "datetime": {
+      // 日付の部分は同じ日が多いので使い回し、時刻の部分だけ毎回作る
+      const days = new Map<number, string>();
+      return (slot) => {
+        const seconds = data.get(slot) as number;
+        const day = Math.floor(seconds / SECONDS_PER_DAY);
+        let prefix = days.get(day);
+        if (prefix === undefined) {
+          prefix = isoDatetime(day * SECONDS_PER_DAY).slice(0, 11);
+          days.set(day, prefix);
+        }
+        const rest = seconds - day * SECONDS_PER_DAY;
+        const h = Math.floor(rest / 3600);
+        const m = Math.floor((rest % 3600) / 60);
+        return `${prefix}${pad2(h)}:${pad2(m)}:${pad2(rest % 60)}`;
       };
     }
     case "boolean":

@@ -1199,3 +1199,94 @@ input:focus-visible {
 .dropdown-item:disabled .dropdown-detail {
   color: #8c959f;
 }
+
+/* ---- ヘルプ（「Sheetless について」「ショートカットキー」） ---- */
+
+.help {
+  padding-bottom: 4px;
+  line-height: 1.7;
+}
+
+.help h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+}
+
+.help p {
+  margin: 0 0 8px;
+}
+
+.help-lead {
+  font-size: 14px;
+}
+
+.help-points {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-points li {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-left: 3px solid #9fb3e6;
+  background: #f6f8fa;
+}
+
+.help-points span {
+  color: #424a53;
+}
+
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.help-table caption {
+  padding-bottom: 4px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.help-table th,
+.help-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #d8dee4;
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-table th {
+  background: #f6f8fa;
+  font-weight: 600;
+}
+
+.help-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.help kbd {
+  padding: 1px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #f6f8fa;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.help code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #eaeef2;
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 12px;
+}

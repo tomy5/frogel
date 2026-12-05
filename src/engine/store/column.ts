@@ -17,6 +17,7 @@ export function storageFor(type: ColumnType): Storage {
   switch (type) {
     case "number":
     case "currency":
+    case "datetime":
       return "f64";
     case "date":
       return "i32";

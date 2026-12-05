@@ -6,6 +6,7 @@ import {
   COLUMN_TYPES,
   CURRENCIES,
   DATE_PATTERNS,
+  DATETIME_PATTERNS,
   MAX_CHOICES,
   TYPE_LABELS,
   type ChoiceColor,
@@ -15,6 +16,7 @@ import {
   type ColumnType,
   type CurrencyCode,
   type DatePattern,
+  type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
 
@@ -24,6 +26,13 @@ const DATE_EXAMPLES: Record<DatePattern, string> = {
   "yyyy/MM/dd": "2026/12/05",
   "yyyy-MM-dd": "2026-12-05",
   "yyyy年M月d日": "2026年12月5日",
+};
+
+const DATETIME_EXAMPLES: Record<DatetimePattern, string> = {
+  "yyyy/MM/dd HH:mm": "2026/12/05 09:30",
+  "yyyy/MM/dd HH:mm:ss": "2026/12/05 09:30:15",
+  "yyyy-MM-dd HH:mm": "2026-12-05 09:30",
+  "yyyy年M月d日 H:mm": "2026年12月5日 9:30",
 };
 
 export type PanelOps = {
@@ -169,8 +178,23 @@ function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: 
     setChecking(true);
     try {
       const preview = await ops.previewTypeChange(column.id, type);
-      if (preview.failures === 0) {
+      if (preview.failures === 0 && preview.timesDropped === 0) {
         ops.changeType(column.id, type);
+        return;
+      }
+      if (preview.failures === 0) {
+        // 日時を日付にする：時刻は消えるが、日付は残る
+        ops.confirm({
+          title: "型の変更",
+          message: (
+            <p>
+              {nf.format(preview.timesDropped)}行の値の時刻が消え、日付だけが残ります。「元に戻す」で取り消せます。
+            </p>
+          ),
+          confirmLabel: `${TYPE_LABELS[type]}に変更する`,
+          danger: true,
+          onConfirm: () => ops.changeType(column.id, type),
+        });
         return;
       }
       ops.confirm({
@@ -282,6 +306,25 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
               {DATE_PATTERNS.map((p) => (
                 <option key={p} value={p}>
                   {DATE_EXAMPLES[p]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      );
+    case "datetime":
+      return (
+        <section className="panel-section">
+          <h3>表示の形式</h3>
+          <label className="field">
+            <span>日時の形</span>
+            <select
+              value={f.datetimePattern ?? "yyyy/MM/dd HH:mm"}
+              onChange={(e) => set({ datetimePattern: e.target.value as DatetimePattern })}
+            >
+              {DATETIME_PATTERNS.map((p) => (
+                <option key={p} value={p}>
+                  {DATETIME_EXAMPLES[p]}
                 </option>
               ))}
             </select>

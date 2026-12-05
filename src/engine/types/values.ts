@@ -2,9 +2,10 @@
 // 編集を始めるときの文字列を作る（editText）。
 //
 // 列の中の値（CellRaw）は型によって次のように持つ：
-//   テキスト：文字列 / 数値・通貨：数 / 日付：1970-01-01 からの日数 / 真偽値：1 か 0 / 選択肢：選択肢の ID
+//   テキスト：文字列 / 数値・通貨：数 / 日付：1970-01-01 からの日数 /
+//   日時：1970-01-01 00:00 からの秒数（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
 
-import { CURRENCIES, type ColumnMeta, type ColumnFormat } from "../../shared/schema";
+import { CURRENCIES, DEFAULT_FORMAT, type ColumnMeta, type ColumnFormat } from "../../shared/schema";
 import { parseNumber } from "../io/parseNumber";
 
 export type CellRaw = number | string;
@@ -26,10 +27,18 @@ const MS_PER_DAY = 86_400_000;
 /** 年月日を日数に直す。存在しない日付（2026/2/30 など）は null */
 export function daysFromYmd(year: number, month: number, day: number): number | null {
   if (year < 1000 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const ms = Date.UTC(year, month - 1, day);
-  const d = new Date(ms);
-  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
-  return Math.round(ms / MS_PER_DAY);
+  if (day > 28) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const last = month === 2 ? (leap ? 29 : 28) : month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+    if (day > last) return null;
+  }
+  // Date を作らずに計算する（100万行の読み込みで何度も呼ぶため）。グレゴリオ暦の日数の公式（H. Hinnant の days_from_civil）
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146_097 + doe - 719_468;
 }
 
 export function ymdFromDays(days: number): [number, number, number] {
@@ -86,6 +95,98 @@ export function parseDate(input: string, ctx: ParseContext): number | null {
   m = DATE_MD.exec(s) ?? DATE_MD_JA.exec(s);
   if (m) return daysFromYmd(ctx.currentYear, Number(m[1]), Number(m[2]));
   return null;
+}
+
+// ---- 日時 ----
+
+export const SECONDS_PER_DAY = 86_400;
+
+const TIME_COLON = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+const TIME_JA = /^(\d{1,2})時(?:(\d{1,2})分(?:(\d{1,2})秒)?)?$/;
+const ZONE = /(Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** 時・分・秒を、その日の 0 時からの秒数に直す。ありえない時刻（25:00、10:60 など）は null */
+function secondsOfDay(h: number, m: number, sec: number): number | null {
+  if (h > 23 || m > 59 || sec > 59) return null;
+  return h * 3600 + m * 60 + sec;
+}
+
+/** 時刻だけ（14:30、9:05:10、14時30分）を読む */
+function parseTime(s: string): number | null {
+  const m = TIME_COLON.exec(s) ?? TIME_JA.exec(s);
+  if (!m) return null;
+  return secondsOfDay(Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0));
+}
+
+/**
+ * 半角の「年4桁・月・日 時:分[:秒]」（2026-12-06 14:30:00、2026/12/6 9:05、2026-12-06T14:30）を、文字列を作らずに読む速い道。
+ * この形でなければ undefined（ふつうの読み方に任せる）。日時として正しくなければ null
+ */
+export function parseDatetimeAscii(text: string, start: number, end: number): number | null | undefined {
+  // 日付の部分の終わり（空白か T）を探す
+  let split = start + 8;
+  while (split < end && split <= start + 10 && text.charCodeAt(split) !== 32 && text.charCodeAt(split) !== 84) split++;
+  if (split >= end || split > start + 10) return undefined;
+  const days = parseYmdAscii(text, start, split);
+  if (days === undefined) return undefined;
+  let i = split + 1;
+  const parts = [0, 0, 0];
+  let count = 0;
+  for (; count < 3; count++) {
+    let n = 0;
+    let digits = 0;
+    for (; i < end; i++) {
+      const d = text.charCodeAt(i) - 48;
+      if (d < 0 || d > 9) break;
+      n = n * 10 + d;
+      digits++;
+    }
+    if (digits < 1 || digits > 2 || (count > 0 && digits !== 2)) return undefined;
+    parts[count] = n;
+    if (i >= end) {
+      count++;
+      break;
+    }
+    if (text.charCodeAt(i) !== 58) return undefined; // :
+    i++;
+  }
+  if (i !== end || count < 2) return undefined;
+  if (days === null) return null;
+  const time = secondsOfDay(parts[0]!, parts[1]!, parts[2]!);
+  return time === null ? null : days * SECONDS_PER_DAY + time;
+}
+
+/**
+ * 日時として読む。日付だけなら 0:00。年がなければ今年とみなす。
+ * 「Z」や「+09:00」のようにタイムゾーンが付いた値は、このパソコンの時刻に直す
+ */
+export function parseDatetime(input: string, ctx: ParseContext): number | null {
+  const fast = parseDatetimeAscii(input, 0, input.length);
+  if (fast !== undefined) return fast;
+  let s = input.normalize("NFKC").trim();
+  const zone = /^\d{4}-\d{2}-\d{2}T/.test(s) ? ZONE.exec(s) : null;
+  if (zone) s = s.slice(0, -zone[0].length);
+  // 日付と時刻の境目（空白か T）
+  const m = /^(\S+?)(?:[ T]+(.+))?$/.exec(s);
+  if (!m) return null;
+  const days = parseDate(m[1]!, ctx);
+  if (days === null) return null;
+  const time = m[2] === undefined ? 0 : parseTime(m[2].trim());
+  if (time === null) return null;
+  const local = days * SECONDS_PER_DAY + time;
+  if (!zone) return local;
+  // タイムゾーン付き：その瞬間を、このパソコンの時刻（壁の時計）に直す
+  const z = zone[0].toUpperCase();
+  const offsetMinutes = z === "Z" ? 0 : (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.replace(":", "").slice(3, 5) || 0));
+  const instantMs = (local - offsetMinutes * 60) * 1000;
+  return Math.round(instantMs / 1000) - new Date(instantMs).getTimezoneOffset() * 60;
+}
+
+/** 日時の値を、年月日と時・分・秒に分ける */
+export function partsFromDatetime(seconds: number): { days: number; h: number; m: number; s: number } {
+  const days = Math.floor(seconds / SECONDS_PER_DAY);
+  const rest = seconds - days * SECONDS_PER_DAY;
+  return { days, h: Math.floor(rest / 3600), m: Math.floor((rest % 3600) / 60), s: rest % 60 };
 }
 
 // ---- 真偽値 ----
@@ -154,6 +255,12 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       const d = parseDate(input, ctx);
       return d === null
         ? { ok: false, message: `日付として読めません：「${quote(input)}」（例：2026/12/5）` }
+        : { ok: true, value: d };
+    }
+    case "datetime": {
+      const d = parseDatetime(input, ctx);
+      return d === null
+        ? { ok: false, message: `日時として読めません：「${quote(input)}」（例：2026/12/5 14:30）` }
         : { ok: true, value: d };
     }
     case "boolean": {
@@ -232,6 +339,28 @@ export function formatDate(days: number, format: ColumnFormat): string {
   }
 }
 
+export function formatDatetime(seconds: number, format: ColumnFormat): string {
+  const { days, h, m, s } = partsFromDatetime(seconds);
+  const [y, mo, d] = ymdFromDays(days);
+  switch (format.datetimePattern ?? DEFAULT_FORMAT.datetimePattern) {
+    case "yyyy/MM/dd HH:mm:ss":
+      return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+    case "yyyy-MM-dd HH:mm":
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
+    case "yyyy年M月d日 H:mm":
+      return `${y}年${mo}月${d}日 ${h}:${pad2(m)}`;
+    default:
+      return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}`;
+  }
+}
+
+/** 日時を、読み込み直せる形（2026-12-06 14:30:00）にする。CSV の書き出しで使う */
+export function isoDatetime(seconds: number): string {
+  const { days, h, m, s } = partsFromDatetime(seconds);
+  const [y, mo, d] = ymdFromDays(days);
+  return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+}
+
 /**
  * 値を表示用の文字列に直す。真偽値は TRUE / FALSE（グリッドはチェックボックスで描く）。
  * autoDecimals：小数の桁数が「自動」の数値の列で、列の中でいちばん長い小数の桁数（Table.autoDecimals）。
@@ -251,6 +380,8 @@ export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: numbe
     }
     case "date":
       return formatDate(raw as number, meta.format);
+    case "datetime":
+      return formatDatetime(raw as number, meta.format);
     case "boolean":
       return raw === 1 ? "TRUE" : "FALSE";
     case "choice":
@@ -267,6 +398,12 @@ export function editText(meta: ColumnMeta, raw: CellRaw): string {
     case "date": {
       const [y, m, d] = ymdFromDays(raw as number);
       return `${y}/${m}/${d}`;
+    }
+    case "datetime": {
+      // 秒は 0 でなければ出す（入力し直しても値が変わらないように）
+      const { days, h, m, s } = partsFromDatetime(raw as number);
+      const [y, mo, d] = ymdFromDays(days);
+      return `${y}/${mo}/${d} ${h}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
     }
     default:
       return formatValue(meta, raw);

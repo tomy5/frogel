@@ -253,6 +253,7 @@ describe("列", () => {
         { row: 1, value: "りんご" },
         { row: 2, value: "みかん" },
       ],
+      timesDropped: 0,
     });
     wb.changeType("t1", "c1", "number");
     expect(wb.tableInfo("t1").columns[0]!.type).toBe("number");
@@ -385,5 +386,43 @@ describe("テーブルのコピー", () => {
     wb.undo();
     wb.undo();
     expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", other]);
+  });
+});
+
+describe("日時の列", () => {
+  it("新しい列に時刻付きの値を入れると日時の列になり、日付と日時は値のまま変換できる（日時→日付は時刻が消える数を先に知らせる）", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const col = () => wb.table(tableId).columns[0]!;
+    wb.setCell(tableId, 0, col().meta.id, "2026/12/5 14:30");
+    wb.setCell(tableId, 1, col().meta.id, "2026/12/6");
+    expect(col().meta.type).toBe("datetime");
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 14:30", "2026/12/06 00:00"]]);
+
+    expect(wb.previewTypeChange(tableId, col().meta.id, "date")).toEqual({ failures: 0, examples: [], timesDropped: 1 });
+    wb.changeType(tableId, col().meta.id, "date");
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05", "2026/12/06"]]);
+    wb.changeType(tableId, col().meta.id, "datetime");
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 00:00", "2026/12/06 00:00"]]);
+    // 元に戻すと時刻も戻る
+    wb.undo();
+    wb.undo();
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 14:30", "2026/12/06 00:00"]]);
+
+    // テキストにすると表示の文字列に、テキストから日時へは読み直す
+    wb.changeType(tableId, col().meta.id, "text");
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026/12/05 14:30"]]);
+    wb.changeType(tableId, col().meta.id, "datetime");
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026/12/05 14:30"]]);
+  });
+
+  it("並べ替えは日時の順", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const id = wb.table(tableId).columns[0]!.meta.id;
+    ["2026/12/5 14:30", "2026/12/5 9:00", "2026/12/4 23:59"].forEach((v, r) => wb.setCell(tableId, r, id, v));
+    const t = wb.table(tableId);
+    const values = [0, 1, 2].map((r) => t.columns[0]!.data.get(t.slot(r)) as number);
+    expect([...values].sort((a, b) => a - b)).toEqual([values[2], values[1], values[0]]);
   });
 });

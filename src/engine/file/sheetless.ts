@@ -12,6 +12,7 @@ import {
   COLUMN_TYPES,
   CURRENCIES,
   DATE_PATTERNS,
+  DATETIME_PATTERNS,
   DEFAULT_FORMAT,
   MAX_CHOICES,
   MAX_COLUMNS,
@@ -153,6 +154,12 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
       throw new FileFormatError(`${where}の日付の形式が正しくありません`);
     }
     format.datePattern = f.datePattern as ColumnFormat["datePattern"];
+  }
+  if ("datetimePattern" in f) {
+    if (!DATETIME_PATTERNS.includes(f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>)) {
+      throw new FileFormatError(`${where}の日時の形式が正しくありません`);
+    }
+    format.datetimePattern = f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>;
   }
   return format;
 }

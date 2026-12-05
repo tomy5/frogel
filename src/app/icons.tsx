@@ -238,3 +238,19 @@ export const ZoomResetIcon = (p: Props) => (
     <path d="M7 10l1.5-1v6M16 10l1.5-1v6M12 10.5v.01M12 13.5v.01" />
   </Icon>
 );
+
+/** このアプリについて：丸の中の i */
+export const InfoIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v6M12 7.5v.01" />
+  </Icon>
+);
+
+/** ショートカットキー：キーボード */
+export const KeyboardIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+  </Icon>
+);
