@@ -1,5 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { HEADER_HEIGHT, SMALL_CSV, cellCenter, cellText, clickCell, importCsv, openApp, selection, waitForGridDrawn } from "./helpers";
+import {
+  HEADER_HEIGHT,
+  SMALL_CSV,
+  cellCenter,
+  cellText,
+  clickCell,
+  importCsv,
+  openApp,
+  openBook,
+  saveBook,
+  selection,
+  waitForGridDrawn,
+} from "./helpers";
 
 // 新しく作る列の幅と、右端の空の列の幅はどちらも 120
 const W = [120, 120, 120, 120];
@@ -133,23 +145,24 @@ test("「新しいテーブル」で空の表を足す", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
 });
 
-test("CSV を読み込むと使っていない空の表を置き換え、開き直すといつも空の表を出す", async ({ page }) => {
+test("CSV を読み込むと使っていない空の表を置き換え、開き直すといつも空の表の新しいブックを出す", async ({ page }) => {
   const list = page.getByRole("navigation", { name: "テーブル" }).getByRole("button");
   await importCsv(page, SMALL_CSV);
   await expect(list).toHaveText([/sales-small/]);
-  await page.getByRole("button", { name: "保存" }).click();
-  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+  await saveBook(page, "ブック1");
 
   await page.reload();
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  // 「ブック1」は使っているので、新しいブックは「ブック2」
+  await expect(page.getByTestId("book-name")).toHaveText("ブック2");
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
-  await expect(list).toHaveText([/sales-small/, /テーブル1/]);
+  await expect(list).toHaveText([/テーブル1/]);
+  // 起動したときの空の表は変更に数えない
+  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
 
-  // 起動したときの空の表は変更に数えない。空の表は開き直しても増えない
-  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
-  await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
-  await expect(list).toHaveText([/sales-small/, /テーブル1/]);
+  // 保存したブックには、置き換えた空の表は残っていない
+  await openBook(page, "ブック1");
+  await expect(list).toHaveText([/sales-small/]);
 });
 
 test("左の一覧でテーブルを右クリックして削除する", async ({ page }) => {

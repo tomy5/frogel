@@ -60,3 +60,24 @@ export async function clickCell(page: Page, row: number, col: number, widths: nu
   const { x, y } = await cellCenter(page, row, col, widths);
   await page.mouse.click(x, y);
 }
+
+/** 上の「保存」を押す。新しいブックなら名前を入れて保存する */
+export async function saveBook(page: Page, name?: string): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  if (name !== undefined) {
+    const dialog = page.getByRole("dialog", { name: "ブックを保存" });
+    await dialog.getByRole("textbox", { name: "ブックの名前" }).fill(name);
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
+}
+
+/** 「開く」の一覧から、保存してあるブックを開く */
+export async function openBook(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "ブックを開く" });
+  await dialog.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("book-name")).toHaveText(name);
+}

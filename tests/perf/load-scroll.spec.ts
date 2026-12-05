@@ -145,9 +145,12 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await expect(page.getByTestId("table-size")).toHaveText("1,000,000行 × 20列");
   const loadSeconds = Number(await loadTime.getAttribute("data-seconds"));
 
-  // 読み込んだ直後の保存（全体を書く）
+  // 読み込んだ直後の保存（全体を書く）。名前を入れて「保存」を押してから測る
+  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  const saveDialog = page.getByRole("dialog", { name: "ブックを保存" });
+  await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("100万行");
   const saveStarted = Date.now();
-  await page.getByRole("button", { name: "保存" }).click();
+  await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
   const firstSaveSeconds = (Date.now() - saveStarted) / 1000;
 
@@ -162,18 +165,20 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
 
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
-  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 60_000 });
 
-  // 開き直して復元（起動したときは空の表を出す。そのあと 100万行の表に切り替えて描けるまで）
+  // 開き直す（いつも新しいブックの空の表が出る）。そのあと「開く」から保存したブックを開いて描けるまで
   const reloadStarted = Date.now();
   await page.reload();
-  const restoreTime = page.getByTestId("restore-time");
-  await expect(restoreTime).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
+  await page.getByRole("button", { name: "開く", exact: true }).click();
   const switchStarted = Date.now();
-  await page.getByRole("button", { name: /sales-1m/ }).click();
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^100万行/ }).click();
+  const restoreTime = page.getByTestId("restore-time");
+  await expect(restoreTime).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("table-size")).toHaveText(/^1,000,000行/);
   // 前の表（空の表）の描画を数えないよう、先頭のセルの値が届くのを待つ
   await expect
@@ -201,9 +206,9 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     restoreSeconds,
     /** 開き直してから空の表が出るまで */
     reloadToBlankSeconds,
-    /** 一覧で 100万行の表を押してから描けるまで */
+    /** 「開く」の一覧で 100万行のブックを押してから描けるまで（復元を含む） */
     switchToDrawnSeconds,
-    /** 開き直してから、100万行の表に切り替えて描けるまで（押す操作を含む） */
+    /** 開き直してから、100万行のブックを開いて描けるまで（押す操作を含む） */
     reloadToDrawnSeconds,
   };
   mkdirSync("test-results", { recursive: true });

@@ -6,8 +6,19 @@ import {
   type EngineMessage,
   type EngineRequest,
   type EngineResult,
+  type SavedBook,
 } from "../shared/protocol";
 import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
+import {
+  BOOKS_KEY,
+  PrefixedStore,
+  bookDeletePrefixes,
+  checkBookName,
+  newBookEntry,
+  readBookIndex,
+  type BookEntry,
+  type BookIndex,
+} from "./persist/books";
 import { saveWorkbook } from "./persist/save";
 import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import type { Table } from "./store/table";
@@ -30,11 +41,16 @@ type PendingImport = { file: Blob; name: string; table: Table | null };
  * postMessage から切り離しておき、単体テストで直接呼べるようにする。
  */
 export function createEngine(options: EngineOptions = {}) {
-  const wb = new Workbook(defaultContext);
+  /** 開いているブックの中身 */
+  let wb = new Workbook(defaultContext);
+  /** 開いているブック。entry が null なら、まだ一度も保存していない新しいブック */
+  let book: { entry: BookEntry | null; name: string } = { entry: null, name: "ブック1" };
   const imports = new Map<string, PendingImport>();
   let nextImportId = 1;
   /** 保存先。開けなかったとき・保存を止めたときは null */
   let store: KeyValueStore | null = null;
+  /** 保存してあるブックの一覧（store があるときだけ） */
+  let index: BookIndex | null = null;
   /** 保存していない変更がある */
   let unsaved = false;
   /** 保存できない理由（store が null のとき） */
@@ -59,66 +75,142 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
+  const bookInfo = () => ({ id: book.entry?.id ?? null, name: book.name });
+  const savedBooks = (): SavedBook[] =>
+    (index?.books ?? []).map((b) => ({ id: b.id, name: b.name, savedAt: b.savedAt })).sort((a, b) => b.savedAt - a.savedAt);
+
+  /** 新しいブックの名前（保存してあるブックと重ならない「ブックN」） */
+  function newBookName(): string {
+    let n = 1;
+    while (index?.books.some((b) => b.name === `ブック${n}`)) n++;
+    return `ブック${n}`;
+  }
+
   /**
-   * 起動したら、いつも空の表を出す。一度も使っていない空のテーブルがあればそれを、なければ新しく作る
-   * （元に戻す記録には残さない）
+   * ブックを切り替える。新しいブック（entry が null）なら空の表を1つ用意し、それを開く。
+   * 保存してあるブックなら最初のテーブルを開く。開いたところを「保存済み」とする
    */
-  function opened_(result: { restoredMs: number | null; warning: string | null }): EngineResult {
-    const activeTableId = wb.untouchedBlankId() ?? wb.createTable(false);
-    // 起動したときに出す空の表は、変更として数えない。ここから先の変更で「未保存」にする
+  function switchBook(next: Workbook, entry: BookEntry | null, name: string): string | null {
+    wb = next;
+    book = { entry, name };
+    const activeTableId = entry === null ? wb.createTable(false) : (wb.tables[0]?.id ?? wb.createTable(false));
+    // 開いたときの空の表は、変更に数えない。ここから先の変更で「未保存」にする
+    unsaved = false;
     wb.onChange = () => {
       if (unsaved) return;
       unsaved = true;
       if (store) notify({ type: "saveStatus", status: "unsaved" });
     };
     if (store) notify({ type: "saveStatus", status: "saved" });
-    return { workbook: wb.info(), activeTableId, ...result };
+    return activeTableId;
   }
 
-  /** 「保存」を押したとき。前の保存から変わったところだけを書く */
-  async function save(): Promise<EngineResult> {
-    if (!store) return { ok: false, message: unavailableReason };
-    notify({ type: "saveStatus", status: "saving" });
-    const result = await saveWorkbook(wb, store);
-    if (result.ok) {
-      unsaved = false;
-      notify({ type: "saveStatus", status: "saved" });
-    } else {
-      notify({ type: "saveStatus", status: "error", message: result.message });
-    }
-    return result;
-  }
-
+  /** 起動したとき。保存先とブックの一覧を用意し、いつも新しいブックを開く */
   async function open(): Promise<EngineResult> {
-    if (opened) return { workbook: wb.info(), activeTableId: wb.untouchedBlankId(), restoredMs: null, warning: null };
+    if (opened) return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo(), warning: null };
     opened = true;
-    if (!options.openStore) {
-      notify({ type: "saveStatus", status: "unavailable" });
-      return opened_({ restoredMs: null, warning: null });
+    let warning: string | null = null;
+    if (options.openStore) {
+      try {
+        const opening = await options.openStore();
+        try {
+          index = await readBookIndex(opening);
+          store = opening;
+        } catch (e) {
+          // 壊れた一覧を上書きしないよう、保存もしない
+          const reason = e instanceof RestoreError ? e.message : "保存されているブックの一覧を読めませんでした";
+          unavailableReason = `${reason}。上書きして壊さないよう、保存を止めています`;
+          warning = `${reason}。保存を止めています`;
+        }
+      } catch {
+        warning = "このブラウザでは保存できません。閉じると内容は消えます";
+        unavailableReason = warning;
+      }
     }
-    let opening: KeyValueStore;
-    try {
-      opening = await options.openStore();
-    } catch {
-      const message = "このブラウザでは保存できません。閉じると内容は消えます";
-      notify({ type: "saveStatus", status: "unavailable", message });
-      return opened_({ restoredMs: null, warning: message });
-    }
+    if (!store) notify(warning ? { type: "saveStatus", status: "unavailable", message: warning } : { type: "saveStatus", status: "unavailable" });
+    const activeTableId = switchBook(new Workbook(defaultContext), null, newBookName());
+    return { workbook: wb.info(), activeTableId, book: bookInfo(), warning };
+  }
+
+  /** 新しいブックにする（今のブックの変更を保存するかは、画面側で確かめてから呼ぶ） */
+  function newBook(): EngineResult {
+    const activeTableId = switchBook(new Workbook(defaultContext), null, newBookName());
+    return { workbook: wb.info(), activeTableId, book: bookInfo() };
+  }
+
+  /** 保存してあるブックを開く。開けなければ今のブックのまま、理由を返す */
+  async function openBook(bookId: string): Promise<EngineResult> {
+    const entry = index?.books.find((b) => b.id === bookId);
+    if (!store || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
     const started = performance.now();
-    let restored: boolean;
+    const next = new Workbook(defaultContext);
     try {
-      restored = await restoreInto(wb, opening);
+      await restoreInto(next, new PrefixedStore(store, entry.prefix));
     } catch (e) {
-      // 壊れたデータを上書きしないよう、保存もしない
       const reason = e instanceof RestoreError ? e.message : "保存されているデータを読めませんでした";
-      const message = `${reason}。保存を止めています`;
-      unavailableReason = `${reason}。上書きして壊さないよう、保存を止めています`;
-      notify({ type: "saveStatus", status: "unavailable", message });
-      return opened_({ restoredMs: null, warning: message });
+      return { ok: false, message: `「${entry.name}」を開けませんでした：${reason}` };
     }
-    const restoredMs = restored ? performance.now() - started : null;
-    store = opening;
-    return opened_({ restoredMs, warning: null });
+    const restoredMs = performance.now() - started;
+    const activeTableId = switchBook(next, entry, entry.name);
+    return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), restoredMs };
+  }
+
+  /**
+   * 「保存」。保存してあるブックなら上書きし、新しいブックなら name の名前で一覧に足す。
+   * 前の保存から変わったところと、ブックの一覧を1つのトランザクションで書く
+   */
+  async function save(name?: string): Promise<EngineResult> {
+    if (!store || !index) return { ok: false, message: unavailableReason };
+    const now = Date.now();
+    let entry: BookEntry;
+    let nextIndex: BookIndex;
+    if (book.entry) {
+      entry = { ...book.entry, savedAt: now };
+      nextIndex = { ...index, books: index.books.map((b) => (b.id === entry.id ? entry : b)) };
+    } else {
+      if (name === undefined) return { ok: false, message: "ブックの名前を入力してください", needName: true };
+      const problem = checkBookName(index, name, null);
+      if (problem) return { ok: false, message: problem, needName: true };
+      ({ entry, index: nextIndex } = newBookEntry(index, name, now));
+    }
+    notify({ type: "saveStatus", status: "saving" });
+    const result = await saveWorkbook(wb, store, { prefix: entry.prefix, extraPuts: [[BOOKS_KEY, nextIndex]] });
+    if (!result.ok) {
+      notify({ type: "saveStatus", status: "error", message: result.message });
+      return result;
+    }
+    index = nextIndex;
+    book = { entry, name: entry.name };
+    unsaved = false;
+    notify({ type: "saveStatus", status: "saved" });
+    return { ok: true, book: bookInfo() };
+  }
+
+  /** 保存してあるブックの名前を変える（開いているブックでもよい） */
+  async function renameBook(bookId: string, name: string): Promise<EngineResult> {
+    const entry = index?.books.find((b) => b.id === bookId);
+    if (!store || !index || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
+    const problem = checkBookName(index, name, bookId);
+    if (problem) return { ok: false, message: problem };
+    const renamed = { ...entry, name: name.trim() };
+    const nextIndex = { ...index, books: index.books.map((b) => (b.id === bookId ? renamed : b)) };
+    await store.write([], [[BOOKS_KEY, nextIndex]]);
+    index = nextIndex;
+    if (book.entry?.id === bookId) book = { entry: renamed, name: renamed.name };
+    return { ok: true, books: savedBooks(), book: bookInfo() };
+  }
+
+  /** 保存してあるブックを消す。開いているブックは消せない */
+  async function deleteBook(bookId: string): Promise<EngineResult> {
+    const entry = index?.books.find((b) => b.id === bookId);
+    if (!store || !index || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
+    if (book.entry?.id === bookId) {
+      return { ok: false, message: "開いているブックは削除できません。別のブックを開くか、新しいブックにしてから削除してください" };
+    }
+    const nextIndex = { ...index, books: index.books.filter((b) => b.id !== bookId) };
+    await store.write(await bookDeletePrefixes(store, entry), [[BOOKS_KEY, nextIndex]]);
+    index = nextIndex;
+    return { ok: true, books: savedBooks(), book: bookInfo() };
   }
 
   async function run(request: EngineRequest, emit: Emit): Promise<EngineResult> {
@@ -128,6 +220,16 @@ export function createEngine(options: EngineOptions = {}) {
         return { protocolVersion: ENGINE_PROTOCOL_VERSION };
       case "open":
         return open();
+      case "newBook":
+        return newBook();
+      case "listBooks":
+        return { books: savedBooks() };
+      case "openBook":
+        return openBook(request.bookId);
+      case "renameBook":
+        return renameBook(request.bookId, request.name);
+      case "deleteBook":
+        return deleteBook(request.bookId);
 
       case "previewCsv": {
         const preview = await previewCsv(request.file, defaultContext());
@@ -232,7 +334,7 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
       case "save":
-        return save();
+        return save(request.name);
       case "undo": {
         const label = wb.undo();
         return { workbook: wb.info(), label };
@@ -249,7 +351,10 @@ export function createEngine(options: EngineOptions = {}) {
   }
 
   return {
-    workbook: wb,
+    /** 開いているブックの中身（テスト用） */
+    get workbook() {
+      return wb;
+    },
     async handle(request: EngineRequest, emit: Emit): Promise<EngineMessage> {
       try {
         return { id: request.id, kind: "result", result: await run(request, emit) };

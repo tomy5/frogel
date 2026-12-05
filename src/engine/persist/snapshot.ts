@@ -12,6 +12,7 @@ import type { ColumnMeta } from "../../shared/schema";
 import { CHUNK_ROWS, TextColumn, TypedColumn, createColumn } from "../store/column";
 import { Table } from "../store/table";
 import type { Workbook } from "../workbook";
+import type { BookIndex } from "./books";
 
 export const SNAPSHOT_VERSION = 1;
 export const MANIFEST_KEY = "manifest";
@@ -42,7 +43,8 @@ export type ChunkRecord =
   | { nulls: Uint8Array; codes: Uint32Array }
   | { nulls: Uint8Array; plain: string[] };
 
-export type StoredValue = Manifest | Uint32Array | ChunkRecord | string[];
+/** BookIndex はブックの一覧（books.ts） */
+export type StoredValue = Manifest | Uint32Array | ChunkRecord | string[] | BookIndex;
 
 /** 一度の保存で書くもの。deletes を先に、puts をあとに行う */
 export type SaveBatch = {

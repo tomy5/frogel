@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import type { CellRange, CsvPreview, ImportFailure, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, CsvPreview, ImportFailure, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -9,10 +9,14 @@ import { GridHost } from "./GridHost";
 import { ImportFailuresDialog, ImportTypesDialog, specsFor } from "./ImportDialog";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
 type Busy = { label: string; loaded: number; total: number };
+
+/** 保存していない変更があるときの答え */
+type UnsavedChoice = "save" | "discard" | "cancel";
 
 type ImportState =
   | { phase: "types"; preview: CsvPreview; types: ColumnType[] }
@@ -92,6 +96,14 @@ export function App() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
+  /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
+  const [book, setBook] = useState<BookInfo>({ id: null, name: "" });
+  /** 「開く」の一覧（books が null なら読み込み中） */
+  const [bookList, setBookList] = useState<{ books: SavedBook[] | null } | null>(null);
+  /** 新しいブックを初めて保存するときの名前の入力 */
+  const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void } | null>(null);
+  /** 保存していない変更があるときの確認 */
+  const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -121,7 +133,7 @@ export function App() {
       const opened = await client.request({ type: "open" });
       if (!active) return;
       apply(opened.workbook, opened.activeTableId ?? undefined);
-      if (opened.restoredMs !== null) setRestoreSeconds(opened.restoredMs / 1000);
+      setBook(opened.book);
       if (opened.warning) setError(opened.warning);
       setStatus({ kind: "ready" });
     })().catch((e: unknown) => {
@@ -162,43 +174,224 @@ export function App() {
 
   // ---- 保存（自動では保存しない） ----
 
-  const saveNow = useCallback(async () => {
-    if (!engine) return;
+  /** 保存する。新しいブックなら名前を聞く。保存できたら true */
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false;
     // 入力中のセルは先に確定する。型に合わなければ保存しない
     if (grid.current && !(await grid.current.commitEdit())) {
       setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
-      return;
+      return false;
     }
     try {
       const r = await engine.request({ type: "save" });
-      if (!r.ok) setError(r.message);
+      if (r.ok) {
+        setBook(r.book);
+        return true;
+      }
+      if (!r.needName) {
+        setError(r.message);
+        return false;
+      }
+      // 新しいブック：名前を聞いてから保存する（SaveAsDialog が resolve する）
+      return await new Promise<boolean>((resolve) => setSaveAs({ resolve }));
     } catch (e) {
       fail(e);
+      return false;
     }
   }, [engine, fail]);
+
+  /** 名前を付けて保存する。使えない名前なら理由を返し、入力を続けてもらう */
+  const saveWithName = useCallback(
+    async (name: string): Promise<string | null> => {
+      if (!engine || !saveAs) return null;
+      try {
+        const r = await engine.request({ type: "save", name });
+        if (!r.ok && r.needName) return r.message;
+        setSaveAs(null);
+        if (r.ok) setBook(r.book);
+        else setError(r.message);
+        saveAs.resolve(r.ok);
+      } catch (e) {
+        setSaveAs(null);
+        fail(e);
+        saveAs.resolve(false);
+      }
+      return null;
+    },
+    [engine, saveAs, fail],
+  );
+
+  const cancelSaveAs = useCallback(() => {
+    saveAs?.resolve(false);
+    setSaveAs(null);
+  }, [saveAs]);
 
   // ⌘S / Ctrl+S で保存（ブラウザの「ページを保存」は出さない）。セルの入力中でも使える
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
       e.preventDefault();
+      // ダイアログ（名前の入力など）が出ているあいだは保存しない
+      if (document.querySelector("[role=dialog]")) return;
       void saveNow();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [saveNow]);
 
-  // 保存していない変更があるまま閉じようとしたら、ブラウザの確認を出す
   const hasUnsaved = save.status === "unsaved" || save.status === "error";
+  const hasUnsavedRef = useRef(hasUnsaved);
+  hasUnsavedRef.current = hasUnsaved;
+  /** 「保存しない」を選んで画面を読み込み直すときは、ブラウザの確認を出さない */
+  const leaving = useRef(false);
+
+  /**
+   * 保存していない変更があれば「保存する／保存しない／キャンセル」を聞く。
+   * 続けてよければ true（保存できなかったときやキャンセルなら false）
+   */
+  const confirmDiscard = useCallback(async (): Promise<boolean> => {
+    if (!hasUnsavedRef.current) return true;
+    const choice = await new Promise<UnsavedChoice>((resolve) => setUnsavedAsk({ resolve }));
+    if (choice === "cancel") return false;
+    if (choice === "discard") return true;
+    return saveNow();
+  }, [saveNow]);
+
+  const answerUnsaved = (choice: UnsavedChoice) => {
+    unsavedAsk?.resolve(choice);
+    setUnsavedAsk(null);
+  };
+
+  // 保存していない変更があるまま閉じようとしたら、ブラウザの確認を出す（文言は変えられない）
   useEffect(() => {
     if (!hasUnsaved) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (leaving.current) return;
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [hasUnsaved]);
+
+  // ⌘R / Ctrl+R / F5 で読み込み直すときは、ブラウザの確認の代わりに保存するかを聞く
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const reload = e.key === "F5" || ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "r");
+      if (!reload || !hasUnsavedRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (unsavedAsk || saveAs) return;
+      void confirmDiscard().then((ok) => {
+        if (!ok) return;
+        leaving.current = true;
+        location.reload();
+      });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [confirmDiscard, unsavedAsk, saveAs]);
+
+  // ---- ブック ----
+
+  /** 別のブックに切り替えたあと、画面を新しいブックに合わせる */
+  const showBook = useCallback(
+    (next: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo }) => {
+      // テーブルの id（t1 など）はブックをまたいで重なるので、前の表の表示を先に捨てる
+      grid.current?.setTable(null);
+      setMenu(null);
+      setTableMenu(null);
+      setRenamingId(null);
+      setPanelOpen(false);
+      setSelection(single(0, 0));
+      setError(null);
+      setNotice(null);
+      apply(next.workbook, next.activeTableId ?? undefined);
+      setBook(next.book);
+    },
+    [apply],
+  );
+
+  const showBookList = useCallback(async () => {
+    if (!engine) return;
+    setBookList({ books: null });
+    try {
+      const r = await engine.request({ type: "listBooks" });
+      setBookList((current) => (current ? { books: r.books } : current));
+    } catch (e) {
+      setBookList(null);
+      fail(e);
+    }
+  }, [engine, fail]);
+
+  const openBook = useCallback(
+    async (target: SavedBook) => {
+      if (!engine) return;
+      setBookList(null);
+      if (target.id === book.id && !hasUnsavedRef.current) return;
+      if (grid.current && !(await grid.current.commitEdit())) {
+        setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
+        return;
+      }
+      if (!(await confirmDiscard())) return;
+      setBusy({ label: `「${target.name}」を開いています…`, loaded: 0, total: 0 });
+      try {
+        const r = await engine.request({ type: "openBook", bookId: target.id });
+        if (!r.ok) {
+          setError(r.message);
+          return;
+        }
+        showBook(r);
+        setRestoreSeconds(r.restoredMs / 1000);
+      } catch (e) {
+        fail(e);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [engine, book.id, confirmDiscard, showBook, fail],
+  );
+
+  const newBook = useCallback(async () => {
+    if (!engine) return;
+    if (grid.current && !(await grid.current.commitEdit())) {
+      setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してください");
+      return;
+    }
+    if (!(await confirmDiscard())) return;
+    try {
+      showBook(await engine.request({ type: "newBook" }));
+      setRestoreSeconds(null);
+    } catch (e) {
+      fail(e);
+    }
+  }, [engine, confirmDiscard, showBook, fail]);
+
+  const bookOps = useMemo(
+    () => ({
+      open: (b: SavedBook) => void openBook(b),
+      rename: async (b: SavedBook, name: string) => {
+        if (!engine) return null;
+        const r = await engine.request({ type: "renameBook", bookId: b.id, name });
+        if (!r.ok) return r.message;
+        setBookList({ books: r.books });
+        setBook(r.book);
+        return null;
+      },
+      remove: async (b: SavedBook) => {
+        if (!engine) return null;
+        const r = await engine.request({ type: "deleteBook", bookId: b.id });
+        if (!r.ok) return r.message;
+        setBookList({ books: r.books });
+        return null;
+      },
+    }),
+    [engine, openBook],
+  );
+
+  useEffect(() => {
+    if (book.name) document.title = `${book.name} - Sheetless`;
+  }, [book.name]);
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
   useEffect(() => {
@@ -608,6 +801,11 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <h1 className="app-title">Sheetless</h1>
+        {book.name && (
+          <span className="book-title" data-testid="book-name" title={book.id === null ? "まだ保存していないブック" : undefined}>
+            {book.name}
+          </span>
+        )}
         <span className="spacer" />
         {status.kind === "ready" && (
           <span
@@ -616,7 +814,7 @@ export function App() {
             data-status={save.status}
             title={save.message ?? (save.status === "unavailable" ? "閉じると内容は消えます" : undefined)}
           >
-            {SAVE_LABELS[save.status]}
+            {save.status === "saved" && book.id === null ? "まだ保存していません" : SAVE_LABELS[save.status]}
           </span>
         )}
         {status.kind === "ready" && (
@@ -633,6 +831,14 @@ export function App() {
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
+          <div className="sidebar-book" role="group" aria-label="ブック">
+            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void showBookList()}>
+              開く
+            </button>
+            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void newBook()}>
+              新しいブック
+            </button>
+          </div>
           <div className="sidebar-actions">
             <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => void createTable()}>
               新しいテーブル
@@ -842,6 +1048,18 @@ export function App() {
         />
       )}
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
+      {bookList && (
+        <OpenBookDialog books={bookList.books} currentId={book.id} ops={bookOps} onClose={() => setBookList(null)} />
+      )}
+      {unsavedAsk && (
+        <UnsavedDialog
+          bookName={book.name}
+          onSave={() => answerUnsaved("save")}
+          onDiscard={() => answerUnsaved("discard")}
+          onCancel={() => answerUnsaved("cancel")}
+        />
+      )}
+      {saveAs && <SaveAsDialog initialName={book.name} onSave={saveWithName} onCancel={cancelSaveAs} />}
       {menu && activeTable && (
         <ContextMenu
           x={menu.x}

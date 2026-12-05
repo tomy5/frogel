@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -114,7 +114,7 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
 });
 
-test("自動では保存せず、「保存」を押すと保存され、開き直しても残る", async ({ page }) => {
+test("自動では保存せず、「保存」を押すと名前を付けて保存され、「開く」から開ける", async ({ page }) => {
   const status = page.getByTestId("save-status");
   // CSV を読み込んだだけでは保存しない
   await expect(status).toHaveText("保存していない変更があります");
@@ -122,18 +122,21 @@ test("自動では保存せず、「保存」を押すと保存され、開き�
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
-  await page.getByRole("button", { name: "保存" }).click();
+  // 初めての保存では名前を聞く
+  await saveBook(page, "売上ブック");
   await expect(status).toHaveText("保存済み");
+  await expect(page.getByTestId("book-name")).toHaveText("売上ブック");
 
-  // 保存したあとの変更は、⌘S（Ctrl+S）でも保存できる。入力中のセルも確定してから保存する
+  // 保存したあとの変更は、⌘S（Ctrl+S）で上書きする。入力中のセルも確定してから保存する
   await clickCell(page, 1, 1, W);
   await page.keyboard.type("札幌");
   await expect(status).toHaveText("保存済み");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status).toHaveText("保存済み");
   await expect.poll(() => cellText(page, 1, 1)).toBe("札幌");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // 保存しなかった変更は、開き直すと消える（閉じる前にブラウザが確かめる）
+  // 保存しなかった変更は消える（ブラウザの再読み込みボタンでは、ブラウザが確かめる）
   await clickCell(page, 2, 1, W);
   await page.keyboard.type("那覇");
   await page.keyboard.press("Enter");
@@ -144,8 +147,12 @@ test("自動では保存せず、「保存」を押すと保存され、開き�
   await (await dialog).accept();
   await reloaded;
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+
+  // 開き直すと、いつも新しいブック。保存したブックは「開く」から開く
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  await openBook(page, "売上ブック");
   await expect(page.getByTestId("restore-time")).toBeVisible();
-  await page.getByRole("button", { name: /sales-small\s*5行/ }).click();
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("sales-small");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 1, 1)).toBe("札幌");
   expect(await cellText(page, 2, 1)).toBe("東京");

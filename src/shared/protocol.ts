@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 4;
+export const ENGINE_PROTOCOL_VERSION = 5;
 
 export type TableInfo = {
   id: string;
@@ -103,6 +103,16 @@ export type TypeChangePreview = {
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない
 
 /** saved：保存したときのまま、unsaved：保存していない変更がある、unavailable：このブラウザでは保存できない */
+// ---- ブック ----
+
+/** 開いているブック。id が null なら、まだ一度も保存していない新しいブック */
+export type BookInfo = { id: string | null; name: string };
+
+/** ブラウザの中に保存してあるブック */
+export type SavedBook = { id: string; name: string; savedAt: number };
+
+export type BookListResult = { ok: true; books: SavedBook[]; book: BookInfo } | { ok: false; message: string };
+
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable";
 
 export type EngineRequestBody =
@@ -132,7 +142,13 @@ export type EngineRequestBody =
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
-  | { type: "save" }
+  /** name は新しいブックを初めて保存するときの名前 */
+  | { type: "save"; name?: string }
+  | { type: "newBook" }
+  | { type: "listBooks" }
+  | { type: "openBook"; bookId: string }
+  | { type: "renameBook"; bookId: string; name: string }
+  | { type: "deleteBook"; bookId: string }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -140,8 +156,8 @@ export type EngineRequest = EngineRequestBody & { id: number };
 
 export type EngineResultMap = {
   ping: { protocolVersion: number };
-  /** activeTableId：起動したときに出す空の表 */
-  open: { workbook: WorkbookInfo; activeTableId: string | null; restoredMs: number | null; warning: string | null };
+  /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
+  open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null };
   previewCsv: CsvPreview;
   importCsv: ImportResult;
   commitImport: { tableId: string; workbook: WorkbookInfo };
@@ -166,7 +182,15 @@ export type EngineResultMap = {
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
-  save: { ok: true } | { ok: false; message: string };
+  /** needName：新しいブックなので名前が要る（名前が使えないときも） */
+  save: { ok: true; book: BookInfo } | { ok: false; message: string; needName?: boolean };
+  newBook: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
+  listBooks: { books: SavedBook[] };
+  openBook:
+    | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; restoredMs: number }
+    | { ok: false; message: string };
+  renameBook: BookListResult;
+  deleteBook: BookListResult;
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
 };
