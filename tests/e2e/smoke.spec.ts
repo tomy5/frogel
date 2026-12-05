@@ -12,6 +12,6 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await expect(page.getByRole("button", { name: "新しいテーブル" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "CSVを読み込む" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "開く", exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });

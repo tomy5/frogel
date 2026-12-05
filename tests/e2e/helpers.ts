@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 
 export const SMALL_CSV = "tests/fixtures/sales-small.csv";
@@ -17,14 +18,30 @@ export async function openApp(page: Page): Promise<string[]> {
 
 type FileInput = string | { name: string; mimeType: string; buffer: Buffer };
 
-/** CSV を選び、型の確認の画面で「読み込む」を押す */
+/** 「開く」の「ファイルから開く…」で選んだことにする（新しいブックとして開く） */
+export async function chooseFileToOpen(page: Page, file: FileInput): Promise<void> {
+  await page.getByTestId("open-file-input").setInputFiles(file);
+}
+
+/** ファイルを表の上にドロップする（「開く」から選んだときと同じく、新しいブックとして開く） */
+export async function dropFile(page: Page, file: { name: string; mimeType: string; buffer: Buffer } | string): Promise<void> {
+  const f = typeof file === "string" ? { name: file.split("/").at(-1)!, mimeType: "text/csv", buffer: readFileSync(file) } : file;
+  const dataTransfer = await page.evaluateHandle(
+    ({ name, mimeType, bytes }) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], name, { type: mimeType }));
+      return dt;
+    },
+    { name: f.name, mimeType: f.mimeType, bytes: [...f.buffer] },
+  );
+  await page.locator("main.main").dispatchEvent("drop", { dataTransfer });
+}
+
+/** CSV を「開く」から新しいブックとして開き、その表が開くのを待つ（型は値から推測される） */
 export async function importCsv(page: Page, file: FileInput): Promise<void> {
-  await page.getByTestId("csv-input").setInputFiles(file);
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("列の型を確かめてください");
-  await dialog.getByRole("button", { name: "読み込む" }).click();
-  await expect(dialog).toBeHidden();
+  await chooseFileToOpen(page, file);
   const name = (typeof file === "string" ? file.split("/").at(-1)! : file.name).replace(/\.csv$/i, "");
+  await expect(page.getByTestId("book-name")).toHaveText(name);
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(name);
 }
 

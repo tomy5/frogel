@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import type { BookInfo, CellRange, CsvPreview, ImportFailure, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
-import { ImportFailuresDialog, ImportTypesDialog, specsFor } from "./ImportDialog";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
@@ -17,10 +16,6 @@ type Busy = { label: string; loaded: number; total: number };
 
 /** 保存していない変更があるときの答え */
 type UnsavedChoice = "save" | "discard" | "cancel";
-
-type ImportState =
-  | { phase: "types"; preview: CsvPreview; types: ColumnType[] }
-  | { phase: "failures"; preview: CsvPreview; types: ColumnType[]; pendingId: string; rowCount: number; failures: ImportFailure[] };
 
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
@@ -99,7 +94,6 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
   const [busy, setBusy] = useState<Busy | null>(null);
-  const [importState, setImportState] = useState<ImportState | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -121,7 +115,6 @@ export function App() {
   const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void } | null>(null);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV） */
   const openFileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
@@ -468,85 +461,17 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
-  // ---- CSV の読み込み ----
-
-  const loadFile = useCallback(
-    async (file: File, asNewBook = false) => {
-      if (!engine || busy || importState) return;
-      setError(null);
-      if (!isCsvFile(file)) {
-        setError(`「${file.name}」は読み込めません。CSVファイル（.csv）を選んでください`);
-        return;
-      }
-      setBusy({ label: `「${file.name}」を確かめています…`, loaded: 0, total: 0 });
-      try {
-        const preview = await engine.request({ type: "previewCsv", file, fileName: file.name, asNewBook });
-        setImportState({ phase: "types", preview, types: preview.columns.map((c) => c.type) });
-      } catch (e) {
-        setError(`「${file.name}」を読み込めませんでした。${message(e)}`);
-      } finally {
-        setBusy(null);
-      }
-    },
-    [engine, busy, importState],
-  );
-
-  const runImport = async (state: ImportState) => {
-    if (!engine) return;
-    const { preview, types } = state;
-    setImportState(null);
-    const startedAt = performance.now();
-    const label = `「${preview.tableName}」を読み込んでいます…`;
-    setBusy({ label, loaded: 0, total: 0 });
-    try {
-      const result = await engine.request(
-        { type: "importCsv", importId: preview.importId, columns: specsFor(preview, types) },
-        (loaded, total) => setBusy({ label, loaded, total }),
-      );
-      if (result.status === "failures") {
-        setImportState({ phase: "failures", preview, types, pendingId: result.pendingId, rowCount: result.rowCount, failures: result.failures });
-        return;
-      }
-      timing.current = { tableId: result.tableId, startedAt };
-      setLoadSeconds(null);
-      if (result.book) showBook({ workbook: result.workbook, activeTableId: result.tableId, book: result.book });
-      else apply(result.workbook, result.tableId);
-      grid.current?.focus();
-    } catch (e) {
-      setError(`「${preview.tableName}」を読み込めませんでした。${message(e)}`);
-      void engine.request({ type: "discardImport", importId: preview.importId }).catch(() => {});
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const commitImport = async (state: Extract<ImportState, { phase: "failures" }>) => {
-    if (!engine) return;
-    setImportState(null);
-    try {
-      const r = await engine.request({ type: "commitImport", pendingId: state.pendingId });
-      if (r.book) showBook({ workbook: r.workbook, activeTableId: r.tableId, book: r.book });
-      else apply(r.workbook, r.tableId);
-      grid.current?.focus();
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const retryImport = async (state: Extract<ImportState, { phase: "failures" }>) => {
-    if (!engine) return;
-    await engine.request({ type: "discardImport", importId: state.pendingId }).catch(() => {});
-    setImportState({ phase: "types", preview: state.preview, types: state.types });
-  };
+  // ---- ファイルから開く ----
 
   /**
-   * ファイルからブックを開く（「開く」の「ファイルから開く…」と、専用ファイルのドロップ）。
-   * 専用ファイルはそのまま、CSV は型を確かめてから、新しいブックとして開く
+   * ファイルを新しいブックとして開く（「開く」の「ファイルから開く…」と、ドラッグ＆ドロップ）。
+   * CSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
    */
   const openFromFile = async (file: File) => {
-    if (!engine || busy || importState) return;
+    if (!engine || busy) return;
     setBookList(null);
-    if (!isSheetlessFile(file) && !isCsvFile(file)) {
+    const csv = isCsvFile(file);
+    if (!csv && !isSheetlessFile(file)) {
       setError(`「${file.name}」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください`);
       return;
     }
@@ -555,31 +480,33 @@ export function App() {
       return;
     }
     if (!(await confirmDiscard())) return;
-    if (isCsvFile(file)) {
-      await loadFile(file, true);
-      return;
-    }
+    const startedAt = performance.now();
     const label = `「${file.name}」を開いています…`;
     setBusy({ label, loaded: 0, total: 0 });
     try {
-      const r = await engine.request({ type: "openFile", file, fileName: file.name }, (loaded, total) => setBusy({ label, loaded, total }));
+      const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
+      const request = { file, fileName: file.name };
+      const r = csv
+        ? await engine.request({ type: "openCsv", ...request }, onProgress)
+        : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
       if (!r.ok) {
         setError(r.message);
         return;
       }
       showBook(r);
       setRestoreSeconds(null);
-      setNotice(`「${file.name}」を開きました`);
+      if (csv && r.activeTableId) {
+        // 読み込みを始めてから、表が描けるまでを測る
+        timing.current = { tableId: r.activeTableId, startedAt };
+        setLoadSeconds(null);
+      }
+      setNotice(r.notice ?? (csv ? `「${file.name}」を開きました。列の型は値から決めています（違っていれば、列の見出しを押して「列の設定」で直せます）` : `「${file.name}」を開きました`));
+      grid.current?.focus();
     } catch (e) {
       fail(e);
     } finally {
       setBusy(null);
     }
-  };
-
-  const cancelImport = (state: ImportState) => {
-    setImportState(null);
-    void engine?.request({ type: "discardImport", importId: state.preview.importId }).catch(() => {});
   };
 
   // ---- グリッドからの操作 ----
@@ -886,8 +813,8 @@ export function App() {
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer.files[0];
-    // 専用ファイルはブックとして開き、CSV は今のブックに表として足す
-    if (file) void (isSheetlessFile(file) ? openFromFile(file) : loadFile(file));
+    // 「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る）
+    if (file) void openFromFile(file);
   };
 
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
@@ -951,22 +878,7 @@ export function App() {
             <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => void createTable()}>
               新しいテーブル
             </button>
-            <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => fileInput.current?.click()}>
-              CSVを読み込む
-            </button>
           </div>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".csv,.txt,text/csv"
-            hidden
-            data-testid="csv-input"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void loadFile(file);
-            }}
-          />
           <input
             ref={openFileInput}
             type="file"
@@ -1092,7 +1004,7 @@ export function App() {
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">「新しいテーブル」を押すか、CSVファイルをここにドロップしてください</p>
+                <p className="empty-message">「新しいテーブル」を押してください。CSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">
@@ -1148,25 +1060,6 @@ export function App() {
         <ZoomControl zoom={zoom} onChange={(z) => grid.current?.setZoom(z)} />
       </footer>
 
-      {importState?.phase === "types" && (
-        <ImportTypesDialog
-          preview={importState.preview}
-          types={importState.types}
-          onChangeType={(i, type) =>
-            setImportState({ ...importState, types: importState.types.map((t, j) => (j === i ? type : t)) })
-          }
-          onImport={() => void runImport(importState)}
-          onCancel={() => cancelImport(importState)}
-        />
-      )}
-      {importState?.phase === "failures" && (
-        <ImportFailuresDialog
-          rowCount={importState.rowCount}
-          failures={importState.failures}
-          onAccept={() => void commitImport(importState)}
-          onRetry={() => void retryImport(importState)}
-        />
-      )}
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
       {bookList && (
         <OpenBookDialog books={bookList.books} currentId={book.id} ops={bookOps} onClose={() => setBookList(null)} />

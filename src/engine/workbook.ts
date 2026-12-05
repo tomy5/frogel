@@ -154,35 +154,19 @@ export class Workbook {
 
   // ---- テーブル ----
 
-  /**
-   * テーブルを足す。replaceBlank なら、一度も使っていない空のテーブルを消して置き換える
-   * （CSV の読み込み。元に戻すと空のテーブルも戻る）
-   */
-  addTable(table: Table, label = "CSVの読み込み", replaceBlank = false): void {
-    const blanks = replaceBlank ? this.tables.filter((t) => t.isUntouchedBlank()) : [];
-    const blankIndices = blanks.map((t) => this.tables.indexOf(t));
-    table.name = this.uniqueTableName(table.name, blanks);
+  /** テーブルを足す（元に戻すと消える） */
+  addTable(table: Table, label = "テーブルの追加"): void {
+    table.name = this.uniqueTableName(table.name);
     const add = () => {
-      this.tables = this.tables.filter((t) => !blanks.includes(t));
-      for (const t of blanks) this.pendingDeletes.push(`${t.id}/`);
       this.tables.push(table);
       this.markTableDirty(table);
     };
     const remove = () => {
       this.tables = this.tables.filter((t) => t !== table);
       this.pendingDeletes.push(`${table.id}/`);
-      blanks.forEach((t, i) => {
-        this.tables.splice(blankIndices[i]!, 0, t);
-        this.markTableDirty(t);
-      });
     };
     add();
     this.commit({ label, undo: remove, redo: add });
-  }
-
-  /** 一度も使っていない空のテーブルの id（なければ null） */
-  untouchedBlankId(): string | null {
-    return this.tables.find((t) => t.isUntouchedBlank())?.id ?? null;
   }
 
   /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
@@ -266,8 +250,8 @@ export class Workbook {
   }
 
   /** ignore のテーブル（これから消すもの）の名前とは重なってよい */
-  private uniqueTableName(base: string, ignore: readonly Table[] = []): string {
-    const taken = (name: string) => this.tables.some((t) => !ignore.includes(t) && t.name === name);
+  private uniqueTableName(base: string): string {
+    const taken = (name: string) => this.tables.some((t) => t.name === name);
     let name = base;
     for (let n = 2; taken(name); n++) name = `${base} (${n})`;
     return name;

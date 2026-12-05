@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 6;
+export const ENGINE_PROTOCOL_VERSION = 7;
 
 export type TableInfo = {
   id: string;
@@ -41,15 +41,6 @@ export type PreviewColumn = {
   samples: string[];
 };
 
-export type CsvPreview = {
-  importId: string;
-  tableName: string;
-  encoding: string;
-  /** 型の推定に使った行数 */
-  rowsScanned: number;
-  columns: PreviewColumn[];
-};
-
 export type ImportColumnSpec = { type: ColumnType; format?: ColumnFormat; options?: ChoiceOption[] };
 
 export type ImportFailure = {
@@ -59,13 +50,6 @@ export type ImportFailure = {
   /** 例（row は表の行番号、1 から） */
   examples: { row: number; value: string }[];
 };
-
-/** 読み込んだ表を足した結果。CSV を新しいブックとして開いたときは book も返す */
-export type ImportDone = { tableId: string; workbook: WorkbookInfo; book?: BookInfo };
-
-export type ImportResult =
-  | ({ status: "done" } & ImportDone)
-  | { status: "failures"; pendingId: string; rowCount: number; failures: ImportFailure[] };
 
 // ---- 編集 ----
 
@@ -121,11 +105,8 @@ export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable
 export type EngineRequestBody =
   | { type: "ping" }
   | { type: "open" }
-  /** asNewBook：読み込んだ表を、今のブックに足さず新しいブックとして開く */
-  | { type: "previewCsv"; file: Blob; fileName: string; asNewBook?: boolean }
-  | { type: "importCsv"; importId: string; columns: ImportColumnSpec[] }
-  | { type: "commitImport"; pendingId: string }
-  | { type: "discardImport"; importId: string }
+  /** CSV を新しいブックとして開く（型は値から推測する） */
+  | { type: "openCsv"; file: Blob; fileName: string }
   | { type: "getRows"; tableId: string; start: number; count: number }
   | { type: "getEditText"; tableId: string; row: number; columnId: string }
   | { type: "createTable" }
@@ -166,10 +147,9 @@ export type EngineResultMap = {
   ping: { protocolVersion: number };
   /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
   open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null };
-  previewCsv: CsvPreview;
-  importCsv: ImportResult;
-  commitImport: ImportDone;
-  discardImport: { workbook: WorkbookInfo };
+  openCsv:
+    | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
+    | { ok: false; message: string };
   /** columns[列][行]。表示用の文字列で、空値は空文字 */
   getRows: { start: number; columns: string[][] };
   getEditText: { text: string };

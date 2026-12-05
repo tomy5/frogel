@@ -1,3 +1,4 @@
+import { TYPE_LABELS } from "../shared/schema";
 import {
   ENGINE_PROTOCOL_VERSION,
   MAX_ROWS_PER_REQUEST,
@@ -6,6 +7,7 @@ import {
   type EngineMessage,
   type EngineRequest,
   type EngineResult,
+  type ImportColumnSpec,
   type SavedBook,
 } from "../shared/protocol";
 import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
@@ -24,7 +26,6 @@ import { FILE_EXTENSION, FileFormatError, readSheetlessInto, writeSheetless } fr
 import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
 import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
-import type { Table } from "./store/table";
 import { defaultContext } from "./types/values";
 import { EditError, Workbook } from "./workbook";
 
@@ -37,8 +38,6 @@ export type EngineOptions = {
   onEvent?: (event: EngineEvent) => void;
 };
 
-/** asNewBook：読み込んだ表を新しいブックとして開く（そのときのブックの名前） */
-type PendingImport = { file: Blob; name: string; table: Table | null; asNewBook: string | null };
 
 /**
  * 計算エンジン本体。Worker に届いたリクエストを処理する。
@@ -49,8 +48,6 @@ export function createEngine(options: EngineOptions = {}) {
   let wb = new Workbook(defaultContext);
   /** 開いているブック。entry が null なら、まだ一度も保存していない新しいブック */
   let book: { entry: BookEntry | null; name: string } = { entry: null, name: "ブック1" };
-  const imports = new Map<string, PendingImport>();
-  let nextImportId = 1;
   /** 保存先。開けなかったとき・保存を止めたときは null */
   let store: KeyValueStore | null = null;
   /** 保存してあるブックの一覧（store があるときだけ） */
@@ -61,12 +58,6 @@ export function createEngine(options: EngineOptions = {}) {
   let unavailableReason = "このブラウザでは保存できません";
   let opened = false;
   const notify = (event: EngineEvent) => options.onEvent?.(event);
-
-  function pendingImport(id: string): PendingImport {
-    const p = imports.get(id);
-    if (!p) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
-    return p;
-  }
 
   /** 型に合わない入力などを、エラーではなく結果として返す操作 */
   function tryEdit(edit: () => void): EditResult {
@@ -209,18 +200,34 @@ export function createEngine(options: EngineOptions = {}) {
     return base === "" ? newBookName() : base;
   }
 
-  /** 読み込んだ表を足す。新しいブックとして開く読み込みなら、その表だけのブックに切り替える */
-  function addImported(p: PendingImport, table: Table) {
-    if (p.asNewBook === null) {
-      wb.addTable(table, undefined, true);
-      return { tableId: table.id, workbook: wb.info() };
+  /**
+   * CSV を新しいブックとして開く。型は先頭の行から推測し、確かめる画面は出さない。
+   * 推測した型に合わない値が後ろの行にあれば、値を消さないよう、その列をテキストの列にして読み直し、知らせる
+   */
+  async function openCsv(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    const ctx = defaultContext();
+    try {
+      const preview = await previewCsv(file, ctx);
+      const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
+      const options = { id: "t1", name: tableNameFromFile(fileName), ctx, onProgress };
+      let { table, failures } = await importCsv(file, specs, options);
+      let notice: string | null = null;
+      if (failures.length > 0) {
+        const failed = new Set(failures.map((f) => f.columnName));
+        ({ table } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
+        const list = failures.map((f) => `「${f.columnName}」（${TYPE_LABELS[f.type]}として読めない値が${f.count.toLocaleString("ja-JP")}件）`);
+        notice = `${list.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`;
+      }
+      const next = new Workbook(defaultContext);
+      next.addTable(table);
+      // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
+      next.history.clear();
+      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+      return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
+    } catch (e) {
+      if (!(e instanceof CsvLoadError)) throw e;
+      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
     }
-    const next = new Workbook(defaultContext);
-    next.addTable(table);
-    // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
-    next.history.clear();
-    switchBook(next, null, p.asNewBook);
-    return { tableId: table.id, workbook: wb.info(), book: bookInfo() };
   }
 
   /** 専用ファイルを新しいブックとして開く。開けなければ今のブックのまま、理由を返す */
@@ -283,42 +290,8 @@ export function createEngine(options: EngineOptions = {}) {
       case "openFile":
         return openFile(request.file, request.fileName, onProgress);
 
-      case "previewCsv": {
-        const preview = await previewCsv(request.file, defaultContext());
-        const importId = `i${nextImportId++}`;
-        const tableName = tableNameFromFile(request.fileName);
-        const asNewBook = request.asNewBook ? bookNameFromFile(request.fileName) : null;
-        imports.set(importId, { file: request.file, name: tableName, table: null, asNewBook });
-        return { importId, tableName, ...preview };
-      }
-      case "importCsv": {
-        const p = pendingImport(request.importId);
-        const { table, failures } = await importCsv(p.file, request.columns, {
-          id: wb.newTableId(),
-          name: p.name,
-          ctx: defaultContext(),
-          onProgress,
-        });
-        if (failures.length > 0) {
-          p.table = table;
-          return { status: "failures", pendingId: request.importId, rowCount: table.rowCount, failures };
-        }
-        imports.delete(request.importId);
-        return { status: "done", ...addImported(p, table) };
-      }
-      case "commitImport": {
-        const p = pendingImport(request.pendingId);
-        if (!p.table) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
-        imports.delete(request.pendingId);
-        return addImported(p, p.table);
-      }
-      case "discardImport": {
-        // 読み込んだ表だけを捨てる（型を選び直す）か、準備ごと捨てる
-        const p = imports.get(request.importId);
-        if (p?.table) p.table = null;
-        else imports.delete(request.importId);
-        return { workbook: wb.info() };
-      }
+      case "openCsv":
+        return openCsv(request.file, request.fileName, onProgress);
 
       case "getRows": {
         const table = wb.table(request.tableId);

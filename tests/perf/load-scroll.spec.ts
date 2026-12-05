@@ -127,18 +127,41 @@ async function measureEdits(page: Page, col: number, count: number): Promise<{ a
   return { avgMs: waits.reduce((a, b) => a + b, 0) / waits.length, maxMs: Math.max(...waits) };
 }
 
+/**
+ * ページの中で、毎フレーム「100万行の表に切り替わり、先頭のセルの値が届き、見えている範囲がすべて描けた」かを確かめ、
+ * 確かめ始めてからの時間（ミリ秒）を返す。expect.poll は確かめる間隔が広がっていくので、時間を測るのには使わない。
+ * start を呼んでから、切り替えの操作をする
+ */
+function watchDrawn(page: Page, check: string) {
+  const ready = page.evaluate((check) => {
+    (window as unknown as { __drawn?: Promise<number> }).__drawn = new Promise<number>((resolve) => {
+      const started = performance.now();
+      let switched = false;
+      const tick = () => {
+        const debug = window.__sheetless;
+        const size = document.querySelector("[data-testid=table-size]")?.textContent ?? "";
+        const status = document.querySelector("[data-testid=save-status]")?.textContent ?? "";
+        // 前の表の描画を数えないよう、切り替わったこと（表の大きさと、確かめる文言）を先に見る
+        if (!switched && /^1,000,000行/.test(size) && (check === "" || status === check)) switched = true;
+        if (switched && debug?.grid?.cellText(0, 0) != null && debug.lastFrame?.missingCells === 0) resolve(performance.now() - started);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }, check);
+  return {
+    started: ready,
+    drawnMs: () => page.evaluate(() => (window as unknown as { __drawn: Promise<number> }).__drawn),
+  };
+}
+
 test("100万行×20列の読み込みとスクロール、編集・保存・復元", async ({ page, browserName }, testInfo) => {
   const sizeMb = statSync(FILE).size / 1024 / 1024;
   await page.goto("/?debug");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
 
-  // 型の確認（先頭1000行から推定）
-  const previewStarted = Date.now();
-  await page.getByTestId("csv-input").setInputFiles(FILE);
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "読み込む" })).toBeVisible({ timeout: 60_000 });
-  const previewSeconds = (Date.now() - previewStarted) / 1000;
-  await dialog.getByRole("button", { name: "読み込む" }).click();
+  // 「開く」で CSV を選ぶ（型は先頭の行から推測し、確かめる画面は出さない）。選んでから表が描けるまでを測る
+  await page.getByTestId("open-file-input").setInputFiles(FILE);
 
   const loadTime = page.getByTestId("load-time");
   await expect(loadTime).toBeVisible({ timeout: 120_000 });
@@ -151,7 +174,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("100万行");
   const saveStarted = Date.now();
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
+  // 開いた直後も data-status は saved（「まだ保存していません」）なので、文言が「保存済み」になるのを待つ
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み", { timeout: 120_000 });
   const firstSaveSeconds = (Date.now() - saveStarted) / 1000;
 
   const normal = await measureScroll(page, 120, 3000); // ホイールを普通に回す（毎秒約250行）
@@ -175,17 +199,12 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
   await page.getByRole("button", { name: "開く", exact: true }).click();
-  const switchStarted = Date.now();
+  const switchWatch = watchDrawn(page, "");
+  await switchWatch.started;
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^100万行/ }).click();
   const restoreTime = page.getByTestId("restore-time");
   await expect(restoreTime).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("table-size")).toHaveText(/^1,000,000行/);
-  // 前の表（空の表）の描画を数えないよう、先頭のセルの値が届くのを待つ
-  await expect
-    .poll(() => page.evaluate(() => window.__sheetless?.grid?.cellText(0, 0) ?? null), { timeout: 60_000 })
-    .not.toBeNull();
-  await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells), { timeout: 60_000 }).toBe(0);
-  const switchToDrawnSeconds = (Date.now() - switchStarted) / 1000;
+  const switchToDrawnSeconds = (await switchWatch.drawnMs()) / 1000;
   const reloadToDrawnSeconds = (Date.now() - reloadStarted) / 1000;
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
@@ -202,23 +221,17 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await page.getByRole("button", { name: "開く", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
-  const fileOpenStarted = Date.now();
-  await (await chooser).setFiles(savedFile);
   // 開いているブックも「100万行」なので、ブラウザにまだ保存していない新しいブックになったことで見分ける
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません", { timeout: 60_000 });
-  await expect(page.getByTestId("table-size")).toHaveText(/^1,000,000行/);
-  await expect
-    .poll(() => page.evaluate(() => window.__sheetless?.grid?.cellText(0, 0) ?? null), { timeout: 60_000 })
-    .not.toBeNull();
-  await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells), { timeout: 60_000 }).toBe(0);
-  const fileOpenSeconds = (Date.now() - fileOpenStarted) / 1000;
+  const fileWatch = watchDrawn(page, "まだ保存していません");
+  await fileWatch.started;
+  await (await chooser).setFiles(savedFile);
+  const fileOpenSeconds = (await fileWatch.drawnMs()) / 1000;
 
   const results = {
     measuredAt: new Date().toISOString(),
     browser: browserName,
     headless: testInfo.project.use.headless !== false,
     file: { path: FILE, sizeMb: Number(sizeMb.toFixed(1)) },
-    previewSeconds,
     loadSeconds,
     firstSaveSeconds,
     scrollNormal: normal,
@@ -232,7 +245,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     reloadToBlankSeconds,
     /** 「開く」の一覧で 100万行のブックを押してから描けるまで（復元を含む） */
     switchToDrawnSeconds,
-    /** 開き直してから、100万行のブックを開いて描けるまで（押す操作を含む） */
+    /** 開き直してから、100万行のブックを開いて描けるまで（押す操作と、テストの待ち時間を含む） */
     reloadToDrawnSeconds,
     /** 「ファイルに保存」を押してから、ダウンロードが始まるまで */
     fileSaveSeconds,

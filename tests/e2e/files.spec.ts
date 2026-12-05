@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, saveBook } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -45,7 +45,7 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   await expect(page.getByRole("button", { name: "元に戻す" })).toBeDisabled();
 });
 
-test("「開く」から CSV を選ぶと、型を確かめてから新しいブックとして開く。今のブックの変更は先に聞く", async ({ page }) => {
+test("「開く」から CSV を選ぶと新しいブックとして開く。今のブックの変更は先に聞く", async ({ page }) => {
   await clickCell(page, 0, 0, [120]);
   await page.keyboard.type("メモ");
   await page.keyboard.press("Enter");
@@ -57,17 +57,13 @@ test("「開く」から CSV を選ぶと、型を確かめてから新しいブ
   await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("メモ帳");
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
 
-  const types = page.getByRole("dialog");
-  await expect(types).toContainText("列の型を確かめてください");
-  await types.getByRole("button", { name: "読み込む" }).click();
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small\s*5行/]);
   await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
 
-  // 左の欄の「CSVを読み込む」は、今のブックに表を足す
-  await importCsv(page, csv("在庫.csv", "商品,数\nペン,3\n"));
-  await expect(page.getByTestId("book-name")).toHaveText("sales-small");
-  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small/, /在庫/]);
+  // 保存したブックは「開く」の一覧に残っている
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^メモ帳/ })).toBeVisible();
 });
 
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {

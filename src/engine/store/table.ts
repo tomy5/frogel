@@ -40,22 +40,6 @@ export class Table {
     };
   }
 
-  /**
-   * 作ったまま一度も使っていない空のテーブル（名前・列名が最初のまま、1列で値がなく、行は1行まで）。
-   * 起動のたびに出す空の表として使い回し、CSV を読み込んだら置き換える
-   */
-  isUntouchedBlank(): boolean {
-    const only = this.columns.length === 1 ? this.columns[0]! : null;
-    return (
-      only !== null &&
-      this.rowCount <= 1 &&
-      only.meta.autoType === true &&
-      /^テーブル\d+$/.test(this.name) &&
-      /^列\d+$/.test(only.meta.name) &&
-      this.isEmpty(only.data)
-    );
-  }
-
   /** 列のどの行にも値がない（消した行は見ない）。値が見つかったところで止める */
   isEmpty(data: Column): boolean {
     for (let r = 0; r < this.rowCount; r++) if (!data.isNull(this.order[r]!)) return false;

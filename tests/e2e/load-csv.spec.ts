@@ -1,93 +1,70 @@
 import { expect, test } from "@playwright/test";
-import { SMALL_CSV, csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
+import { SMALL_CSV, cellText, csv, dropFile, importCsv, openApp, waitForGridDrawn } from "./helpers";
 
-test("CSVを読み込むと、型を確かめてから一覧と表に出る", async ({ page }) => {
+test("「開く」で CSV を選ぶと、型を値から推測して、確かめる画面を出さずに新しいブックとして開く", async ({ page }) => {
   const errors = await openApp(page);
-  await page.getByTestId("csv-input").setInputFiles(SMALL_CSV);
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("「sales-small」の列の型を確かめてください");
-  await expect(dialog.getByRole("combobox", { name: "「日付」の型" })).toHaveValue("date");
-  await expect(dialog.getByRole("combobox", { name: "「金額」の型" })).toHaveValue("number");
-  await expect(dialog).toContainText("文字コード：UTF-8");
-  await dialog.getByRole("button", { name: "読み込む" }).click();
-
-  await expect(page.getByRole("button", { name: /sales-small\s*5行/ })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("sales-small");
+  await importCsv(page, SMALL_CSV);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small\s*5行/]);
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
+  await expect(page.getByTestId("notice")).toHaveText(
+    "「sales-small.csv」を開きました。列の型は値から決めています（違っていれば、列の見出しを押して「列の設定」で直せます）",
+  );
+  // 推測した型は見出しに出る（日付・テキスト・テキスト・数値）
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026/12/01");
+  expect(await cellText(page, 0, 3)).toBe("9,600");
   await expect(page.getByTestId("load-time")).toBeVisible();
   await waitForGridDrawn(page);
-  await expect(page.getByText("CSVファイルをここにドロップするか")).toBeHidden();
   expect(errors).toEqual([]);
 });
 
-test("型に合わない値があれば、空値にして読み込むか、型を選び直すかを選べる", async ({ page }) => {
+test("推測した型に合わない値が後ろの行にあれば、値を消さずにテキストの列にして知らせる。型は利用者が直す", async ({ page }) => {
   await openApp(page);
-  await page.getByTestId("csv-input").setInputFiles(csv("在庫.csv", "品名,数量\nりんご,10\nみかん,なし\nぶどう,3\nなし,5\n"));
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "「品名」の型" }).selectOption("number");
-  await dialog.getByRole("button", { name: "読み込む" }).click();
-
-  await expect(dialog).toContainText("型に合わない値がありました");
-  await expect(dialog).toContainText("「品名」（数値）：4件");
-  await expect(dialog).toContainText("1行目「りんご」");
-  await dialog.getByRole("button", { name: "型を選び直す" }).click();
-
-  await expect(dialog).toContainText("列の型を確かめてください");
-  await dialog.getByRole("combobox", { name: "「品名」の型" }).selectOption("text");
-  // 「なし」があるので数量はテキストと推定されている。数値にすると「なし」は読めない
-  await expect(dialog.getByRole("combobox", { name: "「数量」の型" })).toHaveValue("text");
-  await dialog.getByRole("combobox", { name: "「数量」の型" }).selectOption("number");
-  await dialog.getByRole("button", { name: "読み込む" }).click();
-  await expect(dialog).toContainText("「数量」（数値）：1件");
-  await dialog.getByRole("button", { name: "空値にして読み込む" }).click();
-  await expect(page.getByTestId("table-size")).toHaveText("4行 × 2列");
+  // 型は先頭の 1,000 行から推測する。その後ろに数として読めない値を置く
+  const rows = Array.from({ length: 1200 }, (_, i) => `品${i + 1},${i === 1100 ? "なし" : i}`).join("\n");
+  await importCsv(page, csv("在庫.csv", `品名,数量\n${rows}\n`));
+  await expect(page.getByTestId("notice")).toHaveText(
+    "「数量」（数値として読めない値が1件）は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます",
+  );
+  await expect(page.getByTestId("table-size")).toHaveText("1,200行 × 2列");
 });
 
-test("型の確認でキャンセルすると、何も読み込まない", async ({ page }) => {
-  await openApp(page);
-  await page.getByTestId("csv-input").setInputFiles(SMALL_CSV);
-  await page.getByRole("dialog").getByRole("button", { name: "キャンセル" }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  // 最初からある空のテーブルだけが残る
-  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/テーブル1/]);
-});
-
-test("2つ目のCSVを読み込むと一覧に足され、クリックで切り替えられる", async ({ page }) => {
+test("CSV をドラッグ＆ドロップすると、そのファイルを新しいブックとして開く", async ({ page }) => {
   await openApp(page);
   await importCsv(page, SMALL_CSV);
-  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
-  await importCsv(page, csv("顧客.csv", "顧客,地域\nA社,東京\nB社,大阪\n"));
+  await dropFile(page, csv("顧客.csv", "顧客,地域\nA社,東京\nB社,大阪\n"));
+  await expect(page.getByTestId("book-name")).toHaveText("顧客");
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/顧客\s*2行/]);
   await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
-  await page.getByRole("button", { name: /sales-small/ }).click();
-  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("sales-small");
 });
 
-test("Shift_JIS のCSVも読み込める", async ({ page }) => {
+test("Shift_JIS のCSVも開ける", async ({ page }) => {
   await openApp(page);
   // "名前,値\r\n東京,1\r\n" を Shift_JIS で表したもの
   const sjis = Buffer.from([
     0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x92, 0x6c, 0x0d, 0x0a, 0x93, 0x8c, 0x8b, 0x9e, 0x2c, 0x31, 0x0d, 0x0a,
   ]);
-  await page.getByTestId("csv-input").setInputFiles({ name: "sjis.csv", mimeType: "text/csv", buffer: sjis });
-  await expect(page.getByRole("dialog")).toContainText("文字コード：Shift_JIS");
-  await page.getByRole("dialog").getByRole("button", { name: "読み込む" }).click();
+  await importCsv(page, { name: "sjis.csv", mimeType: "text/csv", buffer: sjis });
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("東京");
 });
 
-test("壊れたCSVは、行番号付きの日本語のエラーを出す", async ({ page }) => {
+test("壊れたCSVは、行番号付きの日本語のエラーを出し、今のブックのまま", async ({ page }) => {
   await openApp(page);
-  await page.getByTestId("csv-input").setInputFiles(csv("broken.csv", 'a,b\n1,2\n"3,4\n'));
+  await dropFile(page, csv("broken.csv", 'a,b\n1,2\n"3,4\n'));
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("「broken.csv」を読み込めませんでした。2行目：引用符（\"）が閉じられていません");
+  await expect(alert).toContainText("「broken.csv」を開けませんでした。2行目：引用符（\"）が閉じられていません");
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await alert.getByRole("button", { name: "閉じる" }).click();
   await expect(alert).toBeHidden();
 });
 
-test("CSV以外のファイルは読み込まずにエラーを出す", async ({ page }) => {
+test("CSV・Sheetless 以外のファイルは、ドロップしても開かずにエラーを出す", async ({ page }) => {
   await openApp(page);
-  await page.getByTestId("csv-input").setInputFiles({ name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
-  await expect(page.getByRole("alert")).toContainText("「memo.pdf」は読み込めません。CSVファイル（.csv）を選んでください");
+  await dropFile(page, { name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
+  await expect(page.getByRole("alert")).toContainText(
+    "「memo.pdf」は開けません。Sheetless のファイル（.sheetless）か CSV ファイル（.csv）を選んでください",
+  );
 });
 
 test("ホイールとキーボードでスクロールできる", async ({ page }) => {

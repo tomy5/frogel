@@ -361,30 +361,6 @@ describe("空のテーブルと、一番下・右端の空の行・列", () => {
   });
 });
 
-describe("使っていない空のテーブル", () => {
-  it("CSV の読み込みで置き換え、元に戻すと空のテーブルも戻る", () => {
-    const blank = wb.createTable();
-    const used = wb.createTable();
-    wb.setCell(used, 0, wb.tableInfo(used).columns[0]!.id, "メモ");
-    wb.addTable(new Table("t9", "テーブル1"), undefined, true);
-    // 使っていない空のテーブルだけが消え、名前は空いたものを使える
-    expect(wb.info().tables.map((t) => t.name)).toEqual(["売上", "テーブル2", "テーブル1"]);
-    expect(wb.pendingDeletes).toContain(`${blank}/`);
-    wb.undo();
-    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", blank, used]);
-  });
-
-  it("名前や列名を変えたら、使ったとみなす", () => {
-    const id = wb.createTable();
-    expect(wb.untouchedBlankId()).toBe(id);
-    wb.updateColumn(id, wb.tableInfo(id).columns[0]!.id, { name: "品名" });
-    expect(wb.untouchedBlankId()).toBeNull();
-    wb.undo();
-    wb.renameTable(id, "メモ");
-    expect(wb.untouchedBlankId()).toBeNull();
-  });
-});
-
 describe("テーブルのコピー", () => {
   it("値・型・選択肢・固定列を写し、元のすぐ下に置く。元に戻すと消える", () => {
     const other = wb.createTable();

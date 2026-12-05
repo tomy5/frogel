@@ -26,9 +26,11 @@ function setup(options: EngineOptions = {}) {
 
 const csv = (text: string) => new Blob([text]);
 
-async function importSales(send: ReturnType<typeof setup>["send"], text = "支店,金額\n東京,1200\n大阪,300\n") {
-  const preview = await send({ type: "previewCsv", file: csv(text), fileName: "売上.csv" });
-  return { preview, result: await send({ type: "importCsv", importId: preview.importId, columns: preview.columns }) };
+/** CSV を新しいブックとして開く */
+async function importSales(send: ReturnType<typeof setup>["send"], text = "支店,金額\n東京,1200\n大阪,300\n", fileName = "売上.csv") {
+  const result = await send({ type: "openCsv", file: csv(text), fileName });
+  if (!result.ok) throw new Error(result.message);
+  return { result, tableId: result.activeTableId! };
 }
 
 describe("createEngine", () => {
@@ -37,44 +39,35 @@ describe("createEngine", () => {
     expect(await send({ type: "ping" })).toEqual({ protocolVersion: ENGINE_PROTOCOL_VERSION });
   });
 
-  it("CSV を確かめてから読み込み、行を取得できる", async () => {
+  it("CSV を新しいブックとして開く。型は値から推測し、確かめる画面は出さない", async () => {
     const { send, emitted } = setup();
-    const { preview, result } = await importSales(send);
-    expect(preview.tableName).toBe("売上");
-    expect(preview.columns.map((c) => c.type)).toEqual(["text", "number"]);
-    expect(result.status).toBe("done");
+    await send({ type: "open" });
+    const { result, tableId } = await importSales(send);
+    expect(result.book).toEqual({ id: null, name: "売上" });
+    expect(result.notice).toBeNull();
+    const table = result.workbook.tables.find((t) => t.id === tableId)!;
+    expect([table.name, table.columns.map((c) => c.type)]).toEqual(["売上", ["text", "number"]]);
+    // 起動したときの空の表は残らない。開いただけなので、元に戻す対象にしない
+    expect(result.workbook.tables).toHaveLength(1);
+    expect(result.workbook.undoLabel).toBeNull();
     expect(emitted.some((m) => m.kind === "progress")).toBe(true);
-    expect(await send({ type: "getRows", tableId: "t1", start: 1, count: 5 })).toEqual({
+    expect(await send({ type: "getRows", tableId, start: 1, count: 5 })).toEqual({
       start: 1,
       columns: [["大阪"], ["300"]],
     });
   });
 
-  it("型に合わない値があれば、空値で読み込むか選び直すかを選べる", async () => {
+  it("推測した型に合わない値が後ろの行にあれば、値を消さないようテキストの列にして知らせる", async () => {
     const { send } = setup();
-    const preview = await send({ type: "previewCsv", file: csv("金額\n100\nなし\n"), fileName: "a.csv" });
-    const failed = await send({ type: "importCsv", importId: preview.importId, columns: [{ type: "number" }] });
-    expect(failed).toMatchObject({
-      status: "failures",
-      rowCount: 2,
-      failures: [{ columnName: "金額", count: 1, examples: [{ row: 2, value: "なし" }] }],
-    });
-    if (failed.status !== "failures") return;
-    // 選び直す
-    await send({ type: "discardImport", importId: failed.pendingId });
-    const again = await send({ type: "importCsv", importId: preview.importId, columns: [{ type: "text" }] });
-    expect(again.status).toBe("done");
-
-    // 空値で読み込む
-    const p2 = await send({ type: "previewCsv", file: csv("金額\n100\nなし\n"), fileName: "a.csv" });
-    const f2 = await send({ type: "importCsv", importId: p2.importId, columns: [{ type: "number" }] });
-    if (f2.status !== "failures") throw new Error("失敗の報告がない");
-    const committed = await send({ type: "commitImport", pendingId: f2.pendingId });
-    expect(committed.workbook.tables.map((t) => t.name)).toEqual(["a", "a (2)"]);
-    expect(await send({ type: "getRows", tableId: committed.tableId, start: 0, count: 2 })).toEqual({
-      start: 0,
-      columns: [["100", ""]],
-    });
+    await send({ type: "open" });
+    // 型は先頭の 1,000 行から推測する。その後ろに数として読めない値を置く
+    const rows = Array.from({ length: 1200 }, (_, i) => `${i + 1},${i === 1100 ? "なし" : i * 10}`).join("\n");
+    const { result, tableId } = await importSales(send, `番号,金額\n${rows}\n`, "在庫.csv");
+    expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["number", "text"]);
+    expect(result.notice).toBe(
+      "「金額」（数値として読めない値が1件）は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます",
+    );
+    expect(await send({ type: "getRows", tableId, start: 1100, count: 1 })).toEqual({ start: 1100, columns: [["1,101"], ["なし"]] });
   });
 
   it("型に合わない入力は、エラーではなく理由つきの結果で返す", async () => {
@@ -90,11 +83,15 @@ describe("createEngine", () => {
   });
 
   it("読み込みのエラーや、ないテーブルは日本語のメッセージで返す", async () => {
-    const { raw } = setup();
-    expect(await raw({ type: "previewCsv", file: csv('a\n"abc\n'), fileName: "x.csv" })).toEqual({
-      id: 99,
-      kind: "error",
-      error: "1行目：引用符（\"）が閉じられていません",
+    const { send, raw } = setup();
+    await send({ type: "open" });
+    expect(await send({ type: "openCsv", file: csv('a\n"abc\n'), fileName: "x.csv" })).toEqual({
+      ok: false,
+      message: "「x.csv」を開けませんでした。1行目：引用符（\"）が閉じられていません",
+    });
+    expect(await send({ type: "openCsv", file: csv(""), fileName: "空.csv" })).toEqual({
+      ok: false,
+      message: "「空.csv」を開けませんでした。CSVファイルが空です",
     });
     expect(await raw({ type: "getRows", tableId: "t9", start: 0, count: 1 })).toEqual({
       id: 99,
@@ -123,11 +120,14 @@ describe("ブックと保存", () => {
     expect(opened.activeTableId).toBe(opened.workbook.tables[0]!.id);
     // 起動したときの空の表は、保存していない変更に数えない
     expect(events).toEqual([{ type: "saveStatus", status: "saved" }]);
-    const { result } = await importSales(send);
-    if (result.status !== "done") throw new Error("読み込めていない");
-    await send({ type: "setCell", tableId: result.tableId, row: 1, columnId: "c1", input: "名古屋" });
-    // 変更しても、知らせは「未保存」の1回だけ。保存先にはまだ書かない
-    expect(events.slice(1)).toEqual([{ type: "saveStatus", status: "unsaved" }]);
+    const { tableId } = await importSales(send);
+    await send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "名古屋" });
+    await send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
+    // CSV を開いただけでは変更に数えない。変更しても、知らせは「未保存」の1回だけ。保存先にはまだ書かない
+    expect(events.slice(1)).toEqual([
+      { type: "saveStatus", status: "saved" },
+      { type: "saveStatus", status: "unsaved" },
+    ]);
     expect(store.data.size).toBe(0);
   });
 
@@ -136,9 +136,7 @@ describe("ブックと保存", () => {
     const events: EngineEvent[] = [];
     const first = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
     await first.send({ type: "open" });
-    const { result } = await importSales(first.send);
-    if (result.status !== "done") throw new Error("読み込めていない");
-    const tableId = result.tableId;
+    const { tableId } = await importSales(first.send);
 
     expect(await first.send({ type: "save" })).toEqual({ ok: false, message: "ブックの名前を入力してください", needName: true });
     expect(await first.send({ type: "save", name: " 12月の売上 " })).toEqual({ ok: true, book: { id: "b1", name: "12月の売上" } });
@@ -226,27 +224,6 @@ describe("ブックと保存", () => {
       message: expect.stringContaining("「x.sheetless」を開けませんでした。Sheetless のファイルとして読めません"),
     });
     expect((await send({ type: "listBooks" })).books).toHaveLength(2);
-  });
-
-  it("CSV を新しいブックとして開くと、その表だけのブックになり、元のブックはそのまま残る", async () => {
-    const { send } = setup({ openStore: async () => new MemoryStore() });
-    await send({ type: "open" });
-    await importSales(send);
-    const preview = await send({ type: "previewCsv", file: csv("名前\n山田\n"), fileName: "名簿.csv", asNewBook: true });
-    const result = await send({ type: "importCsv", importId: preview.importId, columns: preview.columns });
-    if (result.status !== "done") throw new Error("読み込めていない");
-    expect(result.book).toEqual({ id: null, name: "名簿" });
-    expect(result.workbook.tables.map((t) => t.name)).toEqual(["名簿"]);
-    // ファイルから開いただけなので、元に戻す対象にしない
-    expect(result.workbook.undoLabel).toBeNull();
-
-    // 型に合わない値があって「空値で読み込む」を選んだときも、新しいブックになる
-    const bad = await send({ type: "previewCsv", file: csv("金額\n1\nなし\n"), fileName: "金額.csv", asNewBook: true });
-    const failed = await send({ type: "importCsv", importId: bad.importId, columns: [{ type: "number" }] });
-    if (failed.status !== "failures") throw new Error("失敗の確認が出ていない");
-    const committed = await send({ type: "commitImport", pendingId: failed.pendingId });
-    expect(committed.book).toEqual({ id: null, name: "金額" });
-    expect(committed.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["金額", 2]]);
   });
 
   it("ブックの一覧が読めなければ、上書きしないよう保存を止める", async () => {

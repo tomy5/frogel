@@ -145,7 +145,7 @@ test("「新しいテーブル」で空の表を足す", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
 });
 
-test("CSV を読み込むと使っていない空の表を置き換え、開き直すといつも空の表の新しいブックを出す", async ({ page }) => {
+test("開き直すと、いつも空の表の新しいブックを出す", async ({ page }) => {
   const list = page.getByRole("navigation", { name: "テーブル" }).getByRole("button");
   await importCsv(page, SMALL_CSV);
   await expect(list).toHaveText([/sales-small/]);

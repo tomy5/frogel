@@ -96,11 +96,12 @@ test("列の追加・固定・削除", async ({ page }) => {
 test("テーブル名を変え、テーブルを削除して元に戻す", async ({ page }) => {
   const title = page.getByRole("textbox", { name: "テーブル名" });
   // 同じ名前のテーブルがあれば、理由を出して元の名前に戻す
-  await importCsv(page, csv("顧客.csv", "顧客\nA社\n"));
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
+  await expect(title).toHaveValue("テーブル1");
   await title.fill("sales-small");
   await title.press("Enter");
   await expect(page.getByRole("alert")).toContainText("同じ名前のテーブルがすでにあります：「sales-small」");
-  await expect(title).toHaveValue("顧客");
+  await expect(title).toHaveValue("テーブル1");
   await page.getByRole("button", { name: /sales-small/ }).click();
 
   await title.fill("12月の売上");
@@ -116,11 +117,12 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
 
 test("自動では保存せず、「保存」を押すと名前を付けて保存され、「開く」から開ける", async ({ page }) => {
   const status = page.getByTestId("save-status");
-  // CSV を読み込んだだけでは保存しない
-  await expect(status).toHaveText("保存していない変更があります");
+  // CSV を新しいブックとして開いただけでは、ブラウザの中にはまだ保存していない
+  await expect(status).toHaveText("まだ保存していません");
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
+  await expect(status).toHaveText("保存していない変更があります");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   // 初めての保存では名前を聞く
   await saveBook(page, "売上ブック");
