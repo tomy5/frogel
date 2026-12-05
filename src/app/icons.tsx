@@ -1,0 +1,130 @@
+/**
+ * ボタンのアイコン。線だけの小さな SVG（24×24 の座標で描き、文字の色を使う）。
+ * 依存ライブラリを増やさないよう自前で描く。読み上げはボタンの文言か aria-label に任せる
+ */
+import type { ReactNode } from "react";
+
+function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
+  return (
+    <svg
+      className="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  );
+}
+
+type Props = { size?: number };
+
+/** 開く：開いたフォルダ */
+export const OpenIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M3 19V6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v2" />
+    <path d="M3 19l3-8h15l-3 8z" />
+  </Icon>
+);
+
+/** 新しいブック：プラスの付いた書類 */
+export const NewBookIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="M12 11v6M9 14h6" />
+  </Icon>
+);
+
+/** ファイルに保存：下向きの矢印（ダウンロード） */
+export const DownloadIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 4v11" />
+    <path d="M7 10l5 5 5-5" />
+    <path d="M5 20h14" />
+  </Icon>
+);
+
+/** 保存：フロッピーディスク */
+export const SaveIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+    <path d="M7 3v5h8V3" />
+    <path d="M7 21v-7h10v7" />
+  </Icon>
+);
+
+/** 元に戻す：左へ戻る矢印 */
+export const UndoIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+  </Icon>
+);
+
+/** やり直す：右へ進む矢印 */
+export const RedoIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M15 14l5-5-5-5" />
+    <path d="M20 9H9a5 5 0 0 0 0 10h3" />
+  </Icon>
+);
+
+/** 行を追加：横の線（行）とプラス */
+export const AddRowIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="6" rx="1" />
+    <path d="M12 14v6M9 17h6" />
+  </Icon>
+);
+
+/** 行を削除：横の線（行）とバツ */
+export const DeleteRowIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="6" rx="1" />
+    <path d="M9.5 14.5l5 5M14.5 14.5l-5 5" />
+  </Icon>
+);
+
+/** 列を追加：縦の線（列）とプラス */
+export const AddColumnIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="4" y="3" width="6" height="18" rx="1" />
+    <path d="M17 9v6M14 12h6" />
+  </Icon>
+);
+
+/** 列の設定：つまみの付いた調整バー */
+export const ColumnSettingsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+    <circle cx="15" cy="6" r="2" />
+    <circle cx="9" cy="12" r="2" />
+    <circle cx="17" cy="18" r="2" />
+  </Icon>
+);
+
+export const PlusIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+export const MinusIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+export const CloseIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+);

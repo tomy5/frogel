@@ -1,4 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import {
+  AddColumnIcon,
+  AddRowIcon,
+  CloseIcon,
+  ColumnSettingsIcon,
+  DeleteRowIcon,
+  DownloadIcon,
+  MinusIcon,
+  NewBookIcon,
+  OpenIcon,
+  PlusIcon,
+  RedoIcon,
+  SaveIcon,
+  UndoIcon,
+} from "./icons";
 import type { BookInfo, CellRange, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
@@ -773,7 +788,7 @@ export function App() {
   };
 
   /** 確かめてからテーブルを消す（ツールバーと、一覧の右クリックから） */
-  const deleteTable = (table: TableInfo | null = activeTable) => {
+  const deleteTable = (table: TableInfo | null) => {
     if (!engine || !table) return;
     setConfirm({
       title: "テーブルの削除",
@@ -849,6 +864,7 @@ export function App() {
             title="今のブックを Sheetless のファイル（.sheetless）としてダウンロードします"
             onClick={() => void saveToFile()}
           >
+            <DownloadIcon />
             ファイルに保存
           </button>
         )}
@@ -860,6 +876,7 @@ export function App() {
             title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `保存（${MOD}S）`}
             onClick={() => void saveNow()}
           >
+            <SaveIcon />
             保存
           </button>
         )}
@@ -868,15 +885,12 @@ export function App() {
         <aside className="sidebar" aria-label="テーブルの一覧">
           <div className="sidebar-book" role="group" aria-label="ブック">
             <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void showBookList()}>
+              <OpenIcon />
               開く
             </button>
             <button type="button" className="btn" disabled={!ready || busy !== null} onClick={() => void newBook()}>
+              <NewBookIcon />
               新しいブック
-            </button>
-          </div>
-          <div className="sidebar-actions">
-            <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => void createTable()}>
-              新しいテーブル
             </button>
           </div>
           <input
@@ -935,6 +949,16 @@ export function App() {
               )
             )}
           </nav>
+          <button
+            type="button"
+            className="btn add-table"
+            aria-label="新しいテーブル"
+            title="新しいテーブル"
+            disabled={!ready || busy !== null}
+            onClick={() => void createTable()}
+          >
+            <PlusIcon size={18} />
+          </button>
         </aside>
         <main
           className={`main${dragging ? " dragging" : ""}`}
@@ -959,6 +983,7 @@ export function App() {
               title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
               onClick={() => void undo()}
             >
+              <UndoIcon />
               元に戻す
             </button>
             <button
@@ -968,26 +993,27 @@ export function App() {
               title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
               onClick={() => void redo()}
             >
+              <RedoIcon />
               やり直す
             </button>
             {activeTable && (
               <>
                 <span className="toolbar-sep" />
                 <button type="button" className="btn" onClick={() => void insertRows(false)}>
+                  <AddRowIcon />
                   行を追加
                 </button>
                 <button type="button" className="btn" disabled={selectedRows === 0} onClick={deleteRows}>
+                  <DeleteRowIcon />
                   {counted(selectedRows, "行")}を削除
                 </button>
                 <button type="button" className="btn" onClick={() => void insertColumns(false, true)}>
+                  <AddColumnIcon />
                   列を追加
                 </button>
                 <button type="button" className={`btn${panelOpen ? " pressed" : ""}`} aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
+                  <ColumnSettingsIcon />
                   列の設定
-                </button>
-                <span className="spacer" />
-                <button type="button" className="btn danger-outline" onClick={() => deleteTable()}>
-                  テーブルを削除
                 </button>
               </>
             )}
@@ -996,6 +1022,7 @@ export function App() {
             <div className="error-banner" role="alert">
               <span>{error}</span>
               <button type="button" className="btn" onClick={() => setError(null)}>
+                <CloseIcon />
                 閉じる
               </button>
             </div>
@@ -1004,7 +1031,7 @@ export function App() {
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">「新しいテーブル」を押してください。CSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
+                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">
@@ -1116,7 +1143,7 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
   return (
     <div className="zoom-control" role="group" aria-label="表示倍率">
       <button type="button" className="btn" aria-label="縮小" title="縮小" disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
-        −
+        <MinusIcon size={14} />
       </button>
       <input
         type="range"
@@ -1129,7 +1156,7 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
         onChange={(e) => onChange(Number(e.target.value) / 100)}
       />
       <button type="button" className="btn" aria-label="拡大" title="拡大" disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
-        ＋
+        <PlusIcon size={14} />
       </button>
       <button type="button" className="btn zoom-value" title="100%に戻す" data-testid="zoom-value" onClick={() => onChange(1)}>
         {percent}%

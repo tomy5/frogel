@@ -154,6 +154,11 @@ body,
   background: #1e40af;
 }
 
+/* ボタンの中のアイコン。文字と並べたときに縦の位置がそろうようにする */
+.btn .icon {
+  flex: none;
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -680,10 +685,22 @@ input:focus-visible {
   border-bottom: 1px solid #d0d7de;
 }
 
-.sidebar-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、目立ちすぎない枠線だけのボタン */
+.btn.add-table {
+  width: 100%;
+  flex: none;
+  height: 32px;
+  /* 一覧のすぐ下に付ける（.sidebar の gap を打ち消す） */
+  margin-top: -16px;
+  border-style: dashed;
+  background: transparent;
+  color: #57606a;
+}
+
+.btn.add-table:hover:not(:disabled) {
+  border-style: solid;
+  background: #ffffff;
+  color: #1d4ed8;
 }
 
 /* 左の一覧で名前を変える入力欄（.table-item と同じ大きさ） */

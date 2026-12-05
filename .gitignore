@@ -6,3 +6,4 @@ playwright-report/
 *.local
 bench/data/
 samples/13_売上_10万行.csv
+*.tsbuildinfo
