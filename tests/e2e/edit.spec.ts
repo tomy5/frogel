@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { HEADER_HEIGHT, SMALL_CSV, cellCenter, cellText, clickCell, csv, importCsv, openApp, selection, waitForGridDrawn } from "./helpers";
+import { HEADER_HEIGHT, SMALL_CSV, cellCenter, cellText, clickCell, csv, importCsv, openApp, selection, waitForGridDrawn, ribbonButton } from "./helpers";
 
 // sales-small.csv の列幅：日付（日付 120）、支店（テキスト 160）、商品（テキスト 160）、金額（数値 120）
 const W = [120, 160, 160, 120];
@@ -18,7 +18,7 @@ test("セルを選んで入力し、Enter で確定すると下のセルへ移�
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("福岡");
   expect((await selection(page)).anchor).toEqual({ row: 1, col: 1 });
-  await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /セルの編集/);
+  await expect((await ribbonButton(page, "元に戻す"))).toHaveAttribute("title", /セルの編集/);
 });
 
 test("ダブルクリックと F2 で今の値から編集し、Esc で取り消す", async ({ page }) => {
@@ -75,7 +75,7 @@ test("元に戻す・やり直す（キーボードとボタン）", async ({ pa
   await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
   await expect(page.getByTestId("notice")).toHaveText("元に戻しました：セルの編集");
 
-  await page.getByRole("button", { name: "やり直す" }).click();
+  await (await ribbonButton(page, "やり直す")).click();
   await expect.poll(() => cellText(page, 0, 1)).toBe("札幌");
 });
 
@@ -118,7 +118,7 @@ test("コピーして貼り付けると、型に合う値だけが入り、は�
 
 test("行の追加と削除", async ({ page }) => {
   await clickCell(page, 1, 0, W);
-  await page.getByRole("button", { name: "行を追加" }).click();
+  await (await ribbonButton(page, "下に行を追加")).click();
   await expect(page.getByTestId("table-size")).toHaveText("6行 × 4列");
   await expect.poll(() => cellText(page, 2, 1)).toBe("");
   expect((await selection(page)).anchor.row).toBe(2);
@@ -129,7 +129,7 @@ test("行の追加と削除", async ({ page }) => {
   await page.keyboard.down("Shift");
   await page.mouse.click(box.x + 20, box.y + HEADER_HEIGHT + 1 * 28 + 14);
   await page.keyboard.up("Shift");
-  await page.getByRole("button", { name: "2行を削除" }).click();
+  await (await ribbonButton(page, "2行を削除")).click();
   await expect(page.getByTestId("table-size")).toHaveText("4行 × 4列");
   await expect.poll(() => cellText(page, 0, 2)).toBe("");
   expect(await cellText(page, 1, 2)).toBe("クリアファイル, 10枚");

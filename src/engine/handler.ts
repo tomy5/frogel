@@ -1,4 +1,5 @@
 import { writeCsv } from "./io/csvWriter";
+import type { Delimiter } from "./io/csvTokenizer";
 import { TYPE_LABELS } from "../shared/schema";
 import {
   ENGINE_PROTOCOL_VERSION,
@@ -11,7 +12,7 @@ import {
   type ImportColumnSpec,
   type SavedBook,
 } from "../shared/protocol";
-import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
+import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
 import {
   BOOKS_KEY,
   MAX_BOOK_NAME,
@@ -218,15 +219,17 @@ export function createEngine(options: EngineOptions = {}) {
   }
 
   /**
-   * CSV を新しいブックとして開く。型は先頭の行から推測し、確かめる画面は出さない。
+   * CSV・TSV を新しいブックとして開く。型は先頭の行から推測し、確かめる画面は出さない。
    * 推測した型に合わない値が後ろの行にあれば、値を消さないよう、その列をテキストの列にして読み直し、知らせる
    */
   async function openCsv(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const ctx = defaultContext();
+    // .tsv はタブ区切り、.csv はカンマ区切り、.txt などは1行目から決める
+    const delimiter = delimiterFromFileName(fileName);
     try {
-      const preview = await previewCsv(file, ctx);
+      const preview = await previewCsv(file, ctx, delimiter);
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
-      const options = { id: "t1", name: tableNameFromFile(fileName), ctx, onProgress };
+      const options = { id: "t1", name: tableNameFromFile(fileName), ctx, onProgress, delimiter };
       let { table, failures } = await importCsv(file, specs, options);
       let notice: string | null = null;
       if (failures.length > 0) {
@@ -271,11 +274,12 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
-  /** テーブル1つを CSV にする。ファイル名はテーブルの名前から作る */
-  async function exportCsv(tableId: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+  /** テーブル1つを CSV（delimiter が "\t" なら TSV）にする。ファイル名はテーブルの名前から作る */
+  async function exportCsv(tableId: string, delimiter: Delimiter, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const table = wb.tables.find((t) => t.id === tableId);
     if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
-    return { ok: true, file: await writeCsv(table, onProgress), fileName: `${safeFileName(table.name)}.csv` };
+    const extension = delimiter === "\t" ? "tsv" : "csv";
+    return { ok: true, file: await writeCsv(table, onProgress, delimiter), fileName: `${safeFileName(table.name)}.${extension}` };
   }
 
   /** 保存してあるブックを消す。開いているブックは消せない */
@@ -311,7 +315,7 @@ export function createEngine(options: EngineOptions = {}) {
       case "saveFile":
         return saveFile(onProgress);
       case "exportCsv":
-        return exportCsv(request.tableId, onProgress);
+        return exportCsv(request.tableId, request.delimiter ?? ",", onProgress);
       case "openFile":
         return openFile(request.file, request.fileName, onProgress);
 

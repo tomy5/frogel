@@ -1,6 +1,6 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { activeTable } from "../e2e/helpers";
+import { activeTable, downloadAs, ribbonButton } from "../e2e/helpers";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
@@ -171,7 +171,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const loadSeconds = Number(await loadTime.getAttribute("data-seconds"));
 
   // 読み込んだ直後の保存（全体を書く）。名前を入れて「保存」を押してから測る
-  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  await (await ribbonButton(page, "保存")).click();
   const saveDialog = page.getByRole("dialog", { name: "ブックを保存" });
   await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("100万行");
   const saveStarted = Date.now();
@@ -191,7 +191,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
 
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
-  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  await (await ribbonButton(page, "保存")).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 60_000 });
 
   // 開き直す（いつも新しいブックの空の表が出る）。そのあと「開く」から保存したブックを開いて描けるまで
@@ -200,7 +200,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible({ timeout: 60_000 });
   await expect(activeTable(page)).toHaveText(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await (await ribbonButton(page, "開く")).click();
   const switchWatch = watchDrawn(page, null);
   await switchWatch.started;
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^100万行/ }).click();
@@ -211,29 +211,22 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
   // 開いているテーブルを CSV に保存する（ダウンロードが始まるまで）
-  const saveFileAs = async (format: RegExp) => {
-    await page.getByRole("button", { name: "ファイルに保存" }).click();
-    const dialog = page.getByRole("dialog", { name: "ファイルに保存" });
-    await dialog.getByRole("radio", { name: format }).check();
-    const downloading = page.waitForEvent("download", { timeout: 120_000 });
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    return downloading;
-  };
+  const saveFileAs = (format: "Sheetless" | "CSV") => downloadAs(page, format, 120_000);
   const csvSaveStarted = Date.now();
-  const csvDownload = await saveFileAs(/^CSV/);
+  const csvDownload = await saveFileAs("CSV");
   const csvSaveSeconds = (Date.now() - csvSaveStarted) / 1000;
   await csvDownload.saveAs("test-results/100万行.csv");
   const csvSizeMb = statSync("test-results/100万行.csv").size / 1024 / 1024;
 
   // 専用ファイル（.sheetless）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
   const fileSaveStarted = Date.now();
-  const download = await saveFileAs(/^Sheetless/);
+  const download = await saveFileAs("Sheetless");
   const fileSaveSeconds = (Date.now() - fileSaveStarted) / 1000;
   // ダウンロードの置き場のファイル名には拡張子がないので、名前を付けて置き直す
   const savedFile = "test-results/100万行.sheetless";
   await download.saveAs(savedFile);
   const fileSizeMb = statSync(savedFile).size / 1024 / 1024;
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await (await ribbonButton(page, "開く")).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   // 開いているブックも「100万行」なので、ブラウザにまだ保存していない新しいブックになったこと（保存の状態が空になる）で見分ける
@@ -262,7 +255,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     switchToDrawnSeconds,
     /** 開き直してから、100万行のブックを開いて描けるまで（押す操作と、テストの待ち時間を含む） */
     reloadToDrawnSeconds,
-    /** 「ファイルに保存」を押してから、ダウンロードが始まるまで */
+    /** 「ダウンロード」で形式を選んでから、ダウンロードが始まるまで */
     fileSaveSeconds,
     fileSizeMb: Number(fileSizeMb.toFixed(1)),
     csvSaveSeconds,

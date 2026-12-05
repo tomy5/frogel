@@ -11,8 +11,7 @@ import {
   saveBook,
   selection,
   waitForGridDrawn,
-  activeTable,
-} from "./helpers";
+  activeTable, ribbonButton } from "./helpers";
 
 // 新しく作る列の幅と、右端の空の列の幅はどちらも 120
 const W = [120, 120, 120, 120];
@@ -179,7 +178,7 @@ test("「新しいテーブル」で空の表を足す", async ({ page }) => {
   await expect(activeTable(page)).toHaveText("テーブル2");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await waitForGridDrawn(page);
-  await page.getByRole("button", { name: "元に戻す" }).click();
+  await (await ribbonButton(page, "元に戻す")).click();
   await expect(activeTable(page)).toHaveText("テーブル1");
 });
 
@@ -225,7 +224,7 @@ test("左の一覧でテーブルを右クリックして削除する", async ({
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
-  await page.getByRole("button", { name: "元に戻す" }).click();
+  await (await ribbonButton(page, "元に戻す")).click();
   await expect(list.getByRole("button")).toHaveText([/テーブル1/, /テーブル2/]);
 });
 
@@ -257,7 +256,7 @@ test("左の一覧の右クリックで、名前を変え、テーブルをコ�
   await expect(list.getByRole("button")).toHaveText([/^12月の売上$/, /12月の売上のコピー$/]);
   await expect(activeTable(page)).toHaveText("12月の売上のコピー");
   await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
-  await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /テーブルのコピー/);
+  await expect((await ribbonButton(page, "元に戻す"))).toHaveAttribute("title", /テーブルのコピー/);
 });
 
 test("左の一覧にはテーブル名だけを出し、行数は出さない", async ({ page }) => {

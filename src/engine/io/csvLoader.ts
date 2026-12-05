@@ -3,7 +3,7 @@ import type { Table } from "../store/table";
 import { inferType } from "../types/infer";
 import type { ParseContext } from "../types/values";
 import { CsvImportSink, CsvPreviewSink } from "./csvSinks";
-import { CsvSyntaxError, CsvTokenizer, type CsvSink } from "./csvTokenizer";
+import { CsvSyntaxError, CsvTokenizer, type CsvSink, type Delimiter } from "./csvTokenizer";
 
 /** 画面に出せる日本語のメッセージを持つエラー */
 export class CsvLoadError extends Error {}
@@ -31,13 +31,40 @@ export function detectEncoding(head: Uint8Array): CsvEncoding {
 
 const PROGRESS_INTERVAL_MS = 100;
 
+/** 区切り文字の指定。"auto" なら1行目にタブとカンマのどちらが多いかで決める（拡張子が .txt のときなど） */
+export type DelimiterChoice = Delimiter | "auto";
+
+/** ファイル名から区切り文字を決める。.tsv はタブ、.csv はカンマ、それ以外は中身から */
+export function delimiterFromFileName(fileName: string): DelimiterChoice {
+  if (/\.tsv$/i.test(fileName)) return "\t";
+  if (/\.csv$/i.test(fileName)) return ",";
+  return "auto";
+}
+
+/** 1行目（引用符の中は数えない）にタブがカンマより多ければタブ区切りとみなす */
+export function detectDelimiter(text: string): Delimiter {
+  let tabs = 0;
+  let commas = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x22) quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === 0x0a || c === 0x0d) break;
+    else if (c === 0x09) tabs++;
+    else if (c === 0x2c) commas++;
+  }
+  return tabs > commas ? "\t" : ",";
+}
+
 /** ファイルを少しずつ読み、文字コードを直して sink に渡す。shouldStop が true になったら途中でやめる */
 async function readCsv(
   blob: Blob,
   sink: CsvSink,
-  options: { onProgress?: LoadProgress | undefined; shouldStop?: () => boolean },
+  options: { onProgress?: LoadProgress | undefined; shouldStop?: () => boolean; delimiter?: DelimiterChoice | undefined },
 ): Promise<CsvEncoding | null> {
-  const tokenizer = new CsvTokenizer(sink);
+  const choice = options.delimiter ?? ",";
+  let tokenizer: CsvTokenizer | null = choice === "auto" ? null : new CsvTokenizer(sink, choice);
   const reader = blob.stream().getReader();
   let encoding: CsvEncoding | null = null;
   let decoder: TextDecoder | undefined;
@@ -52,7 +79,9 @@ async function readCsv(
         encoding = detectEncoding(value);
         decoder = new TextDecoder(encoding, { fatal: true });
       }
-      tokenizer.push(decoder.decode(value, { stream: true }));
+      const text = decoder.decode(value, { stream: true });
+      tokenizer ??= new CsvTokenizer(sink, detectDelimiter(text));
+      tokenizer.push(text);
       loaded += value.byteLength;
       const now = performance.now();
       if (options.onProgress && now - lastReport >= PROGRESS_INTERVAL_MS) {
@@ -65,6 +94,7 @@ async function readCsv(
       }
     }
     if (!stopped) {
+      tokenizer ??= new CsvTokenizer(sink, ",");
       if (decoder) tokenizer.push(decoder.decode());
       tokenizer.end();
     }
@@ -88,9 +118,10 @@ const ENCODING_LABELS: Record<CsvEncoding, string> = {
 export async function previewCsv(
   blob: Blob,
   ctx: ParseContext,
+  delimiter: DelimiterChoice = ",",
 ): Promise<{ encoding: string; rowsScanned: number; columns: PreviewColumn[] }> {
   const sink = new CsvPreviewSink(PREVIEW_ROWS);
-  const encoding = await readCsv(blob, sink, { shouldStop: () => sink.done });
+  const encoding = await readCsv(blob, sink, { shouldStop: () => sink.done, delimiter });
   if (!sink.hasHeader) throw new CsvLoadError("CSVファイルが空です");
   return {
     encoding: encoding ? ENCODING_LABELS[encoding] : "UTF-8",
@@ -107,10 +138,10 @@ export async function previewCsv(
 export async function importCsv(
   blob: Blob,
   specs: readonly ImportColumnSpec[],
-  options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress },
+  options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress; delimiter?: DelimiterChoice },
 ): Promise<{ table: Table; failures: ImportFailure[] }> {
   const sink = new CsvImportSink(specs, options.ctx);
-  await readCsv(blob, sink, { onProgress: options.onProgress });
+  await readCsv(blob, sink, { onProgress: options.onProgress, delimiter: options.delimiter });
   try {
     return sink.finish(options.id, options.name);
   } catch (error) {
