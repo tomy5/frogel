@@ -44,6 +44,8 @@ function grow<T extends NumericArray | Uint32Array>(array: T, needed: number): T
 
 export abstract class Column {
   length = 0;
+  /** 値が変わるたびに増える番号（列から求めた値を覚えておき、変わったかを見分けるため） */
+  version = 0;
   protected nullBits = new Uint8Array(INITIAL_CAPACITY >>> 3);
   /** 保存していない変更があるチャンク */
   readonly dirtyChunks = new Set<number>();
@@ -70,6 +72,7 @@ export abstract class Column {
       this.setNullBit(slot, false);
       this.setValue(slot, value);
     }
+    this.version++;
     this.dirtyChunks.add(Math.floor(slot / CHUNK_ROWS));
   }
 
@@ -78,6 +81,7 @@ export abstract class Column {
     const slot = this.length;
     this.ensureCapacity(slot + 1);
     this.length = slot + 1;
+    this.version++;
     if (value === null) this.setNullBit(slot, true);
     else this.setValue(slot, value);
   }
@@ -86,6 +90,7 @@ export abstract class Column {
   ensureLength(n: number): void {
     if (n <= this.length) return;
     this.ensureCapacity(n);
+    this.version++;
     for (let s = this.length; s < n; s++) this.nullBits[s >>> 3]! |= 1 << (s & 7);
     const firstChunk = Math.floor(this.length / CHUNK_ROWS);
     const lastChunk = Math.floor((n - 1) / CHUNK_ROWS);
@@ -107,6 +112,7 @@ export abstract class Column {
   loadNullBytes(from: number, bytes: Uint8Array): void {
     this.nullBits = grow(this.nullBits, (from >>> 3) + bytes.length);
     this.nullBits.set(bytes, from >>> 3);
+    this.version++;
   }
 
   protected ensureCapacity(n: number): void {
@@ -152,6 +158,7 @@ export class TypedColumn extends Column {
     if (slot >= this.values.length || slot >>> 3 >= this.nullBits.length) this.ensureCapacity(slot + 1);
     this.values[slot] = value;
     this.length = slot + 1;
+    this.version++;
   }
 
   pushNullFast(): void {
@@ -159,6 +166,7 @@ export class TypedColumn extends Column {
     if (slot >= this.values.length || slot >>> 3 >= this.nullBits.length) this.ensureCapacity(slot + 1);
     this.nullBits[slot >>> 3]! |= 1 << (slot & 7);
     this.length = slot + 1;
+    this.version++;
   }
 
   /** 保存したチャンクを書き戻す（復元用） */
@@ -166,6 +174,7 @@ export class TypedColumn extends Column {
     this.ensureCapacity(from + values.length);
     this.values.set(values, from);
     this.length = Math.max(this.length, from + values.length);
+    this.version++;
   }
 
   valueSlice(from: number, to: number): NumericArray {

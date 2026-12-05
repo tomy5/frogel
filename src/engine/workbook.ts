@@ -448,13 +448,15 @@ export class Workbook {
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
       throw new EditError(`一度にコピーできるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
     }
+    const autos = table.columns.map((column) => table.autoDecimals(column));
     const rows: string[][] = [];
     for (let row = r.rowStart; row < r.rowEnd; row++) {
       const slot = table.slot(row);
       const line: string[] = [];
       for (let c = r.colStart; c < r.colEnd; c++) {
         const { meta, data } = table.columns[c]!;
-        line.push(data.isNull(slot) ? "" : formatValue(meta, data.get(slot)));
+        // 画面に見えているとおりの文字でコピーする（小数の桁もそろえたまま）
+        line.push(data.isNull(slot) ? "" : formatValue(meta, data.get(slot), autos[c]));
       }
       rows.push(line);
     }

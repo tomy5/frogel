@@ -181,8 +181,11 @@ export class GridView {
    */
   setTable(table: TableInfo | null): void {
     const prev = this.table;
-    this.table = table;
     const sameTable = prev !== null && table !== null && prev.id === table.id;
+    // 同じテーブルの古い情報（編集の返事より先に作られ、React の再描画であとから届いたもの）は使わない。
+    // 使うと、増えた行が減ったように見え、選んだセルが上へ戻されて次の入力が上の行に入ってしまう
+    if (sameTable && table.revision < prev.revision) return;
+    this.table = table;
     const fetch: FetchRows = table ? (start, count) => this.actions.fetchRows(table.id, start, count) : noRows;
     if (!sameTable) {
       this.scrollX = 0;

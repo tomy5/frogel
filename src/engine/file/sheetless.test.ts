@@ -1,8 +1,12 @@
+import type { TableInfo } from "../../shared/protocol";
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { Workbook } from "../workbook";
 import { FileFormatError, readSheetlessInto, writeSheetless } from "./sheetless";
 import { ZipReader, writeZip } from "./zip";
+
+/** 比べるときは、情報を作った順の番号（revision）を除く */
+const withoutRevision = (tables: TableInfo[]) => tables.map(({ revision: _revision, ...rest }) => rest);
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -35,7 +39,7 @@ describe("専用ファイル（.sheetless）", () => {
   it("書き出して読み戻すと、型・書式・値・空値がそのまま戻る", async () => {
     const { wb, tableId } = sample();
     const back = await roundTrip(wb);
-    expect(back.info().tables).toEqual(wb.info().tables);
+    expect(withoutRevision(back.info().tables)).toEqual(withoutRevision(wb.info().tables));
     expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
     // 元に戻す操作の記録は持ち込まない。開いた中身はすべて保存の対象
     expect(back.history.undoLabel).toBeNull();
@@ -99,6 +103,7 @@ describe("専用ファイル（.sheetless）", () => {
     const { wb } = sample();
     const before = wb.info();
     await expect(readSheetlessInto(wb, new Blob(["x"]))).rejects.toThrow(FileFormatError);
-    expect(wb.info()).toEqual(before);
+    const after = wb.info();
+    expect({ ...after, tables: withoutRevision(after.tables) }).toEqual({ ...before, tables: withoutRevision(before.tables) });
   });
 });
