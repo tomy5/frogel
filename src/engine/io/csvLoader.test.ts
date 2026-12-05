@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { isNull } from "../store/column";
-import { readRows, type Table } from "../store/table";
-import { CsvLoadError, detectEncoding, loadCsv, tableNameFromFile } from "./csvLoader";
-import { RAW_WINDOW, uniqueNames } from "./csvTableBuilder";
+import { DEFAULT_FORMAT, type ColumnType } from "../../shared/schema";
+import type { ImportColumnSpec } from "../../shared/protocol";
+import type { Table } from "../store/table";
+import { CsvLoadError, detectEncoding, importCsv, PREVIEW_ROWS, previewCsv, tableNameFromFile } from "./csvLoader";
+import { uniqueNames } from "./csvSinks";
 
-function load(input: string | Uint8Array): Promise<Table> {
-  const blob = new Blob([input as string | Uint8Array<ArrayBuffer>]);
-  return loadCsv(blob, { id: "t1", name: "テスト" });
+const ctx = { currentYear: 2026 };
+
+function blobOf(input: string | Uint8Array): Blob {
+  return new Blob([input as string | Uint8Array<ArrayBuffer>]);
 }
 
 /** 小さいチャンクで少しずつ渡す Blob（チャンクの境目の扱いを確かめる） */
 function chunkedBlob(text: string, chunkSize: number): Blob {
   const bytes = new TextEncoder().encode(text);
-  const parts: Uint8Array[] = [];
+  const parts: Uint8Array<ArrayBuffer>[] = [];
   for (let i = 0; i < bytes.length; i += chunkSize) parts.push(bytes.slice(i, i + chunkSize));
-  const blob = new Blob(parts as Uint8Array<ArrayBuffer>[]);
-  // Blob.stream() のチャンクの大きさは実装次第なので、ここでは自分で区切って渡す
+  const blob = new Blob(parts);
   Object.defineProperty(blob, "stream", {
     value: () =>
       new ReadableStream<Uint8Array>({
@@ -28,100 +29,161 @@ function chunkedBlob(text: string, chunkSize: number): Blob {
   return blob;
 }
 
-const types = (t: Table) => t.columns.map((c) => c.data.type);
-const names = (t: Table) => t.columns.map((c) => c.name);
+/** 見本で推定した型のまま読み込む */
+async function load(input: string | Uint8Array | Blob, override: Partial<Record<number, ColumnType>> = {}) {
+  const blob = input instanceof Blob ? input : blobOf(input);
+  const preview = await previewCsv(blob, ctx);
+  const specs: ImportColumnSpec[] = preview.columns.map((c, i) => {
+    const type = override[i] ?? c.type;
+    return type === c.type ? { type, format: c.format, options: c.options } : { type };
+  });
+  return importCsv(blob, specs, { id: "t1", name: "テスト", ctx });
+}
 
-describe("loadCsv", () => {
-  it("見出しを列名にし、数値の列とテキストの列を見分ける", async () => {
-    const t = await load("日付,支店,金額\n2026/12/01,東京,\"1,200\"\n2026/12/02,大阪,300\n");
-    expect(names(t)).toEqual(["日付", "支店", "金額"]);
-    expect(types(t)).toEqual(["text", "text", "number"]);
-    expect(t.rowCount).toBe(2);
-    expect(readRows(t, 0, 2)).toEqual([
+const names = (t: Table) => t.columns.map((c) => c.meta.name);
+const types = (t: Table) => t.columns.map((c) => c.meta.type);
+const all = (t: Table) => t.readRows(0, t.rowCount);
+
+describe("previewCsv", () => {
+  it("見出しを列名にし、先頭の行から型を推定して見本の値を返す", async () => {
+    const preview = await previewCsv(
+      blobOf("日付,支店,金額,済\n2026/12/01,東京,\"¥1,200\",はい\n2026/12/02,大阪,¥300,いいえ\n2026/12/03,東京,¥80,はい\n2026/12/04,東京,¥10,はい\n"),
+      ctx,
+    );
+    expect(preview.encoding).toBe("UTF-8");
+    expect(preview.rowsScanned).toBe(4);
+    expect(preview.columns.map((c) => [c.name, c.type])).toEqual([
+      ["日付", "date"],
+      ["支店", "choice"],
+      ["金額", "currency"],
+      ["済", "boolean"],
+    ]);
+    expect(preview.columns[1]!.options.map((o) => o.label)).toEqual(["東京", "大阪"]);
+    expect(preview.columns[2]!.samples).toEqual(["¥1,200", "¥300", "¥80"]);
+  });
+
+  it(`先頭 ${PREVIEW_ROWS} 行だけを見る`, async () => {
+    const rows = Array.from({ length: PREVIEW_ROWS + 500 }, (_, i) => String(i)).join("\n");
+    const preview = await previewCsv(blobOf(`番号\n${rows}\n不明\n`), ctx);
+    expect(preview.rowsScanned).toBe(PREVIEW_ROWS);
+    expect(preview.columns[0]!.type).toBe("number");
+  });
+
+  it("空のファイルはエラーにする", async () => {
+    await expect(previewCsv(blobOf(""), ctx)).rejects.toThrow(new CsvLoadError("CSVファイルが空です"));
+  });
+
+  it("見出しより項目が多い行はエラーにする", async () => {
+    await expect(previewCsv(blobOf("a,b\n1,2\n3,4,5\n"), ctx)).rejects.toThrow(
+      new CsvLoadError("2行目：列の数が見出しより多いため読み込めません（見出しは2列）"),
+    );
+  });
+});
+
+describe("importCsv", () => {
+  it("型ごとに値を読み、表示できる", async () => {
+    const { table, failures } = await load(
+      "日付,支店,金額,済,メモ\n2026/12/01,東京,\"¥1,200\",はい,急ぎ\n2026/12/02,大阪,¥300,いいえ,\n2026/12/03,東京,¥80,はい,\n2026/12/04,東京,¥10,はい,\n",
+    );
+    expect(failures).toEqual([]);
+    expect(types(table)).toEqual(["date", "choice", "currency", "boolean", "text"]);
+    expect(table.rowCount).toBe(4);
+    expect(table.readRows(0, 2)).toEqual([
       ["2026/12/01", "2026/12/02"],
       ["東京", "大阪"],
-      ["1,200", "300"],
+      ["¥1,200", "¥300"],
+      ["TRUE", "FALSE"],
+      ["急ぎ", ""],
     ]);
   });
 
+  it("型に合わない値は空値にし、列ごとの件数と例（行番号付き）を返す", async () => {
+    const rows = Array.from({ length: PREVIEW_ROWS + 10 }, (_, i) => `${i},2026/1/1`);
+    rows.push("不明,あした", "9999,2026/2/30");
+    const { table, failures } = await load(`番号,日付\n${rows.join("\n")}\n`);
+    expect(types(table)).toEqual(["number", "date"]);
+    expect(failures).toEqual([
+      { columnName: "番号", type: "number", count: 1, examples: [{ row: PREVIEW_ROWS + 11, value: "不明" }] },
+      {
+        columnName: "日付",
+        type: "date",
+        count: 2,
+        examples: [
+          { row: PREVIEW_ROWS + 11, value: "あした" },
+          { row: PREVIEW_ROWS + 12, value: "2026/2/30" },
+        ],
+      },
+    ]);
+    expect(table.readRows(PREVIEW_ROWS + 10, 1)).toEqual([[""], [""]]);
+  });
+
+  it("選択肢にない値は、選択肢に足して読む", async () => {
+    const lines = ["状態", ...Array(10).fill("完了"), "対応中", "完了", "保留"];
+    const blob = blobOf(lines.join("\n") + "\n");
+    const preview = await previewCsv(blob, ctx);
+    const spec: ImportColumnSpec = { type: "choice", format: DEFAULT_FORMAT, options: preview.columns[0]!.options.slice(0, 1) };
+    const { table, failures } = await importCsv(blob, [spec], { id: "t1", name: "x", ctx });
+    expect(failures).toEqual([]);
+    expect(table.columns[0]!.meta.options.map((o) => o.label)).toEqual(["完了", "対応中", "保留"]);
+    expect(all(table)[0]!.slice(-3)).toEqual(["対応中", "完了", "保留"]);
+  });
+
+  it("推定と違う型を選んだら、その型で読む（コードを数値にすると先頭の0は消える）", async () => {
+    const { table } = await load("コード\n007\n120\n", { 0: "number" });
+    expect(types(table)).toEqual(["number"]);
+    expect(all(table)).toEqual([["7", "120"]]);
+  });
+
+  it("テキストの列は元の表記のまま残す（先頭が0のコード）", async () => {
+    const { table } = await load("コード\n007\n120\n");
+    expect(types(table)).toEqual(["text"]);
+    expect(all(table)).toEqual([["007", "120"]]);
+  });
+
   it("空の項目は空値にし、項目が足りない行は残りを空値にする", async () => {
-    const t = await load("a,b,c\n1,,x\n2\n");
-    expect(t.rowCount).toBe(2);
-    const [a, b, c] = t.columns.map((col) => col.data);
-    expect(isNull(a!, 1)).toBe(false);
-    expect(isNull(b!, 0)).toBe(true);
-    expect(isNull(b!, 1)).toBe(true);
-    expect(isNull(c!, 1)).toBe(true);
+    const { table } = await load("a,b,c\n1,,x\n2\n");
+    expect(table.rowCount).toBe(2);
+    const [a, b, c] = table.columns.map((col) => col.data);
+    expect(a!.isNull(table.slot(1))).toBe(false);
+    expect(b!.isNull(table.slot(0))).toBe(true);
+    expect(c!.isNull(table.slot(1))).toBe(true);
   });
 
-  it("空行は読み飛ばす", async () => {
-    const t = await load("a\n1\n\n2\n\n");
-    expect(t.rowCount).toBe(2);
-  });
-
-  it("値が1つもない列はテキストの列にする", async () => {
-    const t = await load("a,b\n1,\n2,\n");
-    expect(types(t)).toEqual(["number", "text"]);
-  });
-
-  it("先頭が0のコードはテキストとして元の表記のまま残す", async () => {
-    const t = await load("コード\n007\n120\n");
-    expect(types(t)).toEqual(["text"]);
-    expect(readRows(t, 0, 2)).toEqual([["007", "120"]]);
-  });
-
-  it(`先頭${RAW_WINDOW}行より後で数値でない値が出たら、テキストとして読み直し、元の表記を保つ`, async () => {
-    const rows = Array.from({ length: RAW_WINDOW + 10 }, (_, i) => `"1,${String(i % 1000).padStart(3, "0")}",${i}`);
-    rows.push("不明,9999");
-    const t = await load(`金額,番号\n${rows.join("\n")}\n`);
-    expect(types(t)).toEqual(["text", "number"]);
-    expect(readRows(t, 0, 1)).toEqual([["1,000"], ["0"]]);
-    expect(readRows(t, RAW_WINDOW + 10, 1)).toEqual([["不明"], ["9,999"]]);
-  });
-
-  it("先頭の行のうちに数値でない値が出たら、切り替える前の値と空値をそのまま保ってテキストにする", async () => {
-    const t = await load('a\n"1,200"\n\n""\nabc\n');
-    expect(types(t)).toEqual(["text"]);
-    expect(t.rowCount).toBe(3);
-    expect(readRows(t, 0, 3)).toEqual([["1,200", "", "abc"]]);
-    expect(isNull(t.columns[0]!.data, 1)).toBe(true);
+  it("空行は読み飛ばし、引用符だけの行は空値の行として残す", async () => {
+    const { table } = await load('a\n1\n\n""\n2\n\n');
+    expect(table.rowCount).toBe(3);
   });
 
   it("見出しの空欄と重複に名前を付ける", async () => {
-    const t = await load("金額,,金額\n1,2,3\n");
-    expect(names(t)).toEqual(["金額", "列2", "金額 (2)"]);
+    const { table } = await load("金額,,金額\n1,2,3\n");
+    expect(names(table)).toEqual(["金額", "列2", "金額 (2)"]);
   });
 
   it("見出しより項目が多い行はエラーにする（空の項目だけなら無視する）", async () => {
     await expect(load("a,b\n1,2,\n3,4\n")).resolves.toBeDefined();
-    await expect(load("a,b\n1,2\n3,4,5\n")).rejects.toThrow(
+    const blob = blobOf("a,b\n1,2\n3,4,5\n");
+    await expect(importCsv(blob, [{ type: "number" }, { type: "number" }], { id: "t", name: "x", ctx })).rejects.toThrow(
       new CsvLoadError("2行目：列の数が見出しより多いため読み込めません（見出しは2列）"),
     );
   });
 
   it("引用符が閉じられていなければ、行番号を付けてエラーにする", async () => {
-    await expect(load('a\n1\n"abc\n')).rejects.toThrow(
-      new CsvLoadError("2行目：引用符（\"）が閉じられていません"),
-    );
-  });
-
-  it("空のファイルはエラーにする", async () => {
-    await expect(load("")).rejects.toThrow(new CsvLoadError("CSVファイルが空です"));
+    await expect(load('a\n1\n"abc\n')).rejects.toThrow(new CsvLoadError("2行目：引用符（\"）が閉じられていません"));
   });
 
   it("チャンクの境目で文字や項目が分かれても同じ結果になる", async () => {
     const text = '日付,支店,金額,メモ\r\n2026/12/01,東京,1200,"改行\nあり"\r\n2026/12/02,名古屋,-3.5,"""引用"""\r\n';
-    const whole = await load(text);
+    const whole = all((await load(text)).table);
     for (const size of [1, 2, 3, 5, 7]) {
-      const t = await loadCsv(chunkedBlob(text, size), { id: "t1", name: "テスト" });
-      expect(readRows(t, 0, 2), `チャンク ${size} バイト`).toEqual(readRows(whole, 0, 2));
+      const { table } = await load(chunkedBlob(text, size));
+      expect(all(table), `チャンク ${size} バイト`).toEqual(whole);
     }
   });
 
   it("UTF-8 の BOM を取り除く", async () => {
     const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("名前\n東京\n")]);
-    const t = await load(bytes);
-    expect(names(t)).toEqual(["名前"]);
+    const { table } = await load(bytes);
+    expect(names(table)).toEqual(["名前"]);
   });
 
   it("Shift_JIS のファイルを読む", async () => {
@@ -129,15 +191,16 @@ describe("loadCsv", () => {
     const bytes = new Uint8Array([
       0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x92, 0x6c, 0x0d, 0x0a, 0x93, 0x8c, 0x8b, 0x9e, 0x2c, 0x31, 0x0d, 0x0a,
     ]);
-    const t = await load(bytes);
-    expect(names(t)).toEqual(["名前", "値"]);
-    expect(readRows(t, 0, 1)).toEqual([["東京"], ["1"]]);
+    expect((await previewCsv(blobOf(bytes), ctx)).encoding).toBe("Shift_JIS");
+    const { table } = await load(bytes);
+    expect(names(table)).toEqual(["名前", "値"]);
+    expect(all(table)).toEqual([["東京"], ["1"]]);
   });
 
   it("進み具合を知らせ、最後に全体の大きさを知らせる", async () => {
     const calls: [number, number][] = [];
-    const blob = new Blob(["a\n1\n"]);
-    await loadCsv(blob, { id: "t1", name: "テスト", onProgress: (l, t) => calls.push([l, t]) });
+    const blob = blobOf("a\n1\n");
+    await importCsv(blob, [{ type: "number" }], { id: "t", name: "x", ctx, onProgress: (l, t) => calls.push([l, t]) });
     expect(calls.at(-1)).toEqual([blob.size, blob.size]);
   });
 });

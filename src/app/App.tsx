@@ -1,34 +1,55 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import type { TableInfo } from "../shared/protocol";
-import type { FrameInfo, GridView } from "../grid/GridView";
+import type { CellRange, CsvPreview, ImportFailure, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { ColumnType } from "../shared/schema";
+import type { FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
+import { single } from "../grid/selection";
+import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
+import { ImportFailuresDialog, ImportTypesDialog, specsFor } from "./ImportDialog";
+import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 
-type EngineStatus =
-  | { kind: "connecting" }
-  | { kind: "ready" }
-  | { kind: "failed"; message: string };
+type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
-type Loading = { fileName: string; loaded: number; total: number };
+type Busy = { label: string; loaded: number; total: number };
+
+type ImportState =
+  | { phase: "types"; preview: CsvPreview; types: ColumnType[] }
+  | { phase: "failures"; preview: CsvPreview; types: ColumnType[]; pendingId: string; rowCount: number; failures: ImportFailure[] };
 
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
 
 const nf = new Intl.NumberFormat("ja-JP");
+const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: null };
 
-function statusLabel(status: EngineStatus): string {
-  switch (status.kind) {
-    case "connecting":
-      return "計算エンジン：起動中…";
-    case "ready":
-      return "計算エンジン：準備完了";
-    case "failed":
-      return `計算エンジン：エラー（${status.message}）`;
-  }
-}
+const SAVE_LABELS: Record<SaveStatus, string> = {
+  saved: "保存済み",
+  saving: "保存中…",
+  error: "保存できませんでした",
+  unavailable: "保存されません",
+};
 
 function isCsvFile(file: File): boolean {
   return /\.(csv|txt)$/i.test(file.name) || file.type === "text/csv";
+}
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** クリップボードに書く。値の用意を待つあいだも、操作の直後として扱われるよう ClipboardItem を使う */
+async function writeClipboard(text: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return;
+    } catch {
+      // 下の方法で試す
+    }
+  }
+  await navigator.clipboard.writeText(await text);
 }
 
 declare global {
@@ -43,69 +64,341 @@ const debug = new URLSearchParams(location.search).has("debug");
 export function App() {
   const [engine, setEngine] = useState<EngineClient | null>(null);
   const [status, setStatus] = useState<EngineStatus>({ kind: "connecting" });
-  const [tables, setTables] = useState<TableInfo[]>([]);
+  const [workbook, setWorkbook] = useState<WorkbookInfo>(EMPTY_WORKBOOK);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [loading, setLoading] = useState<Loading | null>(null);
+  const [selection, setSelection] = useState<Selection>(single(0, 0));
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [importState, setImportState] = useState<ImportState | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loadSeconds, setLoadSeconds] = useState<number | null>(null);
+  const [restoreSeconds, setRestoreSeconds] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
+  const grid = useRef<GridView | null>(null);
+
+  const tables = workbook.tables;
+  const activeTable = tables.find((t) => t.id === activeId) ?? null;
+
+  /** 操作の結果のワークブックを画面に反映する */
+  const apply = useCallback((next: WorkbookInfo, activate?: string) => {
+    setWorkbook(next);
+    setActiveId((current) => {
+      const wanted = activate ?? current;
+      return next.tables.some((t) => t.id === wanted) ? wanted : (next.tables[0]?.id ?? null);
+    });
+  }, []);
 
   useEffect(() => {
     const client = new EngineClient();
     let active = true;
     setEngine(client);
-    client
-      .request({ type: "ping" })
-      .then(() => active && setStatus({ kind: "ready" }))
-      .catch((e: unknown) => {
-        if (active) setStatus({ kind: "failed", message: e instanceof Error ? e.message : "不明なエラー" });
-      });
+    const off = client.onEvent((event) => {
+      if (event.type === "saveStatus") setSave(event.message ? { status: event.status, message: event.message } : { status: event.status });
+    });
+    void navigator.storage?.persist?.().catch(() => false);
+    (async () => {
+      await client.request({ type: "ping" });
+      const opened = await client.request({ type: "open" });
+      if (!active) return;
+      apply(opened.workbook);
+      if (opened.restoredMs !== null) setRestoreSeconds(opened.restoredMs / 1000);
+      if (opened.warning) setError(opened.warning);
+      setStatus({ kind: "ready" });
+    })().catch((e: unknown) => {
+      if (active) setStatus({ kind: "failed", message: message(e) });
+    });
     return () => {
       active = false;
+      off();
       client.terminate();
     };
-  }, []);
+  }, [apply]);
 
-  const activeTable = tables.find((t) => t.id === activeId) ?? null;
+  const fail = useCallback((e: unknown) => setError(message(e)), []);
 
-  const fetchRows = useMemo(
-    () => async (tableId: string, start: number, count: number) => {
-      // 失敗させると、グリッドは次の描画でもう一度取りに来る
-      if (!engine) throw new Error("計算エンジンがまだ起動していません");
-      const result = await engine.request({ type: "getRows", tableId, start, count });
-      return result.columns;
-    },
-    [engine],
-  );
+  // ---- 元に戻す／やり直し ----
+
+  const undo = useCallback(async () => {
+    if (!engine) return;
+    try {
+      const r = await engine.request({ type: "undo" });
+      apply(r.workbook);
+      setNotice(r.label ? `元に戻しました：${r.label}` : null);
+    } catch (e) {
+      fail(e);
+    }
+  }, [engine, apply, fail]);
+
+  const redo = useCallback(async () => {
+    if (!engine) return;
+    try {
+      const r = await engine.request({ type: "redo" });
+      apply(r.workbook);
+      setNotice(r.label ? `やり直しました：${r.label}` : null);
+    } catch (e) {
+      fail(e);
+    }
+  }, [engine, apply, fail]);
+
+  // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      const k = e.key.toLowerCase();
+      if (k === "z") {
+        e.preventDefault();
+        void (e.shiftKey ? redo() : undo());
+      } else if (k === "y" && e.ctrlKey) {
+        e.preventDefault();
+        void redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
+
+  // ---- CSV の読み込み ----
 
   const loadFile = useCallback(
     async (file: File) => {
-      if (!engine || loading) return;
+      if (!engine || busy || importState) return;
       setError(null);
       if (!isCsvFile(file)) {
         setError(`「${file.name}」は読み込めません。CSVファイル（.csv）を選んでください`);
         return;
       }
-      const startedAt = performance.now();
-      setLoading({ fileName: file.name, loaded: 0, total: file.size });
+      setBusy({ label: `「${file.name}」を確かめています…`, loaded: 0, total: 0 });
       try {
-        const info = await engine.request({ type: "loadCsv", file, fileName: file.name }, (loaded, total) =>
-          setLoading({ fileName: file.name, loaded, total }),
-        );
-        timing.current = { tableId: info.id, startedAt };
-        setLoadSeconds(null);
-        setTables((prev) => [...prev, info]);
-        setActiveId(info.id);
+        const preview = await engine.request({ type: "previewCsv", file, fileName: file.name });
+        setImportState({ phase: "types", preview, types: preview.columns.map((c) => c.type) });
       } catch (e) {
-        setError(`「${file.name}」を読み込めませんでした。${e instanceof Error ? e.message : String(e)}`);
+        setError(`「${file.name}」を読み込めませんでした。${message(e)}`);
       } finally {
-        setLoading(null);
+        setBusy(null);
       }
     },
-    [engine, loading],
+    [engine, busy, importState],
   );
+
+  const runImport = async (state: ImportState) => {
+    if (!engine) return;
+    const { preview, types } = state;
+    setImportState(null);
+    const startedAt = performance.now();
+    const label = `「${preview.tableName}」を読み込んでいます…`;
+    setBusy({ label, loaded: 0, total: 0 });
+    try {
+      const result = await engine.request(
+        { type: "importCsv", importId: preview.importId, columns: specsFor(preview, types) },
+        (loaded, total) => setBusy({ label, loaded, total }),
+      );
+      if (result.status === "failures") {
+        setImportState({ phase: "failures", preview, types, pendingId: result.pendingId, rowCount: result.rowCount, failures: result.failures });
+        return;
+      }
+      timing.current = { tableId: result.tableId, startedAt };
+      setLoadSeconds(null);
+      apply(result.workbook, result.tableId);
+      grid.current?.focus();
+    } catch (e) {
+      setError(`「${preview.tableName}」を読み込めませんでした。${message(e)}`);
+      void engine.request({ type: "discardImport", importId: preview.importId }).catch(() => {});
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const commitImport = async (state: Extract<ImportState, { phase: "failures" }>) => {
+    if (!engine) return;
+    setImportState(null);
+    try {
+      const r = await engine.request({ type: "commitImport", pendingId: state.pendingId });
+      apply(r.workbook, r.tableId);
+      grid.current?.focus();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const retryImport = async (state: Extract<ImportState, { phase: "failures" }>) => {
+    if (!engine) return;
+    await engine.request({ type: "discardImport", importId: state.pendingId }).catch(() => {});
+    setImportState({ phase: "types", preview: state.preview, types: state.types });
+  };
+
+  const cancelImport = (state: ImportState) => {
+    setImportState(null);
+    void engine?.request({ type: "discardImport", importId: state.preview.importId }).catch(() => {});
+  };
+
+  // ---- グリッドからの操作 ----
+
+  const gridActions = useMemo<GridActions>(() => {
+    const need = () => {
+      if (!engine) throw new Error("計算エンジンがまだ起動していません");
+      return engine;
+    };
+    return {
+      fetchRows: async (tableId, start, count) => (await need().request({ type: "getRows", tableId, start, count })).columns,
+      getEditText: async (tableId, row, columnId) =>
+        (await need().request({ type: "getEditText", tableId, row, columnId })).text,
+      setCell: async (tableId, row, columnId, input, addChoice) => {
+        const r = await need().request({ type: "setCell", tableId, row, columnId, input, addChoice });
+        if (!r.ok) return r;
+        apply(r.workbook);
+        return { ok: true, display: r.display };
+      },
+      clearCells: (tableId, range) => {
+        need()
+          .request({ type: "clearCells", tableId, range })
+          .then((r) => apply(r.workbook), fail);
+      },
+      copyCells: (tableId, range, cut) => {
+        const cells = (range.rowEnd - range.rowStart) * (range.colEnd - range.colStart);
+        const text = need()
+          .request({ type: "copyCells", tableId, range })
+          .then((r) => r.text);
+        writeClipboard(text)
+          .then(async () => {
+            if (cut) apply((await need().request({ type: "clearCells", tableId, range })).workbook);
+            setNotice(`${nf.format(cells)}セルを${cut ? "切り取りました" : "コピーしました"}`);
+          })
+          .catch((e: unknown) => setError(`クリップボードに書き込めませんでした。${message(e)}`));
+      },
+      pasteCells: (tableId, row, col, values) => {
+        need()
+          .request({ type: "pasteCells", tableId, row, col, values })
+          .then((r) => {
+            apply(r.workbook);
+            const notes: string[] = [];
+            if (r.rowsAdded > 0) notes.push(`${nf.format(r.rowsAdded)}行を追加しました`);
+            if (r.skippedColumns > 0) notes.push(`表の右端を超えた${nf.format(r.skippedColumns)}列は貼り付けませんでした`);
+            if (r.rejected > 0) {
+              setError(`${nf.format(r.rejected)}セルは型に合わないため貼り付けませんでした（${r.firstError ?? ""}）`);
+            }
+            setNotice(`${nf.format(r.applied)}セルを貼り付けました${notes.length ? `。${notes.join("。")}` : ""}`);
+          }, fail);
+      },
+      resizeColumn: (tableId, columnId, width) => {
+        need()
+          .request({ type: "updateColumn", tableId, columnId, changes: { width } })
+          .then((r) => (r.ok ? apply(r.workbook) : setError(r.message)), fail);
+      },
+      undo: () => void undo(),
+      redo: () => void redo(),
+      selectionChanged: (s) => setSelection(s),
+      headerClicked: () => setPanelOpen(true),
+    };
+  }, [engine, apply, fail, undo, redo]);
+
+  // ---- 表の操作（ツールバー・列の設定） ----
+
+  const range: CellRange | null = activeTable
+    ? {
+        rowStart: Math.min(selection.anchor.row, selection.focus.row),
+        rowEnd: Math.max(selection.anchor.row, selection.focus.row) + 1,
+        colStart: Math.min(selection.anchor.col, selection.focus.col),
+        colEnd: Math.max(selection.anchor.col, selection.focus.col) + 1,
+      }
+    : null;
+  const activeCol = activeTable ? Math.min(selection.anchor.col, activeTable.columns.length - 1) : 0;
+
+  const tableOp = async <T extends { workbook: WorkbookInfo }>(request: Promise<T>): Promise<T | null> => {
+    try {
+      const r = await request;
+      apply(r.workbook);
+      return r;
+    } catch (e) {
+      fail(e);
+      return null;
+    } finally {
+      grid.current?.focus();
+    }
+  };
+
+  const addRow = async () => {
+    if (!engine || !activeTable || !range) return;
+    const at = activeTable.rowCount === 0 ? 0 : Math.min(range.rowEnd, activeTable.rowCount);
+    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at, count: 1 }));
+    if (r) setTimeout(() => grid.current?.select(single(at, selection.anchor.col)));
+  };
+
+  const deleteRows = () => {
+    if (!engine || !activeTable || !range || activeTable.rowCount === 0) return;
+    void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: range.rowStart, end: range.rowEnd }));
+  };
+
+  const addColumn = async () => {
+    if (!engine || !activeTable) return;
+    const at = range ? range.colEnd : activeTable.columns.length;
+    const r = await tableOp(engine.request({ type: "addColumn", tableId: activeTable.id, at, columnType: "text" }));
+    if (r) {
+      setPanelOpen(true);
+      setTimeout(() => grid.current?.select(single(selection.anchor.row, at)));
+    }
+  };
+
+  const panelOps: PanelOps | null =
+    engine && activeTable
+      ? {
+          update: async (columnId, changes) => {
+            try {
+              const r = await engine.request({ type: "updateColumn", tableId: activeTable.id, columnId, changes });
+              if (!r.ok) return r.message;
+              apply(r.workbook);
+              return null;
+            } catch (e) {
+              return message(e);
+            }
+          },
+          previewTypeChange: (columnId, columnType) =>
+            engine.request({ type: "previewTypeChange", tableId: activeTable.id, columnId, columnType }),
+          changeType: (columnId, columnType) =>
+            void tableOp(engine.request({ type: "changeType", tableId: activeTable.id, columnId, columnType })),
+          countChoiceUse: async (columnId, optionId) =>
+            (await engine.request({ type: "countChoiceUse", tableId: activeTable.id, columnId, optionId })).count,
+          setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
+          deleteColumn: (columnId) => void tableOp(engine.request({ type: "deleteColumn", tableId: activeTable.id, columnId })),
+          confirm: setConfirm,
+        }
+      : null;
+
+  /** 変えられなければ false（入力欄を元の名前に戻す） */
+  const renameTable = async (name: string): Promise<boolean> => {
+    if (!engine || !activeTable || name === activeTable.name) return true;
+    try {
+      const r = await engine.request({ type: "renameTable", tableId: activeTable.id, name });
+      if (r.ok) {
+        apply(r.workbook);
+        return true;
+      }
+      setError(r.message);
+    } catch (e) {
+      fail(e);
+    }
+    return false;
+  };
+
+  const deleteTable = () => {
+    if (!engine || !activeTable) return;
+    const table = activeTable;
+    setConfirm({
+      title: "テーブルの削除",
+      message: <p>テーブル「{table.name}」を削除しますか？「元に戻す」で取り消せます。</p>,
+      confirmLabel: "削除する",
+      danger: true,
+      onConfirm: () => void tableOp(engine.request({ type: "deleteTable", tableId: table.id })),
+    });
+  };
+
+  // ---- 計測 ----
 
   const onFrame = useCallback((info: FrameInfo, table: TableInfo | null) => {
     if (debug && window.__sheetless) {
@@ -118,8 +411,9 @@ export function App() {
     setLoadSeconds((performance.now() - t.startedAt) / 1000);
   }, []);
 
-  const onReady = useCallback((grid: GridView | null) => {
-    if (debug) window.__sheetless = { grid };
+  const onReady = useCallback((g: GridView | null) => {
+    grid.current = g;
+    if (debug) window.__sheetless = { grid: g };
   }, []);
 
   const onDrop = (event: DragEvent) => {
@@ -129,21 +423,29 @@ export function App() {
     if (file) void loadFile(file);
   };
 
-  const progress = loading && loading.total > 0 ? Math.floor((loading.loaded / loading.total) * 100) : 0;
+  const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
+  const ready = engine !== null && status.kind === "ready";
+  const selectedCells = range ? (range.rowEnd - range.rowStart) * (range.colEnd - range.colStart) : 0;
 
   return (
     <div className="app">
       <header className="topbar">
         <h1 className="app-title">Sheetless</h1>
+        <span className="spacer" />
+        {status.kind === "ready" && (
+          <span
+            className={`save-status ${save.status}`}
+            data-testid="save-status"
+            data-status={save.status}
+            title={save.message ?? (save.status === "unavailable" ? "閉じると内容は消えます" : undefined)}
+          >
+            {SAVE_LABELS[save.status]}
+          </span>
+        )}
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!engine || status.kind !== "ready" || loading !== null}
-            onClick={() => fileInput.current?.click()}
-          >
+          <button type="button" className="btn primary" disabled={!ready || busy !== null} onClick={() => fileInput.current?.click()}>
             CSVを読み込む
           </button>
           <input
@@ -169,7 +471,10 @@ export function App() {
                   type="button"
                   className={`table-item${t.id === activeId ? " active" : ""}`}
                   aria-current={t.id === activeId ? "page" : undefined}
-                  onClick={() => setActiveId(t.id)}
+                  onClick={() => {
+                    setActiveId(t.id);
+                    setSelection(single(0, 0));
+                  }}
                 >
                   <span className="table-name">{t.name}</span>
                   <span className="table-rows">{nf.format(t.rowCount)}行</span>
@@ -187,8 +492,52 @@ export function App() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          <div className="table-toolbar">
-            <h2 className="table-title">{activeTable?.name ?? "表"}</h2>
+          <div className="table-toolbar" role="toolbar" aria-label="表の操作">
+            {activeTable ? (
+              <TableTitle key={activeTable.id} name={activeTable.name} onRename={renameTable} />
+            ) : (
+              <h2 className="table-title">表</h2>
+            )}
+            <span className="toolbar-sep" />
+            <button
+              type="button"
+              className="btn"
+              disabled={!workbook.undoLabel}
+              title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
+              onClick={() => void undo()}
+            >
+              元に戻す
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!workbook.redoLabel}
+              title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
+              onClick={() => void redo()}
+            >
+              やり直す
+            </button>
+            {activeTable && (
+              <>
+                <span className="toolbar-sep" />
+                <button type="button" className="btn" onClick={() => void addRow()}>
+                  行を追加
+                </button>
+                <button type="button" className="btn" disabled={activeTable.rowCount === 0} onClick={deleteRows}>
+                  {range && range.rowEnd - range.rowStart > 1 ? `${nf.format(range.rowEnd - range.rowStart)}行を削除` : "行を削除"}
+                </button>
+                <button type="button" className="btn" onClick={() => void addColumn()}>
+                  列を追加
+                </button>
+                <button type="button" className={`btn${panelOpen ? " pressed" : ""}`} aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
+                  列の設定
+                </button>
+                <span className="spacer" />
+                <button type="button" className="btn danger-outline" onClick={deleteTable}>
+                  テーブルを削除
+                </button>
+              </>
+            )}
           </div>
           {error && (
             <div className="error-banner" role="alert">
@@ -198,20 +547,24 @@ export function App() {
               </button>
             </div>
           )}
-          <div className="grid-area">
-            <GridHost table={activeTable} fetchRows={fetchRows} onFrame={onFrame} onReady={onReady} />
-            {!activeTable && !loading && (
-              <p className="empty-message">
-                CSVファイルをここにドロップするか、「CSVを読み込む」を押してください
-              </p>
-            )}
-            {loading && (
-              <div className="loading" role="status" aria-label="読み込みの状況">
-                <div>
-                  「{loading.fileName}」を読み込んでいます… {progress}%
+          <div className="table-body">
+            <div className="grid-area">
+              <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
+              {!activeTable && !busy && status.kind !== "connecting" && (
+                <p className="empty-message">CSVファイルをここにドロップするか、「CSVを読み込む」を押してください</p>
+              )}
+              {busy && (
+                <div className="loading" role="status" aria-label="読み込みの状況">
+                  <div>
+                    {busy.label}
+                    {progress !== null && ` ${progress}%`}
+                  </div>
+                  {progress !== null && <progress max={100} value={progress} aria-label="読み込みの進み具合" />}
                 </div>
-                <progress max={100} value={progress} aria-label="読み込みの進み具合" />
-              </div>
+              )}
+            </div>
+            {panelOpen && activeTable && panelOps && activeTable.columns.length > 0 && (
+              <ColumnPanel table={activeTable} colIndex={activeCol} ops={panelOps} onClose={() => setPanelOpen(false)} />
             )}
           </div>
         </main>
@@ -222,16 +575,81 @@ export function App() {
             {nf.format(activeTable.rowCount)}行 × {nf.format(activeTable.columns.length)}列
           </span>
         )}
+        {activeTable && selectedCells > 1 && range && (
+          <span data-testid="selection-size">
+            選択：{nf.format(range.rowEnd - range.rowStart)}行 × {nf.format(range.colEnd - range.colStart)}列
+          </span>
+        )}
+        {notice && (
+          <span className="notice" role="status" data-testid="notice">
+            {notice}
+          </span>
+        )}
         {loadSeconds !== null && (
           <span data-testid="load-time" data-seconds={loadSeconds.toFixed(3)}>
             読み込み：{loadSeconds.toFixed(1)}秒
           </span>
         )}
+        {restoreSeconds !== null && (
+          <span data-testid="restore-time" data-seconds={restoreSeconds.toFixed(3)}>
+            前回の内容を復元：{restoreSeconds.toFixed(1)}秒
+          </span>
+        )}
         <span className="spacer" />
         <span role="status" data-engine-status={status.kind}>
-          {statusLabel(status)}
+          {status.kind === "connecting"
+            ? "計算エンジン：起動中…"
+            : status.kind === "ready"
+              ? "計算エンジン：準備完了"
+              : `計算エンジン：エラー（${status.message}）`}
         </span>
       </footer>
+
+      {importState?.phase === "types" && (
+        <ImportTypesDialog
+          preview={importState.preview}
+          types={importState.types}
+          onChangeType={(i, type) =>
+            setImportState({ ...importState, types: importState.types.map((t, j) => (j === i ? type : t)) })
+          }
+          onImport={() => void runImport(importState)}
+          onCancel={() => cancelImport(importState)}
+        />
+      )}
+      {importState?.phase === "failures" && (
+        <ImportFailuresDialog
+          rowCount={importState.rowCount}
+          failures={importState.failures}
+          onAccept={() => void commitImport(importState)}
+          onRetry={() => void retryImport(importState)}
+        />
+      )}
+      {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
     </div>
+  );
+}
+
+function TableTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<boolean> }) {
+  const [value, setValue] = useState(name);
+  useEffect(() => setValue(name), [name]);
+  return (
+    <input
+      className="table-title-input"
+      aria-label="テーブル名"
+      value={value}
+      size={Math.max(4, value.length + 1)}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => {
+        if (value.trim() === "") setValue(name);
+        else if (value !== name) void onRename(value).then((ok) => ok || setValue(name));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          setValue(name);
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }

@@ -1,30 +1,42 @@
 import { useEffect, useRef } from "react";
 import type { TableInfo } from "../shared/protocol";
-import { GridView, type FetchTableRows, type FrameInfo } from "../grid/GridView";
+import { GridView, type FrameInfo, type GridActions } from "../grid/GridView";
 
 type Props = {
   table: TableInfo | null;
-  fetchRows: FetchTableRows;
+  actions: GridActions;
   onFrame?: (info: FrameInfo, table: TableInfo | null) => void;
   onReady?: (grid: GridView | null) => void;
 };
 
-/** Canvas グリッドを React の画面に置くための薄い入れ物。描画は GridView に任せる */
-export function GridHost({ table, fetchRows, onFrame, onReady }: Props) {
+/** Canvas グリッドを React の画面に置くための薄い入れ物。描画と操作は GridView に任せる */
+export function GridHost({ table, actions, onFrame, onReady }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<GridView | null>(null);
   const tableRef = useRef(table);
   const onFrameRef = useRef(onFrame);
-  const fetchRowsRef = useRef(fetchRows);
+  const actionsRef = useRef(actions);
   tableRef.current = table;
   onFrameRef.current = onFrame;
-  fetchRowsRef.current = fetchRows;
+  actionsRef.current = actions;
 
   useEffect(() => {
-    // GridView は一度だけ作るので、いつも最新の fetchRows を呼ぶ関数を渡す
-    const grid = new GridView(containerRef.current!, (tableId, start, count) =>
-      fetchRowsRef.current(tableId, start, count),
-    );
+    // GridView は一度だけ作るので、いつも最新の操作を呼ぶ入れ物を渡す
+    const latest = () => actionsRef.current;
+    const proxy: GridActions = {
+      fetchRows: (...a) => latest().fetchRows(...a),
+      getEditText: (...a) => latest().getEditText(...a),
+      setCell: (...a) => latest().setCell(...a),
+      clearCells: (...a) => latest().clearCells(...a),
+      copyCells: (...a) => latest().copyCells(...a),
+      pasteCells: (...a) => latest().pasteCells(...a),
+      resizeColumn: (...a) => latest().resizeColumn(...a),
+      undo: () => latest().undo(),
+      redo: () => latest().redo(),
+      selectionChanged: (s) => latest().selectionChanged?.(s),
+      headerClicked: (c) => latest().headerClicked?.(c),
+    };
+    const grid = new GridView(containerRef.current!, proxy);
     gridRef.current = grid;
     const off = grid.onFrame((info) => onFrameRef.current?.(info, tableRef.current));
     grid.setTable(tableRef.current);

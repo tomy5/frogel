@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 // CLAUDE.md の約束：src/engine は Web Worker で動くので、React や画面側のコードを import しない
 const ENGINE_DIR = join(import.meta.dirname, "../../src/engine");
-const FORBIDDEN = [/^react(-dom)?(\/|$)/, /\/app\//, /\/grid\//, /\/persist\//, /^\.\.\/(app|grid|persist)(\/|$)/];
+// 保存（src/engine/persist）は Worker の中で動くので、engine の一部として import してよい
+const FORBIDDEN = [/^react(-dom)?(\/|$)/, /^(\.\.\/)+(app|grid)(\/|$)/];
 
 function listSourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

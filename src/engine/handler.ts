@@ -1,65 +1,228 @@
 import {
   ENGINE_PROTOCOL_VERSION,
   MAX_ROWS_PER_REQUEST,
+  type EditResult,
+  type EngineEvent,
   type EngineMessage,
   type EngineRequest,
   type EngineResult,
-  type TableInfo,
 } from "../shared/protocol";
-import { CsvLoadError, loadCsv, tableNameFromFile } from "./io/csvLoader";
-import { columnInfos, readRows, type Table } from "./store/table";
+import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
+import { AutoSaver } from "./persist/autosave";
+import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
+import type { Table } from "./store/table";
+import { defaultContext } from "./types/values";
+import { EditError, Workbook } from "./workbook";
 
 export type Emit = (message: EngineMessage) => void;
 
-function tableInfo(table: Table): TableInfo {
-  return { id: table.id, name: table.name, rowCount: table.rowCount, columns: columnInfos(table) };
-}
+export type EngineOptions = {
+  /** 保存先を開く。ないとき（または開けないとき）は保存しない */
+  openStore?: () => Promise<KeyValueStore>;
+  /** リクエストと関係なく画面へ知らせる */
+  onEvent?: (event: EngineEvent) => void;
+  autosaveDelayMs?: number;
+};
+
+type PendingImport = { file: Blob; name: string; table: Table | null };
 
 /**
  * 計算エンジン本体。Worker に届いたリクエストを処理する。
  * postMessage から切り離しておき、単体テストで直接呼べるようにする。
  */
-export function createEngine() {
-  const tables = new Map<string, Table>();
-  let nextTableId = 1;
+export function createEngine(options: EngineOptions = {}) {
+  const wb = new Workbook(defaultContext);
+  const imports = new Map<string, PendingImport>();
+  let nextImportId = 1;
+  let saver: AutoSaver | null = null;
+  let opened = false;
+  const notify = (event: EngineEvent) => options.onEvent?.(event);
+
+  function pendingImport(id: string): PendingImport {
+    const p = imports.get(id);
+    if (!p) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
+    return p;
+  }
+
+  /** 型に合わない入力などを、エラーではなく結果として返す操作 */
+  function tryEdit(edit: () => void): EditResult {
+    try {
+      edit();
+      return { ok: true, workbook: wb.info() };
+    } catch (e) {
+      if (!(e instanceof EditError)) throw e;
+      return e.notInChoices ? { ok: false, message: e.message, notInChoices: true } : { ok: false, message: e.message };
+    }
+  }
+
+  async function open(): Promise<EngineResult> {
+    if (opened) return { workbook: wb.info(), restoredMs: null, warning: null };
+    opened = true;
+    if (!options.openStore) {
+      notify({ type: "saveStatus", status: "unavailable" });
+      return { workbook: wb.info(), restoredMs: null, warning: null };
+    }
+    let store: KeyValueStore;
+    try {
+      store = await options.openStore();
+    } catch {
+      const message = "このブラウザでは保存できません。閉じると内容は消えます";
+      notify({ type: "saveStatus", status: "unavailable", message });
+      return { workbook: wb.info(), restoredMs: null, warning: message };
+    }
+    const started = performance.now();
+    let restored: boolean;
+    try {
+      restored = await restoreInto(wb, store);
+    } catch (e) {
+      // 壊れたデータを上書きしないよう、保存もしない
+      const reason = e instanceof RestoreError ? e.message : "保存されているデータを読めませんでした";
+      const message = `${reason}。保存を止めています`;
+      notify({ type: "saveStatus", status: "unavailable", message });
+      return { workbook: wb.info(), restoredMs: null, warning: message };
+    }
+    const restoredMs = restored ? performance.now() - started : null;
+    saver = new AutoSaver(wb, store, (status, message) =>
+      notify(message === undefined ? { type: "saveStatus", status } : { type: "saveStatus", status, message }),
+      options.autosaveDelayMs,
+    );
+    wb.onChange = () => saver?.schedule();
+    notify({ type: "saveStatus", status: "saved" });
+    return { workbook: wb.info(), restoredMs, warning: null };
+  }
 
   async function run(request: EngineRequest, emit: Emit): Promise<EngineResult> {
+    const onProgress = (loaded: number, total: number) => emit({ id: request.id, kind: "progress", loaded, total });
     switch (request.type) {
       case "ping":
         return { protocolVersion: ENGINE_PROTOCOL_VERSION };
-      case "loadCsv": {
-        const table = await loadCsv(request.file, {
-          id: `t${nextTableId++}`,
-          name: tableNameFromFile(request.fileName),
-          onProgress: (loaded, total) => emit({ id: request.id, kind: "progress", loaded, total }),
-        });
-        tables.set(table.id, table);
-        return tableInfo(table);
+      case "open":
+        return open();
+
+      case "previewCsv": {
+        const preview = await previewCsv(request.file, defaultContext());
+        const importId = `i${nextImportId++}`;
+        const tableName = tableNameFromFile(request.fileName);
+        imports.set(importId, { file: request.file, name: tableName, table: null });
+        return { importId, tableName, ...preview };
       }
+      case "importCsv": {
+        const p = pendingImport(request.importId);
+        const { table, failures } = await importCsv(p.file, request.columns, {
+          id: wb.newTableId(),
+          name: p.name,
+          ctx: defaultContext(),
+          onProgress,
+        });
+        if (failures.length > 0) {
+          p.table = table;
+          return { status: "failures", pendingId: request.importId, rowCount: table.rowCount, failures };
+        }
+        imports.delete(request.importId);
+        wb.addTable(table);
+        return { status: "done", tableId: table.id, workbook: wb.info() };
+      }
+      case "commitImport": {
+        const p = pendingImport(request.pendingId);
+        if (!p.table) throw new EditError("読み込みの準備がなくなりました。もう一度ファイルを選んでください");
+        imports.delete(request.pendingId);
+        wb.addTable(p.table);
+        return { tableId: p.table.id, workbook: wb.info() };
+      }
+      case "discardImport": {
+        // 読み込んだ表だけを捨てる（型を選び直す）か、準備ごと捨てる
+        const p = imports.get(request.importId);
+        if (p?.table) p.table = null;
+        else imports.delete(request.importId);
+        return { workbook: wb.info() };
+      }
+
       case "getRows": {
-        const table = tables.get(request.tableId);
-        if (!table) throw new CsvLoadError("テーブルが見つかりません");
+        const table = wb.table(request.tableId);
         const count = Math.min(request.count, MAX_ROWS_PER_REQUEST);
-        return { start: request.start, columns: readRows(table, request.start, count) };
+        return { start: request.start, columns: table.readRows(request.start, count) };
+      }
+      case "getEditText":
+        return { text: wb.getEditText(request.tableId, request.row, request.columnId) };
+      case "setCell": {
+        const result = tryEdit(() =>
+          wb.setCell(request.tableId, request.row, request.columnId, request.input, request.addChoice ?? false),
+        );
+        if (!result.ok) return result;
+        const table = wb.table(request.tableId);
+        const display = table.readRows(request.row, 1)[table.columnIndex(request.columnId)]?.[0] ?? "";
+        return { ...result, display };
+      }
+      case "pasteCells": {
+        const summary = wb.pasteCells(request.tableId, request.row, request.col, request.values);
+        return { ...summary, workbook: wb.info() };
+      }
+      case "clearCells":
+        wb.clearCells(request.tableId, request.range);
+        return { workbook: wb.info() };
+      case "copyCells":
+        return { text: wb.copyCells(request.tableId, request.range) };
+      case "addRows":
+        wb.addRows(request.tableId, request.at, request.count);
+        return { workbook: wb.info() };
+      case "deleteRows":
+        wb.deleteRows(request.tableId, request.start, request.end);
+        return { workbook: wb.info() };
+
+      case "addColumn": {
+        const columnId = wb.addColumn(request.tableId, request.at, request.columnType);
+        return { columnId, workbook: wb.info() };
+      }
+      case "deleteColumn":
+        wb.deleteColumn(request.tableId, request.columnId);
+        return { workbook: wb.info() };
+      case "updateColumn":
+        return tryEdit(() => wb.updateColumn(request.tableId, request.columnId, request.changes));
+      case "countChoiceUse":
+        return { count: wb.countChoiceUse(request.tableId, request.columnId, request.optionId) };
+      case "previewTypeChange":
+        return wb.previewTypeChange(request.tableId, request.columnId, request.columnType);
+      case "changeType":
+        wb.changeType(request.tableId, request.columnId, request.columnType);
+        return { workbook: wb.info() };
+      case "setFrozen":
+        wb.setFrozen(request.tableId, request.count);
+        return { workbook: wb.info() };
+
+      case "renameTable":
+        return tryEdit(() => wb.renameTable(request.tableId, request.name));
+      case "deleteTable":
+        wb.deleteTable(request.tableId);
+        return { workbook: wb.info() };
+      case "undo": {
+        const label = wb.undo();
+        return { workbook: wb.info(), label };
+      }
+      case "redo": {
+        const label = wb.redo();
+        return { workbook: wb.info(), label };
       }
       default: {
         const unknownType: string = (request as { type: string }).type;
-        throw new CsvLoadError(`不明な操作です：${unknownType}`);
+        throw new EditError(`不明な操作です：${unknownType}`);
       }
     }
   }
 
   return {
+    workbook: wb,
     async handle(request: EngineRequest, emit: Emit): Promise<EngineMessage> {
       try {
         return { id: request.id, kind: "result", result: await run(request, emit) };
       } catch (error) {
         const message =
-          error instanceof CsvLoadError
+          error instanceof CsvLoadError || error instanceof EditError
             ? error.message
             : `予期しないエラーが起きました：${error instanceof Error ? error.message : String(error)}`;
         return { id: request.id, kind: "error", error: message };
       }
     },
+    /** 保存を待つ（テスト用） */
+    flush: () => saver?.flush() ?? Promise.resolve(),
   };
 }

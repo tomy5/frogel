@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
+import { daysFromYmd, editText, formatValue, parseDate, parseInput, parseYmdAscii, ymdFromDays, type CellRaw } from "./values";
+
+const ctx = { currentYear: 2026 };
+
+function meta(type: ColumnType, extra: Partial<ColumnMeta> = {}): ColumnMeta {
+  return { id: "c1", name: "列", type, format: { ...DEFAULT_FORMAT }, options: [], width: 120, ...extra };
+}
+
+function parse(type: ColumnType, input: string, extra: Partial<ColumnMeta> = {}) {
+  return parseInput(meta(type, extra), input, ctx);
+}
+
+const day = (y: number, m: number, d: number) => daysFromYmd(y, m, d)!;
+
+// 設計書「データモデル」の型一覧にある入力例を、そのままテストケースにする
+describe("設計書の入力例", () => {
+  it("テキスト：東京支店 はそのまま保存する", () => {
+    expect(parse("text", "東京支店")).toEqual({ ok: true, value: "東京支店" });
+  });
+
+  it("数値：1,234.5 は桁区切りを除いて数値化する", () => {
+    expect(parse("number", "1,234.5")).toEqual({ ok: true, value: 1234.5 });
+  });
+
+  it("数値：数値にならなければ入力を拒否する", () => {
+    expect(parse("number", "abc")).toEqual({ ok: false, message: "数値として読めません：「abc」" });
+  });
+
+  it("通貨：¥1,200 は記号と桁区切りを除いて数値化し、表示時に記号を付ける", () => {
+    expect(parse("currency", "¥1,200")).toEqual({ ok: true, value: 1200 });
+    expect(formatValue(meta("currency"), 1200)).toBe("¥1,200");
+  });
+
+  it("日付：2026/12/5 と、年なしの 12/5（今年として解釈）", () => {
+    expect(parse("date", "2026/12/5")).toEqual({ ok: true, value: day(2026, 12, 5) });
+    expect(parse("date", "12/5")).toEqual({ ok: true, value: day(2026, 12, 5) });
+  });
+
+  it("真偽値：✓、TRUE、はい", () => {
+    for (const input of ["✓", "TRUE", "はい"]) expect(parse("boolean", input)).toEqual({ ok: true, value: 1 });
+  });
+
+  it("選択肢：選択肢にない値は拒否する", () => {
+    const options = [{ id: 1, label: "対応中", color: "blue" as const }];
+    expect(parse("choice", "対応中", { options })).toEqual({ ok: true, value: 1 });
+    expect(parse("choice", "完了", { options })).toEqual({
+      ok: false,
+      message: "選択肢にない値です：「完了」",
+      notInChoices: true,
+    });
+  });
+});
+
+describe("parseInput", () => {
+  it("空欄はどの型でも空値にする", () => {
+    for (const type of ["text", "number", "currency", "date", "boolean", "choice"] as const) {
+      expect(parse(type, "  ")).toEqual({ ok: true, value: null });
+    }
+  });
+
+  it.each([
+    ["１２３", 123],
+    ["007", 7],
+    ["-12.5", -12.5],
+    [" 42 ", 42],
+  ])("数値：%s → %d（全角数字と先頭の0も受け付ける）", (input, expected) => {
+    expect(parse("number", input)).toEqual({ ok: true, value: expected });
+  });
+
+  it.each([
+    ["1,200円", 1200],
+    ["￥980", 980],
+    ["-¥1,200", -1200],
+    ["¥-1,200", -1200],
+    ["$12.50", 12.5],
+    ["3000", 3000],
+  ])("通貨：%s → %d", (input, expected) => {
+    expect(parse("currency", input)).toEqual({ ok: true, value: expected });
+  });
+
+  it("通貨：数にならなければ拒否する", () => {
+    expect(parse("currency", "¥abc")).toEqual({ ok: false, message: "金額として読めません：「¥abc」" });
+  });
+
+  it.each([
+    ["2026-12-05", [2026, 12, 5]],
+    ["2026年12月5日", [2026, 12, 5]],
+    ["12月5日", [2026, 12, 5]],
+    ["２０２６／１２／５", [2026, 12, 5]],
+    ["2024/2/29", [2024, 2, 29]],
+  ] as const)("日付：%s", (input, [y, m, d]) => {
+    expect(parse("date", input)).toEqual({ ok: true, value: day(y, m, d) });
+  });
+
+  it.each(["2026/2/30", "2025/02/07 10:33", "13/1", "明日", "2026/13/1"])("日付として読めない：%s", (input) => {
+    const r = parse("date", input);
+    expect(r.ok).toBe(false);
+  });
+
+  it("真偽値：FALSE、いいえ、0 などは偽、それ以外は拒否する", () => {
+    for (const input of ["FALSE", "false", "いいえ", "0", "×"]) expect(parse("boolean", input)).toEqual({ ok: true, value: 0 });
+    expect(parse("boolean", "たぶん").ok).toBe(false);
+  });
+
+  it("長すぎる値はエラーの文で途中までにする", () => {
+    const r = parse("number", "あ".repeat(50));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toBe(`数値として読めません：「${"あ".repeat(40)}…」`);
+  });
+});
+
+describe("formatValue", () => {
+  it("数値：桁区切りと小数の桁数", () => {
+    expect(formatValue(meta("number"), 1234567.891)).toBe("1,234,567.891");
+    const fixed = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 2, thousands: false } });
+    expect(formatValue(fixed, 1234.5)).toBe("1234.50");
+  });
+
+  it("通貨：通貨ごとの記号と小数の桁数、マイナス", () => {
+    expect(formatValue(meta("currency"), -1200)).toBe("-¥1,200");
+    const usd = meta("currency", { format: { ...DEFAULT_FORMAT, currency: "USD" } });
+    expect(formatValue(usd, 12.5)).toBe("$12.50");
+  });
+
+  it("日付：表示形式", () => {
+    const d = day(2026, 1, 5);
+    expect(formatValue(meta("date"), d)).toBe("2026/01/05");
+    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy-MM-dd" } }), d)).toBe("2026-01-05");
+    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy年M月d日" } }), d)).toBe("2026年1月5日");
+  });
+
+  it("真偽値と選択肢", () => {
+    expect(formatValue(meta("boolean"), 1)).toBe("TRUE");
+    expect(formatValue(meta("boolean"), 0)).toBe("FALSE");
+    const options = [{ id: 3, label: "完了", color: "green" as const }];
+    expect(formatValue(meta("choice", { options }), 3)).toBe("完了");
+  });
+});
+
+describe("editText", () => {
+  it("表示で丸めた数も、元の精度で編集を始める", () => {
+    const m = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 0 } });
+    expect(formatValue(m, 1234.5678)).toBe("1,235");
+    expect(editText(m, 1234.5678)).toBe("1234.5678");
+  });
+
+  it("編集の文字列を読み直すと、同じ値に戻る", () => {
+    const cases: [ColumnType, CellRaw][] = [
+      ["number", -0.125],
+      ["currency", 1200],
+      ["date", day(2026, 12, 5)],
+      ["boolean", 0],
+      ["text", "東京 支店"],
+    ];
+    for (const [type, raw] of cases) {
+      const m = meta(type);
+      expect(parseInput(m, editText(m, raw), ctx)).toEqual({ ok: true, value: raw });
+    }
+  });
+});
+
+describe("日付と日数", () => {
+  it("1970-01-01 が 0 日で、往復しても変わらない", () => {
+    expect(daysFromYmd(1970, 1, 1)).toBe(0);
+    expect(ymdFromDays(day(2026, 12, 5))).toEqual([2026, 12, 5]);
+    expect(ymdFromDays(day(1900, 3, 1))).toEqual([1900, 3, 1]);
+  });
+});
+
+describe("parseYmdAscii（日付の速い道）", () => {
+  const ctx = { currentYear: 2026 };
+
+  it("半角の年月日は、ふつうの読み方と同じ結果になる", () => {
+    for (const s of ["2026/12/05", "2026-1-5", "2026.12.5", "2024/2/29", "2026/02/29", "2026/13/01", "2026/0/10"]) {
+      expect(parseYmdAscii(s, 0, s.length)).toBe(parseDate(` ${s} `, ctx));
+    }
+    expect(parseYmdAscii("2026/02/29", 0, 10)).toBeNull();
+  });
+
+  it("文字列の一部（CSV の値の範囲）を読む", () => {
+    const line = "x,2026/12/05,y";
+    expect(parseYmdAscii(line, 2, 12)).toBe(daysFromYmd(2026, 12, 5));
+  });
+
+  it("ほかの形はふつうの読み方に任せる（undefined）", () => {
+    for (const s of ["２０２６/12/5", "2026年12月5日", "12/5", "2026/12-05", "2026/12/05 10:00", "2026/123/5", "26/12/05"]) {
+      expect(parseYmdAscii(s, 0, s.length)).toBeUndefined();
+    }
+    expect(parseDate("２０２６/12/5", ctx)).toBe(daysFromYmd(2026, 12, 5));
+  });
+});

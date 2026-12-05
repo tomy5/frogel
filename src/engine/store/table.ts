@@ -1,41 +1,147 @@
-import { isNull, textValue, type Column } from "./column";
+import type { ColumnMeta } from "../../shared/schema";
+import type { TableInfo } from "../../shared/protocol";
+import { formatValue } from "../types/values";
+import type { Column } from "./column";
 
-export type TableColumn = {
-  readonly id: string;
-  readonly name: string;
-  readonly data: Column;
-};
+export type TableColumn = { meta: ColumnMeta; data: Column };
 
-export type Table = {
-  readonly id: string;
-  readonly name: string;
-  readonly rowCount: number;
-  readonly columns: readonly TableColumn[];
-};
+const INITIAL_ORDER = 1024;
 
-export type { ColumnInfo } from "../../shared/protocol";
-import type { ColumnInfo } from "../../shared/protocol";
+/**
+ * テーブル：列の集まりと、行の表示順。
+ * 行 r の値は、スロット order[r] に入っている。行を消してもスロットは残し（使わなくなるだけ）、
+ * 行の追加は末尾に新しいスロットを足して表示順に差し込む。データ本体は動かさない。
+ */
+export class Table {
+  columns: TableColumn[] = [];
+  /** 表示順（行番号 → スロット） */
+  order = new Uint32Array(INITIAL_ORDER);
+  rowCount = 0;
+  /** 使ったスロットの数（消した行のスロットも含む） */
+  slotCount = 0;
+  frozenColumns = 0;
+  nextColumnId = 1;
+  /** 表示順が変わり、まだ保存していない */
+  orderDirty = true;
 
-export function columnInfos(table: Table): ColumnInfo[] {
-  return table.columns.map((c) => ({ id: c.id, name: c.name, type: c.data.type }));
-}
+  constructor(
+    readonly id: string,
+    public name: string,
+  ) {}
 
-const numberFormat = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 10 });
+  info(): TableInfo {
+    return {
+      id: this.id,
+      name: this.name,
+      rowCount: this.rowCount,
+      frozenColumns: this.frozenColumns,
+      columns: this.columns.map((c) => c.meta),
+    };
+  }
 
-/** 表示用の文字列。空値は空文字にする */
-export function formatCell(column: Column, row: number): string {
-  if (isNull(column, row)) return "";
-  if (column.type === "number") return numberFormat.format(column.values[row]!);
-  return textValue(column, row);
-}
+  slot(row: number): number {
+    return this.order[row]!;
+  }
 
-/** start 行目から count 行分を、列ごとの表示用文字列の配列で返す */
-export function readRows(table: Table, start: number, count: number): string[][] {
-  const from = Math.max(0, Math.min(start, table.rowCount));
-  const to = Math.min(table.rowCount, from + Math.max(0, count));
-  return table.columns.map(({ data }) => {
-    const out = new Array<string>(to - from);
-    for (let r = from; r < to; r++) out[r - from] = formatCell(data, r);
-    return out;
-  });
+  columnIndex(columnId: string): number {
+    return this.columns.findIndex((c) => c.meta.id === columnId);
+  }
+
+  newColumnId(): string {
+    return `c${this.nextColumnId++}`;
+  }
+
+  /** 表示順をそのまま「スロット 0 から slotCount - 1 まで」にする（読み込み直後） */
+  resetOrder(slotCount: number): void {
+    this.slotCount = slotCount;
+    this.order = new Uint32Array(Math.max(INITIAL_ORDER, slotCount));
+    for (let i = 0; i < slotCount; i++) this.order[i] = i;
+    this.rowCount = slotCount;
+    this.orderDirty = true;
+  }
+
+  /** 保存した表示順を書き戻す（復元用） */
+  loadOrder(order: Uint32Array, slotCount: number): void {
+    this.slotCount = slotCount;
+    this.order = new Uint32Array(Math.max(INITIAL_ORDER, order.length));
+    this.order.set(order);
+    this.rowCount = order.length;
+    this.orderDirty = false;
+  }
+
+  /** 新しいスロットを count 個作る（値はすべて空値）。最初のスロット番号を返す */
+  allocateSlots(count: number): number {
+    const first = this.slotCount;
+    this.slotCount += count;
+    for (const c of this.columns) c.data.ensureLength(this.slotCount);
+    return first;
+  }
+
+  /** 表示順の at 行目の前に、スロットを差し込む */
+  insertRows(at: number, slots: ArrayLike<number>): void {
+    const n = slots.length;
+    this.ensureOrderCapacity(this.rowCount + n);
+    this.order.copyWithin(at + n, at, this.rowCount);
+    for (let i = 0; i < n; i++) this.order[at + i] = slots[i]!;
+    this.rowCount += n;
+    this.orderDirty = true;
+  }
+
+  /**
+   * 行を表示順から取り除く。rows は昇順で重なりのない行番号。
+   * 取り除いたスロットを返す（元に戻すときは restoreRows に同じ rows と一緒に渡す）
+   */
+  removeRows(rows: ArrayLike<number>): Uint32Array {
+    const removed = new Uint32Array(rows.length);
+    let write = rows.length > 0 ? rows[0]! : this.rowCount;
+    let k = 0;
+    for (let read = write; read < this.rowCount; read++) {
+      if (k < rows.length && rows[k] === read) {
+        removed[k++] = this.order[read]!;
+      } else {
+        this.order[write++] = this.order[read]!;
+      }
+    }
+    this.rowCount -= rows.length;
+    this.orderDirty = true;
+    return removed;
+  }
+
+  /** removeRows で取り除いたスロットを、元の行番号に戻す */
+  restoreRows(rows: ArrayLike<number>, slots: ArrayLike<number>): void {
+    const total = this.rowCount + rows.length;
+    this.ensureOrderCapacity(total);
+    // 後ろから詰め直す
+    let read = this.rowCount - 1;
+    let k = rows.length - 1;
+    for (let write = total - 1; write >= 0; write--) {
+      if (k >= 0 && rows[k] === write) this.order[write] = slots[k--]!;
+      else this.order[write] = this.order[read--]!;
+    }
+    this.rowCount = total;
+    this.orderDirty = true;
+  }
+
+  /** start 行目から count 行分を、列ごとの表示用文字列の配列で返す。空値は空文字 */
+  readRows(start: number, count: number): string[][] {
+    const from = Math.max(0, Math.min(start, this.rowCount));
+    const to = Math.min(this.rowCount, from + Math.max(0, count));
+    return this.columns.map(({ meta, data }) => {
+      const out = new Array<string>(to - from);
+      for (let r = from; r < to; r++) {
+        const slot = this.order[r]!;
+        out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot));
+      }
+      return out;
+    });
+  }
+
+  private ensureOrderCapacity(n: number): void {
+    if (n <= this.order.length) return;
+    let capacity = this.order.length;
+    while (capacity < n) capacity *= 2;
+    const next = new Uint32Array(capacity);
+    next.set(this.order.subarray(0, this.rowCount));
+    this.order = next;
+  }
 }

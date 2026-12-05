@@ -21,8 +21,11 @@ export function trimRange(text: string, start: number, end: number): [number, nu
   return [start, end];
 }
 
-/** 前後の空白を除いた範囲（start < end）を数値として読む */
-export function parseNumber(text: string, start: number, end: number): number {
+/**
+ * 前後の空白を除いた範囲（start < end）を数値として読む。
+ * allowLeadingZeros：数値の列へ人が入力した値は、007 も 7 として受け付ける（CSV の型の推定では受け付けない）
+ */
+export function parseNumber(text: string, start: number, end: number, allowLeadingZeros = false): number {
   let i = start;
   let negative = false;
   if (text.charCodeAt(i) === MINUS) {
@@ -51,7 +54,7 @@ export function parseNumber(text: string, start: number, end: number): number {
   }
   if (digits === 0) return NaN;
   if (hasComma && groupDigits !== 3) return NaN;
-  if (digits > 1 && text.charCodeAt(intStart) === ZERO) return NaN;
+  if (digits > 1 && text.charCodeAt(intStart) === ZERO && !allowLeadingZeros) return NaN;
 
   let hasFraction = false;
   if (i < end) {

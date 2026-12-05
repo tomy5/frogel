@@ -87,4 +87,39 @@ describe("RowCache", () => {
     expect(calls).toEqual([0, 0]);
     expect(cache.getCell(0, 0)).toBe("ok");
   });
+
+  it("値が変わったら取り直し、届くまでは古い値を見せる", async () => {
+    let version = "古い";
+    const calls: number[] = [];
+    const fetch: FetchRows = async (start, count) => {
+      calls.push(start);
+      return [Array.from({ length: count }, () => version)];
+    };
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(0, 1, 5);
+    await flush();
+    version = "新しい";
+    cache.invalidate();
+    expect(cache.getCell(0, 0)).toBe("古い");
+    cache.prefetch(0, 1, 5);
+    expect(cache.getCell(0, 0)).toBe("古い");
+    await flush();
+    expect(cache.getCell(0, 0)).toBe("新しい");
+    expect(calls).toEqual([0, 0]);
+  });
+
+  it("取り直しを頼む前の古い取得の結果は使わない", async () => {
+    const resolvers: ((v: string[][]) => void)[] = [];
+    const fetch: FetchRows = () => new Promise((resolve) => resolvers.push(resolve));
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(0, 1, 5);
+    cache.invalidate();
+    cache.prefetch(0, 1, 5);
+    resolvers[0]!([["編集前"]]);
+    await flush();
+    expect(cache.getCell(0, 0)).toBeUndefined();
+    resolvers[1]!([["編集後"]]);
+    await flush();
+    expect(cache.getCell(0, 0)).toBe("編集後");
+  });
 });

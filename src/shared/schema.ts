@@ -1,0 +1,87 @@
+// 列の定義（型・書式・選択肢）。画面側と Worker の両方から使う。
+
+export type ColumnType = "text" | "number" | "currency" | "date" | "boolean" | "choice";
+
+export const COLUMN_TYPES: readonly ColumnType[] = ["text", "number", "currency", "date", "boolean", "choice"];
+
+export const TYPE_LABELS: Record<ColumnType, string> = {
+  text: "テキスト",
+  number: "数値",
+  currency: "通貨",
+  date: "日付",
+  boolean: "真偽値",
+  choice: "選択肢",
+};
+
+export type CurrencyCode = "JPY" | "USD" | "EUR";
+
+export const CURRENCIES: Record<CurrencyCode, { symbol: string; label: string; decimals: number }> = {
+  JPY: { symbol: "¥", label: "円（¥）", decimals: 0 },
+  USD: { symbol: "$", label: "米ドル（$）", decimals: 2 },
+  EUR: { symbol: "€", label: "ユーロ（€）", decimals: 2 },
+};
+
+export type DatePattern = "yyyy/MM/dd" | "yyyy-MM-dd" | "yyyy年M月d日";
+
+export const DATE_PATTERNS: readonly DatePattern[] = ["yyyy/MM/dd", "yyyy-MM-dd", "yyyy年M月d日"];
+
+/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern） */
+export type ColumnFormat = {
+  /** 小数の桁数。null は「入力どおり」 */
+  decimals: number | null;
+  /** 3桁ごとの桁区切り */
+  thousands: boolean;
+  currency: CurrencyCode;
+  datePattern: DatePattern;
+};
+
+export const DEFAULT_FORMAT: ColumnFormat = {
+  decimals: null,
+  thousands: true,
+  currency: "JPY",
+  datePattern: "yyyy/MM/dd",
+};
+
+export type ChoiceColor = "gray" | "blue" | "green" | "orange" | "red" | "purple" | "teal" | "pink";
+
+/** 選択肢の色。文字色は背景に対して 4.5:1 以上のコントラストを保つ */
+export const CHOICE_COLORS: Record<ChoiceColor, { background: string; text: string; label: string }> = {
+  gray: { background: "#EAEEF2", text: "#24292F", label: "灰" },
+  blue: { background: "#DBEAFE", text: "#1E3A8A", label: "青" },
+  green: { background: "#DCFCE7", text: "#14532D", label: "緑" },
+  orange: { background: "#FFEDD5", text: "#7C2D12", label: "橙" },
+  red: { background: "#FEE2E2", text: "#7F1D1D", label: "赤" },
+  purple: { background: "#EDE9FE", text: "#4C1D95", label: "紫" },
+  teal: { background: "#CCFBF1", text: "#134E4A", label: "青緑" },
+  pink: { background: "#FCE7F3", text: "#831843", label: "桃" },
+};
+
+export const CHOICE_COLOR_ORDER: readonly ChoiceColor[] = ["blue", "green", "orange", "purple", "teal", "pink", "red", "gray"];
+
+/** 1列に持てる選択肢の数の上限 */
+export const MAX_CHOICES = 1000;
+
+export type ChoiceOption = { id: number; label: string; color: ChoiceColor };
+
+export type ColumnMeta = {
+  id: string;
+  name: string;
+  type: ColumnType;
+  format: ColumnFormat;
+  /** 選択肢の列のときだけ使う */
+  options: ChoiceOption[];
+  /** 列幅（px） */
+  width: number;
+};
+
+export function defaultWidth(type: ColumnType): number {
+  return type === "text" ? 160 : 120;
+}
+
+export const MIN_COLUMN_WIDTH = 48;
+export const MAX_COLUMN_WIDTH = 1200;
+
+/** 右寄せで表示する型 */
+export function isRightAligned(type: ColumnType): boolean {
+  return type === "number" || type === "currency";
+}

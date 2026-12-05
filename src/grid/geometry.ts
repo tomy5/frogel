@@ -70,3 +70,17 @@ export function scrollFromThumb(
   if (range <= 0) return 0;
   return clamp(thumbStart / range, 0, 1) * max;
 }
+
+/** 位置 x（列の並びの中での位置）にある列。範囲の外なら -1 */
+export function columnAt(offsets: Float64Array, x: number): number {
+  const n = offsets.length - 1;
+  if (n <= 0 || x < offsets[0]! || x >= offsets[n]!) return -1;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if (offsets[mid]! <= x) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}

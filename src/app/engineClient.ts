@@ -1,4 +1,4 @@
-import type { EngineMessage, EngineRequestBody, EngineResult, EngineResultMap } from "../shared/protocol";
+import type { EngineEvent, EngineMessage, EngineRequestBody, EngineResult, EngineResultMap } from "../shared/protocol";
 
 export type Progress = (loaded: number, total: number) => void;
 
@@ -13,6 +13,7 @@ export class EngineClient {
   private readonly worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
+  private readonly eventListeners = new Set<(event: EngineEvent) => void>();
 
   constructor() {
     this.worker = new Worker(new URL("../engine/worker.ts", import.meta.url), {
@@ -20,6 +21,10 @@ export class EngineClient {
     });
     this.worker.addEventListener("message", (event: MessageEvent<EngineMessage>) => {
       const message = event.data;
+      if (message.kind === "event") {
+        for (const listener of this.eventListeners) listener(message.event);
+        return;
+      }
       const entry = this.pending.get(message.id);
       if (!entry) return;
       switch (message.kind) {
@@ -49,6 +54,12 @@ export class EngineClient {
       this.pending.set(id, { resolve: resolve as Pending["resolve"], reject, onProgress });
       this.worker.postMessage({ ...body, id });
     });
+  }
+
+  /** Worker からの知らせ（保存の状態など）を受け取る */
+  onEvent(listener: (event: EngineEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
   }
 
   terminate(): void {

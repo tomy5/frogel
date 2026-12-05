@@ -1,0 +1,133 @@
+import { expect, test, type Page } from "@playwright/test";
+import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
+
+const W = [120, 160, 160, 120];
+
+async function clickHeader(page: Page, col: number, widths = W) {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const left = widths.slice(0, col).reduce((a, b) => a + b, 0);
+  await page.mouse.click(box.x + 48 + left + widths[col]! / 2, box.y + 22);
+}
+
+test.beforeEach(async ({ page }) => {
+  await openApp(page);
+  await importCsv(page, SMALL_CSV);
+  await waitForGridDrawn(page);
+});
+
+test("見出しを押すと列の設定が開き、列名を変えられる", async ({ page }) => {
+  await clickHeader(page, 1);
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await expect(panel).toBeVisible();
+  const name = panel.getByRole("textbox", { name: "列名" });
+  await expect(name).toHaveValue("支店");
+
+  await name.fill("日付");
+  await name.press("Enter");
+  await expect(panel.getByRole("alert")).toHaveText("同じ名前の列がすでにあります：「日付」");
+  await expect(name).toHaveValue("支店");
+
+  await name.fill("拠点");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /列の設定の変更/);
+  await panel.getByRole("button", { name: "列の設定を閉じる" }).click();
+  await expect(panel).toBeHidden();
+});
+
+test("型を変えると、空値になる行の数を確かめてから変える", async ({ page }) => {
+  await clickHeader(page, 2);
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("combobox", { name: "型" }).selectOption("number");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("5行の値が数値として読めないため、空値になります");
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(panel.getByRole("combobox", { name: "型" })).toHaveValue("text");
+
+  // 支店を選択肢にする（失敗はないので確認なしで変わる）
+  await clickHeader(page, 1);
+  await panel.getByRole("combobox", { name: "型" }).selectOption("choice");
+  await expect(panel.getByRole("textbox", { name: "選択肢の名前" })).toHaveCount(3);
+  await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
+});
+
+test("数値の表示の形式を変える", async ({ page }) => {
+  await clickHeader(page, 3);
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("combobox", { name: "小数の桁数" }).selectOption("2");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600.00");
+  // 画面の状態は計算エンジンの返事で変わるので、押してから待つ
+  const thousands = panel.getByRole("checkbox", { name: "3桁ごとに区切る（1,234）" });
+  await thousands.click();
+  await expect(thousands).not.toBeChecked();
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9600.00");
+});
+
+test("選択肢を足し、使われている選択肢は確かめてから消す", async ({ page }) => {
+  await clickHeader(page, 1);
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("combobox", { name: "型" }).selectOption("choice");
+  await panel.getByRole("button", { name: "選択肢を追加" }).click();
+  await expect(panel.getByRole("textbox", { name: "選択肢の名前" })).toHaveCount(4);
+
+  await panel.getByRole("button", { name: "「大阪」を削除" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("「大阪」は2行で使われています");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect.poll(() => cellText(page, 1, 1)).toBe("");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => cellText(page, 1, 1)).toBe("大阪");
+});
+
+test("列の追加・固定・削除", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await page.getByRole("button", { name: "列を追加" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 5列");
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await expect(panel.getByRole("textbox", { name: "列名" })).toHaveValue("列5");
+
+  await panel.getByRole("button", { name: "この列まで固定" }).click();
+  await expect(panel).toContainText("左から2列を固定しています");
+
+  await panel.getByRole("button", { name: "この列を削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
+});
+
+test("テーブル名を変え、テーブルを削除して元に戻す", async ({ page }) => {
+  const title = page.getByRole("textbox", { name: "テーブル名" });
+  // 同じ名前のテーブルがあれば、理由を出して元の名前に戻す
+  await importCsv(page, csv("顧客.csv", "顧客\nA社\n"));
+  await title.fill("sales-small");
+  await title.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("同じ名前のテーブルがすでにあります：「sales-small」");
+  await expect(title).toHaveValue("顧客");
+  await page.getByRole("button", { name: /sales-small/ }).click();
+
+  await title.fill("12月の売上");
+  await title.press("Enter");
+  await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "テーブルを削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByRole("button", { name: /12月の売上/ })).toBeHidden();
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
+});
+
+test("編集は自動で保存され、開き直しても残る", async ({ page }) => {
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  await clickCell(page, 0, 1, W);
+  await page.keyboard.type("仙台");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
+  await expect(page.getByTestId("save-status")).toHaveText("保存中…");
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+
+  await page.reload();
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.getByRole("button", { name: /sales-small\s*5行/ })).toBeVisible();
+  await expect(page.getByTestId("restore-time")).toBeVisible();
+  await waitForGridDrawn(page);
+  expect(await cellText(page, 0, 1)).toBe("仙台");
+  expect(await cellText(page, 0, 3)).toBe("9,600");
+});

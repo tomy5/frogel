@@ -1,0 +1,305 @@
+// セルの入力欄。透明な textarea をいつも選択中のセルの上に置き、キーボードの入力先にしておく。
+// こうすると日本語入力（IME）の変換中の文字が最初からセルの位置に出る。
+// 文字を打ち始めたら見える入力欄に切り替え、Enter で確定、Esc で取り消す。
+
+import type { ChoiceOption, ColumnMeta } from "../shared/schema";
+import { CHOICE_COLORS } from "../shared/schema";
+
+export type Rect = { x: number; y: number; w: number; h: number };
+export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
+export type AfterCommit = "down" | "up" | "right" | "left" | "none";
+
+export interface EditorHost {
+  /** 選択中のセルの位置（入れ物の中の座標）。見えていなければ null */
+  activeRect(): Rect | null;
+  activeColumn(): ColumnMeta | null;
+  /** 選択中のセルを見える位置までスクロールする */
+  revealActive(): void;
+  loadText(): Promise<string>;
+  commit(text: string, addChoice: boolean): Promise<CommitResult>;
+  afterCommit(move: AfterCommit): void;
+  /** 入力していないときのキー（移動・消去・元に戻すなど）。処理したら true */
+  idleKey(event: KeyboardEvent): boolean;
+  paste(text: string): void;
+}
+
+const MAX_EDITOR_WIDTH = 480;
+const CHOICE_LIST_MAX = 50;
+
+export class CellEditor {
+  readonly textarea: HTMLTextAreaElement;
+  private readonly errorTip: HTMLDivElement;
+  private readonly choiceList: HTMLDivElement;
+  private editing = false;
+  private busy = false;
+  private composing = false;
+  private choices: ChoiceOption[] = [];
+  private highlighted = -1;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly host: EditorHost,
+  ) {
+    const ta = document.createElement("textarea");
+    ta.className = "cell-editor idle";
+    ta.setAttribute("aria-label", "セルの入力");
+    ta.setAttribute("data-testid", "cell-editor");
+    ta.spellcheck = false;
+    ta.autocomplete = "off";
+    ta.wrap = "off";
+    this.textarea = ta;
+
+    this.errorTip = document.createElement("div");
+    this.errorTip.className = "edit-error";
+    this.errorTip.setAttribute("role", "alert");
+    this.errorTip.hidden = true;
+
+    this.choiceList = document.createElement("div");
+    this.choiceList.className = "choice-list";
+    this.choiceList.setAttribute("role", "listbox");
+    this.choiceList.setAttribute("aria-label", "選択肢");
+    this.choiceList.hidden = true;
+    // 選択肢を押しても入力欄からフォーカスを外さない
+    this.choiceList.addEventListener("mousedown", (e) => e.preventDefault());
+    this.errorTip.addEventListener("mousedown", (e) => e.preventDefault());
+
+    container.append(ta, this.errorTip, this.choiceList);
+    ta.addEventListener("keydown", this.onKeyDown);
+    ta.addEventListener("input", this.onInput);
+    ta.addEventListener("compositionstart", this.onCompositionStart);
+    ta.addEventListener("compositionend", () => (this.composing = false));
+    ta.addEventListener("paste", this.onPaste);
+    ta.addEventListener("blur", this.onBlur);
+  }
+
+  get isEditing(): boolean {
+    return this.editing;
+  }
+
+  focus(): void {
+    if (document.activeElement !== this.textarea) this.textarea.focus({ preventScroll: true });
+  }
+
+  /** グリッドが描き直されたときに、位置を合わせる */
+  reposition(): void {
+    const rect = this.host.activeRect();
+    const ta = this.textarea;
+    if (!rect) {
+      // 見えないところでも入力は受けられるよう、左上に置いておく
+      ta.style.transform = "translate(-10000px, 0)";
+      this.errorTip.hidden = true;
+      this.choiceList.hidden = true;
+      return;
+    }
+    ta.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+    ta.style.minWidth = `${rect.w}px`;
+    ta.style.height = `${rect.h}px`;
+    if (this.editing) this.autosize(rect);
+    else ta.style.width = `${rect.w}px`;
+    const below = `translate(${rect.x}px, ${rect.y + Math.max(rect.h, ta.offsetHeight)}px)`;
+    this.errorTip.style.transform = below;
+    this.choiceList.style.transform = below;
+    this.choiceList.style.minWidth = `${rect.w}px`;
+  }
+
+  /** 入力を始める。text を渡せばその文字列で、なければセルの今の値で始める */
+  async begin(text?: string): Promise<void> {
+    if (this.editing) return;
+    const meta = this.host.activeColumn();
+    if (!meta) return;
+    this.host.revealActive();
+    this.editing = true;
+    this.textarea.classList.remove("idle");
+    this.choices = meta.type === "choice" ? meta.options : [];
+    const value = text ?? (await this.host.loadText());
+    if (!this.editing) return;
+    if (text === undefined) this.textarea.value = value;
+    const end = this.textarea.value.length;
+    this.textarea.setSelectionRange(end, end);
+    this.updateChoices();
+    this.reposition();
+  }
+
+  /** 入力をやめる（確定しない） */
+  cancel(): void {
+    this.editing = false;
+    this.busy = false;
+    this.textarea.value = "";
+    this.textarea.classList.add("idle");
+    this.textarea.style.width = "";
+    this.errorTip.hidden = true;
+    this.choiceList.hidden = true;
+    this.reposition();
+  }
+
+  /** 入力中なら確定する。型に合わなければ入力を続ける（false を返す） */
+  async commit(move: AfterCommit, addChoice = false, text = this.textarea.value): Promise<boolean> {
+    if (!this.editing) return true;
+    if (this.busy) return false;
+    this.busy = true;
+    let result: CommitResult;
+    try {
+      result = await this.host.commit(text, addChoice);
+    } catch (e) {
+      result = { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+    this.busy = false;
+    if (!this.editing) return true;
+    if (!result.ok) {
+      this.showError(result.message, result.notInChoices ? text : null);
+      return false;
+    }
+    this.cancel();
+    this.host.afterCommit(move);
+    return true;
+  }
+
+  destroy(): void {
+    this.textarea.remove();
+    this.errorTip.remove();
+    this.choiceList.remove();
+  }
+
+  // ---- 内部 ----
+
+  private showError(message: string, addable: string | null): void {
+    const tip = this.errorTip;
+    tip.replaceChildren();
+    const text = document.createElement("span");
+    text.textContent = message;
+    tip.append(text);
+    if (addable !== null) {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "btn small";
+      add.textContent = `「${addable.trim()}」を選択肢に追加して入力`;
+      add.addEventListener("click", () => void this.commit("down", true, addable));
+      tip.append(add);
+    }
+    tip.hidden = false;
+    this.choiceList.hidden = true;
+    this.reposition();
+  }
+
+  private autosize(rect: Rect): void {
+    const ta = this.textarea;
+    ta.style.width = `${rect.w}px`;
+    if (ta.scrollWidth > ta.clientWidth) ta.style.width = `${Math.min(MAX_EDITOR_WIDTH, ta.scrollWidth + 16)}px`;
+    const lines = ta.value.split("\n").length;
+    ta.style.height = `${Math.max(rect.h, lines * 18 + 10)}px`;
+  }
+
+  private updateChoices(): void {
+    const list = this.choiceList;
+    if (!this.editing || this.choices.length === 0) {
+      list.hidden = true;
+      return;
+    }
+    const q = this.textarea.value.trim().toLowerCase();
+    const matches = this.choices.filter((o) => o.label.toLowerCase().includes(q)).slice(0, CHOICE_LIST_MAX);
+    list.replaceChildren();
+    this.highlighted = matches.length > 0 && q !== "" ? 0 : -1;
+    matches.forEach((o, i) => {
+      const item = document.createElement("div");
+      item.className = "choice-item";
+      item.setAttribute("role", "option");
+      item.dataset.label = o.label;
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.textContent = o.label;
+      chip.style.background = CHOICE_COLORS[o.color].background;
+      chip.style.color = CHOICE_COLORS[o.color].text;
+      item.append(chip);
+      item.addEventListener("click", () => void this.commit("down", false, o.label));
+      if (i === this.highlighted) item.setAttribute("aria-selected", "true");
+      list.append(item);
+    });
+    list.hidden = matches.length === 0 || !this.errorTip.hidden;
+  }
+
+  private moveHighlight(delta: number): void {
+    const items = [...this.choiceList.children] as HTMLElement[];
+    if (items.length === 0) return;
+    this.highlighted = (this.highlighted + delta + items.length) % items.length;
+    items.forEach((el, i) => el.toggleAttribute("aria-selected", i === this.highlighted));
+    items[this.highlighted]!.setAttribute("aria-selected", "true");
+    items[this.highlighted]!.scrollIntoView({ block: "nearest" });
+  }
+
+  private highlightedLabel(): string | null {
+    if (this.choiceList.hidden || this.highlighted < 0) return null;
+    return (this.choiceList.children[this.highlighted] as HTMLElement | undefined)?.dataset.label ?? null;
+  }
+
+  private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (e.isComposing || this.composing || e.keyCode === 229) return;
+    if (!this.editing) {
+      if (this.host.idleKey(e)) {
+        e.preventDefault();
+        return;
+      }
+      if (e.key === "Enter" || e.key === "F2") {
+        e.preventDefault();
+        void this.begin();
+      }
+      return;
+    }
+    switch (e.key) {
+      case "Escape":
+        e.preventDefault();
+        this.cancel();
+        return;
+      case "Enter": {
+        if (e.altKey || e.ctrlKey) {
+          // セルの中で改行する
+          e.preventDefault();
+          this.textarea.setRangeText("\n", this.textarea.selectionStart, this.textarea.selectionEnd, "end");
+          this.onInput();
+          return;
+        }
+        e.preventDefault();
+        const label = this.highlightedLabel();
+        void this.commit(e.shiftKey ? "up" : "down", false, label ?? this.textarea.value);
+        return;
+      }
+      case "Tab":
+        e.preventDefault();
+        void this.commit(e.shiftKey ? "left" : "right");
+        return;
+      case "ArrowDown":
+      case "ArrowUp":
+        if (!this.choiceList.hidden) {
+          e.preventDefault();
+          this.moveHighlight(e.key === "ArrowDown" ? 1 : -1);
+        }
+        return;
+    }
+  };
+
+  private readonly onInput = (): void => {
+    if (!this.editing) {
+      if (this.composing || this.textarea.value === "") return;
+      void this.begin(this.textarea.value);
+      return;
+    }
+    this.errorTip.hidden = true;
+    this.updateChoices();
+    this.reposition();
+  };
+
+  private readonly onCompositionStart = (): void => {
+    this.composing = true;
+    if (!this.editing) void this.begin("");
+  };
+
+  private readonly onPaste = (e: ClipboardEvent): void => {
+    if (this.editing) return; // 入力中はふつうに文字として貼る
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (text !== "") this.host.paste(text);
+  };
+
+  private readonly onBlur = (): void => {
+    if (this.editing && !this.busy) void this.commit("none");
+  };
+}

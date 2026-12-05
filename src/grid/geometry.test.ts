@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnOffsets, maxScroll, scrollbarThumb, scrollFromThumb, visibleColumns, visibleRows } from "./geometry";
+import { columnAt, columnOffsets, maxScroll, scrollbarThumb, scrollFromThumb, visibleColumns, visibleRows } from "./geometry";
 
 describe("visibleRows", () => {
   it("スクロール位置から、一部でも見える行の範囲を求める", () => {
@@ -58,5 +58,17 @@ describe("scrollbarThumb / scrollFromThumb", () => {
     const content = 28_000_000;
     const thumb = scrollbarThumb(content, 700, 12_345_678, 700, 24)!;
     expect(scrollFromThumb(thumb.start, thumb.length, 700, content, 700)).toBeCloseTo(12_345_678, 3);
+  });
+});
+
+describe("columnAt", () => {
+  it("位置にある列を返し、外なら -1", () => {
+    const offsets = columnOffsets([100, 50, 80]);
+    expect(columnAt(offsets, 0)).toBe(0);
+    expect(columnAt(offsets, 99.9)).toBe(0);
+    expect(columnAt(offsets, 100)).toBe(1);
+    expect(columnAt(offsets, 229)).toBe(2);
+    expect(columnAt(offsets, 230)).toBe(-1);
+    expect(columnAt(offsets, -1)).toBe(-1);
   });
 });

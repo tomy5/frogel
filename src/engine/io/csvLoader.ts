@@ -1,13 +1,20 @@
+import type { ImportColumnSpec, ImportFailure, PreviewColumn } from "../../shared/protocol";
 import type { Table } from "../store/table";
-import { CsvTableBuilder, RestartAsText } from "./csvTableBuilder";
-import { CsvSyntaxError, CsvTokenizer } from "./csvTokenizer";
+import { inferType } from "../types/infer";
+import type { ParseContext } from "../types/values";
+import { CsvImportSink, CsvPreviewSink } from "./csvSinks";
+import { CsvSyntaxError, CsvTokenizer, type CsvSink } from "./csvTokenizer";
 
-/** 画面に出せる日本語のメッセージを持つ、読み込みのエラー */
+/** 画面に出せる日本語のメッセージを持つエラー */
 export class CsvLoadError extends Error {}
 
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "shift_jis";
 
 export type LoadProgress = (loaded: number, total: number) => void;
+
+/** 型の推定に使う行数 */
+export const PREVIEW_ROWS = 1000;
+const SAMPLES_PER_COLUMN = 3;
 
 /** 先頭のバイト列から文字コードを決める。BOM がなく UTF-8 として正しくなければ Shift_JIS とみなす */
 export function detectEncoding(head: Uint8Array): CsvEncoding {
@@ -24,62 +31,95 @@ export function detectEncoding(head: Uint8Array): CsvEncoding {
 
 const PROGRESS_INTERVAL_MS = 100;
 
-async function parseOnce(
+/** ファイルを少しずつ読み、文字コードを直して sink に渡す。shouldStop が true になったら途中でやめる */
+async function readCsv(
   blob: Blob,
-  forcedText: ReadonlySet<number>,
-  onProgress: LoadProgress | undefined,
-  id: string,
-  name: string,
-): Promise<Table> {
-  const builder = new CsvTableBuilder(forcedText);
-  const tokenizer = new CsvTokenizer(builder);
+  sink: CsvSink,
+  options: { onProgress?: LoadProgress | undefined; shouldStop?: () => boolean },
+): Promise<CsvEncoding | null> {
+  const tokenizer = new CsvTokenizer(sink);
   const reader = blob.stream().getReader();
+  let encoding: CsvEncoding | null = null;
   let decoder: TextDecoder | undefined;
   let loaded = 0;
   let lastReport = 0;
+  let stopped = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (!decoder) decoder = new TextDecoder(detectEncoding(value), { fatal: true });
+      if (!decoder) {
+        encoding = detectEncoding(value);
+        decoder = new TextDecoder(encoding, { fatal: true });
+      }
       tokenizer.push(decoder.decode(value, { stream: true }));
       loaded += value.byteLength;
       const now = performance.now();
-      if (onProgress && now - lastReport >= PROGRESS_INTERVAL_MS) {
+      if (options.onProgress && now - lastReport >= PROGRESS_INTERVAL_MS) {
         lastReport = now;
-        onProgress(loaded, blob.size);
+        options.onProgress(loaded, blob.size);
+      }
+      if (options.shouldStop?.()) {
+        stopped = true;
+        break;
       }
     }
-    if (decoder) tokenizer.push(decoder.decode());
-    tokenizer.end();
+    if (!stopped) {
+      if (decoder) tokenizer.push(decoder.decode());
+      tokenizer.end();
+    }
   } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
+    throw toLoadError(error);
+  } finally {
+    if (stopped) await reader.cancel().catch(() => {});
   }
-  onProgress?.(blob.size, blob.size);
-  return builder.finish(id, name);
+  options.onProgress?.(blob.size, blob.size);
+  return encoding;
 }
 
-/** CSV を読み込んで列ストアのテーブルを作る */
-export async function loadCsv(
+const ENCODING_LABELS: Record<CsvEncoding, string> = {
+  "utf-8": "UTF-8",
+  "utf-16le": "UTF-16",
+  "utf-16be": "UTF-16",
+  shift_jis: "Shift_JIS",
+};
+
+/** 先頭の行から、列名と型の候補を求める（読み込む前の確認の画面用） */
+export async function previewCsv(
   blob: Blob,
-  options: { id: string; name: string; onProgress?: LoadProgress },
-): Promise<Table> {
-  const forcedText = new Set<number>();
-  for (;;) {
-    try {
-      return await parseOnce(blob, forcedText, options.onProgress, options.id, options.name);
-    } catch (error) {
-      if (error instanceof RestartAsText) {
-        forcedText.add(error.column);
-        continue;
-      }
-      throw toLoadError(error);
-    }
+  ctx: ParseContext,
+): Promise<{ encoding: string; rowsScanned: number; columns: PreviewColumn[] }> {
+  const sink = new CsvPreviewSink(PREVIEW_ROWS);
+  const encoding = await readCsv(blob, sink, { shouldStop: () => sink.done });
+  if (!sink.hasHeader) throw new CsvLoadError("CSVファイルが空です");
+  return {
+    encoding: encoding ? ENCODING_LABELS[encoding] : "UTF-8",
+    rowsScanned: sink.rows,
+    columns: sink.header.map((name, i) => {
+      const values = sink.values[i]!;
+      const inferred = inferType(values, ctx);
+      return { name, ...inferred, samples: values.slice(0, SAMPLES_PER_COLUMN).map((v) => v.trim()) };
+    }),
+  };
+}
+
+/** 決めた型で全体を読み込む。型に合わなかった値は空値にし、件数と例を返す */
+export async function importCsv(
+  blob: Blob,
+  specs: readonly ImportColumnSpec[],
+  options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress },
+): Promise<{ table: Table; failures: ImportFailure[] }> {
+  const sink = new CsvImportSink(specs, options.ctx);
+  await readCsv(blob, sink, { onProgress: options.onProgress });
+  try {
+    return sink.finish(options.id, options.name);
+  } catch (error) {
+    throw toLoadError(error);
   }
 }
 
 function toLoadError(error: unknown): Error {
+  if (error instanceof CsvLoadError) return error;
   if (error instanceof CsvSyntaxError) {
     if (error.record === 0) return new CsvLoadError(error.message);
     return new CsvLoadError(`${error.record.toLocaleString("ja-JP")}行目：${error.message}`);

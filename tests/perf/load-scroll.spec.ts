@@ -2,9 +2,14 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
+// フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
 const FILE = "bench/data/sales-1m.csv";
 const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
+const EDIT_TARGET_MS = 50;
+const RESTORE_TARGET_SECONDS = 1;
+/** 編集を測る列（9列目「数量」、数値） */
+const EDIT_COLUMN = 8;
 
 type ScrollResult = {
   frames: number;
@@ -91,30 +96,91 @@ async function measureJumps(page: Page, count: number): Promise<{ avgMs: number;
   }, count);
 }
 
-test("100万行×20列の読み込みとスクロール", async ({ page, browserName }, testInfo) => {
+/** 入力を確定（Enter）してから、そのセルの新しい値が描かれるまでの時間 */
+async function measureEdits(page: Page, col: number, count: number): Promise<{ avgMs: number; maxMs: number }> {
+  const waits: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const row = 1000 + i * 37_123;
+    const value = String(10_000 + i);
+    await page.evaluate(([r, c]) => window.__sheetless!.grid!.select({ anchor: { row: r!, col: c! }, focus: { row: r!, col: c! } }), [row, col]);
+    await page.evaluate(() => window.__sheetless!.grid!.focus());
+    await page.keyboard.type(value);
+    const ms = await page.evaluate(
+      ([r, c, v]) =>
+        new Promise<number>((resolve) => {
+          const debug = window.__sheetless!;
+          const editor = document.querySelector<HTMLTextAreaElement>("[data-testid=cell-editor]")!;
+          const before = debug.frames ?? 0;
+          const start = performance.now();
+          editor.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+          const check = () => {
+            const text = debug.grid!.cellText(r as number, c as number);
+            if (text !== undefined && text.replaceAll(",", "") === v && (debug.frames ?? 0) > before) resolve(performance.now() - start);
+            else requestAnimationFrame(check);
+          };
+          requestAnimationFrame(check);
+        }),
+      [row, col, value] as const,
+    );
+    waits.push(ms);
+  }
+  return { avgMs: waits.reduce((a, b) => a + b, 0) / waits.length, maxMs: Math.max(...waits) };
+}
+
+test("100万行×20列の読み込みとスクロール、編集・保存・復元", async ({ page, browserName }, testInfo) => {
   const sizeMb = statSync(FILE).size / 1024 / 1024;
   await page.goto("/?debug");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
 
+  // 型の確認（先頭1000行から推定）
+  const previewStarted = Date.now();
   await page.getByTestId("csv-input").setInputFiles(FILE);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "読み込む" })).toBeVisible({ timeout: 60_000 });
+  const previewSeconds = (Date.now() - previewStarted) / 1000;
+  await dialog.getByRole("button", { name: "読み込む" }).click();
+
   const loadTime = page.getByTestId("load-time");
   await expect(loadTime).toBeVisible({ timeout: 120_000 });
   await expect(page.getByTestId("table-size")).toHaveText("1,000,000行 × 20列");
   const loadSeconds = Number(await loadTime.getAttribute("data-seconds"));
 
+  // 読み込んだ直後の保存（全体を書く）
+  const saveStarted = Date.now();
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
+  const firstSaveSeconds = (Date.now() - saveStarted) / 1000;
+
   const normal = await measureScroll(page, 120, 3000); // ホイールを普通に回す（毎秒約250行）
   const fast = await measureScroll(page, 2000, 3000); // 大きく速く回す（毎秒約4,300行）
   const jumps = await measureJumps(page, 20);
+
+  // 1セルの編集（数値の列）→ 再描画
+  const edits = await measureEdits(page, EDIT_COLUMN, 20);
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 60_000 });
+
+  // 開き直して復元
+  const reloadStarted = Date.now();
+  await page.reload();
+  const restoreTime = page.getByTestId("restore-time");
+  await expect(restoreTime).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells), { timeout: 60_000 }).toBe(0);
+  const reloadToDrawnSeconds = (Date.now() - reloadStarted) / 1000;
+  const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
   const results = {
     measuredAt: new Date().toISOString(),
     browser: browserName,
     headless: testInfo.project.use.headless !== false,
     file: { path: FILE, sizeMb: Number(sizeMb.toFixed(1)) },
+    previewSeconds,
     loadSeconds,
+    firstSaveSeconds,
     scrollNormal: normal,
     scrollFast: fast,
     jumps,
+    edits,
+    restoreSeconds,
+    reloadToDrawnSeconds,
   };
   mkdirSync("test-results", { recursive: true });
   writeFileSync("test-results/perf-results.json", JSON.stringify(results, null, 2));
@@ -124,4 +190,6 @@ test("100万行×20列の読み込みとスクロール", async ({ page, browser
   // rAF の間隔の誤差を見込み、平均 58fps 以上を 60fps 相当とみなす
   expect.soft(normal.fps, "普通のスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(fast.fps, "速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
+  expect.soft(edits.maxMs, "1セルの編集から再描画まで（ミリ秒、最大）").toBeLessThan(EDIT_TARGET_MS);
+  expect.soft(restoreSeconds, "起動時の復元（秒）").toBeLessThan(RESTORE_TARGET_SECONDS);
 });

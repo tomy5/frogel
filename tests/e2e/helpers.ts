@@ -1,0 +1,62 @@
+import { expect, type Page } from "@playwright/test";
+
+export const SMALL_CSV = "tests/fixtures/sales-small.csv";
+
+/** グリッドの寸法（src/grid/theme.ts と合わせる） */
+export const HEADER_HEIGHT = 44;
+export const ROW_HEIGHT = 28;
+
+/** アプリを開き、計算エンジンの起動を待つ。ページのエラーを集める */
+export async function openApp(page: Page): Promise<string[]> {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/?debug");
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  return errors;
+}
+
+type FileInput = string | { name: string; mimeType: string; buffer: Buffer };
+
+/** CSV を選び、型の確認の画面で「読み込む」を押す */
+export async function importCsv(page: Page, file: FileInput): Promise<void> {
+  await page.getByTestId("csv-input").setInputFiles(file);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("列の型を確かめてください");
+  await dialog.getByRole("button", { name: "読み込む" }).click();
+  await expect(dialog).toBeHidden();
+  const name = (typeof file === "string" ? file.split("/").at(-1)! : file.name).replace(/\.csv$/i, "");
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(name);
+}
+
+export function csv(name: string, text: string): { name: string; mimeType: string; buffer: Buffer } {
+  return { name, mimeType: "text/csv", buffer: Buffer.from(text) };
+}
+
+/** 表の見えている範囲が、値の届いていないセルなしで描かれるまで待つ */
+export async function waitForGridDrawn(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => window.__sheetless?.lastFrame?.missingCells)).toBe(0);
+}
+
+export function cellText(page: Page, row: number, col: number): Promise<string | undefined> {
+  return page.evaluate(([r, c]) => window.__sheetless!.grid!.cellText(r!, c!), [row, col]);
+}
+
+export function selection(page: Page) {
+  return page.evaluate(() => window.__sheetless!.grid!.selection);
+}
+
+/** セルの中心の画面上の位置。widths は左からの列幅 */
+export async function cellCenter(page: Page, row: number, col: number, widths: number[]): Promise<{ x: number; y: number }> {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const rowNumberWidth = 48;
+  const left = widths.slice(0, col).reduce((a, b) => a + b, 0);
+  return {
+    x: box.x + rowNumberWidth + left + widths[col]! / 2,
+    y: box.y + HEADER_HEIGHT + row * ROW_HEIGHT + ROW_HEIGHT / 2,
+  };
+}
+
+export async function clickCell(page: Page, row: number, col: number, widths: number[]): Promise<void> {
+  const { x, y } = await cellCenter(page, row, col, widths);
+  await page.mouse.click(x, y);
+}
