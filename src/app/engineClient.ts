@@ -1,12 +1,11 @@
-import type {
-  EngineRequestBody,
-  EngineResponse,
-  EngineResultMap,
-} from "../shared/protocol";
+import type { EngineMessage, EngineRequestBody, EngineResult, EngineResultMap } from "../shared/protocol";
+
+export type Progress = (loaded: number, total: number) => void;
 
 type Pending = {
-  resolve: (value: EngineResultMap[keyof EngineResultMap]) => void;
+  resolve: (value: EngineResult) => void;
   reject: (reason: Error) => void;
+  onProgress: Progress | undefined;
 };
 
 // 計算エンジン（Web Worker）を起動し、リクエストを Promise で扱えるようにする
@@ -19,13 +18,23 @@ export class EngineClient {
     this.worker = new Worker(new URL("../engine/worker.ts", import.meta.url), {
       type: "module",
     });
-    this.worker.addEventListener("message", (event: MessageEvent<EngineResponse>) => {
-      const response = event.data;
-      const entry = this.pending.get(response.id);
+    this.worker.addEventListener("message", (event: MessageEvent<EngineMessage>) => {
+      const message = event.data;
+      const entry = this.pending.get(message.id);
       if (!entry) return;
-      this.pending.delete(response.id);
-      if (response.ok) entry.resolve(response.result);
-      else entry.reject(new Error(response.error));
+      switch (message.kind) {
+        case "progress":
+          entry.onProgress?.(message.loaded, message.total);
+          return;
+        case "result":
+          this.pending.delete(message.id);
+          entry.resolve(message.result);
+          return;
+        case "error":
+          this.pending.delete(message.id);
+          entry.reject(new Error(message.error));
+          return;
+      }
     });
     this.worker.addEventListener("error", () => {
       const error = new Error("計算エンジンの起動に失敗しました");
@@ -34,18 +43,18 @@ export class EngineClient {
     });
   }
 
-  request<T extends EngineRequestBody>(body: T): Promise<EngineResultMap[T["type"]]> {
+  request<T extends EngineRequestBody>(body: T, onProgress?: Progress): Promise<EngineResultMap[T["type"]]> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, {
-        resolve: resolve as Pending["resolve"],
-        reject,
-      });
+      this.pending.set(id, { resolve: resolve as Pending["resolve"], reject, onProgress });
       this.worker.postMessage({ ...body, id });
     });
   }
 
   terminate(): void {
     this.worker.terminate();
+    const error = new Error("計算エンジンを終了しました");
+    for (const entry of this.pending.values()) entry.reject(error);
+    this.pending.clear();
   }
 }

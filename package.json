@@ -11,7 +11,8 @@
     "test": "npm run typecheck && vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "bench": "vitest bench --run --reporter=verbose"
+    "bench": "node scripts/gen-csv.ts --if-missing && vitest bench --run --reporter=verbose",
+    "bench:browser": "node scripts/gen-csv.ts --if-missing && playwright test -c playwright.perf.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

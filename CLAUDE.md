@@ -12,10 +12,12 @@
 - src/engine はWeb Workerで動く。DOMやReactをimportしない
 - 列データは型付き配列。行オブジェクトの配列を作らない
 - 保存はIndexedDB。列単位で差分保存
+- CSV解析とWorkerとのやり取りは自作（Papa Parse・Comlink は使わない）。メッセージの型は src/shared/protocol.ts
+- 画面は「左にテーブル一覧、右に表」。フォントはシステム標準（src/grid/theme.ts と src/app/app.css で揃える）
 
 ## 開発の約束
 - 変更ごとに npm test を通す。engine の関数には必ず単体テスト（Vitest）
-- 性能に関わる変更では npm run bench の結果を報告する
+- 性能に関わる変更では npm run bench の結果を報告する。読み込み・スクロールに関わる変更では npm run bench:browser の結果も報告する
 - 画面の変更は Playwright のE2Eで確認する
 - 依存ライブラリを追加するときは理由を書いて確認を取る
 - UIの文言とエラーメッセージは日本語

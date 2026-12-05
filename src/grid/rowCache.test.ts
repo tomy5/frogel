@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from "vitest";
+import { RowCache, type FetchRows } from "./rowCache";
+
+/** row 行目の値が "r{row}" になる、1列のテーブル */
+function fakeFetch(): FetchRows & { calls: number[] } {
+  const calls: number[] = [];
+  const fn = (async (start: number, count: number) => {
+    calls.push(start);
+    return [Array.from({ length: count }, (_, i) => `r${start + i}`)];
+  }) as FetchRows & { calls: number[] };
+  fn.calls = calls;
+  return fn;
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("RowCache", () => {
+  it("見える範囲と前後1ブロックを取得し、取得できたら知らせる", async () => {
+    const fetch = fakeFetch();
+    const onLoaded = vi.fn();
+    const cache = new RowCache(fetch, onLoaded, 10);
+    cache.prefetch(25, 35, 1000);
+    expect(fetch.calls).toEqual([10, 20, 30, 40]);
+    expect(cache.getCell(25, 0)).toBeUndefined();
+    await flush();
+    expect(cache.getCell(25, 0)).toBe("r25");
+    expect(cache.getCell(49, 0)).toBe("r49");
+    expect(onLoaded).toHaveBeenCalledTimes(4);
+  });
+
+  it("取得中や取得済みのブロックは、もう一度取りに行かない", async () => {
+    const fetch = fakeFetch();
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(0, 5, 1000);
+    cache.prefetch(0, 5, 1000);
+    await flush();
+    cache.prefetch(0, 5, 1000);
+    expect(fetch.calls).toEqual([0, 10]);
+  });
+
+  it("表の末尾を超えるブロックは取りに行かない", () => {
+    const fetch = fakeFetch();
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(95, 100, 100);
+    expect(fetch.calls).toEqual([80, 90]);
+  });
+
+  it("上限を超えたら、最近使っていないブロックから捨てる", async () => {
+    const fetch = fakeFetch();
+    const cache = new RowCache(fetch, () => {}, 10, 3);
+    cache.prefetch(0, 1, 1000); // ブロック 0, 1
+    await flush();
+    cache.prefetch(100, 101, 1000); // ブロック 9, 10, 11
+    await flush();
+    expect(cache.size).toBe(3);
+    expect(cache.getCell(0, 0)).toBeUndefined();
+    expect(cache.getCell(100, 0)).toBe("r100");
+  });
+
+  it("切り替える前に依頼した取得の結果は捨てる", async () => {
+    const fetch = fakeFetch();
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(0, 1, 1000);
+    const other: FetchRows = async (start, count) => [Array.from({ length: count }, () => "別")];
+    cache.reset(other);
+    await flush();
+    expect(cache.getCell(0, 0)).toBeUndefined();
+    cache.prefetch(0, 1, 1000);
+    await flush();
+    expect(cache.getCell(0, 0)).toBe("別");
+  });
+
+  it("取得に失敗したブロックは、次の prefetch でもう一度取りに行く", async () => {
+    let fail = true;
+    const calls: number[] = [];
+    const fetch: FetchRows = async (start, count) => {
+      calls.push(start);
+      if (fail) throw new Error("失敗");
+      return [Array.from({ length: count }, () => "ok")];
+    };
+    const cache = new RowCache(fetch, () => {}, 10);
+    cache.prefetch(0, 1, 5);
+    await flush();
+    fail = false;
+    cache.prefetch(0, 1, 5);
+    await flush();
+    expect(calls).toEqual([0, 0]);
+    expect(cache.getCell(0, 0)).toBe("ok");
+  });
+});
