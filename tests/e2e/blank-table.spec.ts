@@ -11,6 +11,7 @@ import {
   saveBook,
   selection,
   waitForGridDrawn,
+  activeTable,
 } from "./helpers";
 
 // 新しく作る列の幅と、右端の空の列の幅はどちらも 120
@@ -138,11 +139,11 @@ test("すべての列は消せず、理由と代わりの方法を出す", async
 
 test("「新しいテーブル」で空の表を足す", async ({ page }) => {
   await page.getByRole("button", { name: "新しいテーブル" }).click();
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+  await expect(activeTable(page)).toHaveText("テーブル2");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await waitForGridDrawn(page);
   await page.getByRole("button", { name: "元に戻す" }).click();
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
+  await expect(activeTable(page)).toHaveText("テーブル1");
 });
 
 test("開き直すと、いつも空の表の新しいブックを出す", async ({ page }) => {
@@ -155,7 +156,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   // 「ブック1」は使っているので、新しいブックは「ブック2」
   await expect(page.getByTestId("book-name")).toHaveText("ブック2");
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
+  await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(list).toHaveText([/テーブル1/]);
   // 起動したときの空の表は変更に数えない
   await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
@@ -167,7 +168,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
 
 test("左の一覧でテーブルを右クリックして削除する", async ({ page }) => {
   await page.getByRole("button", { name: "新しいテーブル" }).click();
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+  await expect(activeTable(page)).toHaveText("テーブル2");
   const list = page.getByRole("navigation", { name: "テーブル" });
 
   // 開いていないテーブルも消せる。消したあとも、開いているテーブルはそのまま
@@ -177,7 +178,7 @@ test("左の一覧でテーブルを右クリックして削除する", async ({
   await expect(dialog).toContainText("テーブル「テーブル1」を削除しますか？");
   await dialog.getByRole("button", { name: "削除する" }).click();
   await expect(list.getByRole("button")).toHaveText([/テーブル2/]);
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+  await expect(activeTable(page)).toHaveText("テーブル2");
 
   // キーボード（Shift+F10）でも開け、Esc で閉じる
   await list.getByRole("button", { name: /テーブル2/ }).focus();
@@ -204,7 +205,7 @@ test("左の一覧の右クリックで、名前を変え、テーブルをコ�
   await input.fill("12月の売上");
   await input.press("Enter");
   await expect(list.getByRole("button")).toHaveText([/12月の売上\s*5行/]);
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("12月の売上");
+  await expect(activeTable(page)).toHaveText("12月の売上");
 
   // Esc なら変えない
   await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
@@ -217,7 +218,7 @@ test("左の一覧の右クリックで、名前を変え、テーブルをコ�
   await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
   await menuItem("テーブルをコピー").click();
   await expect(list.getByRole("button")).toHaveText([/^12月の売上\s*5行/, /12月の売上のコピー\s*5行/]);
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("12月の売上のコピー");
+  await expect(activeTable(page)).toHaveText("12月の売上のコピー");
   await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
   await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /テーブルのコピー/);
 });

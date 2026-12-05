@@ -128,3 +128,13 @@ export const CloseIcon = (p: Props) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Icon>
 );
+
+/** 削除：ごみ箱 */
+export const TrashIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 7h16" />
+    <path d="M10 3h4" />
+    <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
+    <path d="M10 11v6M14 11v6" />
+  </Icon>
+);

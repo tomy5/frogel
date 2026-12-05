@@ -1,5 +1,6 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { activeTable } from "../e2e/helpers";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
@@ -196,7 +197,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const reloadStarted = Date.now();
   await page.reload();
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(/^テーブル\d+$/);
+  await expect(activeTable(page)).toHaveText(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
   await page.getByRole("button", { name: "開く", exact: true }).click();
   const switchWatch = watchDrawn(page, "");

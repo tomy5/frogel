@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook, activeTable } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -37,7 +37,7 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   // ファイルの名前がブックの名前になる。ブラウザの中にはまだ保存していない
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
   await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("sales-small");
+  await expect(activeTable(page)).toHaveText("sales-small");
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 0, 3)).toBe("9,600");

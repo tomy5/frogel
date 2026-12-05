@@ -47,7 +47,7 @@ test("開くといつも新しいブック。初めての保存で名前を聞�
   // 一覧には新しく保存した順に並び、開いているブックに印が付く
   await page.getByRole("button", { name: "開く", exact: true }).click();
   const list = page.getByRole("dialog", { name: "ブックを開く" }).getByRole("list", { name: "保存してあるブック" });
-  await expect(list.getByRole("button")).toHaveText([/^家計簿2（開いています）/, /^家計簿\d/]);
+  await expect(list.getByRole("listitem")).toHaveText([/^家計簿2（開いています）/, /^家計簿\d/]);
 });
 
 test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", async ({ page }) => {
@@ -99,6 +99,8 @@ test("保存していない変更があるとき、別のブックを開く前�
   await typeValue(page, "1");
   await saveBook(page, "A");
   await page.getByRole("button", { name: "新しいブック" }).click();
+  // 切り替えが終わるまで待つ（切り替え中の入力は受け付けない）
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await typeValue(page, "2");
   await saveBook(page, "B");
   await clickCell(page, 0, 0, W);
@@ -140,12 +142,15 @@ test("一覧の右クリックで、ブックの名前を変えたり削除し�
   await typeValue(page, "1");
   await saveBook(page, "1月");
   await page.getByRole("button", { name: "新しいブック" }).click();
+  // 切り替えが終わるまで待つ（切り替え中の入力は受け付けない）
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await typeValue(page, "2");
   await saveBook(page, "2月");
 
   await page.getByRole("button", { name: "開く", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "ブックを開く" });
-  const items = dialog.getByRole("list", { name: "保存してあるブック" }).getByRole("button");
+  // 一覧の行の「開く」ボタン（右端の削除ボタンは除く）
+  const items = dialog.getByRole("list", { name: "保存してあるブック" }).getByRole("button", { name: /^(?!「)/ });
   const menuItem = (name: string) => page.getByRole("menu", { name: "ブックのメニュー" }).getByRole("menuitem", { name });
 
   // 開いているブックの名前を変えると、上の名前も変わる
@@ -165,11 +170,13 @@ test("一覧の右クリックで、ブックの名前を変えたり削除し�
   await expect(dialog).toBeVisible();
   await expect(items).toHaveText([/^2月の家計簿/, /^1月/]);
 
-  // 開いているブックは削除できない
+  // 開いているブックは削除できない（確かめる前に、理由と代わりの方法を出す）
   await items.filter({ hasText: "2月の家計簿" }).click({ button: "right" });
   await menuItem("ブックを削除").click();
-  await dialog.getByRole("button", { name: "削除する" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("開いているブックは削除できません");
+  await expect(dialog.getByRole("button", { name: "削除する" })).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "開いているブックは削除できません。別のブックを開くか、新しいブックにしてから削除してください",
+  );
 
   // 開いていないブックは、確かめてから削除する
   await items.filter({ hasText: "1月" }).focus();
@@ -178,4 +185,32 @@ test("一覧の右クリックで、ブックの名前を変えたり削除し�
   await expect(dialog.getByRole("group", { name: "ブックの削除" })).toContainText("「1月」を削除しますか？元に戻せません。");
   await dialog.getByRole("button", { name: "削除する" }).click();
   await expect(items).toHaveText([/^2月の家計簿/]);
+});
+
+test("「開く」の一覧の右端のごみ箱で、確かめてからブックを削除する", async ({ page }) => {
+  await saveBook(page, "1月");
+  await page.getByRole("button", { name: "新しいブック" }).click();
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  await saveBook(page, "2月");
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "ブックを開く" });
+  const list = dialog.getByRole("list", { name: "保存してあるブック" });
+
+  // 開いているブックは、ごみ箱を押しても確かめずに理由を出す
+  await list.getByRole("button", { name: "「2月」を削除" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("開いているブックは削除できません");
+
+  // 「やめる」なら消さない
+  await list.getByRole("button", { name: "「1月」を削除" }).click();
+  const confirm = dialog.getByRole("group", { name: "ブックの削除" });
+  await expect(confirm).toContainText("「1月」を削除しますか？元に戻せません。");
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  await expect(list.getByRole("button", { name: /^1月/ })).toBeVisible();
+
+  await list.getByRole("button", { name: "「1月」を削除" }).click();
+  await confirm.getByRole("button", { name: "削除する" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByRole("button", { name: /^2月/ })).toBeVisible();
+  // 一覧は閉じず、そのまま使える
+  await expect(dialog).toBeVisible();
 });

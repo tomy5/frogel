@@ -13,6 +13,8 @@ export async function openApp(page: Page): Promise<string[]> {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/?debug");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  // 最初の表が描けるまで待つ（描く前にセルを押すと、入力が表に届かないことがある）
+  await waitForGridDrawn(page);
   return errors;
 }
 
@@ -37,12 +39,17 @@ export async function dropFile(page: Page, file: { name: string; mimeType: strin
   await page.locator("main.main").dispatchEvent("drop", { dataTransfer });
 }
 
+/** 開いているテーブルの名前（左の一覧で選ばれている行） */
+export function activeTable(page: Page) {
+  return page.getByRole("navigation", { name: "テーブル" }).locator('[aria-current="page"] .table-name');
+}
+
 /** CSV を「開く」から新しいブックとして開き、その表が開くのを待つ（型は値から推測される） */
 export async function importCsv(page: Page, file: FileInput): Promise<void> {
   await chooseFileToOpen(page, file);
   const name = (typeof file === "string" ? file.split("/").at(-1)! : file.name).replace(/\.csv$/i, "");
   await expect(page.getByTestId("book-name")).toHaveText(name);
-  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue(name);
+  await expect(activeTable(page)).toHaveText(name);
 }
 
 export function csv(name: string, text: string): { name: string; mimeType: string; buffer: Buffer } {

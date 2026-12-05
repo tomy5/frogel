@@ -100,6 +100,8 @@ const MOD = isMac ? "⌘" : "Ctrl+";
 /** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
 const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
 
+const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
+
 export function App() {
   const [engine, setEngine] = useState<EngineClient | null>(null);
   const [status, setStatus] = useState<EngineStatus>({ kind: "connecting" });
@@ -109,6 +111,11 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
   const [busy, setBusy] = useState<Busy | null>(null);
+  /**
+   * ブックを切り替えている途中（確認から新しいブックを表示するまで）。テーブルの id（t1 など）は
+   * ブックをまたいで重なるので、この間の表への入力が切り替え先のブックに入らないよう受け付けない
+   */
+  const switching = useRef(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -179,6 +186,7 @@ export function App() {
 
   const undo = useCallback(async () => {
     if (!engine) return;
+    if (switching.current) return setError(SWITCHING_MESSAGE);
     try {
       const r = await engine.request({ type: "undo" });
       apply(r.workbook);
@@ -190,6 +198,7 @@ export function App() {
 
   const redo = useCallback(async () => {
     if (!engine) return;
+    if (switching.current) return setError(SWITCHING_MESSAGE);
     try {
       const r = await engine.request({ type: "redo" });
       apply(r.workbook);
@@ -360,7 +369,11 @@ export function App() {
         setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
         return;
       }
-      if (!(await confirmDiscard())) return;
+      switching.current = true;
+      if (!(await confirmDiscard())) {
+        switching.current = false;
+        return;
+      }
       setBusy({ label: `「${target.name}」を開いています…`, loaded: 0, total: 0 });
       try {
         const r = await engine.request({ type: "openBook", bookId: target.id });
@@ -373,6 +386,7 @@ export function App() {
       } catch (e) {
         fail(e);
       } finally {
+        switching.current = false;
         setBusy(null);
       }
     },
@@ -385,12 +399,15 @@ export function App() {
       setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してください");
       return;
     }
-    if (!(await confirmDiscard())) return;
+    switching.current = true;
     try {
+      if (!(await confirmDiscard())) return;
       showBook(await engine.request({ type: "newBook" }));
       setRestoreSeconds(null);
     } catch (e) {
       fail(e);
+    } finally {
+      switching.current = false;
     }
   }, [engine, confirmDiscard, showBook, fail]);
 
@@ -494,7 +511,11 @@ export function App() {
       setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
       return;
     }
-    if (!(await confirmDiscard())) return;
+    switching.current = true;
+    if (!(await confirmDiscard())) {
+      switching.current = false;
+      return;
+    }
     const startedAt = performance.now();
     const label = `「${file.name}」を開いています…`;
     setBusy({ label, loaded: 0, total: 0 });
@@ -520,6 +541,7 @@ export function App() {
     } catch (e) {
       fail(e);
     } finally {
+      switching.current = false;
       setBusy(null);
     }
   };
@@ -531,11 +553,17 @@ export function App() {
       if (!engine) throw new Error("計算エンジンがまだ起動していません");
       return engine;
     };
+    /** ブックの切り替え中なら、表を変える操作を断って理由を出す */
+    const blocked = () => {
+      if (switching.current) setError(SWITCHING_MESSAGE);
+      return switching.current;
+    };
     return {
       fetchRows: async (tableId, start, count) => (await need().request({ type: "getRows", tableId, start, count })).columns,
       getEditText: async (tableId, row, columnId) =>
         (await need().request({ type: "getEditText", tableId, row, columnId })).text,
       setCell: async (tableId, row, columnId, input, addChoice) => {
+        if (switching.current) return { ok: false, message: SWITCHING_MESSAGE };
         const r = await need().request({ type: "setCell", tableId, row, columnId, input, addChoice });
         if (!r.ok) return r;
         apply(r.workbook);
@@ -543,6 +571,7 @@ export function App() {
         return { ok: true, display: r.display, table: r.workbook.tables.find((t) => t.id === tableId) ?? null };
       },
       clearCells: (tableId, range) => {
+        if (blocked()) return;
         need()
           .request({ type: "clearCells", tableId, range })
           .then((r) => apply(r.workbook), fail);
@@ -554,12 +583,14 @@ export function App() {
           .then((r) => r.text);
         writeClipboard(text)
           .then(async () => {
+            if (cut && blocked()) return;
             if (cut) apply((await need().request({ type: "clearCells", tableId, range })).workbook);
             setNotice(`${nf.format(cells)}セルを${cut ? "切り取りました" : "コピーしました"}`);
           })
           .catch((e: unknown) => setError(`クリップボードに書き込めませんでした。${message(e)}`));
       },
       pasteCells: (tableId, row, col, values) => {
+        if (blocked()) return;
         need()
           .request({ type: "pasteCells", tableId, row, col, values })
           .then((r) => {
@@ -575,6 +606,7 @@ export function App() {
           }, fail);
       },
       resizeColumn: (tableId, columnId, width) => {
+        if (blocked()) return;
         need()
           .request({ type: "updateColumn", tableId, columnId, changes: { width } })
           .then((r) => (r.ok ? apply(r.workbook) : setError(r.message)), fail);
@@ -628,7 +660,7 @@ export function App() {
 
   /** 選んだ行の数だけ、上（above）か下に行を足し、足した行を選ぶ */
   const insertRows = async (above: boolean) => {
-    if (!engine || !activeTable || !range || !dataRange) return;
+    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
     const count = Math.max(1, selectedRows);
     const at = above ? dataRange.rowStart : Math.min(range.rowEnd, activeTable.rowCount);
     const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at, count }));
@@ -638,13 +670,13 @@ export function App() {
   };
 
   const deleteRows = () => {
-    if (!engine || !activeTable || !dataRange || selectedRows === 0) return;
+    if (!engine || !activeTable || !dataRange || selectedRows === 0 || switching.current) return;
     void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: dataRange.rowStart, end: dataRange.rowEnd }));
   };
 
   /** 選んだ列の数だけ、左（left）か右に列を足し、足した列を選ぶ。型は最初に入力した値で決まる */
   const insertColumns = async (left: boolean, openPanel = false) => {
-    if (!engine || !activeTable || !range || !dataRange) return;
+    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
     const count = Math.max(1, selectedCols);
     const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
     const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at, count }));
@@ -866,7 +898,7 @@ export function App() {
               icon={<SaveIcon size={22} />}
               label="保存"
               disabled={!ready || save.status === "saving" || save.status === "unavailable"}
-              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `保存（${MOD}S）`}
+              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `このブラウザの中に保存します（${MOD}S）。別のブラウザやパソコンでは開けないので、持ち出すときは「ファイルに保存」を使ってください`}
               onClick={() => void saveNow()}
             />
             <RibbonButton
@@ -881,29 +913,29 @@ export function App() {
             <RibbonButton
               icon={<UndoIcon size={22} />}
               label="元に戻す"
-              disabled={!workbook.undoLabel}
+              disabled={!workbook.undoLabel || busy !== null}
               title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
               onClick={() => void undo()}
             />
             <RibbonButton
               icon={<RedoIcon size={22} />}
               label="やり直す"
-              disabled={!workbook.redoLabel}
+              disabled={!workbook.redoLabel || busy !== null}
               title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
               onClick={() => void redo()}
             />
           </RibbonGroup>
           <RibbonGroup label="行">
-            <RibbonButton icon={<AddRowIcon size={22} />} label="行を追加" disabled={!activeTable} onClick={() => void insertRows(false)} />
+            <RibbonButton icon={<AddRowIcon size={22} />} label="行を追加" disabled={!activeTable || busy !== null} onClick={() => void insertRows(false)} />
             <RibbonButton
               icon={<DeleteRowIcon size={22} />}
               label={`${counted(selectedRows, "行")}を削除`}
-              disabled={!activeTable || selectedRows === 0}
+              disabled={!activeTable || selectedRows === 0 || busy !== null}
               onClick={deleteRows}
             />
           </RibbonGroup>
           <RibbonGroup label="列">
-            <RibbonButton icon={<AddColumnIcon size={22} />} label="列を追加" disabled={!activeTable} onClick={() => void insertColumns(false, true)} />
+            <RibbonButton icon={<AddColumnIcon size={22} />} label="列を追加" disabled={!activeTable || busy !== null} onClick={() => void insertColumns(false, true)} />
             <RibbonButton
               icon={<ColumnSettingsIcon size={22} />}
               label="列の設定"
@@ -992,13 +1024,6 @@ export function App() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          <div className="table-toolbar">
-            {activeTable ? (
-              <TableTitle key={activeTable.id} name={activeTable.name} onRename={(name) => renameTable(activeTable.id, name)} />
-            ) : (
-              <h2 className="table-title">表</h2>
-            )}
-          </div>
           {error && (
             <div className="error-banner" role="alert">
               <span>{error}</span>
@@ -1203,34 +1228,3 @@ function TableNameEditor({ name, onDone }: { name: string; onDone: (name: string
   );
 }
 
-/** 入力欄の幅（size）に使う文字数。全角の文字は2文字分に数える */
-function displayWidth(text: string): number {
-  let n = 0;
-  for (const ch of text) n += ch.codePointAt(0)! > 0xff ? 2 : 1;
-  return n;
-}
-
-function TableTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<boolean> }) {
-  const [value, setValue] = useState(name);
-  useEffect(() => setValue(name), [name]);
-  return (
-    <input
-      className="table-title-input"
-      aria-label="テーブル名"
-      value={value}
-      size={Math.max(4, displayWidth(value) + 1)}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => {
-        if (value.trim() === "") setValue(name);
-        else if (value !== name) void onRename(value).then((ok) => ok || setValue(name));
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          setValue(name);
-          e.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}

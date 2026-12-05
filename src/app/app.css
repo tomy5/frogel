@@ -258,50 +258,6 @@ body,
   outline-offset: -6px;
 }
 
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 12px;
-  border-bottom: 1px solid #d0d7de;
-  /* 画面が狭いときは、ボタンを折り返さず横にスクロールする */
-  overflow-x: auto;
-}
-
-.table-toolbar > * {
-  flex-shrink: 0;
-}
-
-.table-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.table-title-input {
-  min-width: 80px;
-  max-width: 320px;
-  height: 36px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  color: inherit;
-}
-
-.table-title-input:hover {
-  border-color: #d0d7de;
-}
-
-.table-title-input:focus {
-  border-color: #1d4ed8;
-  outline: none;
-}
-
 .toolbar-sep {
   width: 1px;
   height: 24px;
@@ -848,6 +804,42 @@ input:focus-visible {
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
+}
+
+/* 一覧の1行：開くボタン（名前と日時）と、右端の削除ボタン */
+.book-list > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.book-list > li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.book-delete-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: #57606a;
+  cursor: pointer;
+}
+
+.book-delete-button:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.book-delete-button:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
 }
 
 .book-item {
