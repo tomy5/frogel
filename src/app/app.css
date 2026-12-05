@@ -150,13 +150,6 @@ body,
   overflow-y: auto;
 }
 
-.section-label {
-  padding: 0 8px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #57606a;
-}
-
 .table-list {
   display: flex;
   flex-direction: column;

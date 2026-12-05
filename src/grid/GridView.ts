@@ -547,7 +547,7 @@ export class GridView {
     }
     ctx.restore();
 
-    // 見出し（上に固定）：列名と型
+    // 見出し（上に固定）：列番号、列名と型
     ctx.fillStyle = c.headerBackground;
     ctx.fillRect(0, 0, width, headerH);
     const allRows = range.rowStart === 0 && range.rowEnd >= table.rowCount;
@@ -761,6 +761,7 @@ export class GridView {
     const { ctx } = this;
     const c = theme.colors;
     const headerH = theme.headerHeight;
+    const bandH = theme.columnNumberHeight;
     if (clipRight <= clipLeft) return;
     ctx.save();
     ctx.beginPath();
@@ -778,13 +779,18 @@ export class GridView {
         ctx.fillRect(x, 0, w, headerH);
       }
       if (!meta) {
-        // 右端の空の列は、名前の代わりに「+」
+        // 右端の空の列は、番号を付けず、名前の代わりに「+」
         ctx.font = theme.headerFont;
         ctx.fillStyle = c.muted;
         ctx.textAlign = "left";
-        ctx.fillText("+", x + theme.cellPaddingX, headerH / 2);
+        ctx.fillText("+", x + theme.cellPaddingX, bandH + (headerH - bandH) / 2);
         continue;
       }
+      // 列番号（1から。Excel の A, B, C の代わり）
+      ctx.font = theme.columnNumberFont;
+      ctx.fillStyle = c.muted;
+      ctx.textAlign = "center";
+      ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
       const right = isRightAligned(meta.type);
       ctx.textAlign = right ? "right" : "left";
       const textX = right ? x + w - theme.cellPaddingX : x + theme.cellPaddingX;
@@ -794,7 +800,7 @@ export class GridView {
       ctx.clip();
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
-      ctx.fillText(meta.name, textX, 16);
+      ctx.fillText(meta.name, textX, bandH + 16);
       ctx.font = theme.typeFont;
       ctx.fillStyle = c.muted;
       const typeLabel = table.undecided.includes(meta.id)
@@ -802,7 +808,7 @@ export class GridView {
         : meta.type === "currency"
           ? `${TYPE_LABELS.currency}（${CURRENCIES[meta.format.currency].symbol}）`
           : TYPE_LABELS[meta.type];
-      ctx.fillText(typeLabel, textX, 32);
+      ctx.fillText(typeLabel, textX, bandH + 32);
       ctx.restore();
     }
     ctx.strokeStyle = c.headerLine;
@@ -812,6 +818,9 @@ export class GridView {
       ctx.moveTo(x, 0);
       ctx.lineTo(x, headerH);
     }
+    // 列番号の帯と列名の境目
+    ctx.moveTo(clipLeft, bandH - 0.5);
+    ctx.lineTo(clipRight, bandH - 0.5);
     ctx.stroke();
     ctx.restore();
     ctx.font = theme.font;
