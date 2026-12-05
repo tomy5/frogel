@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import type { CellRange, CsvPreview, ImportFailure, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
-import type { ContextMenuKind, FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
+import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { EngineClient } from "./engineClient";
@@ -26,6 +26,7 @@ const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: n
 
 const SAVE_LABELS: Record<SaveStatus, string> = {
   saved: "保存済み",
+  unsaved: "保存していない変更があります",
   saving: "保存中…",
   error: "保存できませんでした",
   unavailable: "保存されません",
@@ -85,6 +86,12 @@ export function App() {
   const [restoreSeconds, setRestoreSeconds] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ kind: ContextMenuKind; x: number; y: number } | null>(null);
+  /** 左の一覧で右クリックしたテーブルのメニュー */
+  const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
+  /** 左の一覧で名前を変えているテーブル */
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  /** 表の表示倍率（1 = 100%） */
+  const [zoom, setZoom] = useState(1);
   const fileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -152,6 +159,46 @@ export function App() {
       fail(e);
     }
   }, [engine, apply, fail]);
+
+  // ---- 保存（自動では保存しない） ----
+
+  const saveNow = useCallback(async () => {
+    if (!engine) return;
+    // 入力中のセルは先に確定する。型に合わなければ保存しない
+    if (grid.current && !(await grid.current.commitEdit())) {
+      setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+      return;
+    }
+    try {
+      const r = await engine.request({ type: "save" });
+      if (!r.ok) setError(r.message);
+    } catch (e) {
+      fail(e);
+    }
+  }, [engine, fail]);
+
+  // ⌘S / Ctrl+S で保存（ブラウザの「ページを保存」は出さない）。セルの入力中でも使える
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      void saveNow();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [saveNow]);
+
+  // 保存していない変更があるまま閉じようとしたら、ブラウザの確認を出す
+  const hasUnsaved = save.status === "unsaved" || save.status === "error";
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsaved]);
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
   useEffect(() => {
@@ -306,6 +353,7 @@ export function App() {
       selectionChanged: (s) => setSelection(s),
       headerClicked: () => setPanelOpen(true),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
+      zoomChanged: (z) => setZoom(z),
     };
   }, [engine, apply, fail, undo, redo]);
 
@@ -480,10 +528,10 @@ export function App() {
       : null;
 
   /** 変えられなければ false（入力欄を元の名前に戻す） */
-  const renameTable = async (name: string): Promise<boolean> => {
-    if (!engine || !activeTable || name === activeTable.name) return true;
+  const renameTable = async (tableId: string, name: string): Promise<boolean> => {
+    if (!engine || name === tables.find((t) => t.id === tableId)?.name) return true;
     try {
-      const r = await engine.request({ type: "renameTable", tableId: activeTable.id, name });
+      const r = await engine.request({ type: "renameTable", tableId, name });
       if (r.ok) {
         apply(r.workbook);
         return true;
@@ -495,9 +543,22 @@ export function App() {
     return false;
   };
 
-  const deleteTable = () => {
-    if (!engine || !activeTable) return;
-    const table = activeTable;
+  /** テーブルをコピーし、コピーを開く */
+  const duplicateTable = async (tableId: string) => {
+    if (!engine) return;
+    try {
+      const r = await engine.request({ type: "duplicateTable", tableId });
+      apply(r.workbook, r.tableId);
+      setSelection(single(0, 0));
+      grid.current?.focus();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  /** 確かめてからテーブルを消す（ツールバーと、一覧の右クリックから） */
+  const deleteTable = (table: TableInfo | null = activeTable) => {
+    if (!engine || !table) return;
     setConfirm({
       title: "テーブルの削除",
       message: <p>テーブル「{table.name}」を削除しますか？「元に戻す」で取り消せます。</p>,
@@ -519,6 +580,8 @@ export function App() {
     timing.current = null;
     setLoadSeconds((performance.now() - t.startedAt) / 1000);
   }, []);
+
+  const closeTableMenu = useCallback(() => setTableMenu(null), []);
 
   const closeMenu = useCallback(() => {
     setMenu(null);
@@ -556,6 +619,17 @@ export function App() {
             {SAVE_LABELS[save.status]}
           </span>
         )}
+        {status.kind === "ready" && (
+          <button
+            type="button"
+            className="btn primary save-button"
+            disabled={save.status === "saving" || save.status === "unavailable"}
+            title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `保存（${MOD}S）`}
+            onClick={() => void saveNow()}
+          >
+            保存
+          </button>
+        )}
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
@@ -584,21 +658,43 @@ export function App() {
             {tables.length === 0 ? (
               <p className="sidebar-empty">まだありません</p>
             ) : (
-              tables.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`table-item${t.id === activeId ? " active" : ""}`}
-                  aria-current={t.id === activeId ? "page" : undefined}
-                  onClick={() => {
-                    setActiveId(t.id);
-                    setSelection(single(0, 0));
-                  }}
-                >
-                  <span className="table-name">{t.name}</span>
-                  <span className="table-rows">{nf.format(t.rowCount)}行</span>
-                </button>
-              ))
+              tables.map((t) =>
+                t.id === renamingId ? (
+                  <TableNameEditor
+                    key={t.id}
+                    name={t.name}
+                    onDone={(name) => {
+                      setRenamingId(null);
+                      if (name !== null) void renameTable(t.id, name);
+                    }}
+                  />
+                ) : (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`table-item${t.id === activeId ? " active" : ""}`}
+                    aria-current={t.id === activeId ? "page" : undefined}
+                    onClick={() => {
+                      setActiveId(t.id);
+                      setSelection(single(0, 0));
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
+                    }}
+                    onKeyDown={(e) => {
+                      // キーボードでも開ける（メニューキー、Shift+F10）
+                      if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
+                      e.preventDefault();
+                      const box = e.currentTarget.getBoundingClientRect();
+                      setTableMenu({ tableId: t.id, x: box.left + 16, y: box.bottom });
+                    }}
+                  >
+                    <span className="table-name">{t.name}</span>
+                    <span className="table-rows">{nf.format(t.rowCount)}行</span>
+                  </button>
+                ),
+              )
             )}
           </nav>
         </aside>
@@ -613,7 +709,7 @@ export function App() {
         >
           <div className="table-toolbar" role="toolbar" aria-label="表の操作">
             {activeTable ? (
-              <TableTitle key={activeTable.id} name={activeTable.name} onRename={renameTable} />
+              <TableTitle key={activeTable.id} name={activeTable.name} onRename={(name) => renameTable(activeTable.id, name)} />
             ) : (
               <h2 className="table-title">表</h2>
             )}
@@ -652,7 +748,7 @@ export function App() {
                   列の設定
                 </button>
                 <span className="spacer" />
-                <button type="button" className="btn danger-outline" onClick={deleteTable}>
+                <button type="button" className="btn danger-outline" onClick={() => deleteTable()}>
                   テーブルを削除
                 </button>
               </>
@@ -700,7 +796,7 @@ export function App() {
           </span>
         )}
         {notice && (
-          <span className="notice" role="status" data-testid="notice">
+          <span className="notice" role="status" data-testid="notice" title={notice}>
             {notice}
           </span>
         )}
@@ -722,6 +818,8 @@ export function App() {
               ? "計算エンジン：準備完了"
               : `計算エンジン：エラー（${status.message}）`}
         </span>
+        {/* Excel と同じく右下に置く */}
+        <ZoomControl zoom={zoom} onChange={(z) => grid.current?.setZoom(z)} />
       </footer>
 
       {importState?.phase === "types" && (
@@ -753,7 +851,86 @@ export function App() {
           onClose={closeMenu}
         />
       )}
+      {tableMenu && (
+        <ContextMenu
+          x={tableMenu.x}
+          y={tableMenu.y}
+          label="テーブルのメニュー"
+          items={[
+            { kind: "item", label: "名前を変更", onSelect: () => setRenamingId(tableMenu.tableId) },
+            { kind: "item", label: "テーブルをコピー", onSelect: () => void duplicateTable(tableMenu.tableId) },
+            { kind: "separator" },
+            {
+              kind: "item",
+              label: "テーブルを削除",
+              danger: true,
+              onSelect: () => deleteTable(tables.find((t) => t.id === tableMenu.tableId) ?? null),
+            },
+          ]}
+          onClose={closeTableMenu}
+        />
+      )}
     </div>
+  );
+}
+
+/** 右下の表示倍率。「−」「＋」で10%ずつ、つまみで自由に変える。倍率を押すと100%に戻す */
+function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number) => void }) {
+  const percent = Math.round(zoom * 100);
+  // 10% の区切りに合わせて動かす（112% から「＋」なら 120%）
+  const step = (dir: 1 | -1) => {
+    const tens = dir > 0 ? Math.floor(percent / 10) + 1 : Math.ceil(percent / 10) - 1;
+    onChange(clampZoom(tens / 10));
+  };
+  return (
+    <div className="zoom-control" role="group" aria-label="表示倍率">
+      <button type="button" className="btn" aria-label="縮小" title="縮小" disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
+        −
+      </button>
+      <input
+        type="range"
+        aria-label="表示倍率"
+        aria-valuetext={`${percent}%`}
+        min={ZOOM_MIN * 100}
+        max={ZOOM_MAX * 100}
+        step={10}
+        value={percent}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+      />
+      <button type="button" className="btn" aria-label="拡大" title="拡大" disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
+        ＋
+      </button>
+      <button type="button" className="btn zoom-value" title="100%に戻す" data-testid="zoom-value" onClick={() => onChange(1)}>
+        {percent}%
+      </button>
+    </div>
+  );
+}
+
+/** 左の一覧でテーブル名を変える入力欄。Enter か外を押すと確定（onDone に名前）、Esc でやめる（null） */
+function TableNameEditor({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+  const [value, setValue] = useState(name);
+  const done = useRef(false);
+  const finish = (result: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(result === null || result.trim() === "" || result === name ? null : result);
+  };
+  return (
+    <input
+      className="table-item-input"
+      aria-label="テーブル名の変更"
+      value={value}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") finish(value);
+        if (e.key === "Escape") finish(null);
+      }}
+    />
   );
 }
 

@@ -33,6 +33,11 @@ test.skipIf(!existsSync(FILE))("編集と保存（100万行×20列）", async ({
     takeSaveBatch(wb);
   }).run({ ...once, iterations: 200, warmupIterations: 10 });
 
+  await bench("テーブルのコピーと元に戻す", () => {
+    wb.duplicateTable("t1");
+    wb.undo();
+  }).run({ ...once, iterations: 5, warmupIterations: 1 });
+
   await bench("1万行の削除と元に戻す", () => {
     wb.deleteRows("t1", 1000, 11_000);
     wb.undo();

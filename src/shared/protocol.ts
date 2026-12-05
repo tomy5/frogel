@@ -102,7 +102,8 @@ export type TypeChangePreview = {
 
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない
 
-export type SaveStatus = "saved" | "saving" | "error" | "unavailable";
+/** saved：保存したときのまま、unsaved：保存していない変更がある、unavailable：このブラウザでは保存できない */
+export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable";
 
 export type EngineRequestBody =
   | { type: "ping" }
@@ -130,6 +131,8 @@ export type EngineRequestBody =
   | { type: "setFrozen"; tableId: string; count: number }
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
+  | { type: "duplicateTable"; tableId: string }
+  | { type: "save" }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -162,6 +165,8 @@ export type EngineResultMap = {
   setFrozen: { workbook: WorkbookInfo };
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
+  duplicateTable: { tableId: string; workbook: WorkbookInfo };
+  save: { ok: true } | { ok: false; message: string };
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
 };

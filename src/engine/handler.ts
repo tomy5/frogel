@@ -8,7 +8,7 @@ import {
   type EngineResult,
 } from "../shared/protocol";
 import { CsvLoadError, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
-import { AutoSaver } from "./persist/autosave";
+import { saveWorkbook } from "./persist/save";
 import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import type { Table } from "./store/table";
 import { defaultContext } from "./types/values";
@@ -21,7 +21,6 @@ export type EngineOptions = {
   openStore?: () => Promise<KeyValueStore>;
   /** リクエストと関係なく画面へ知らせる */
   onEvent?: (event: EngineEvent) => void;
-  autosaveDelayMs?: number;
 };
 
 type PendingImport = { file: Blob; name: string; table: Table | null };
@@ -34,7 +33,12 @@ export function createEngine(options: EngineOptions = {}) {
   const wb = new Workbook(defaultContext);
   const imports = new Map<string, PendingImport>();
   let nextImportId = 1;
-  let saver: AutoSaver | null = null;
+  /** 保存先。開けなかったとき・保存を止めたときは null */
+  let store: KeyValueStore | null = null;
+  /** 保存していない変更がある */
+  let unsaved = false;
+  /** 保存できない理由（store が null のとき） */
+  let unavailableReason = "このブラウザでは保存できません";
   let opened = false;
   const notify = (event: EngineEvent) => options.onEvent?.(event);
 
@@ -61,7 +65,28 @@ export function createEngine(options: EngineOptions = {}) {
    */
   function opened_(result: { restoredMs: number | null; warning: string | null }): EngineResult {
     const activeTableId = wb.untouchedBlankId() ?? wb.createTable(false);
+    // 起動したときに出す空の表は、変更として数えない。ここから先の変更で「未保存」にする
+    wb.onChange = () => {
+      if (unsaved) return;
+      unsaved = true;
+      if (store) notify({ type: "saveStatus", status: "unsaved" });
+    };
+    if (store) notify({ type: "saveStatus", status: "saved" });
     return { workbook: wb.info(), activeTableId, ...result };
+  }
+
+  /** 「保存」を押したとき。前の保存から変わったところだけを書く */
+  async function save(): Promise<EngineResult> {
+    if (!store) return { ok: false, message: unavailableReason };
+    notify({ type: "saveStatus", status: "saving" });
+    const result = await saveWorkbook(wb, store);
+    if (result.ok) {
+      unsaved = false;
+      notify({ type: "saveStatus", status: "saved" });
+    } else {
+      notify({ type: "saveStatus", status: "error", message: result.message });
+    }
+    return result;
   }
 
   async function open(): Promise<EngineResult> {
@@ -71,9 +96,9 @@ export function createEngine(options: EngineOptions = {}) {
       notify({ type: "saveStatus", status: "unavailable" });
       return opened_({ restoredMs: null, warning: null });
     }
-    let store: KeyValueStore;
+    let opening: KeyValueStore;
     try {
-      store = await options.openStore();
+      opening = await options.openStore();
     } catch {
       const message = "このブラウザでは保存できません。閉じると内容は消えます";
       notify({ type: "saveStatus", status: "unavailable", message });
@@ -82,21 +107,17 @@ export function createEngine(options: EngineOptions = {}) {
     const started = performance.now();
     let restored: boolean;
     try {
-      restored = await restoreInto(wb, store);
+      restored = await restoreInto(wb, opening);
     } catch (e) {
       // 壊れたデータを上書きしないよう、保存もしない
       const reason = e instanceof RestoreError ? e.message : "保存されているデータを読めませんでした";
       const message = `${reason}。保存を止めています`;
+      unavailableReason = `${reason}。上書きして壊さないよう、保存を止めています`;
       notify({ type: "saveStatus", status: "unavailable", message });
       return opened_({ restoredMs: null, warning: message });
     }
     const restoredMs = restored ? performance.now() - started : null;
-    saver = new AutoSaver(wb, store, (status, message) =>
-      notify(message === undefined ? { type: "saveStatus", status } : { type: "saveStatus", status, message }),
-      options.autosaveDelayMs,
-    );
-    wb.onChange = () => saver?.schedule();
-    notify({ type: "saveStatus", status: "saved" });
+    store = opening;
     return opened_({ restoredMs, warning: null });
   }
 
@@ -203,9 +224,15 @@ export function createEngine(options: EngineOptions = {}) {
 
       case "renameTable":
         return tryEdit(() => wb.renameTable(request.tableId, request.name));
+      case "duplicateTable": {
+        const tableId = wb.duplicateTable(request.tableId);
+        return { tableId, workbook: wb.info() };
+      }
       case "deleteTable":
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
+      case "save":
+        return save();
       case "undo": {
         const label = wb.undo();
         return { workbook: wb.info(), label };
@@ -234,7 +261,5 @@ export function createEngine(options: EngineOptions = {}) {
         return { id: request.id, kind: "error", error: message };
       }
     },
-    /** 保存を待つ（テスト用） */
-    flush: () => saver?.flush() ?? Promise.resolve(),
   };
 }

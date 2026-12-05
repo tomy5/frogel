@@ -147,15 +147,22 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
 
   // 読み込んだ直後の保存（全体を書く）
   const saveStarted = Date.now();
+  await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
   const firstSaveSeconds = (Date.now() - saveStarted) / 1000;
 
   const normal = await measureScroll(page, 120, 3000); // ホイールを普通に回す（毎秒約250行）
   const fast = await measureScroll(page, 2000, 3000); // 大きく速く回す（毎秒約4,300行）
+  // 一番縮小したとき（見えるセルが4倍になり、描く量が一番多い）
+  await page.getByRole("slider", { name: "表示倍率" }).fill("50");
+  const zoomedOut = await measureScroll(page, 2000, 3000);
+  await page.getByTestId("zoom-value").click();
+  await expect(page.getByTestId("zoom-value")).toHaveText("100%");
   const jumps = await measureJumps(page, 20);
 
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
+  await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 60_000 });
 
   // 開き直して復元（起動したときは空の表を出す。そのあと 100万行の表に切り替えて描けるまで）
@@ -187,6 +194,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     firstSaveSeconds,
     scrollNormal: normal,
     scrollFast: fast,
+    /** 50% に縮小して速く回す */
+    scrollZoomedOut: zoomedOut,
     jumps,
     edits,
     restoreSeconds,
@@ -205,6 +214,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   // rAF の間隔の誤差を見込み、平均 58fps 以上を 60fps 相当とみなす
   expect.soft(normal.fps, "普通のスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(fast.fps, "速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
+  expect.soft(zoomedOut.fps, "50%に縮小したときの速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(edits.maxMs, "1セルの編集から再描画まで（ミリ秒、最大）").toBeLessThan(EDIT_TARGET_MS);
   expect.soft(restoreSeconds, "起動時の復元（秒）").toBeLessThan(RESTORE_TARGET_SECONDS);
 });

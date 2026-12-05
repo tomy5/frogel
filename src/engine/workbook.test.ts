@@ -384,3 +384,30 @@ describe("使っていない空のテーブル", () => {
     expect(wb.untouchedBlankId()).toBeNull();
   });
 });
+
+describe("テーブルのコピー", () => {
+  it("値・型・選択肢・固定列を写し、元のすぐ下に置く。元に戻すと消える", () => {
+    const other = wb.createTable();
+    wb.setFrozen("t1", 1);
+    wb.deleteRows("t1", 0, 1);
+    const id = wb.duplicateTable("t1");
+    expect(wb.info().tables.map((t) => t.name)).toEqual(["売上", "売上のコピー", "テーブル1"]);
+    const copy = wb.tableInfo(id);
+    expect(copy.columns).toEqual(wb.tableInfo("t1").columns);
+    expect(copy.frozenColumns).toBe(1);
+    // 消した行は写さない
+    expect(wb.table(id).readRows(0, 10)).toEqual(wb.table("t1").readRows(0, 10));
+    expect(wb.table(id).slotCount).toBe(2);
+    expect(wb.info().undoLabel).toBe("テーブルのコピー");
+
+    // コピーを書き換えても元は変わらない
+    wb.setCell(id, 0, "c1", "メロン");
+    expect(cells(wb)[0]).toEqual(["みかん", "ぶどう"]);
+    expect(wb.tableInfo(wb.duplicateTable("t1")).name).toBe("売上のコピー (2)");
+
+    wb.undo();
+    wb.undo();
+    wb.undo();
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", other]);
+  });
+});

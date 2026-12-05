@@ -3,7 +3,6 @@ import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/s
 import { CHUNK_ROWS, createColumn, TextColumn } from "../store/column";
 import { Table } from "../store/table";
 import { Workbook } from "../workbook";
-import { AutoSaver } from "./autosave";
 import { MemoryStore, hasUnsaved, restoreInto, takeSaveBatch, type KeyValueStore } from "./snapshot";
 
 const ctx = () => ({ currentYear: 2026 });
@@ -122,26 +121,3 @@ describe("保存と復元", () => {
   });
 });
 
-describe("AutoSaver", () => {
-  it("保存の状態を知らせ、失敗したら理由を伝えて、次の保存でやり直す", async () => {
-    const wb = new Workbook(ctx);
-    wb.addTable(bigTable(10));
-    const memory = new MemoryStore();
-    let fail = true;
-    const store: KeyValueStore = {
-      get: (keys) => memory.get(keys),
-      write: async (d, p) => {
-        if (fail) throw new Error("ディスクの書き込みエラー");
-        await memory.write(d, p);
-      },
-    };
-    const statuses: string[] = [];
-    const saver = new AutoSaver(wb, store, (s, m) => statuses.push(m ? `${s}:${m}` : s), 0);
-    await saver.flush();
-    expect(statuses).toEqual(["error:保存できませんでした：ディスクの書き込みエラー"]);
-    fail = false;
-    await saver.flush();
-    expect(statuses.at(-1)).toBe("saved");
-    expect(memory.data.has("manifest")).toBe(true);
-  });
-});

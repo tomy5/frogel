@@ -114,19 +114,40 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
 });
 
-test("編集は自動で保存され、開き直しても残る", async ({ page }) => {
-  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+test("自動では保存せず、「保存」を押すと保存され、開き直しても残る", async ({ page }) => {
+  const status = page.getByTestId("save-status");
+  // CSV を読み込んだだけでは保存しない
+  await expect(status).toHaveText("保存していない変更があります");
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
-  await expect(page.getByTestId("save-status")).toHaveText("保存中…");
-  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(status).toHaveText("保存済み");
 
-  await page.reload();
+  // 保存したあとの変更は、⌘S（Ctrl+S）でも保存できる。入力中のセルも確定してから保存する
+  await clickCell(page, 1, 1, W);
+  await page.keyboard.type("札幌");
+  await expect(status).toHaveText("保存済み");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status).toHaveText("保存済み");
+  await expect.poll(() => cellText(page, 1, 1)).toBe("札幌");
+
+  // 保存しなかった変更は、開き直すと消える（閉じる前にブラウザが確かめる）
+  await clickCell(page, 2, 1, W);
+  await page.keyboard.type("那覇");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("保存していない変更があります");
+  const dialog = page.waitForEvent("dialog");
+  const reloaded = page.reload();
+  expect((await dialog).type()).toBe("beforeunload");
+  await (await dialog).accept();
+  await reloaded;
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   await expect(page.getByTestId("restore-time")).toBeVisible();
   await page.getByRole("button", { name: /sales-small\s*5行/ }).click();
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
+  expect(await cellText(page, 1, 1)).toBe("札幌");
+  expect(await cellText(page, 2, 1)).toBe("東京");
   expect(await cellText(page, 0, 3)).toBe("9,600");
 });

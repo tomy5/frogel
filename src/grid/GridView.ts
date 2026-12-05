@@ -46,6 +46,14 @@ const GHOST_META: ColumnMeta = {
   autoType: true,
 };
 
+/** 表示倍率の範囲 */
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 2;
+
+export function clampZoom(zoom: number): number {
+  return Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) * 100) / 100;
+}
+
 /** 右クリックで出すメニューの種類（どこを押したか） */
 export type ContextMenuKind = "cell" | "row" | "column";
 
@@ -74,6 +82,8 @@ export interface GridActions {
   headerClicked?(col: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
+  /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
+  zoomChanged?(zoom: number): void;
 }
 
 type Drag =
@@ -106,6 +116,10 @@ export class GridView {
   private readonly cache: RowCache;
   private readonly editor: CellEditor;
   private readonly resizeObserver: ResizeObserver;
+  /** 入力欄などを置く層。表示倍率に合わせて拡大・縮小する（中の位置は倍率 1 のときの座標で決める） */
+  private readonly overlay: HTMLDivElement;
+  /** 表示倍率。width・height や位置の計算はすべて倍率 1 のときの単位で行い、描くときに拡大する */
+  private zoom = 1;
   private table: TableInfo | null = null;
   /** 空の行・列を含めた行数・列数 */
   private rows = 0;
@@ -142,7 +156,10 @@ export class GridView {
     if (!ctx) throw new Error("Canvas を使えないため、表を表示できません");
     this.ctx = ctx;
     this.cache = new RowCache(noRows, () => this.invalidate());
-    this.editor = new CellEditor(container, this.editorHost);
+    this.overlay = document.createElement("div");
+    this.overlay.className = "grid-overlay";
+    container.appendChild(this.overlay);
+    this.editor = new CellEditor(this.overlay, this.editorHost);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -245,6 +262,27 @@ export class GridView {
     return this.cache.getCell(row, col);
   }
 
+  get zoomLevel(): number {
+    return this.zoom;
+  }
+
+  /** 表示倍率を変える（ZOOM_MIN〜ZOOM_MAX）。スクロール位置（左上の行・列）は保つ */
+  setZoom(zoom: number): void {
+    const next = clampZoom(zoom);
+    if (next === this.zoom) return;
+    this.zoom = next;
+    this.overlay.style.transform = next === 1 ? "" : `scale(${next})`;
+    this.overlay.style.width = `${100 / next}%`;
+    this.overlay.style.height = `${100 / next}%`;
+    this.resize();
+    this.actions.zoomChanged?.(next);
+  }
+
+  /** 入力中のセルがあれば確定する。型に合わず確定できなければ false（入力欄に理由が出る） */
+  commitEdit(): Promise<boolean> {
+    return this.editor.commit("none");
+  }
+
   /** キーボードの入力先にフォーカスを移す */
   focus(): void {
     this.editor.focus();
@@ -255,6 +293,7 @@ export class GridView {
     this.resizeObserver.disconnect();
     this.editor.destroy();
     this.canvas.remove();
+    this.overlay.remove();
     this.frameListeners.clear();
   }
 
@@ -351,11 +390,14 @@ export class GridView {
   private resize(): void {
     const rect = this.container.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    this.width = Math.max(0, Math.floor(rect.width));
-    this.height = Math.max(0, Math.floor(rect.height));
-    this.canvas.width = Math.floor(this.width * dpr);
-    this.canvas.height = Math.floor(this.height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cssWidth = Math.max(0, Math.floor(rect.width));
+    const cssHeight = Math.max(0, Math.floor(rect.height));
+    // 表示倍率の分だけ、倍率 1 の単位での広さを変える
+    this.width = cssWidth / this.zoom;
+    this.height = cssHeight / this.zoom;
+    this.canvas.width = Math.floor(cssWidth * dpr);
+    this.canvas.height = Math.floor(cssHeight * dpr);
+    this.ctx.setTransform(dpr * this.zoom, 0, 0, dpr * this.zoom, 0, 0);
     // 大きくなった分だけスクロール位置を戻す
     this.scrollTo(this.scrollX, this.scrollY);
     this.invalidate(true);
@@ -853,12 +895,18 @@ export class GridView {
   private readonly onWheel = (event: WheelEvent): void => {
     if (!this.table) return;
     event.preventDefault();
+    // Ctrl+ホイール（トラックパッドのピンチも同じ）で拡大・縮小
+    if (event.ctrlKey) {
+      this.setZoom(this.zoom * Math.exp(-event.deltaY * 0.002));
+      return;
+    }
     const unit =
       event.deltaMode === WheelEvent.DOM_DELTA_LINE
         ? theme.rowHeight
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
           ? this.bodyHeight()
-          : 1;
+          : // ピクセル単位なら画面上の移動量に合わせる（拡大しているときは、表の上では少なく動く）
+            1 / this.zoom;
     let dx = event.deltaX * unit;
     let dy = event.deltaY * unit;
     if (event.shiftKey && dx === 0) {
@@ -976,8 +1024,8 @@ export class GridView {
   private openMenuAtActive(): void {
     const rect = this.cellRect(this.sel.anchor.row, this.sel.anchor.col);
     const box = this.canvas.getBoundingClientRect();
-    const x = box.left + (rect ? rect.x + rect.w / 2 : this.rowNumberWidth);
-    const y = box.top + (rect ? rect.y + rect.h : theme.headerHeight);
+    const x = box.left + (rect ? rect.x + rect.w / 2 : this.rowNumberWidth) * this.zoom;
+    const y = box.top + (rect ? rect.y + rect.h : theme.headerHeight) * this.zoom;
     this.actions.contextMenu?.("cell", x, y);
   }
 
@@ -1226,7 +1274,7 @@ export class GridView {
 
   private localPoint(event: PointerEvent | MouseEvent): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return { x: (event.clientX - rect.left) / this.zoom, y: (event.clientY - rect.top) / this.zoom };
   }
 }
 

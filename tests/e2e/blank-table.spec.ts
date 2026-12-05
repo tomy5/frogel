@@ -137,6 +137,7 @@ test("CSV を読み込むと使っていない空の表を置き換え、開き�
   const list = page.getByRole("navigation", { name: "テーブル" }).getByRole("button");
   await importCsv(page, SMALL_CSV);
   await expect(list).toHaveText([/sales-small/]);
+  await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
 
   await page.reload();
@@ -144,9 +145,66 @@ test("CSV を読み込むと使っていない空の表を置き換え、開き�
   await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル1");
   await expect(list).toHaveText([/sales-small/, /テーブル1/]);
 
-  // 空の表は開き直しても増えない
+  // 起動したときの空の表は変更に数えない。空の表は開き直しても増えない
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
   await page.reload();
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   await expect(list).toHaveText([/sales-small/, /テーブル1/]);
+});
+
+test("左の一覧でテーブルを右クリックして削除する", async ({ page }) => {
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+  const list = page.getByRole("navigation", { name: "テーブル" });
+
+  // 開いていないテーブルも消せる。消したあとも、開いているテーブルはそのまま
+  await list.getByRole("button", { name: /テーブル1/ }).click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "テーブルを削除" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("テーブル「テーブル1」を削除しますか？");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(list.getByRole("button")).toHaveText([/テーブル2/]);
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("テーブル2");
+
+  // キーボード（Shift+F10）でも開け、Esc で閉じる
+  await list.getByRole("button", { name: /テーブル2/ }).focus();
+  await page.keyboard.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "テーブルのメニュー" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(list.getByRole("button")).toHaveText([/テーブル1/, /テーブル2/]);
+});
+
+test("左の一覧の右クリックで、名前を変え、テーブルをコピーする", async ({ page }) => {
+  await importCsv(page, SMALL_CSV);
+  const list = page.getByRole("navigation", { name: "テーブル" });
+  const menuItem = (name: string) => page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name });
+
+  // 名前を変更：その場の入力欄で変え、Enter で確定
+  await list.getByRole("button", { name: /sales-small/ }).click({ button: "right" });
+  await menuItem("名前を変更").click();
+  const input = list.getByRole("textbox", { name: "テーブル名の変更" });
+  await expect(input).toBeFocused();
+  await input.fill("12月の売上");
+  await input.press("Enter");
+  await expect(list.getByRole("button")).toHaveText([/12月の売上\s*5行/]);
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("12月の売上");
+
+  // Esc なら変えない
+  await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
+  await menuItem("名前を変更").click();
+  await input.fill("取り消す名前");
+  await input.press("Escape");
+  await expect(list.getByRole("button")).toHaveText([/12月の売上/]);
+
+  // コピー：すぐ下に足され、コピーが開く。値も写っている
+  await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
+  await menuItem("テーブルをコピー").click();
+  await expect(list.getByRole("button")).toHaveText([/^12月の売上\s*5行/, /12月の売上のコピー\s*5行/]);
+  await expect(page.getByRole("textbox", { name: "テーブル名" })).toHaveValue("12月の売上のコピー");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
+  await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /テーブルのコピー/);
 });

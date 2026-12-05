@@ -202,6 +202,34 @@ export class Workbook {
     return table.id;
   }
 
+  /**
+   * テーブルをコピーして、元のすぐ下に置く。行は今の表示順のまま詰めて写す（消した行は写さない）。
+   * 名前は「元の名前のコピー」。コピーしたテーブルの id を返す
+   */
+  duplicateTable(tableId: string): string {
+    const source = this.table(tableId);
+    const copy = new Table(this.newTableId(), this.uniqueTableName(`${source.name}のコピー`));
+    for (const { meta, data } of source.columns) {
+      const values = createColumn(meta.type);
+      for (let r = 0; r < source.rowCount; r++) values.push(data.value(source.slot(r)));
+      copy.columns.push({ meta: structuredClone(meta), data: values });
+    }
+    copy.nextColumnId = source.nextColumnId;
+    copy.frozenColumns = source.frozenColumns;
+    copy.resetOrder(source.rowCount);
+    const add = () => {
+      this.tables.splice(this.tables.indexOf(source) + 1, 0, copy);
+      this.markTableDirty(copy);
+    };
+    const remove = () => {
+      this.tables = this.tables.filter((t) => t !== copy);
+      this.pendingDeletes.push(`${copy.id}/`);
+    };
+    add();
+    this.commit({ label: "テーブルのコピー", undo: remove, redo: add });
+    return copy.id;
+  }
+
   renameTable(tableId: string, name: string): void {
     const table = this.table(tableId);
     const next = name.trim();

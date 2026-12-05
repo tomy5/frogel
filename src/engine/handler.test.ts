@@ -112,21 +112,32 @@ describe("保存", () => {
     expect(events).toEqual([{ type: "saveStatus", status: "unavailable" }]);
   });
 
-  it("編集を自動で保存し、開き直すと元に戻る", async () => {
+  it("編集は自動では保存せず、「保存」で書く。開き直すと保存したところまで戻る", async () => {
     const store = new MemoryStore();
     const events: EngineEvent[] = [];
-    const first = setup({ openStore: async () => store, onEvent: (e) => events.push(e), autosaveDelayMs: 0 });
+    const first = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
     const firstOpen = await first.send({ type: "open" });
     expect(firstOpen.restoredMs).toBeNull();
     // 何もなければ、空のテーブルを1つ用意する
     expect(firstOpen.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["テーブル1", 1]]);
     expect(firstOpen.activeTableId).toBe(firstOpen.workbook.tables[0]!.id);
+    // 起動したときの空の表は、保存していない変更に数えない
+    expect(events).toEqual([{ type: "saveStatus", status: "saved" }]);
     const { result: imported } = await importSales(first.send);
     if (imported.status !== "done") throw new Error("読み込めていない");
     const tableId = imported.tableId;
     await first.send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "名古屋" });
-    await first.engine.flush();
-    expect(events.at(-1)).toEqual({ type: "saveStatus", status: "saved" });
+    // 変更しても、知らせは「未保存」の1回だけ。保存先にはまだ書かない
+    expect(events.slice(1)).toEqual([{ type: "saveStatus", status: "unsaved" }]);
+    expect(store.data.size).toBe(0);
+    expect(await first.send({ type: "save" })).toEqual({ ok: true });
+    expect(events.slice(2)).toEqual([
+      { type: "saveStatus", status: "saving" },
+      { type: "saveStatus", status: "saved" },
+    ]);
+    // 保存したあとの変更は、開き直すと消える
+    await first.send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
+    expect(events.at(-1)).toEqual({ type: "saveStatus", status: "unsaved" });
 
     const second = setup({ openStore: async () => store });
     const opened = await second.send({ type: "open" });
@@ -149,7 +160,7 @@ describe("保存", () => {
     expect(result.status === "done" && result.tableId).toBe("t4");
     // 使っていない空の表は、開き直しても増えない
     const third = setup({ openStore: async () => store });
-    await second.engine.flush();
+    await second.send({ type: "save" });
     const reopened = await third.send({ type: "open" });
     expect(reopened.workbook.tables.filter((t) => t.name.startsWith("テーブル"))).toHaveLength(1);
   });
@@ -171,5 +182,9 @@ describe("保存", () => {
     const opened = await send({ type: "open" });
     expect(opened.warning).toContain("保存を止めています");
     expect(events.at(-1)?.status).toBe("unavailable");
+    expect(await send({ type: "save" })).toEqual({
+      ok: false,
+      message: "保存されているデータの形式が、このバージョンでは読めません。上書きして壊さないよう、保存を止めています",
+    });
   });
 });
