@@ -1,0 +1,9 @@
+{
+  "//": "src/engine は Web Worker で動く。DOM の型を含めないことで、DOM への依存を型チェックで検出する",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "types": []
+  },
+  "include": ["src/engine", "src/shared"]
+}

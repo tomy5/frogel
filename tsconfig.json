@@ -1,0 +1,9 @@
+{
+  "//": "エディタ用。型チェックは npm run typecheck で用途別の設定ごとに行う",
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.worker.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
