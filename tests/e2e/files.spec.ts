@@ -35,12 +35,12 @@ test("「ファイルに保存」で .sheetless をダウンロードし、「�
   const saved = await download.path();
 
   // 新しいブックにしてから、保存したファイルを開く
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openFromFile(page, { name: "12月の売上.sheetless", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる。ブラウザの中にはまだ保存していない
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+  await expect(page.getByTestId("save-status")).toBeEmpty();
   await expect(activeTable(page)).toHaveText("sales-small");
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
@@ -72,7 +72,7 @@ test("「ファイルに保存」で CSV を選ぶと、開いているテーブ
   expect(text).toContain("9600");
   expect(text).not.toContain("9,600");
   // 保存したのはファイルだけで、ブラウザの中の保存の状態は変わらない
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+  await expect(page.getByTestId("save-status")).toBeEmpty();
 
   // 書き出した CSV を開き直すと、同じ表になる
   await openFromFile(page, { name: "戻し.csv", mimeType: "text/csv", buffer: bytes });
@@ -103,8 +103,8 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
-  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small\s*5行/]);
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
+  await expect(page.getByTestId("save-status")).toBeEmpty();
 
   // 保存したブックは「開く」の一覧に残っている
   await page.getByRole("button", { name: "開く", exact: true }).click();

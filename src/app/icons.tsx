@@ -61,6 +61,16 @@ export const SaveIcon = (p: Props) => (
   </Icon>
 );
 
+/** 名前を付けて保存：フロッピーディスクと鉛筆 */
+export const SaveAsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v3" />
+    <path d="M7 3v5h8V3" />
+    <path d="M7 21v-7h5" />
+    <path d="M19.5 13.5l2 2L16 21h-2v-2z" />
+  </Icon>
+);
+
 /** 元に戻す：左へ戻る矢印 */
 export const UndoIcon = (p: Props) => (
   <Icon {...p}>
@@ -136,5 +146,13 @@ export const TrashIcon = (p: Props) => (
     <path d="M10 3h4" />
     <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
     <path d="M10 11v6M14 11v6" />
+  </Icon>
+);
+
+/** 操作を探す：虫めがね */
+export const SearchIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="11" cy="11" r="6" />
+    <path d="M20 20l-4.5-4.5" />
   </Icon>
 );

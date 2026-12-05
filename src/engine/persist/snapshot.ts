@@ -89,6 +89,26 @@ export function manifestOf(wb: Workbook): Manifest {
 }
 
 /**
+ * すべてを保存していないことにする（名前を付けて別の場所へ保存するとき。そこにはまだ何もないので、全部を書く）。
+ * 前の保存場所あての消す予定（pendingDeletes）は外す。戻す関数を返す（保存に失敗したときに、消す予定を元に戻す）
+ */
+export function markAllUnsaved(wb: Workbook): () => void {
+  const deletes = wb.pendingDeletes;
+  wb.pendingDeletes = [];
+  wb.metaDirty = true;
+  for (const t of wb.tables) {
+    t.orderDirty = true;
+    for (const { data } of t.columns) {
+      data.markAllDirty();
+      if (data instanceof TextColumn) data.dictDirty = true;
+    }
+  }
+  return () => {
+    wb.pendingDeletes = [...deletes, ...wb.pendingDeletes];
+  };
+}
+
+/**
  * 保存していない変更を取り出し、印を消す。値は写しを取るので、このあと編集が続いても保存の中身は変わらない。
  * 変更がなければ null。
  */

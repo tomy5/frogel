@@ -122,16 +122,78 @@ body,
   font-weight: 700;
 }
 
-/* 開いているブックの名前 */
+/* ブック名。押すとその場で名前を変えられる（枠は当てたときだけ出す） */
 .book-title {
   min-width: 0;
+  height: 28px;
+  max-width: 40vw;
   overflow: hidden;
-  padding-left: 12px;
-  border-left: 1px solid #d0d7de;
+  margin-left: -4px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
   color: #1f2328;
+  font: inherit;
   font-size: 14px;
+  line-height: 20px;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: text;
+}
+
+.book-title:hover:not(:disabled) {
+  border-color: #d0d7de;
+}
+
+.book-title:disabled {
+  cursor: default;
+}
+
+.book-title-edit {
+  position: relative;
+  display: inline-flex;
+  margin-left: -4px;
+}
+
+/* .book-title と同じ高さ・余白にする（変えるときに上の帯が動かないように） */
+.book-title-input {
+  /* 打った名前の長さに合わせる（右の保存の状態がなるべく動かないように）。使えないブラウザでは入力欄の決まった幅 */
+  field-sizing: content;
+  min-width: 3em;
+  max-width: 40vw;
+  height: 28px;
+  margin: 0;
+  padding: 3px 8px;
+  line-height: 20px;
+  border: 1px solid #1d4ed8;
+  border-radius: 6px;
+  color: #1f2328;
+  font: inherit;
+  font-size: 14px;
+  outline: 2px solid rgba(29, 78, 216, 0.2);
+}
+
+.book-title-input[aria-invalid="true"] {
+  border-color: #cf222e;
+  outline-color: rgba(207, 34, 46, 0.2);
+}
+
+/* 使えない名前の理由。入力欄のすぐ下に出す */
+.book-title-error {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 420px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #cf222e;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .workspace {
@@ -162,12 +224,15 @@ body,
   color: #57606a;
 }
 
+/* 名前を変える入力欄（.table-item-input）と高さ・文字の位置を揃える。変えるときに一覧が動かないように */
 .table-item {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  height: 36px;
   padding: 8px;
+  line-height: 20px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -190,13 +255,6 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.table-rows {
-  flex: none;
-  font-weight: 400;
-  color: #57606a;
-  font-variant-numeric: tabular-nums;
 }
 
 .btn {
@@ -370,9 +428,13 @@ input:focus-visible {
 
 /* ---- 保存の状態 ---- */
 
+/* ブック名のすぐ右に置く */
 .save-status {
+  flex: none;
+  margin-left: -8px;
   font-size: 12px;
   color: #57606a;
+  white-space: nowrap;
 }
 
 .save-status.error,
@@ -727,9 +789,14 @@ input:focus-visible {
 }
 
 /* 左の一覧で名前を変える入力欄（.table-item と同じ大きさ） */
+/* 枠線の 1px のぶん内側の余白を減らし、.table-item と同じ大きさ・文字の位置にする */
 .table-item-input {
+  display: block;
   width: 100%;
-  padding: 6px 7px;
+  height: 36px;
+  margin: 0;
+  padding: 7px;
+  line-height: 20px;
   border: 1px solid #1d4ed8;
   border-radius: 6px;
   font: inherit;
@@ -953,4 +1020,130 @@ input:focus-visible {
   border: 1px solid #1d4ed8;
   border-radius: 6px;
   font: inherit;
+}
+
+/* ---- 操作を探す（コマンドパレット、⌘K / Ctrl+K） ---- */
+
+/* 上の帯の「操作を探す」ボタン。検索欄のように見せ、ショートカットキーを右に出す */
+.palette-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #f6f8fa;
+  color: #57606a;
+  font: inherit;
+  cursor: pointer;
+}
+
+.palette-button:hover {
+  background: #eaeef2;
+}
+
+.palette-button kbd,
+.palette-shortcut {
+  padding: 1px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #57606a;
+  font: inherit;
+  font-size: 11px;
+}
+
+/* 画面の真ん中ではなく上寄りに出す（打った結果が下へ伸びるので） */
+.palette-backdrop {
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+
+.modal.palette {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow: hidden;
+}
+
+.palette-input {
+  flex: none;
+  margin: 12px;
+  padding: 8px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.palette-input:focus {
+  outline: 2px solid #0969da;
+  outline-offset: -1px;
+}
+
+.palette-list {
+  flex: 1;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.palette-item.active {
+  background: #ddf4ff;
+}
+
+.palette-item.disabled {
+  color: #8c959f;
+}
+
+.palette-group {
+  flex: none;
+  width: 4em;
+  color: #656d76;
+  font-size: 12px;
+}
+
+.palette-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  padding: 12px 8px;
+  color: #656d76;
+}
+
+.palette-hint {
+  flex: none;
+  margin: 0;
+  padding: 8px 20px;
+  border-top: 1px solid #d8dee4;
+  color: #656d76;
+  font-size: 12px;
+}
+
+/* 読み上げにだけ使う見出し */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.table-item-input.active {
+  font-weight: 600;
 }

@@ -19,7 +19,7 @@ const unsavedDialog = (page: Page) => page.getByRole("dialog", { name: "保存�
 
 test("開くといつも新しいブック。初めての保存で名前を聞き、同じ名前は使えない", async ({ page }) => {
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+  await expect(page.getByTestId("save-status")).toBeEmpty();
   await expect(page).toHaveTitle("ブック1 - Sheetless");
 
   // 名前の初めの値は「ブック1」
@@ -33,7 +33,7 @@ test("開くといつも新しいブック。初めての保存で名前を聞�
   await expect(page.getByTestId("book-name")).toHaveText("家計簿");
 
   // 新しいブックを、すでにある名前で保存しようとすると、理由を出して名前を聞き直す
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
   await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("家計簿");
@@ -98,7 +98,7 @@ test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", a
 test("保存していない変更があるとき、別のブックを開く前と新しいブックにする前に聞く", async ({ page }) => {
   await typeValue(page, "1");
   await saveBook(page, "A");
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   // 切り替えが終わるまで待つ（切り替え中の入力は受け付けない）
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await typeValue(page, "2");
@@ -130,7 +130,7 @@ test("保存していない変更があるとき、別のブックを開く前�
   await clickCell(page, 0, 0, W);
   await page.keyboard.type("4");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   await dialog.getByRole("button", { name: "保存しない" }).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
@@ -141,7 +141,7 @@ test("保存していない変更があるとき、別のブックを開く前�
 test("一覧の右クリックで、ブックの名前を変えたり削除したりする", async ({ page }) => {
   await typeValue(page, "1");
   await saveBook(page, "1月");
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   // 切り替えが終わるまで待つ（切り替え中の入力は受け付けない）
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await typeValue(page, "2");
@@ -189,7 +189,7 @@ test("一覧の右クリックで、ブックの名前を変えたり削除し�
 
 test("「開く」の一覧の右端のごみ箱で、確かめてからブックを削除する", async ({ page }) => {
   await saveBook(page, "1月");
-  await page.getByRole("button", { name: "新しいブック" }).click();
+  await page.getByRole("button", { name: "新規", exact: true }).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await saveBook(page, "2月");
   await page.getByRole("button", { name: "開く", exact: true }).click();
@@ -213,4 +213,73 @@ test("「開く」の一覧の右端のごみ箱で、確かめてからブッ�
   await expect(list.getByRole("button", { name: /^2月/ })).toBeVisible();
   // 一覧は閉じず、そのまま使える
   await expect(dialog).toBeVisible();
+});
+
+test("上の帯のブック名を押して、ブックの名前を変える", async ({ page }) => {
+  const bookName = page.getByTestId("book-name");
+  await expect(bookName).toHaveText("ブック1");
+
+  // 保存前のブック：変えた名前が、初めて保存するときの名前になる
+  await bookName.click();
+  const input = page.getByRole("textbox", { name: "ブック名の変更" });
+  await expect(input).toBeFocused();
+  await input.fill("12月の売上");
+  await input.press("Enter");
+  await expect(bookName).toHaveText("12月の売上");
+  await expect(page).toHaveTitle("12月の売上 - Sheetless");
+  await page.getByRole("banner").getByRole("button", { name: "保存", exact: true }).click();
+  const saveDialog = page.getByRole("dialog", { name: "ブックを保存" });
+  await expect(saveDialog.getByRole("textbox", { name: "ブックの名前" })).toHaveValue("12月の売上");
+  await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+
+  // 保存したブック：一覧の名前も変わる
+  await bookName.click();
+  await input.fill("2026年12月の売上");
+  await input.press("Enter");
+  await expect(bookName).toHaveText("2026年12月の売上");
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "ブックを開く" })).toContainText("2026年12月の売上");
+  await page.keyboard.press("Escape");
+
+  // 使えない名前は理由を出して入力を続け、Esc で元の名前に戻す
+  await bookName.click();
+  await input.fill(" ");
+  await input.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "ブックの名前を入力してください" })).toBeVisible();
+  await expect(input).toBeFocused();
+  await input.press("Escape");
+  await expect(bookName).toHaveText("2026年12月の売上");
+});
+
+test("「名前を付けて保存」で、保存してあるブックを別の名前の新しいブックとして保存する。元のブックはそのまま", async ({ page }) => {
+  await typeValue(page, "100");
+  await saveBook(page, "元のブック");
+  await typeValue(page, "200");
+
+  // ⇧⌘S（Ctrl+Shift+S）でも開ける
+  await page.keyboard.press("ControlOrMeta+Shift+KeyS");
+  const dialog = page.getByRole("dialog", { name: "名前を付けて保存" });
+  const name = dialog.getByRole("textbox", { name: "ブックの名前" });
+  await expect(name).toHaveValue("元のブック");
+  // 同じ名前は使えない
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("同じ名前のブックがすでにあります");
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByTestId("book-name")).toHaveText("元のブック");
+
+  // リボンのボタンから
+  await page.getByRole("banner").getByRole("button", { name: "名前を付けて保存" }).click();
+  await name.fill("新しいブック");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("book-name")).toHaveText("新しいブック");
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("200");
+
+  // 元のブックは前に保存したときのまま
+  await openBook(page, "元のブック");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("100");
+  await openBook(page, "新しいブック");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("200");
 });

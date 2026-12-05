@@ -5,10 +5,10 @@ test("「開く」で CSV を選ぶと、型を値から推測して、確かめ
   const errors = await openApp(page);
   await importCsv(page, SMALL_CSV);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small\s*5行/]);
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
   await expect(page.getByTestId("notice")).toHaveText(
-    "「sales-small.csv」を開きました。列の型は値から決めています（違っていれば、列の見出しを押して「列の設定」で直せます）",
+    "「sales-small.csv」を開きました",
   );
   // 推測した型は見出しに出る（日付・テキスト・テキスト・数値）
   await expect.poll(() => cellText(page, 0, 0)).toBe("2026/12/01");
@@ -34,7 +34,7 @@ test("CSV をドラッグ＆ドロップすると、そのファイルを新し�
   await importCsv(page, SMALL_CSV);
   await dropFile(page, csv("顧客.csv", "顧客,地域\nA社,東京\nB社,大阪\n"));
   await expect(page.getByTestId("book-name")).toHaveText("顧客");
-  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/顧客\s*2行/]);
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/顧客$/]);
   await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
 });
 

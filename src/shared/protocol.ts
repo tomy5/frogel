@@ -133,11 +133,13 @@ export type EngineRequestBody =
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
   /** name は新しいブックを初めて保存するときの名前 */
-  | { type: "save"; name?: string }
+  /** asNew：名前を付けて保存（保存してあるブックでも、name の名前で新しいブックとして保存し、以後はそちらを開いている） */
+  | { type: "save"; name?: string; asNew?: boolean }
   | { type: "newBook" }
   | { type: "listBooks" }
   | { type: "openBook"; bookId: string }
-  | { type: "renameBook"; bookId: string; name: string }
+  /** bookId が null なら、開いている保存前のブック（名前は保存するときに使う） */
+  | { type: "renameBook"; bookId: string | null; name: string }
   | { type: "deleteBook"; bookId: string }
   /** 今のブックを専用ファイル（.sheetless）の中身にする */
   | { type: "saveFile" }

@@ -170,6 +170,32 @@ describe("ブックと保存", () => {
     expect(await second.send({ type: "save", name: "12月の売上" })).toMatchObject({ ok: false, needName: true });
   });
 
+  it("名前を付けて保存すると、変更していないところも含めて別のブックとして保存し、元のブックは前の保存のまま", async () => {
+    const store = new MemoryStore();
+    const first = setup({ openStore: async () => store });
+    await first.send({ type: "open" });
+    const { tableId } = await importSales(first.send);
+    expect(await first.send({ type: "save", name: "元" })).toMatchObject({ ok: true, book: { id: "b1" } });
+    await first.send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
+    // 名前がなければ聞く。同じ名前は使えない
+    expect(await first.send({ type: "save", asNew: true })).toMatchObject({ ok: false, needName: true });
+    expect(await first.send({ type: "save", name: "元", asNew: true })).toMatchObject({ ok: false, needName: true });
+    expect(await first.send({ type: "save", name: "写し", asNew: true })).toEqual({ ok: true, book: { id: "b2", name: "写し" } });
+    // 以後の「保存」は写しへ上書きする
+    await first.send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "仙台" });
+    expect(await first.send({ type: "save" })).toEqual({ ok: true, book: { id: "b2", name: "写し" } });
+
+    const second = setup({ openStore: async () => store });
+    await second.send({ type: "open" });
+    const rows = async (bookId: string) => {
+      const opened = await second.send({ type: "openBook", bookId });
+      if (!opened.ok) throw new Error(opened.message);
+      return second.send({ type: "getRows", tableId, start: 0, count: 2 });
+    };
+    expect(await rows("b1")).toEqual({ start: 0, columns: [["東京", "大阪"], ["1,200", "300"]] });
+    expect(await rows("b2")).toEqual({ start: 0, columns: [["札幌", "仙台"], ["1,200", "300"]] });
+  });
+
   it("ブックの名前を変え、開いていないブックは消せる", async () => {
     const store = new MemoryStore();
     const { send } = setup({ openStore: async () => store });
@@ -186,6 +212,20 @@ describe("ブックと保存", () => {
     const deleted = await send({ type: "deleteBook", bookId: "b1" });
     expect(deleted).toMatchObject({ ok: true, books: [{ id: "b2", name: "C" }] });
     expect([...store.data.keys()].filter((k) => k.startsWith("b1/"))).toEqual([]);
+  });
+
+  it("保存前のブックの名前も変えられ、その名前が保存のときの名前になる", async () => {
+    const store = new MemoryStore();
+    const { send } = setup({ openStore: async () => store });
+    await send({ type: "open" });
+    await send({ type: "save", name: "A" });
+    await send({ type: "newBook" });
+    expect(await send({ type: "renameBook", bookId: null, name: "A" })).toMatchObject({ ok: false });
+    expect(await send({ type: "renameBook", bookId: null, name: " " })).toMatchObject({ ok: false });
+    expect(await send({ type: "renameBook", bookId: null, name: " 12月 " })).toMatchObject({ ok: true, book: { id: null, name: "12月" } });
+    // 保存したブックを開いているときは、null では変えない
+    await send({ type: "save", name: "12月" });
+    expect(await send({ type: "renameBook", bookId: null, name: "C" })).toMatchObject({ ok: false });
   });
 
   it("専用ファイルに書き出し、新しいブックとして開く。開いただけでは保存していない変更にしない", async () => {

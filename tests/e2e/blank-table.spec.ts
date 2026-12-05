@@ -196,7 +196,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(list).toHaveText([/テーブル1/]);
   // 起動したときの空の表は変更に数えない
-  await expect(page.getByTestId("save-status")).toHaveText("まだ保存していません");
+  await expect(page.getByTestId("save-status")).toBeEmpty();
 
   // 保存したブックには、置き換えた空の表は残っていない
   await openBook(page, "ブック1");
@@ -241,12 +241,12 @@ test("左の一覧の右クリックで、名前を変え、テーブルをコ�
   await expect(input).toBeFocused();
   await input.fill("12月の売上");
   await input.press("Enter");
-  await expect(list.getByRole("button")).toHaveText([/12月の売上\s*5行/]);
+  await expect(list.getByRole("button")).toHaveText([/12月の売上$/]);
   await expect(activeTable(page)).toHaveText("12月の売上");
 
-  // Esc なら変えない
-  await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
-  await menuItem("名前を変更").click();
+  // ダブルクリックでも変えられる。Esc なら変えない
+  await list.getByRole("button", { name: /12月の売上/ }).dblclick();
+  await expect(input).toBeFocused();
   await input.fill("取り消す名前");
   await input.press("Escape");
   await expect(list.getByRole("button")).toHaveText([/12月の売上/]);
@@ -254,8 +254,40 @@ test("左の一覧の右クリックで、名前を変え、テーブルをコ�
   // コピー：すぐ下に足され、コピーが開く。値も写っている
   await list.getByRole("button", { name: /12月の売上/ }).click({ button: "right" });
   await menuItem("テーブルをコピー").click();
-  await expect(list.getByRole("button")).toHaveText([/^12月の売上\s*5行/, /12月の売上のコピー\s*5行/]);
+  await expect(list.getByRole("button")).toHaveText([/^12月の売上$/, /12月の売上のコピー$/]);
   await expect(activeTable(page)).toHaveText("12月の売上のコピー");
   await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
   await expect(page.getByRole("button", { name: "元に戻す" })).toHaveAttribute("title", /テーブルのコピー/);
+});
+
+test("左の一覧にはテーブル名だけを出し、行数は出さない", async ({ page }) => {
+  await importCsv(page, SMALL_CSV);
+  await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText(["sales-small"]);
+});
+
+test("名前を変える入力欄に変わっても、テーブル名・ブック名・保存の状態の位置と大きさは変わらない", async ({ page }) => {
+  // 保存の状態は変更があると出る
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("1");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("save-status")).toHaveText("保存していない変更があります");
+
+  const list = page.getByRole("navigation", { name: "テーブル" });
+  const item = list.getByRole("button").first();
+  const plus = page.getByRole("button", { name: "新しいテーブル" });
+  const [itemBox, plusBox] = [await item.boundingBox(), await plus.boundingBox()];
+  await item.dblclick();
+  expect(await list.getByRole("textbox", { name: "テーブル名の変更" }).boundingBox()).toEqual(itemBox);
+  expect(await plus.boundingBox()).toEqual(plusBox);
+  await page.keyboard.press("Escape");
+
+  // 保存の状態はブック名のすぐ右にあり、名前を変え始めても動かない
+  const bookName = page.getByTestId("book-name");
+  const status = page.getByTestId("save-status");
+  const bookBox = (await bookName.boundingBox())!;
+  const statusBox = (await status.boundingBox())!;
+  expect(statusBox.x - (bookBox.x + bookBox.width)).toBeLessThan(16);
+  await bookName.click();
+  expect(await page.getByRole("textbox", { name: "ブック名の変更" }).boundingBox()).toEqual(bookBox);
+  expect(await status.boundingBox()).toEqual(statusBox);
 });
