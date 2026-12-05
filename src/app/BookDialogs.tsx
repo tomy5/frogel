@@ -12,12 +12,16 @@ const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   minute: "2-digit",
 });
 
-/** 新しいブックを初めて保存するときに、名前を聞く。onSave は使えない名前なら理由を返す */
+/** 新しいブックを初めて保存するときと「名前を付けて保存」で、名前を聞く。onSave は使えない名前なら理由を返す */
 export function SaveAsDialog({
+  title = "ブックを保存",
+  lead = "このブラウザの中に、名前を付けて保存します。あとで「開く」から開けます。",
   initialName,
   onSave,
   onCancel,
 }: {
+  title?: string;
+  lead?: string | undefined;
   initialName: string;
   onSave: (name: string) => Promise<string | null>;
   onCancel: () => void;
@@ -36,7 +40,7 @@ export function SaveAsDialog({
 
   return (
     <Modal
-      title="ブックを保存"
+      title={title}
       onClose={onCancel}
       footer={
         <>
@@ -50,7 +54,7 @@ export function SaveAsDialog({
       }
     >
       <form id="save-as-form" onSubmit={(e) => void submit(e)}>
-        <p className="modal-lead">このブラウザの中に、名前を付けて保存します。あとで「開く」から開けます。</p>
+        <p className="modal-lead">{lead}</p>
         <label className="field">
           <span>ブックの名前</span>
           <input

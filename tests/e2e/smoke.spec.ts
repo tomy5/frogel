@@ -34,7 +34,7 @@ test("ボタンは上のリボンに、まとまりごとに並ぶ", async ({ pa
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
   const groups: Record<string, string[]> = {
-    ブック: ["開く", "新しいブック", "保存", "ファイルに保存"],
+    ブック: ["開く", "新規", "保存", "名前を付けて保存", "ファイルに保存"],
     編集: ["元に戻す", "やり直す"],
     行: ["行を追加", "行を削除"],
     列: ["列を追加", "列の設定"],

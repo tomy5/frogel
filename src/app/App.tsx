@@ -11,7 +11,9 @@ import {
   OpenIcon,
   PlusIcon,
   RedoIcon,
+  SaveAsIcon,
   SaveIcon,
+  SearchIcon,
   UndoIcon,
 } from "./icons";
 import type { BookInfo, CellRange, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
@@ -23,6 +25,8 @@ import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { CommandPalette, type Command } from "./CommandPalette";
+import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
 import { OpenBookDialog, SaveAsDialog, SaveFileDialog, UnsavedDialog, type FileFormatChoice } from "./BookDialogs";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
@@ -94,8 +98,14 @@ declare global {
 
 const debug = new URLSearchParams(location.search).has("debug");
 
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-const MOD = isMac ? "⌘" : "Ctrl+";
+const MOD = IS_MAC ? "⌘" : "Ctrl+";
+
+/** 表示倍率を10%の区切りに合わせて1段動かす（112% から拡大なら 120%） */
+function stepZoom(zoom: number, dir: 1 | -1): number {
+  const percent = Math.round(zoom * 100);
+  const tens = dir > 0 ? Math.floor(percent / 10) + 1 : Math.ceil(percent / 10) - 1;
+  return clampZoom(tens / 10);
+}
 
 /** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
 const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
@@ -127,6 +137,7 @@ export function App() {
   const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
   /** 左の一覧で名前を変えているテーブル */
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renamingBook, setRenamingBook] = useState(false);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
@@ -134,9 +145,14 @@ export function App() {
   /** 「開く」の一覧（books が null なら読み込み中） */
   const [bookList, setBookList] = useState<{ books: SavedBook[] | null } | null>(null);
   /** 新しいブックを初めて保存するときの名前の入力 */
-  const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void } | null>(null);
+  /** 名前を聞く画面。asNew は「名前を付けて保存」（保存してあるブックでも、別の名前の新しいブックとして保存する） */
+  const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void; asNew: boolean } | null>(null);
   /** 「ファイルに保存」で形式を選ぶ画面 */
   const [fileDialog, setFileDialog] = useState(false);
+  /** 操作を探す画面（コマンドパレット） */
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
+  const [panelFocus, setPanelFocus] = useState(0);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV） */
@@ -231,7 +247,7 @@ export function App() {
         return false;
       }
       // 新しいブック：名前を聞いてから保存する（SaveAsDialog が resolve する）
-      return await new Promise<boolean>((resolve) => setSaveAs({ resolve }));
+      return await new Promise<boolean>((resolve) => setSaveAs({ resolve, asNew: false }));
     } catch (e) {
       fail(e);
       return false;
@@ -243,7 +259,7 @@ export function App() {
     async (name: string): Promise<string | null> => {
       if (!engine || !saveAs) return null;
       try {
-        const r = await engine.request({ type: "save", name });
+        const r = await engine.request({ type: "save", name, asNew: saveAs.asNew });
         if (!r.ok && r.needName) return r.message;
         setSaveAs(null);
         if (r.ok) setBook(r.book);
@@ -258,6 +274,16 @@ export function App() {
     },
     [engine, saveAs, fail],
   );
+
+  /** 「名前を付けて保存」。名前を聞いて、新しいブックとして保存する（以後はそちらを開いている）。保存できたら true */
+  const saveAsNew = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false;
+    if (grid.current && !(await grid.current.commitEdit())) {
+      setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+      return false;
+    }
+    return new Promise<boolean>((resolve) => setSaveAs({ resolve, asNew: true }));
+  }, [engine]);
 
   const cancelSaveAs = useCallback(() => {
     saveAs?.resolve(false);
@@ -413,6 +439,18 @@ export function App() {
     }
   }, [engine, confirmDiscard, showBook, fail]);
 
+  /** 開いているブックの名前を変える（上の帯のブック名から）。使えない名前なら理由を返す */
+  const renameBook = useCallback(
+    async (name: string): Promise<string | null> => {
+      if (!engine) return null;
+      const r = await engine.request({ type: "renameBook", bookId: book.id, name });
+      if (!r.ok) return r.message;
+      setBook(r.book);
+      return null;
+    },
+    [engine, book.id],
+  );
+
   const bookOps = useMemo(
     () => ({
       open: (b: SavedBook) => void openBook(b),
@@ -508,6 +546,40 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
+  // ショートカットキー。⌘S・⌘O・⌘Z と、セルのコピー・貼り付けは、それぞれの場所で受け取る
+  useEffect(() => {
+    const handledElsewhere = new Set(["open", "save", "undo", "redo", "cut", "copy", "paste"]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (matchesShortcut(e, SHORTCUTS.commandPalette)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!document.querySelector("[role=dialog]")) setPaletteOpen(true);
+        return;
+      }
+      const command = commandsRef.current.find((c) => c.shortcut && !handledElsewhere.has(c.id) && matchesShortcut(e, SHORTCUTS[c.shortcut]));
+      if (!command) return;
+      // ブラウザの同じキーの動き（拡大・縮小など）は止める
+      e.preventDefault();
+      e.stopPropagation();
+      // ダイアログや、名前などの入力欄（セルの入力は除く）を使っているあいだは行わない
+      if (document.querySelector("[role=dialog]")) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, select, textarea:not(.cell-editor), [contenteditable]")) return;
+      if (command.disabledReason) {
+        setNotice(`${command.label}：${command.disabledReason}`);
+        return;
+      }
+      void (async () => {
+        // 入力中のセルは先に確定する（型に合わなければ入力欄に理由が出て、操作はしない）
+        if (grid.current && !(await grid.current.commitEdit())) return;
+        await commandsRef.current.find((c) => c.id === command.id)?.run();
+      })();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   // ---- ファイルから開く ----
 
   /**
@@ -551,7 +623,7 @@ export function App() {
         timing.current = { tableId: r.activeTableId, startedAt };
         setLoadSeconds(null);
       }
-      setNotice(r.notice ?? (csv ? `「${file.name}」を開きました。列の型は値から決めています（違っていれば、列の見出しを押して「列の設定」で直せます）` : `「${file.name}」を開きました`));
+      setNotice(r.notice ?? `「${file.name}」を開きました`);
       grid.current?.focus();
     } catch (e) {
       fail(e);
@@ -880,20 +952,173 @@ export function App() {
   };
 
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
+
   const ready = engine !== null && status.kind === "ready";
   const selectedCells = range ? (range.rowEnd - range.rowStart) * (range.colEnd - range.colStart) : 0;
+
+  // ---- すべての操作（コマンドパレットとショートカットキー） ----
+
+  const tableIndex = tables.findIndex((t) => t.id === activeId);
+  const showTable = (tableId: string) => {
+    setActiveId(tableId);
+    setSelection(single(0, 0));
+    grid.current?.focus();
+  };
+  /** 列の設定を開け閉めする。開くときはパネルへ、閉じるときは表へフォーカスを移す */
+  const toggleColumnSettings = (focusPanel: boolean) => {
+    if (panelOpen) {
+      setPanelOpen(false);
+      grid.current?.focus();
+    } else {
+      setPanelOpen(true);
+      if (focusPanel) setPanelFocus((n) => n + 1);
+    }
+  };
+  const noBook = !ready || busy !== null ? "読み込み中は使えません" : null;
+  const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
+  const commands: Command[] = [
+    { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く 一覧", shortcut: "open", disabledReason: noBook, run: () => void showBookList() },
+    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv sheetless 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
+    { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook, run: () => void newBook() },
+    {
+      id: "save",
+      group: "ブック",
+      label: "保存",
+      keywords: "ブラウザに保存",
+      shortcut: "save",
+      disabledReason: !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : null,
+      run: () => void saveNow(),
+    },
+    {
+      id: "saveAs",
+      group: "ブック",
+      label: "名前を付けて保存",
+      keywords: "別名で保存 コピー 複製",
+      shortcut: "saveAs",
+      disabledReason: !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : noBook,
+      run: () => void saveAsNew(),
+    },
+    { id: "renameBook", group: "ブック", label: "ブックの名前を変更", keywords: "名前を変更", disabledReason: noBook, run: () => setRenamingBook(true) },
+    { id: "saveFile", group: "ブック", label: "ファイルに保存", keywords: "csv sheetless ダウンロード 書き出し エクスポート", shortcut: "saveFile", disabledReason: noBook, run: () => setFileDialog(true) },
+    {
+      id: "undo",
+      group: "編集",
+      label: workbook.undoLabel ? `元に戻す：${workbook.undoLabel}` : "元に戻す",
+      keywords: "取り消し アンドゥ",
+      shortcut: "undo",
+      disabledReason: workbook.undoLabel ? null : "元に戻す操作はありません",
+      run: () => void undo(),
+    },
+    {
+      id: "redo",
+      group: "編集",
+      label: workbook.redoLabel ? `やり直す：${workbook.redoLabel}` : "やり直す",
+      keywords: "リドゥ",
+      shortcut: "redo",
+      disabledReason: workbook.redoLabel ? null : "やり直す操作はありません",
+      run: () => void redo(),
+    },
+    { id: "cut", group: "編集", label: "切り取り", shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
+    { id: "copy", group: "編集", label: "コピー", shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
+    { id: "paste", group: "編集", label: "貼り付け", keywords: "ペースト", shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
+    { id: "addRows", group: "行", label: `下に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
+    { id: "addRowsAbove", group: "行", label: `上に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
+    {
+      id: "deleteRows",
+      group: "行",
+      label: `${counted(selectedRows, "行")}を削除`,
+      keywords: "行を削除 けす",
+      shortcut: "deleteRows",
+      disabledReason: noTable ?? (selectedRows === 0 ? "削除する行を選んでください（一番下の空の行は消せません）" : null),
+      run: deleteRows,
+    },
+    { id: "addColumns", group: "列", label: `右に${counted(Math.max(1, selectedCols), "列")}を追加`, keywords: "列を追加 挿入", shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
+    { id: "addColumnsLeft", group: "列", label: `左に${counted(Math.max(1, selectedCols), "列")}を追加`, keywords: "列を追加 挿入", disabledReason: noTable, run: () => void insertColumns(true) },
+    {
+      id: "deleteColumns",
+      group: "列",
+      label: `${counted(selectedCols, "列")}を削除`,
+      keywords: "列を削除 けす",
+      shortcut: "deleteColumns",
+      disabledReason: noTable ?? (selectedCols === 0 ? "削除する列を選んでください（右端の空の列は消せません）" : null),
+      run: () => deleteColumns(selectedColumnIds()),
+    },
+    {
+      id: "columnSettings",
+      group: "列",
+      label: panelOpen ? "列の設定を閉じる" : "列の設定",
+      keywords: "型 書式 名前 固定 小数",
+      shortcut: "columnSettings",
+      disabledReason: noTable,
+      run: () => toggleColumnSettings(true),
+    },
+    { id: "newTable", group: "テーブル", label: "新しいテーブル", keywords: "追加", shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
+    {
+      id: "previousTable",
+      group: "テーブル",
+      label: "前のテーブルへ",
+      keywords: "切り替え 上",
+      shortcut: "previousTable",
+      disabledReason: tableIndex <= 0 ? "前のテーブルはありません" : null,
+      run: () => showTable(tables[tableIndex - 1]!.id),
+    },
+    {
+      id: "nextTable",
+      group: "テーブル",
+      label: "次のテーブルへ",
+      keywords: "切り替え 下",
+      shortcut: "nextTable",
+      disabledReason: tableIndex < 0 || tableIndex >= tables.length - 1 ? "次のテーブルはありません" : null,
+      run: () => showTable(tables[tableIndex + 1]!.id),
+    },
+    { id: "renameTable", group: "テーブル", label: "テーブルの名前を変更", keywords: "名前を変更", disabledReason: noTable, run: () => setRenamingId(activeId) },
+    { id: "duplicateTable", group: "テーブル", label: "テーブルをコピー", keywords: "複製", disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
+    { id: "deleteTable", group: "テーブル", label: "テーブルを削除", keywords: "けす", disabledReason: noTable, run: () => deleteTable(activeTable) },
+    ...tables.map(
+      (t): Command => ({
+        id: `table-${t.id}`,
+        group: "テーブル",
+        label: `「${t.name}」を開く`,
+        keywords: "切り替え",
+        disabledReason: t.id === activeId ? "開いています" : null,
+        run: () => showTable(t.id),
+      }),
+    ),
+    { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
+    { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
+    { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
+  ];
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
 
   return (
     <div className="app">
       <header className="app-header">
         <div className="topbar">
           <h1 className="app-title">Sheetless</h1>
-          {book.name && (
-            <span className="book-title" data-testid="book-name" title={book.id === null ? "まだ保存していないブック" : undefined}>
-              {book.name}
-            </span>
-          )}
-          <span className="spacer" />
+          {book.name &&
+            (renamingBook ? (
+              <BookNameEditor
+                name={book.name}
+                onRename={renameBook}
+                onDone={(problem) => {
+                  setRenamingBook(false);
+                  if (problem) setNotice(`ブックの名前は変えていません：${problem}`);
+                  else grid.current?.focus();
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="book-title"
+                data-testid="book-name"
+                title={`${book.id === null ? "まだ保存していないブック。" : ""}押すと名前を変更できます`}
+                disabled={!ready || busy !== null}
+                onClick={() => setRenamingBook(true)}
+              >
+                {book.name}
+              </button>
+            ))}
           {status.kind === "ready" && (
             <span
               className={`save-status ${save.status}`}
@@ -901,26 +1126,50 @@ export function App() {
               data-status={save.status}
               title={save.message ?? (save.status === "unavailable" ? "閉じると内容は消えます" : undefined)}
             >
-              {save.status === "saved" && book.id === null ? "まだ保存していません" : SAVE_LABELS[save.status]}
+              {/* 保存前のブックで変更がなければ何も出さない */}
+              {save.status === "saved" && book.id === null ? "" : SAVE_LABELS[save.status]}
             </span>
           )}
+          <span className="spacer" />
+          <button type="button" className="palette-button" title="すべての操作を名前で探して実行します" onClick={() => setPaletteOpen(true)}>
+            <SearchIcon />
+            <span>操作を探す</span>
+            <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
+          </button>
         </div>
         <div className="ribbon" role="toolbar" aria-label="メニュー">
           <RibbonGroup label="ブック">
-            <RibbonButton icon={<OpenIcon size={22} />} label="開く" title={`開く（${MOD}O）`} disabled={!ready || busy !== null} onClick={() => void showBookList()} />
-            <RibbonButton icon={<NewBookIcon size={22} />} label="新しいブック" disabled={!ready || busy !== null} onClick={() => void newBook()} />
+            <RibbonButton icon={<OpenIcon size={22} />} label="開く" title={withShortcut("開く", "open")} disabled={!ready || busy !== null} onClick={() => void showBookList()} />
+            <RibbonButton
+              icon={<NewBookIcon size={22} />}
+              label="新規"
+              title={withShortcut("新しいブックを作る", "newBook")}
+              disabled={!ready || busy !== null}
+              onClick={() => void newBook()}
+            />
             <RibbonButton
               icon={<SaveIcon size={22} />}
               label="保存"
               disabled={!ready || save.status === "saving" || save.status === "unavailable"}
-              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `このブラウザの中に保存します（${MOD}S）。別のブラウザやパソコンでは開けないので、持ち出すときは「ファイルに保存」を使ってください`}
+              title={save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : `このブラウザの中に保存します（${formatShortcut(SHORTCUTS.save)}）。別のブラウザやパソコンでは開けないので、持ち出すときは「ファイルに保存」を使ってください`}
               onClick={() => void saveNow()}
+            />
+            <RibbonButton
+              icon={<SaveAsIcon size={22} />}
+              label="名前を付けて保存"
+              disabled={!ready || busy !== null || save.status === "saving" || save.status === "unavailable"}
+              title={
+                save.status === "unavailable"
+                  ? (save.message ?? "このブラウザでは保存できません")
+                  : withShortcut("今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します", "saveAs")
+              }
+              onClick={() => void saveAsNew()}
             />
             <RibbonButton
               icon={<DownloadIcon size={22} />}
               label="ファイルに保存"
               disabled={!ready || busy !== null}
-              title="Sheetless のファイル（ブック全体）か CSV（開いているテーブルだけ）を選んで、ダウンロードします"
+              title={`Sheetless のファイル（ブック全体）か CSV（開いているテーブルだけ）を選んで、ダウンロードします（${formatShortcut(SHORTCUTS.saveFile)}）`}
               onClick={() => setFileDialog(true)}
             />
           </RibbonGroup>
@@ -929,34 +1178,48 @@ export function App() {
               icon={<UndoIcon size={22} />}
               label="元に戻す"
               disabled={!workbook.undoLabel || busy !== null}
-              title={workbook.undoLabel ? `元に戻す：${workbook.undoLabel}（⌘Z / Ctrl+Z）` : "元に戻す操作はありません"}
+              title={workbook.undoLabel ? withShortcut(`元に戻す：${workbook.undoLabel}`, "undo") : `元に戻す操作はありません（${formatShortcut(SHORTCUTS.undo)}）`}
               onClick={() => void undo()}
             />
             <RibbonButton
               icon={<RedoIcon size={22} />}
               label="やり直す"
               disabled={!workbook.redoLabel || busy !== null}
-              title={workbook.redoLabel ? `やり直す：${workbook.redoLabel}（⇧⌘Z / Ctrl+Y）` : "やり直す操作はありません"}
+              title={workbook.redoLabel ? withShortcut(`やり直す：${workbook.redoLabel}`, "redo") : `やり直す操作はありません（${formatShortcut(SHORTCUTS.redo)}）`}
               onClick={() => void redo()}
             />
           </RibbonGroup>
           <RibbonGroup label="行">
-            <RibbonButton icon={<AddRowIcon size={22} />} label="行を追加" disabled={!activeTable || busy !== null} onClick={() => void insertRows(false)} />
+            <RibbonButton
+              icon={<AddRowIcon size={22} />}
+              label="行を追加"
+              title={withShortcut("選んだ行の下に行を追加", "addRows")}
+              disabled={!activeTable || busy !== null}
+              onClick={() => void insertRows(false)}
+            />
             <RibbonButton
               icon={<DeleteRowIcon size={22} />}
               label={`${counted(selectedRows, "行")}を削除`}
+              title={withShortcut("選んだ行を削除", "deleteRows")}
               disabled={!activeTable || selectedRows === 0 || busy !== null}
               onClick={deleteRows}
             />
           </RibbonGroup>
           <RibbonGroup label="列">
-            <RibbonButton icon={<AddColumnIcon size={22} />} label="列を追加" disabled={!activeTable || busy !== null} onClick={() => void insertColumns(false, true)} />
+            <RibbonButton
+              icon={<AddColumnIcon size={22} />}
+              label="列を追加"
+              title={withShortcut("選んだ列の右に列を追加", "addColumns")}
+              disabled={!activeTable || busy !== null}
+              onClick={() => void insertColumns(false, true)}
+            />
             <RibbonButton
               icon={<ColumnSettingsIcon size={22} />}
               label="列の設定"
+              title={withShortcut("列の名前・型・書式を変える", "columnSettings")}
               disabled={!activeTable}
               pressed={panelOpen}
-              onClick={() => setPanelOpen((o) => !o)}
+              onClick={() => toggleColumnSettings(false)}
             />
           </RibbonGroup>
         </div>
@@ -984,6 +1247,7 @@ export function App() {
                   <TableNameEditor
                     key={t.id}
                     name={t.name}
+                    active={t.id === activeId}
                     onDone={(name) => {
                       setRenamingId(null);
                       if (name !== null) void renameTable(t.id, name);
@@ -999,6 +1263,8 @@ export function App() {
                       setActiveId(t.id);
                       setSelection(single(0, 0));
                     }}
+                    onDoubleClick={() => setRenamingId(t.id)}
+                    title="ダブルクリックで名前を変更"
                     onContextMenu={(e) => {
                       e.preventDefault();
                       setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
@@ -1012,7 +1278,6 @@ export function App() {
                     }}
                   >
                     <span className="table-name">{t.name}</span>
-                    <span className="table-rows">{nf.format(t.rowCount)}行</span>
                   </button>
                 ),
               )
@@ -1022,7 +1287,7 @@ export function App() {
             type="button"
             className="btn add-table"
             aria-label="新しいテーブル"
-            title="新しいテーブル"
+            title={withShortcut("新しいテーブル", "newTable")}
             disabled={!ready || busy !== null}
             onClick={() => void createTable()}
           >
@@ -1064,7 +1329,16 @@ export function App() {
               )}
             </div>
             {panelOpen && activeTable && panelOps && (
-              <ColumnPanel table={activeTable} colIndex={activeCol} ops={panelOps} onClose={() => setPanelOpen(false)} />
+              <ColumnPanel
+                table={activeTable}
+                colIndex={activeCol}
+                ops={panelOps}
+                focusRequest={panelFocus}
+                onClose={() => {
+                  setPanelOpen(false);
+                  grid.current?.focus();
+                }}
+              />
             )}
           </div>
         </main>
@@ -1119,6 +1393,15 @@ export function App() {
           onCancel={() => answerUnsaved("cancel")}
         />
       )}
+      {paletteOpen && (
+        <CommandPalette
+          commands={commands}
+          onClose={() => {
+            setPaletteOpen(false);
+            grid.current?.focus();
+          }}
+        />
+      )}
       {fileDialog && (
         <SaveFileDialog
           bookName={book.name}
@@ -1130,7 +1413,19 @@ export function App() {
           onCancel={() => setFileDialog(false)}
         />
       )}
-      {saveAs && <SaveAsDialog initialName={book.name} onSave={saveWithName} onCancel={cancelSaveAs} />}
+      {saveAs && (
+        <SaveAsDialog
+          title={saveAs.asNew ? "名前を付けて保存" : "ブックを保存"}
+          lead={
+            saveAs.asNew
+              ? "今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します。このあとは新しいブックを開いた状態になり、元のブックは前に保存したときのまま残ります。"
+              : undefined
+          }
+          initialName={book.name}
+          onSave={saveWithName}
+          onCancel={cancelSaveAs}
+        />
+      )}
       {menu && activeTable && (
         <ContextMenu
           x={menu.x}
@@ -1196,14 +1491,10 @@ function RibbonButton(props: { icon: ReactNode; label: string; title?: string; d
 /** 右下の表示倍率。「−」「＋」で10%ずつ、つまみで自由に変える。倍率を押すと100%に戻す */
 function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number) => void }) {
   const percent = Math.round(zoom * 100);
-  // 10% の区切りに合わせて動かす（112% から「＋」なら 120%）
-  const step = (dir: 1 | -1) => {
-    const tens = dir > 0 ? Math.floor(percent / 10) + 1 : Math.ceil(percent / 10) - 1;
-    onChange(clampZoom(tens / 10));
-  };
+  const step = (dir: 1 | -1) => onChange(stepZoom(zoom, dir));
   return (
     <div className="zoom-control" role="group" aria-label="表示倍率">
-      <button type="button" className="btn" aria-label="縮小" title="縮小" disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
+      <button type="button" className="btn" aria-label="縮小" title={withShortcut("縮小", "zoomOut")} disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
         <MinusIcon size={14} />
       </button>
       <input
@@ -1216,10 +1507,10 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
         value={percent}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
       />
-      <button type="button" className="btn" aria-label="拡大" title="拡大" disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
+      <button type="button" className="btn" aria-label="拡大" title={withShortcut("拡大", "zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
         <PlusIcon size={14} />
       </button>
-      <button type="button" className="btn zoom-value" title="100%に戻す" data-testid="zoom-value" onClick={() => onChange(1)}>
+      <button type="button" className="btn zoom-value" title={withShortcut("100%に戻す", "zoomReset")} data-testid="zoom-value" onClick={() => onChange(1)}>
         {percent}%
       </button>
     </div>
@@ -1227,7 +1518,68 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
 }
 
 /** 左の一覧でテーブル名を変える入力欄。Enter か外を押すと確定（onDone に名前）、Esc でやめる（null） */
-function TableNameEditor({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+/**
+ * 上の帯でブックの名前を変える入力欄。Enter で確定、Esc でやめる。
+ * 使えない名前（空、同じ名前のブックがある）なら理由を出して入力を続ける。ほかを押して離れたときは、使えない名前なら元に戻す
+ */
+function BookNameEditor({
+  name,
+  onRename,
+  onDone,
+}: {
+  name: string;
+  onRename: (name: string) => Promise<string | null>;
+  /** 終わったとき。使えない名前のまま離れたときは、その理由 */
+  onDone: (problem: string | null) => void;
+}) {
+  const [value, setValue] = useState(name);
+  const [problem, setProblem] = useState<string | null>(null);
+  const done = useRef(false);
+  const finish = async (result: string | null, leaving: boolean) => {
+    if (done.current) return;
+    if (result === null || result.trim() === name) {
+      done.current = true;
+      onDone(null);
+      return;
+    }
+    const message = await onRename(result);
+    if (message === null || leaving) {
+      done.current = true;
+      onDone(message);
+    } else {
+      setProblem(message);
+    }
+  };
+  return (
+    <span className="book-title-edit">
+      <input
+        className="book-title-input"
+        aria-label="ブック名の変更"
+        aria-invalid={problem !== null}
+        value={value}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setProblem(null);
+        }}
+        onBlur={() => void finish(value, true)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") void finish(value, false);
+          if (e.key === "Escape") void finish(null, false);
+        }}
+      />
+      {problem && (
+        <span className="book-title-error" role="alert">
+          {problem}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function TableNameEditor({ name, active, onDone }: { name: string; active: boolean; onDone: (name: string | null) => void }) {
   const [value, setValue] = useState(name);
   const done = useRef(false);
   const finish = (result: string | null) => {
@@ -1237,7 +1589,7 @@ function TableNameEditor({ name, onDone }: { name: string; onDone: (name: string
   };
   return (
     <input
-      className="table-item-input"
+      className={`table-item-input${active ? " active" : ""}`}
       aria-label="テーブル名の変更"
       value={value}
       autoFocus

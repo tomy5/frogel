@@ -26,7 +26,7 @@ import {
 import { FILE_EXTENSION, FileFormatError, readSheetlessInto, writeSheetless } from "./file/sheetless";
 import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
-import { RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
+import { markAllUnsaved, RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import { defaultContext } from "./types/values";
 import { EditError, Workbook } from "./workbook";
 
@@ -156,15 +156,16 @@ export function createEngine(options: EngineOptions = {}) {
   }
 
   /**
-   * 「保存」。保存してあるブックなら上書きし、新しいブックなら name の名前で一覧に足す。
+   * 「保存」。保存してあるブックなら上書きし、新しいブックなら name の名前で一覧に足す。asNew（名前を付けて保存）なら、保存してあるブックでも name の名前で新しいブックとして足し、以後はそちらを開いている（元のブックは前の保存のまま）。
    * 前の保存から変わったところと、ブックの一覧を1つのトランザクションで書く
    */
-  async function save(name?: string): Promise<EngineResult> {
+  async function save(name?: string, asNew = false): Promise<EngineResult> {
     if (!store || !index) return { ok: false, message: unavailableReason };
     const now = Date.now();
     let entry: BookEntry;
     let nextIndex: BookIndex;
-    if (book.entry) {
+    let restoreDeletes: (() => void) | null = null;
+    if (book.entry && !asNew) {
       entry = { ...book.entry, savedAt: now };
       nextIndex = { ...index, books: index.books.map((b) => (b.id === entry.id ? entry : b)) };
     } else {
@@ -172,10 +173,13 @@ export function createEngine(options: EngineOptions = {}) {
       const problem = checkBookName(index, name, null);
       if (problem) return { ok: false, message: problem, needName: true };
       ({ entry, index: nextIndex } = newBookEntry(index, name, now));
+      // 保存してあるブックを別の名前で保存する：新しい場所には何もないので、全部を書く
+      if (book.entry) restoreDeletes = markAllUnsaved(wb);
     }
     notify({ type: "saveStatus", status: "saving" });
     const result = await saveWorkbook(wb, store, { prefix: entry.prefix, extraPuts: [[BOOKS_KEY, nextIndex]] });
     if (!result.ok) {
+      restoreDeletes?.();
       notify({ type: "saveStatus", status: "error", message: result.message });
       return result;
     }
@@ -186,8 +190,15 @@ export function createEngine(options: EngineOptions = {}) {
     return { ok: true, book: bookInfo() };
   }
 
-  /** 保存してあるブックの名前を変える（開いているブックでもよい） */
-  async function renameBook(bookId: string, name: string): Promise<EngineResult> {
+  /** 保存してあるブックの名前を変える（開いているブックでもよい）。bookId が null なら、開いている保存前のブックの名前を変える */
+  async function renameBook(bookId: string | null, name: string): Promise<EngineResult> {
+    if (bookId === null) {
+      if (book.entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
+      const problem = index ? checkBookName(index, name, null) : name.trim() === "" ? "ブックの名前を入力してください" : null;
+      if (problem) return { ok: false, message: problem };
+      book = { entry: null, name: name.trim() };
+      return { ok: true, books: savedBooks(), book: bookInfo() };
+    }
     const entry = index?.books.find((b) => b.id === bookId);
     if (!store || !index || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
     const problem = checkBookName(index, name, bookId);
@@ -372,7 +383,7 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
       case "save":
-        return save(request.name);
+        return save(request.name, request.asNew);
       case "undo": {
         const label = wb.undo();
         return { workbook: wb.info(), label };

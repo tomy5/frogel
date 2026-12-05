@@ -133,7 +133,8 @@ async function measureEdits(page: Page, col: number, count: number): Promise<{ a
  * 確かめ始めてからの時間（ミリ秒）を返す。expect.poll は確かめる間隔が広がっていくので、時間を測るのには使わない。
  * start を呼んでから、切り替えの操作をする
  */
-function watchDrawn(page: Page, check: string) {
+/** check が null なら保存の状態は確かめない */
+function watchDrawn(page: Page, check: string | null) {
   const ready = page.evaluate((check) => {
     (window as unknown as { __drawn?: Promise<number> }).__drawn = new Promise<number>((resolve) => {
       const started = performance.now();
@@ -143,7 +144,7 @@ function watchDrawn(page: Page, check: string) {
         const size = document.querySelector("[data-testid=table-size]")?.textContent ?? "";
         const status = document.querySelector("[data-testid=save-status]")?.textContent ?? "";
         // 前の表の描画を数えないよう、切り替わったこと（表の大きさと、確かめる文言）を先に見る
-        if (!switched && /^1,000,000行/.test(size) && (check === "" || status === check)) switched = true;
+        if (!switched && /^1,000,000行/.test(size) && (check === null || status === check)) switched = true;
         if (switched && debug?.grid?.cellText(0, 0) != null && debug.lastFrame?.missingCells === 0) resolve(performance.now() - started);
         else requestAnimationFrame(tick);
       };
@@ -175,7 +176,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("100万行");
   const saveStarted = Date.now();
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
-  // 開いた直後も data-status は saved（「まだ保存していません」）なので、文言が「保存済み」になるのを待つ
+  // 開いた直後も data-status は saved（保存前なので何も出していない）なので、文言が「保存済み」になるのを待つ
   await expect(page.getByTestId("save-status")).toHaveText("保存済み", { timeout: 120_000 });
   const firstSaveSeconds = (Date.now() - saveStarted) / 1000;
 
@@ -200,7 +201,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await expect(activeTable(page)).toHaveText(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
   await page.getByRole("button", { name: "開く", exact: true }).click();
-  const switchWatch = watchDrawn(page, "");
+  const switchWatch = watchDrawn(page, null);
   await switchWatch.started;
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^100万行/ }).click();
   const restoreTime = page.getByTestId("restore-time");
@@ -235,8 +236,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await page.getByRole("button", { name: "開く", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
-  // 開いているブックも「100万行」なので、ブラウザにまだ保存していない新しいブックになったことで見分ける
-  const fileWatch = watchDrawn(page, "まだ保存していません");
+  // 開いているブックも「100万行」なので、ブラウザにまだ保存していない新しいブックになったこと（保存の状態が空になる）で見分ける
+  const fileWatch = watchDrawn(page, "");
   await fileWatch.started;
   await (await chooser).setFiles(savedFile);
   const fileOpenSeconds = (await fileWatch.drawnMs()) / 1000;

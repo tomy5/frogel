@@ -110,20 +110,20 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await expect(activeTable(page)).toHaveText("テーブル1");
 
   await rename(/sales-small/, "12月の売上");
-  await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /12月の売上$/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /12月の売上\s*5行/ }).click({ button: "right" });
+  await page.getByRole("button", { name: /12月の売上$/ }).click({ button: "right" });
   await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "テーブルを削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "削除する" }).click();
   await expect(page.getByRole("button", { name: /12月の売上/ })).toBeHidden();
   await page.getByRole("button", { name: "元に戻す" }).click();
-  await expect(page.getByRole("button", { name: /12月の売上\s*5行/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /12月の売上$/ })).toBeVisible();
 });
 
 test("自動では保存せず、「保存」を押すと名前を付けて保存され、「開く」から開ける", async ({ page }) => {
   const status = page.getByTestId("save-status");
   // CSV を新しいブックとして開いただけでは、ブラウザの中にはまだ保存していない
-  await expect(status).toHaveText("まだ保存していません");
+  await expect(status).toBeEmpty();
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");

@@ -1,0 +1,93 @@
+// ショートカットキーの定義と、画面に出すときの書き方。
+//
+// 割り当ての決まり：
+// - Mac の ⌘ は Windows の Ctrl、⌥ は Alt にあたる
+// - ブラウザが使っていてページから止められないキー（⌘N・⌘T・⌘W・⇧⌘N、⌥⌘←→（タブの切り替え）、
+//   ⌥⌘I・⌥⌘J・⌥⌘C（開発者ツール）など）は使わない
+// - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
+// - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
+
+export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+export type Shortcut = {
+  /** 文字・数字のキーは e.code（"KeyN"、"Digit0"）、矢印などは e.key（"ArrowDown"）。keys に複数書けば、どれでもよい */
+  keys: readonly string[];
+  /** Mac は ⌘、Windows は Ctrl */
+  mod?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+  /** Windows だけで使う別のキー（やり直す：Ctrl+Y） */
+  windows?: Omit<Shortcut, "windows">;
+};
+
+export const SHORTCUTS = {
+  commandPalette: { keys: ["KeyK"], mod: true },
+  open: { keys: ["KeyO"], mod: true },
+  newBook: { keys: ["KeyN"], mod: true, alt: true },
+  save: { keys: ["KeyS"], mod: true },
+  saveAs: { keys: ["KeyS"], mod: true, shift: true },
+  saveFile: { keys: ["KeyS"], mod: true, alt: true },
+  undo: { keys: ["KeyZ"], mod: true },
+  redo: { keys: ["KeyZ"], mod: true, shift: true, windows: { keys: ["KeyY"], mod: true } },
+  cut: { keys: ["KeyX"], mod: true },
+  copy: { keys: ["KeyC"], mod: true },
+  paste: { keys: ["KeyV"], mod: true },
+  addRows: { keys: ["KeyG"], mod: true, alt: true },
+  deleteRows: { keys: ["KeyG"], mod: true, alt: true, shift: true },
+  addColumns: { keys: ["KeyR"], mod: true, alt: true },
+  deleteColumns: { keys: ["KeyR"], mod: true, alt: true, shift: true },
+  columnSettings: { keys: ["KeyE"], mod: true, alt: true },
+  newTable: { keys: ["KeyT"], mod: true, alt: true },
+  previousTable: { keys: ["ArrowUp"], mod: true, alt: true },
+  nextTable: { keys: ["ArrowDown"], mod: true, alt: true },
+  zoomIn: { keys: ["Equal", "Semicolon", "NumpadAdd"], mod: true },
+  zoomOut: { keys: ["Minus", "NumpadSubtract"], mod: true },
+  zoomReset: { keys: ["Digit0", "Numpad0"], mod: true },
+} as const satisfies Record<string, Shortcut>;
+
+export type ShortcutId = keyof typeof SHORTCUTS;
+
+type KeyLike = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+
+function matchesOne(e: KeyLike, s: Omit<Shortcut, "windows">, mac: boolean): boolean {
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (mod !== !!s.mod || e.altKey !== !!s.alt || e.shiftKey !== !!s.shift) return false;
+  return s.keys.some((k) => k === e.code || k === e.key);
+}
+
+/** キーの押し方がショートカットに合うか */
+export function matchesShortcut(e: KeyLike, s: Shortcut, mac = IS_MAC): boolean {
+  if (matchesOne(e, s, mac)) return true;
+  return !mac && s.windows !== undefined && matchesOne(e, s.windows, mac);
+}
+
+const KEY_LABELS: Record<string, string> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Equal: "+",
+  Minus: "-",
+  Backspace: "⌫",
+  Enter: "Enter",
+};
+
+function keyLabel(key: string): string {
+  if (KEY_LABELS[key]) return KEY_LABELS[key];
+  if (key.startsWith("Key")) return key.slice(3);
+  if (key.startsWith("Digit")) return key.slice(5);
+  return key;
+}
+
+/** 画面に出す書き方。Mac は「⌥⌘N」、Windows は「Ctrl+Alt+N」 */
+export function formatShortcut(s: Shortcut, mac = IS_MAC): string {
+  const target = !mac && s.windows ? s.windows : s;
+  const key = keyLabel(target.keys[0]!);
+  if (mac) return `${target.shift ? "⇧" : ""}${target.alt ? "⌥" : ""}${target.mod ? "⌘" : ""}${key}`;
+  return [target.mod ? "Ctrl" : "", target.alt ? "Alt" : "", target.shift ? "Shift" : "", key].filter(Boolean).join("+");
+}
+
+/** ボタンの説明（title）に付ける形：「保存（⌘S）」 */
+export function withShortcut(label: string, id: ShortcutId): string {
+  return `${label}（${formatShortcut(SHORTCUTS[id])}）`;
+}

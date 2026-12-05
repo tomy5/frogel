@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ColumnChanges, TableInfo, TypeChangePreview } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -42,11 +42,24 @@ type Props = {
   colIndex: number;
   ops: PanelOps;
   onClose: () => void;
+  /** 数が変わったら、パネルの最初の入力欄へフォーカスを移す（キーボードで開いたとき） */
+  focusRequest?: number;
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0 }: Props) {
   const column = table.columns[colIndex];
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    ref.current?.querySelector<HTMLElement>("input, select, button:not([aria-label='列の設定を閉じる'])")?.focus();
+  }, [focusRequest]);
+  /** Esc で閉じて表に戻る（入力欄が Esc を使ったときは閉じない） */
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    onClose();
+  };
   const header = (
     <div className="panel-header">
       <h2>列の設定</h2>
@@ -58,7 +71,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose }: Props) {
   if (!column) {
     // 右端のいつも空いている列
     return (
-      <aside className="column-panel" aria-label="列の設定">
+      <aside ref={ref} className="column-panel" aria-label="列の設定" onKeyDown={onKeyDown}>
         {header}
         <p className="panel-note">右端の空の列です。値を入力すると新しい列になり、入力した値から型が決まります。</p>
       </aside>
@@ -66,7 +79,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose }: Props) {
   }
   const undecided = table.undecided.includes(column.id);
   return (
-    <aside className="column-panel" aria-label="列の設定">
+    <aside ref={ref} className="column-panel" aria-label="列の設定" onKeyDown={onKeyDown}>
       {header}
       <NameField key={`name-${column.id}`} column={column} ops={ops} />
       <TypeField column={column} undecided={undecided} ops={ops} />
