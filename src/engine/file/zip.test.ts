@@ -10,9 +10,32 @@ describe("crc32", () => {
     // 4 バイトずつの処理と、端の 1 バイトずつの処理がつながる
     expect(crc32(text("The quick brown fox jumps over the lazy dog"))).toBe(0x414fa339);
   });
+
+  it("前の部分の CRC を渡すと、つなげた全体の CRC になる", () => {
+    expect(crc32(text("56789"), crc32(text("1234")))).toBe(0xcbf43926);
+  });
 });
 
 describe("writeZip / ZipReader", () => {
+  it("少しずつ作る項目は、作るそばから圧縮して入れ、読み戻せる", async () => {
+    async function* parts() {
+      for (let i = 0; i < 50; i++) yield text(`<row r="${i}">${"あ".repeat(1000)}</row>`);
+    }
+    const zip = await writeZip([{ name: "a.txt", data: text("前") }, { name: "sheet.xml", chunks: parts }]);
+    const reader = await ZipReader.open(zip);
+    const expected = Array.from({ length: 50 }, (_, i) => `<row r="${i}">${"あ".repeat(1000)}</row>`).join("");
+    expect(new TextDecoder().decode(await reader.read("sheet.xml"))).toBe(expected);
+    expect(new TextDecoder().decode(await reader.read("a.txt"))).toBe("前");
+  });
+
+  it("少しずつ作る途中で失敗したら、その理由のまま止める", async () => {
+    async function* parts() {
+      yield text("a");
+      throw new Error("作れません");
+    }
+    await expect(writeZip([{ name: "x", chunks: parts }])).rejects.toThrow("作れません");
+  });
+
   it("書いた項目を名前で読み戻せる。縮む項目は圧縮し、縮まない項目はそのまま入れる", async () => {
     const repeated = new Uint8Array(100_000).fill(7);
     const random = crypto.getRandomValues(new Uint8Array(1000));

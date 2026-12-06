@@ -361,17 +361,6 @@ body,
   background: #d0d7de;
 }
 
-.error-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid #f1aeb5;
-  background: #fff1f2;
-  color: #a40e26;
-}
-
 .table-body {
   flex: 1;
   min-height: 0;
@@ -499,6 +488,43 @@ input:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   color: #1f2328;
+}
+
+/* エラー：知らせと同じく、狭いときは省略して縮める（全文はマウスを当てると出る）。高さはフッターの行に収める */
+.statusbar .statusbar-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 1;
+  min-width: 0;
+  color: #a40e26;
+}
+
+.statusbar-error-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusbar-error-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: -3px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.statusbar-error-close:hover {
+  background: #fde2e4;
 }
 
 /* ---- セルの入力 ---- */
@@ -847,6 +873,21 @@ input:focus-visible {
   font: inherit;
   color: #1f2328;
   outline: 2px solid rgba(29, 78, 216, 0.2);
+}
+
+/* 列の見出しの上に重ねる、列名の入力欄。位置・大きさ・文字の大きさは表示倍率に合わせて App が決める */
+.column-name-input {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid #1d4ed8;
+  border-radius: 4px;
+  outline: 2px solid rgba(29, 78, 216, 0.2);
+  background: #ffffff;
+  color: #1f2328;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  font-weight: 600;
 }
 
 /* 入力欄などを置く層。表示倍率に合わせて拡大・縮小する（GridView が transform を付ける） */

@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-export type DownloadFormat = "sheetless" | "csv" | "tsv";
+export type DownloadFormat = "sheetless" | "xlsx" | "csv" | "tsv";
 
 type Option = { format: DownloadFormat; title: string; detail: string; disabled: boolean };
 
 /**
- * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（Sheetless・CSV・TSV）のメニューを出す
+ * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（Sheetless・Excel・CSV・TSV）のメニューを出す
  * （Google スプレッドシートの「ダウンロード」のように）。選ぶとすぐダウンロードする。
  * ボタンの上で ↓・Enter・Space を押すとメニューの最初の項目へ移り、↑↓ で選び、Esc でボタンへ戻る
  */
@@ -54,6 +54,12 @@ export function DownloadMenu({
       format: "sheetless",
       title: "Sheetless 形式（.sheetless）",
       detail: `ブック「${bookName}」全体を、型と書式ごと。あとで「開く」から開き直せます`,
+      disabled: false,
+    },
+    {
+      format: "xlsx",
+      title: "Excel 形式（.xlsx）",
+      detail: `ブック「${bookName}」全体を、テーブルごとのシートに。Excel ではテーブルとして開きます`,
       disabled: false,
     },
     {

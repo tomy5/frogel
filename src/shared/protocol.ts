@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 9;
+export const ENGINE_PROTOCOL_VERSION = 10;
 
 export type TableInfo = {
   id: string;
@@ -107,6 +107,9 @@ export type SavedBook = { id: string; name: string; savedAt: number };
 
 export type BookListResult = { ok: true; books: SavedBook[]; book: BookInfo } | { ok: false; message: string };
 
+/** Excel 形式に書き出すとき、Excel の決まりに合わせて変えた名前 */
+export type RenamedName = { kind: "sheet" | "table"; from: string; to: string };
+
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable";
 
 export type EngineRequestBody =
@@ -148,6 +151,8 @@ export type EngineRequestBody =
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
   /** delimiter が "\t" なら TSV（.tsv）にする */
   | { type: "exportCsv"; tableId: string; delimiter?: "," | "\t" }
+  /** ブック全体を Excel 形式（.xlsx）にする。テーブル1つを1シートの Excel のテーブルにする */
+  | { type: "exportXlsx" }
   /** 専用ファイルを、新しいブックとして開く */
   | { type: "openFile"; file: Blob; fileName: string }
   | { type: "undo" }
@@ -193,6 +198,8 @@ export type EngineResultMap = {
   deleteBook: BookListResult;
   saveFile: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   exportCsv: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
+  /** renamed：Excel の決まりに合わせて変えたシート名・テーブル名 */
+  exportXlsx: { ok: true; file: Blob; fileName: string; renamed: RenamedName[] } | { ok: false; message: string };
   openFile: { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo } | { ok: false; message: string };
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };

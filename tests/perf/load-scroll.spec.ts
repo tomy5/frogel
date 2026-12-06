@@ -211,12 +211,19 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
   // 開いているテーブルを CSV に保存する（ダウンロードが始まるまで）
-  const saveFileAs = (format: "Sheetless" | "CSV") => downloadAs(page, format, 120_000);
+  const saveFileAs = (format: "Sheetless" | "Excel" | "CSV") => downloadAs(page, format, 120_000);
   const csvSaveStarted = Date.now();
   const csvDownload = await saveFileAs("CSV");
   const csvSaveSeconds = (Date.now() - csvSaveStarted) / 1000;
   await csvDownload.saveAs("test-results/100万行.csv");
   const csvSizeMb = statSync("test-results/100万行.csv").size / 1024 / 1024;
+
+  // ブック全体を Excel 形式にする（ダウンロードが始まるまで）
+  const xlsxSaveStarted = Date.now();
+  const xlsxDownload = await saveFileAs("Excel");
+  const xlsxSaveSeconds = (Date.now() - xlsxSaveStarted) / 1000;
+  await xlsxDownload.saveAs("test-results/100万行.xlsx");
+  const xlsxSizeMb = statSync("test-results/100万行.xlsx").size / 1024 / 1024;
 
   // 専用ファイル（.sheetless）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
   const fileSaveStarted = Date.now();
@@ -260,6 +267,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     fileSizeMb: Number(fileSizeMb.toFixed(1)),
     csvSaveSeconds,
     csvSizeMb: Number(csvSizeMb.toFixed(1)),
+    xlsxSaveSeconds,
+    xlsxSizeMb: Number(xlsxSizeMb.toFixed(1)),
     /** 保存したファイルを選んでから、描けるまで */
     fileOpenSeconds,
   };

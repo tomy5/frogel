@@ -136,7 +136,7 @@ export async function ribbonButton(page: Page, name: string) {
 }
 
 /** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */
-export async function downloadAs(page: Page, format: "Sheetless" | "CSV" | "TSV", timeout?: number) {
+export async function downloadAs(page: Page, format: "Sheetless" | "Excel" | "CSV" | "TSV", timeout?: number) {
   await (await ribbonButton(page, "ダウンロード")).hover();
   const downloading = page.waitForEvent("download", timeout === undefined ? {} : { timeout });
   await page.getByRole("menu", { name: "ダウンロードする形式" }).getByRole("menuitem", { name: new RegExp(`^${format} 形式`) }).click();

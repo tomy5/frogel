@@ -24,6 +24,7 @@ import {
   type BookEntry,
   type BookIndex,
 } from "./persist/books";
+import { XlsxError, writeXlsx } from "./file/xlsx";
 import { FILE_EXTENSION, FileFormatError, readSheetlessInto, writeSheetless } from "./file/sheetless";
 import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
@@ -282,6 +283,17 @@ export function createEngine(options: EngineOptions = {}) {
     return { ok: true, file: await writeCsv(table, onProgress, delimiter), fileName: `${safeFileName(table.name)}.${extension}` };
   }
 
+  /** ブック全体を Excel 形式にする。ファイル名はブックの名前から作る */
+  async function exportXlsx(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    try {
+      const { file, renamed } = await writeXlsx(wb.tables, { onProgress });
+      return { ok: true, file, fileName: `${safeFileName(book.name)}.xlsx`, renamed };
+    } catch (e) {
+      if (!(e instanceof XlsxError || e instanceof ZipError)) throw e;
+      return { ok: false, message: e.message };
+    }
+  }
+
   /** 保存してあるブックを消す。開いているブックは消せない */
   async function deleteBook(bookId: string): Promise<EngineResult> {
     const entry = index?.books.find((b) => b.id === bookId);
@@ -316,6 +328,8 @@ export function createEngine(options: EngineOptions = {}) {
         return saveFile(onProgress);
       case "exportCsv":
         return exportCsv(request.tableId, request.delimiter ?? ",", onProgress);
+      case "exportXlsx":
+        return exportXlsx(onProgress);
       case "openFile":
         return openFile(request.file, request.fileName, onProgress);
 
