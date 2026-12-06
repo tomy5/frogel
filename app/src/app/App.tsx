@@ -822,7 +822,10 @@ export function App() {
     const meta = activeTable?.columns[col];
     if (!engine || !activeTable || !meta || switching.current) return;
     const r = await tableOp(engine.request({ type: "sortRows", tableId: activeTable.id, columnId: meta.id, direction }));
-    if (r) setNotice(`「${meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替えました`);
+    if (!r) return;
+    setNotice(`「${meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替えました`);
+    // どの列で並べ替えたかが分かるよう、その列全体を選ぶ（新しい表の情報がグリッドに届いてから）
+    setTimeout(() => grid.current?.selectColumns(col));
   };
 
   sortClicked.current = (col: number) => {
@@ -988,19 +991,25 @@ export function App() {
     if (!panelOps || !meta) return;
     const next = !meta.hideRepeats;
     const ids = selectedColumnIds();
-    for (const id of ids.includes(meta.id) ? ids : [meta.id]) {
+    const many = ids.includes(meta.id) && dataRange !== null;
+    for (const id of many ? ids : [meta.id]) {
       const problem = await panelOps.update(id, { hideRepeats: next });
       if (problem) {
         setError(problem);
         return;
       }
     }
+    // どの列を切り替えたかが分かるよう、その列全体を選ぶ
+    setTimeout(() => (many ? grid.current?.selectColumns(dataRange.colStart, dataRange.colEnd) : grid.current?.selectColumns(activeCol)));
   };
 
   hideRepeatsClicked.current = (col: number) => {
     const meta = activeTable?.columns[col];
     if (!panelOps || !meta || busy !== null) return;
-    void panelOps.update(meta.id, { hideRepeats: !meta.hideRepeats }).then((problem) => problem && setError(problem));
+    void panelOps.update(meta.id, { hideRepeats: !meta.hideRepeats }).then((problem) => {
+      if (problem) setError(problem);
+      else setTimeout(() => grid.current?.selectColumns(col));
+    });
   };
 
   startColumnRename.current = (col: number) => {

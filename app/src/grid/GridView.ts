@@ -275,6 +275,16 @@ export class GridView {
     this.reveal(this.sel.focus);
   }
 
+  /**
+   * colStart 列目から colEnd 列目の手前までの列全体を選ぶ（見出しを押したときと同じ選び方）。スクロールの位置は動かさない。
+   * 並べ替えや「同じ値を隠す」のあとに、どの列に対して行ったかが分かるように使う
+   */
+  selectColumns(colStart: number, colEnd = colStart + 1): void {
+    if (!this.table) return;
+    const last = Math.max(colStart, colEnd - 1);
+    this.setSelection(clampSelection({ anchor: { row: 0, col: colStart }, focus: { row: this.lastDataRow(), col: last } }, this.rows, this.cols));
+  }
+
   /** 選んだ範囲をクリップボードへ（cut なら値を消す） */
   copySelection(cut: boolean): void {
     if (this.table) this.actions.copyCells(this.table.id, rangeOf(this.sel), cut);
@@ -346,18 +356,37 @@ export class GridView {
   }
 
   /**
-   * 「上と同じ値を隠す」列で、このセルの値を描かないか。次のセルは隠さない：
-   * 選んでいるセル（上書きする前に値が見えるように）、画面の一番上に見えている行（スクロールしても何の値か分かるように）
+   * 「上と同じ値を隠す」列で、このセルの値をその行に描かないか（上の行と同じ値で、選んでいるセルでもない）。
+   * 画面の一番上にかかっているまとまりの値は、stickyRepeat の位置に1つだけ描く
    */
   isRepeatHidden(row: number, col: number): boolean {
     const rank = this.repeatRank[col] ?? -1;
     if (rank < 0 || this.cache.getRepeat(row) <= rank) return false;
-    if (row === this.sel.anchor.row && col === this.sel.anchor.col) return false;
+    return !(row === this.sel.anchor.row && col === this.sel.anchor.col);
+  }
+
+  /**
+   * 「上と同じ値を隠す」列で、画面の一番上にかかっている行（その行の値は、まとまりの値と同じ）と、
+   * その値を描く位置（行の上端の y）。値はまとまりの上の端に貼り付き、まとまりの最後の行が上へ抜けるときは一緒に押し上げられる
+   * （スマートフォンの連絡先の「あ」「か」の見出しと同じ動き。一番上の行が入れ替わるたびに値が飛び移らないように）。
+   * 隠す列でなければ null
+   */
+  stickyRepeat(col: number): { row: number; y: number } | null {
+    const rank = this.repeatRank[col] ?? -1;
+    if (rank < 0 || this.rows === 0) return null;
     const rowH = theme.rowHeight;
-    let top = Math.floor(this.scrollY / rowH);
-    // 半分より上が見出しに隠れている行は、その下の行を「一番上に見えている行」とする
-    if (this.rowTop(top) + rowH / 2 < theme.headerHeight) top++;
-    return row > top;
+    const row = Math.min(Math.floor(this.scrollY / rowH), this.rows - 1);
+    // まとまりの最後の行：下へ見ていき、上の行と値が変わる行の1つ手前（画面の外まで続くなら、押し上げない）
+    const lastVisible = Math.min(this.rows, row + Math.ceil(this.bodyHeight() / rowH) + 1);
+    let end = -1;
+    for (let r = row + 1; r < lastVisible; r++) {
+      if (this.cache.getRepeat(r) <= rank) {
+        end = r - 1;
+        break;
+      }
+    }
+    const top = theme.headerHeight;
+    return { row, y: end < 0 ? top : Math.min(top, this.rowTop(end)) };
   }
 
   get zoomLevel(): number {
@@ -830,29 +859,38 @@ export class GridView {
     ctx.textAlign = right ? "right" : "left";
     const textX = right ? x + w - pad : x + pad;
     const chips = this.chipColors[col];
-    const hidesRepeats = (this.repeatRank[col] ?? -1) >= 0;
+    const sticky = this.stickyRepeat(col);
+    const draw = (value: string, mid: number) => {
+      if (meta.type === "boolean") {
+        if (value !== "") this.drawCheckbox(x + pad, mid, value === "TRUE");
+        return;
+      }
+      if (value === "") return;
+      if (chips) {
+        this.drawChip(value, x + pad, mid, w - pad * 2, chips.get(value));
+        ctx.textAlign = right ? "right" : "left";
+        return;
+      }
+      ctx.fillStyle = c.text;
+      ctx.fillText(value.includes("\n") ? value.replaceAll(/\r?\n/g, " ") : value, textX, mid);
+    };
     for (let r = rows.first; r < rows.last; r++) {
       const value = this.cache.getCell(r, col);
       const y = this.rowTop(r);
       const mid = y + rowH / 2;
-      if (hidesRepeats && value !== undefined && this.isRepeatHidden(r, col)) continue;
       if (value === undefined) {
         missing++;
         ctx.fillStyle = c.placeholder;
         ctx.fillRect(x + pad, mid - 4, Math.min(48, w - pad * 2), 8);
         continue;
       }
-      if (meta.type === "boolean") {
-        if (value !== "") this.drawCheckbox(x + pad, mid, value === "TRUE");
-        continue;
-      }
-      if (value === "") continue;
-      if (chips) {
-        this.drawChip(value, x + pad, mid, w - pad * 2, chips.get(value));
-        continue;
-      }
-      ctx.fillStyle = c.text;
-      ctx.fillText(value.includes("\n") ? value.replaceAll(/\r?\n/g, " ") : value, textX, mid);
+      // 一番上にかかっている行の値は、あとで貼り付けた位置に描く
+      if (sticky && (r === sticky.row || this.isRepeatHidden(r, col))) continue;
+      draw(value, mid);
+    }
+    if (sticky) {
+      const value = this.cache.getCell(sticky.row, col);
+      if (value !== undefined) draw(value, sticky.y + rowH / 2);
     }
     return missing;
   }

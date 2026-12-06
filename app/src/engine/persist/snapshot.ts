@@ -113,7 +113,8 @@ export function markAllUnsaved(wb: Workbook): () => void {
  * 変更がなければ null。
  */
 export function takeSaveBatch(wb: Workbook): SaveBatch | null {
-  if (!hasUnsaved(wb)) return null;
+  // 見た目だけの設定（viewDirty）は「保存していない変更」に数えないが、保存するときはいっしょに書く
+  if (!hasUnsaved(wb) && !wb.viewDirty) return null;
   const deletes = wb.pendingDeletes;
   const puts: [string, StoredValue][] = [];
   const undo: (() => void)[] = [];
@@ -154,7 +155,9 @@ export function takeSaveBatch(wb: Workbook): SaveBatch | null {
   // 一覧は最後に書く（読み込みは一覧を起点にするので、途中の状態を指さないように）
   puts.push([MANIFEST_KEY, manifestOf(wb)]);
   const wasMetaDirty = wb.metaDirty;
+  const wasViewDirty = wb.viewDirty;
   wb.metaDirty = false;
+  wb.viewDirty = false;
   wb.pendingDeletes = [];
 
   return {
@@ -163,6 +166,7 @@ export function takeSaveBatch(wb: Workbook): SaveBatch | null {
     restoreDirty: () => {
       for (const f of undo) f();
       if (wasMetaDirty) wb.metaDirty = true;
+      if (wasViewDirty) wb.viewDirty = true;
       wb.pendingDeletes = [...deletes, ...wb.pendingDeletes];
     },
   };
@@ -232,6 +236,7 @@ export async function restoreInto(wb: Workbook, store: KeyValueStore): Promise<b
   wb.nextTableId = manifest.nextTableId;
   wb.history.clear();
   wb.metaDirty = false;
+  wb.viewDirty = false;
   wb.pendingDeletes = [];
   return true;
 }
