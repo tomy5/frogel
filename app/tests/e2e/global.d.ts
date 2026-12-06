@@ -21,6 +21,8 @@ declare global {
         hideButtonState(col: number): "hidden" | "off" | "on";
         filterButtonState(col: number): "hidden" | "off" | "on";
         rowLabel(row: number): string;
+        typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null;
+        typeIconName(col: number): string | null;
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
         focus(): void;

@@ -80,17 +80,17 @@ test("スクロールすると、まとまりの値は上の端に貼り付き�
   await clickCell(page, 0, 1, W);
   const sticky = () => page.evaluate(() => window.__inoshika!.grid!.stickyRepeat(0));
 
-  // まとまりの途中：一番上にかかっている行（100行目）の値を、見出しのすぐ下（y = 64）に描く。その行の場所には描かない
+  // まとまりの途中：一番上にかかっている行（100行目）の値を、見出しのすぐ下（y = 48）に描く。その行の場所には描かない
   await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 28 * 100 + 10));
   await waitForGridDrawn(page);
-  await expect.poll(sticky).toEqual({ row: 100, y: 64 });
+  await expect.poll(sticky).toEqual({ row: 100, y: 48 });
   expect(await cellHidden(page, 100, 0)).toBe(true);
   expect(await cellText(page, 100, 0)).toBe("東京");
 
   // 東京の最後の行（150行目）が上へ抜けていくところ：値も一緒に押し上げられる（見出しより 10px 上）
   await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 28 * 149 + 10));
   await waitForGridDrawn(page);
-  await expect.poll(sticky).toEqual({ row: 149, y: 54 });
+  await expect.poll(sticky).toEqual({ row: 149, y: 38 });
   // 大阪のまとまりの最初の行は、ふつうに値を見せる
   expect(await cellHidden(page, 150, 0)).toBe(false);
 });

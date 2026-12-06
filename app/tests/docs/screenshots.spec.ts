@@ -27,7 +27,7 @@ test("列の設定", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 2列目（支店）の列名を押す
-  await page.mouse.click(box.x + 48 + 120 + 60, box.y + 36);
+  await page.mouse.click(box.x + 48 + 120 + 60, box.y + 34);
   await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
   await page.screenshot({ path: `${OUT}/column-panel.png` });
 });
@@ -36,9 +36,9 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   await open(page, "13_同じ値を隠す.csv");
   // 選んだセルは隠さないので、金額の列を選んでおく
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const clickCell = (row: number, col: number) => page.mouse.click(box.x + 48 + col * 120 + 60, box.y + 64 + row * 28 + 14);
+  const clickCell = (row: number, col: number) => page.mouse.click(box.x + 48 + col * 120 + 60, box.y + 48 + row * 28 + 14);
   await clickCell(0, 5);
-  await shootGrid(page, `${OUT}/hide-repeats-off.png`, 48 + 120 * 3 + 2, 64 + 28 * 12);
+  await shootGrid(page, `${OUT}/hide-repeats-off.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
   for (const col of [0, 1]) {
     await clickCell(0, col);
     await (await ribbonButton(page, "同じ値を隠す")).click();
@@ -46,7 +46,7 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   await clickCell(0, 5);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isRepeatHidden(1, 0))).toBe(true);
   await page.mouse.move(0, 0);
-  await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 64 + 28 * 12);
+  await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
 });
 
 test("操作を探す", async ({ page }) => {
@@ -72,7 +72,7 @@ test("絞り込み", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 支店の列で、東京を外して絞り込んだあと、もう一度欄を開いたところ
-  await page.mouse.click(box.x + 48 + 120 + 60, box.y + 64 + 14);
+  await page.mouse.click(box.x + 48 + 120 + 60, box.y + 48 + 14);
   await (await ribbonButton(page, "絞り込み")).click();
   const popover = page.getByTestId("filter-popover");
   await popover.getByRole("checkbox", { name: /東京/ }).uncheck();

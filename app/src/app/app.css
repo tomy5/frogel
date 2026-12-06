@@ -1682,3 +1682,97 @@ input:focus-visible {
   font-size: 12px;
   color: #1d4ed8;
 }
+
+/* ---- 型のアイコン（Power Query にならう。形は src/grid/typeIcons.ts） ---- */
+
+.type-icon {
+  flex-shrink: 0;
+  color: #57606a;
+}
+
+/* 型を選ぶ一覧（見出しのメニューと「列の設定」で同じもの） */
+.type-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.type-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: #1f2328;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.type-choice:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.type-choice:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+}
+
+.type-choice.current {
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.type-choice.current .type-icon {
+  color: #1d4ed8;
+}
+
+.type-choice:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* 見出しの型のアイコンを押したときのメニュー */
+.type-menu {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 200px;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+}
+
+.type-menu-title {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #57606a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ヘルプの型のアイコンの一覧 */
+.type-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.type-legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

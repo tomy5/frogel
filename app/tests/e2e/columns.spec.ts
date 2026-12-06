@@ -48,7 +48,7 @@ test("列の見出しをダブルクリックすると、その場で列名を�
   expect(inputBox.x).toBeGreaterThanOrEqual(box.x + 48 + 120 - 1);
   expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(box.x + 48 + 120 + 160 + 1);
   expect(inputBox.y).toBeGreaterThan(box.y + 20);
-  expect(inputBox.y + inputBox.height).toBeLessThan(box.y + 64);
+  expect(inputBox.y + inputBox.height).toBeLessThan(box.y + 48);
   await page.keyboard.type("拠点");
   await page.keyboard.press("Enter");
   await expect(input).toBeHidden();
@@ -116,15 +116,15 @@ test("右クリックの「列名を変更」と、「操作を探す」から�
 test("型を変えると、空値になる行の数を確かめてから変える", async ({ page }) => {
   await clickHeader(page, 2);
   const panel = page.getByRole("complementary", { name: "列の設定" });
-  await panel.getByRole("combobox", { name: "型" }).selectOption("number");
+  await panel.getByRole("radio", { name: "数値" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("5行の値が数値として読めないため、空値になります");
   await dialog.getByRole("button", { name: "やめる" }).click();
-  await expect(panel.getByRole("combobox", { name: "型" })).toHaveValue("text");
+  await expect(panel.getByRole("radio", { name: "テキスト" })).toBeChecked();
 
   // 支店を選択肢にする（失敗はないので確認なしで変わる）
   await clickHeader(page, 1);
-  await panel.getByRole("combobox", { name: "型" }).selectOption("choice");
+  await panel.getByRole("radio", { name: "選択肢" }).click();
   await expect(panel.getByRole("textbox", { name: "選択肢の名前" })).toHaveCount(3);
   await expect.poll(() => cellText(page, 0, 1)).toBe("東京");
 });
@@ -144,7 +144,7 @@ test("数値の表示の形式を変える", async ({ page }) => {
 test("選択肢を足し、使われている選択肢は確かめてから消す", async ({ page }) => {
   await clickHeader(page, 1);
   const panel = page.getByRole("complementary", { name: "列の設定" });
-  await panel.getByRole("combobox", { name: "型" }).selectOption("choice");
+  await panel.getByRole("radio", { name: "選択肢" }).click();
   await panel.getByRole("button", { name: "選択肢を追加" }).click();
   await expect(panel.getByRole("textbox", { name: "選択肢の名前" })).toHaveCount(4);
 
@@ -254,9 +254,8 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
 
   await clickHeader(page, 0, widths);
   const panel = page.getByRole("complementary", { name: "列の設定" });
-  const type = panel.getByRole("combobox", { name: "型" });
-  await expect(type).toHaveValue("datetime");
-  await expect(type.locator("option:checked")).toHaveText("日時");
+  const type = panel.getByRole("radiogroup", { name: "型" });
+  await expect(type.getByRole("radio", { checked: true })).toHaveAccessibleName("日時");
   // 形は ISO の書き方だけ。年月日と時刻・年・年月・時刻だけのまとまりに分けて並べる
   const pattern = panel.getByRole("combobox", { name: "日時の形" });
   await expect(pattern.locator("optgroup")).toHaveCount(3);
@@ -295,7 +294,7 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
 
   // 日付にする：時刻が消える行の数を先に知らせる
   await clickHeader(page, 0, widths);
-  await type.selectOption("date");
+  await type.getByRole("radio", { name: "日付", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("2行の値の時刻が消え、日付だけが残ります");
   await dialog.getByRole("button", { name: "日付に変更する" }).click();

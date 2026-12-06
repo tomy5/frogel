@@ -85,6 +85,7 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
   await expect(about.getByRole("heading", { level: 3 })).toHaveText([
     "大事にしていること",
+    "型のアイコン",
     "できないようにしていることと、代わりの方法",
     "作らないもの",
     "データの置き場所",
