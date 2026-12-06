@@ -180,3 +180,64 @@ describe("Table.repeatDepths（上と同じ値を隠す）", () => {
     expect(numbered(3).repeatDepths(0, 3)).toBeUndefined();
   });
 });
+
+describe("Table.sortedOrder（並べ替え）", () => {
+  /** 1列だけのテーブル。値はスロット 0, 1, 2… の順に入る */
+  function single(type: ColumnType, values: (number | string | null)[], extra: Partial<ColumnMeta> = {}): Table {
+    const t = new Table("t1", "並べ替え");
+    const data = createColumn(type);
+    values.forEach((v) => data.push(v));
+    t.columns.push({ meta: meta("c1", "値", type, extra), data });
+    t.resetOrder(values.length);
+    return t;
+  }
+  const slots = (order: Uint32Array) => Array.from(order);
+
+  it("数値：昇順は小さい順、降順は大きい順。空のセルはどちらでも一番下", () => {
+    const t = single("number", [30, null, -5, 10, null, 2.5]);
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([2, 5, 3, 0, 1, 4]);
+    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 5, 2, 1, 4]);
+  });
+
+  it("同じ値の行は今の順のまま（昇順でも降順でも）", () => {
+    const t = single("number", [1, 2, 1, 2, 1]);
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([0, 2, 4, 1, 3]);
+    expect(slots(t.sortedOrder(0, "desc"))).toEqual([1, 3, 0, 2, 4]);
+  });
+
+  it("今の表示順（前に並べ替えた順）から並べ替える", () => {
+    const t = single("number", [1, 1, 1, 0]);
+    t.order.set([2, 1, 0, 3]);
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([3, 2, 1, 0]);
+  });
+
+  it("文字：日本語の並びで、数字は数として比べる（「品2」は「品10」より前）", () => {
+    const t = single("text", ["品10", "品2", "あい", "アア", null, "Apple", "apple"]);
+    const sorted = slots(t.sortedOrder(0, "asc")).map((s) => t.columns[0]!.data.value(s));
+    expect(sorted.slice(-1)).toEqual([null]);
+    expect(sorted.indexOf("品2")).toBeLessThan(sorted.indexOf("品10"));
+    expect(sorted.indexOf("アア")).toBeLessThan(sorted.indexOf("あい"));
+  });
+
+  it("日付：古い順・新しい順", () => {
+    const t = single("date", [daysFromYmd(2026, 12, 6), daysFromYmd(2025, 1, 1), null, daysFromYmd(2026, 1, 31)]);
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 3, 0, 2]);
+    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 1, 2]);
+  });
+
+  it("真偽値：昇順は FALSE → TRUE", () => {
+    const t = single("boolean", [1, 0, null, 1, 0]);
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 4, 0, 3, 2]);
+  });
+
+  it("選択肢：文字の順ではなく、選択肢の並び順", () => {
+    const options = [
+      { id: 7, label: "未着手", color: "gray" as const },
+      { id: 3, label: "作業中", color: "orange" as const },
+      { id: 5, label: "完了", color: "green" as const },
+    ];
+    const t = single("choice", [5, 7, null, 3, 7], { options });
+    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 4, 3, 0, 2]);
+    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 1, 4, 2]);
+  });
+});

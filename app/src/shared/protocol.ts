@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 11;
+export const ENGINE_PROTOCOL_VERSION = 12;
 
 export type TableInfo = {
   id: string;
@@ -128,6 +128,8 @@ export type EngineRequestBody =
   | { type: "copyCells"; tableId: string; range: CellRange }
   | { type: "addRows"; tableId: string; at: number; count: number }
   | { type: "deleteRows"; tableId: string; start: number; end: number }
+  /** 1列の値でテーブル全体の行を並べ替える（その時の1回だけ） */
+  | { type: "sortRows"; tableId: string; columnId: string; direction: "asc" | "desc" }
   | { type: "addColumns"; tableId: string; at: number; count: number }
   | { type: "deleteColumns"; tableId: string; columnIds: string[] }
   | { type: "updateColumn"; tableId: string; columnId: string; changes: ColumnChanges }
@@ -181,6 +183,7 @@ export type EngineResultMap = {
   copyCells: { text: string };
   addRows: { workbook: WorkbookInfo };
   deleteRows: { workbook: WorkbookInfo };
+  sortRows: { workbook: WorkbookInfo };
   addColumns: { columnIds: string[]; workbook: WorkbookInfo };
   deleteColumns: EditResult;
   updateColumn: EditResult;

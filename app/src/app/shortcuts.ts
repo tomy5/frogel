@@ -5,6 +5,7 @@
 // - ブラウザが使っていてページから止められないキー（⌘N・⌘T・⌘W・⇧⌘N、⌥⌘←→（タブの切り替え）、
 //   ⌥⌘I・⌥⌘J・⌥⌘C（開発者ツール）など）は使わない
 // - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
+// - 並べ替えは O（order）。Shift を足すと逆（降順）
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
 
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -37,6 +38,8 @@ export const SHORTCUTS = {
   addColumns: { keys: ["KeyR"], mod: true, alt: true },
   deleteColumns: { keys: ["KeyR"], mod: true, alt: true, shift: true },
   columnSettings: { keys: ["KeyE"], mod: true, alt: true },
+  sortAscending: { keys: ["KeyO"], mod: true, alt: true },
+  sortDescending: { keys: ["KeyO"], mod: true, alt: true, shift: true },
   newTable: { keys: ["KeyT"], mod: true, alt: true },
   previousTable: { keys: ["ArrowUp"], mod: true, alt: true },
   nextTable: { keys: ["ArrowDown"], mod: true, alt: true },

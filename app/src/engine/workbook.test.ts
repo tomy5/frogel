@@ -168,6 +168,33 @@ describe("行", () => {
   });
 });
 
+describe("並べ替え", () => {
+  it("1列の値でテーブル全体の行を並べ替え、元に戻すと前の順に戻る", () => {
+    wb.sortRows("t1", "c2", "desc");
+    // 金額：200, 100, 空。ほかの列も行ごと動く
+    expect(cells(wb)[0]).toEqual(["みかん", "りんご", "ぶどう"]);
+    expect(cells(wb)[2]).toEqual(["完了", "未着手", "完了"]);
+    expect(wb.info().undoLabel).toBe("「金額」で降順に並べ替え");
+    wb.undo();
+    expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+    wb.redo();
+    expect(cells(wb)[0]).toEqual(["みかん", "りんご", "ぶどう"]);
+  });
+
+  it("並べ替えはその時の1回だけ。あとから値を変えた行は動かない", () => {
+    wb.sortRows("t1", "c2", "asc");
+    wb.setCell("t1", 0, "c2", "999");
+    expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+  });
+
+  it("並べ替えると変更ありになる。ない列ではエラー", () => {
+    const before = changes;
+    wb.sortRows("t1", "c1", "asc");
+    expect(changes).toBe(before + 1);
+    expect(() => wb.sortRows("t1", "nope", "asc")).toThrow(EditError);
+  });
+});
+
 describe("列", () => {
   it("列を足すと重ならない名前が付き、固定列の数も合わせる", () => {
     wb.setFrozen("t1", 1);

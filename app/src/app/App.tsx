@@ -28,6 +28,8 @@ import {
   ZoomOutIcon,
   ZoomResetIcon,
   HideRepeatsIcon,
+  SortAscendingIcon,
+  SortDescendingIcon,
 } from "./icons";
 import type { BookInfo, CellRange, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
@@ -807,6 +809,14 @@ export function App() {
     void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: dataRange.rowStart, end: dataRange.rowEnd }));
   };
 
+  /** 今の列の値で、テーブル全体の行を並べ替える（その時の1回だけ）。選んでいたセルの位置はそのまま */
+  const sortRows = async (direction: "asc" | "desc") => {
+    const meta = activeTable?.columns[activeCol];
+    if (!engine || !activeTable || !meta || switching.current) return;
+    const r = await tableOp(engine.request({ type: "sortRows", tableId: activeTable.id, columnId: meta.id, direction }));
+    if (r) setNotice(`「${meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替えました`);
+  };
+
   /** 選んだ列の数だけ、左（left）か右に列を足し、足した列を選ぶ。型は最初に入力した値で決まる */
   const insertColumns = async (left: boolean, openPanel = false) => {
     if (!engine || !activeTable || !range || !dataRange || switching.current) return;
@@ -856,6 +866,7 @@ export function App() {
       { kind: "item", label: `左に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(true) },
       { kind: "item", label: `右に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(false) },
     ];
+    const noSortColumn = activeCol >= (activeTable?.columns.length ?? 0);
     const deleteRowItem: MenuItem = {
       kind: "item",
       label: `${counted(selectedRows, "行")}を削除`,
@@ -885,6 +896,9 @@ export function App() {
             onSelect: () => void toggleHideRepeats(),
           },
           { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
+          { kind: "separator" },
+          { kind: "item", label: "昇順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
+          { kind: "item", label: "降順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
           { kind: "separator" },
           deleteColumnItem,
         ];
@@ -1168,6 +1182,18 @@ export function App() {
         noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "値を隠す列を選んでください（右端の空の列には値がありません）" : null),
       run: () => void toggleHideRepeats(),
     },
+    ...(["asc", "desc"] as const).map((direction) => ({
+      id: direction === "asc" ? "sortAscending" : "sortDescending",
+      group: "並べ替え",
+      label: direction === "asc" ? "昇順で並べ替え" : "降順で並べ替え",
+      keywords:
+        direction === "asc" ? "ソート 並び替え 小さい順 古い順 あいうえお順 昇順" : "ソート 並び替え 大きい順 新しい順 逆順 降順",
+      shortcut: direction === "asc" ? ("sortAscending" as const) : ("sortDescending" as const),
+      disabledReason:
+        noTable ??
+        (activeCol >= (activeTable?.columns.length ?? 0) ? "並べ替えに使う列を選んでください（右端の空の列には値がありません）" : null),
+      run: () => void sortRows(direction),
+    })),
     {
       id: "columnSettings",
       group: "列",
@@ -1308,6 +1334,10 @@ export function App() {
                 <RibbonCommand command={cmd("paste")} icon={<PasteIcon size={22} />} />
                 <RibbonCommand command={cmd("cut")} icon={<CutIcon size={22} />} />
                 <RibbonCommand command={cmd("copy")} icon={<CopyIcon size={22} />} />
+              </RibbonGroup>
+              <RibbonGroup label="並べ替え">
+                <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="今の列の値で、小さい順（古い順・あいうえお順）に並べ替える" />
+                <RibbonCommand command={cmd("sortDescending")} icon={<SortDescendingIcon size={22} />} label="降順" title="今の列の値で、大きい順（新しい順）に並べ替える" />
               </RibbonGroup>
               <RibbonGroup label="削除">
                 <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} title="選んだ行を削除" />
