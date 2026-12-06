@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sheetless 説明書</title>
+  <style>
+    /* 白い紙のような、シンプルな見た目。見出しは明朝体、本文はゴシック体（どちらもパソコンに入っているもの） */
+    :root {
+      --text: #1f1f1f;
+      --muted: #5c5c5c;
+      --faint: #8c8c8c;
+      --line: #e3e3e3;
+      --head-bg: #f4f4f4;
+      --code-bg: #f2f1ee;
+      --link: #2f5fb3;
+      --accent: #d97757;
+      --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "BIZ UDGothic", monospace;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+    body { margin: 0; background: #fff; color: var(--text); font-family: var(--sans); font-size: 15.5px; line-height: 1.85; -webkit-font-smoothing: antialiased; }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+    /* 左に目次、右に本文 */
+    .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
+    .toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 56px 20px 40px 28px; font-size: 13.5px; line-height: 1.55; }
+    .toc-title { font-family: var(--serif); font-size: 15px; margin: 0 0 12px; color: var(--text); }
+    .toc ol { list-style: none; margin: 0; padding: 0; }
+    .toc li { margin: 0; }
+    .toc a { display: block; color: var(--muted); padding: 3px 0; }
+    .toc a:hover { color: var(--text); text-decoration: none; }
+    .toc-top { margin-top: 10px !important; }
+    .toc-top:first-child { margin-top: 0 !important; }
+    .toc-top a { color: var(--text); font-weight: 600; }
+    .toc-sub a { padding-left: 12px; }
+    .doc { padding: 56px 40px 120px; max-width: 800px; min-width: 0; }
+    @media (max-width: 960px) {
+      .layout { display: block; }
+      .toc { position: static; max-height: none; padding: 32px 24px 0; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+      .doc { padding: 32px 24px 80px; margin: 0 auto; }
+    }
+
+    /* 見出しと本文 */
+    h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; color: var(--text); letter-spacing: 0.01em; }
+    h1 { font-size: 34px; line-height: 1.4; margin: 0 0 14px; }
+    .doc-lead { color: var(--muted); margin: 0 0 8px; }
+    h2 { font-size: 28px; line-height: 1.45; margin: 0 0 12px; padding-top: 8px; }
+    h2 + .lead { color: var(--muted); margin: 0 0 24px; }
+    h3 { font-size: 22px; line-height: 1.5; margin: 44px 0 12px; }
+    h4 { font-size: 17.5px; line-height: 1.55; margin: 30px 0 10px; }
+    p { margin: 0 0 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 1.4em; }
+    li { margin: 4px 0; }
+    strong { font-weight: 650; }
+    hr { border: 0; border-top: 1px solid var(--line); margin: 64px 0 48px; }
+    code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
+    kbd { font-family: var(--sans); font-size: 12.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: #fff; white-space: nowrap; }
+
+    /* 表 */
+    .table-wrap { overflow-x: auto; margin: 0 0 24px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.65; border: 1px solid var(--line); }
+    th, td { text-align: left; vertical-align: top; padding: 9px 12px; border: 1px solid var(--line); }
+    th { background: var(--head-bg); font-weight: 500; color: var(--muted); white-space: nowrap; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* 補足の枠 */
+    .callout { display: flex; gap: 10px; background: #f7f7f5; border-left: 3px solid var(--faint); padding: 12px 16px; margin: 0 0 22px; font-size: 14.5px; line-height: 1.75; }
+    .callout svg { width: 17px; height: 17px; flex: none; margin-top: 4px; color: var(--muted); }
+    .callout p:last-child { margin-bottom: 0; }
+    .callout strong:first-child { display: block; }
+    .callout.warning { border-left-color: #c9a227; }
+    .callout.warning svg { color: #8a6d00; }
+
+    /* カード（大事にしていること など） */
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
+    @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
+    .card { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+    .card .card-title { font-weight: 650; margin: 0 0 4px; }
+    .card p { font-size: 14px; color: var(--muted); margin: 0; line-height: 1.7; }
+    .card .card-title { color: var(--text); }
+
+    /* 進み具合の印（色だけでなく文字で書く） */
+    .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; line-height: 1; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge.done { background: #e9f5ee; color: #1f6b43; }
+    .badge.doing { background: #fcf3dc; color: #7a5600; }
+    .badge.todo { background: #efefef; color: #555; }
+    .badge.other { background: #eaf0fb; color: #2f5fb3; }
+
+    /* 段階の流れ */
+    .steps { list-style: none; padding: 0; margin: 0 0 24px; counter-reset: step -1; }
+    .steps > li { position: relative; padding: 0 0 18px 42px; margin: 0; }
+    .steps > li::before { counter-increment: step; content: counter(step); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 650; border: 1px solid var(--line); color: var(--muted); background: #fff; }
+    .steps > li::after { content: ""; position: absolute; left: 14px; top: 32px; bottom: 2px; width: 1px; background: var(--line); }
+    .steps > li:last-child::after { display: none; }
+    .steps .step-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 650; }
+    .steps p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+    /* 決めたこと */
+    .decision { border-left: 3px solid var(--line); padding: 2px 0 2px 16px; margin: 0 0 22px; }
+    .decision-title { font-weight: 650; margin: 0 0 2px; }
+    .decision-why { color: var(--muted); margin: 0 0 6px; }
+    .decision p:last-child { margin-bottom: 0; }
+
+    /* 写真 */
+    figure { margin: 6px 0 26px; }
+    figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+    figcaption { font-size: 13.5px; color: var(--faint); margin-top: 6px; text-align: center; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+    .shot { position: relative; }
+    .pin { position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.9); }
+    .legend { list-style: none; padding: 0; counter-reset: pin; }
+    .legend li { counter-increment: pin; position: relative; padding-left: 32px; margin: 0 0 8px; }
+    .legend li::before { content: counter(pin); position: absolute; left: 0; top: 3px; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+
+    /* 大きな数字 */
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
+    @media (max-width: 640px) { .stats { grid-template-columns: 1fr; } }
+    .stat { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+    .stat-label { font-size: 13.5px; color: var(--muted); }
+    .stat-value { font-size: 28px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+    .stat-value small { font-size: 15px; font-weight: 600; margin-left: 2px; }
+    .stat-target { font-size: 13px; color: var(--faint); }
+
+    /* 横棒のグラフ（目標に対する割合）。数字は棒の横に書く */
+    .chart { border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px 12px; margin: 0 0 24px; }
+    .chart-title { font-weight: 650; margin: 0 0 2px; }
+    .chart-sub { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; }
+    .chart-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) 118px; align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; }
+    .chart-row .label { line-height: 1.4; }
+    .chart-row .value { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.35; }
+    .chart-row .value small { display: block; color: var(--faint); font-size: 12px; }
+    .track { position: relative; height: 22px; }
+    .track .bar { position: absolute; left: 0; top: 5px; height: 12px; background: #4f7cc9; border-radius: 0 4px 4px 0; }
+    .track .goal { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: 0.55; }
+    .chart-axis { display: grid; grid-template-columns: 180px minmax(0, 1fr) 118px; gap: 12px; font-size: 12px; color: var(--faint); margin-top: 2px; }
+    .chart-axis .ticks { position: relative; height: 16px; }
+    .chart-axis .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+    .chart-key { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin: 10px 0 0; flex-wrap: wrap; }
+    .chart-key span { display: inline-flex; align-items: center; gap: 6px; }
+    .key-bar { width: 16px; height: 10px; border-radius: 0 3px 3px 0; background: #4f7cc9; }
+    .key-goal { width: 2px; height: 14px; background: var(--text); opacity: 0.55; }
+    @media (max-width: 640px) {
+      .chart-row { grid-template-columns: 1fr 100px; }
+      .chart-row .track { grid-column: 1 / -1; grid-row: 2; }
+      .chart-axis { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 人向けの説明（1枚の文書）。開発用の設計書は app/docs/design.md。機能や方針を変えたら両方を直す。
+       写真は images/ にあり、npm run docs:screenshots で撮り直せる -->
+  <div class="layout">
+    <nav class="toc" aria-label="目次">
+      <p class="toc-title">目次</p>
+      <ol>
+          <li class="toc-top"><a href="#about">Sheetless とは</a></li>
+          <li class="toc-sub"><a href="#about-pillars">大事にしていること</a></li>
+          <li class="toc-sub"><a href="#about-alternatives">できないようにしていることと、代わりの方法</a></li>
+          <li class="toc-sub"><a href="#about-non-goals">作らないもの</a></li>
+          <li class="toc-sub"><a href="#about-data">データの置き場所</a></li>
+          <li class="toc-top"><a href="#features">機能と進み具合</a></li>
+          <li class="toc-sub"><a href="#features-phases">段階ごとの進み具合</a></li>
+          <li class="toc-sub"><a href="#features-list">機能の一覧</a></li>
+          <li class="toc-sub"><a href="#features-future">v0.1 のあとに考えていること</a></li>
+          <li class="toc-top"><a href="#screens">画面と操作</a></li>
+          <li class="toc-sub"><a href="#screens-layout">画面の全体</a></li>
+          <li class="toc-sub"><a href="#screens-table">表の使い方</a></li>
+          <li class="toc-sub"><a href="#screens-column">列の設定</a></li>
+          <li class="toc-sub"><a href="#screens-hide-repeats">同じ値を隠す</a></li>
+          <li class="toc-sub"><a href="#screens-keyboard">操作を探す・ショートカットキー</a></li>
+          <li class="toc-sub"><a href="#screens-files">保存とファイル</a></li>
+          <li class="toc-sub"><a href="#screens-errors">エラーが出る場所</a></li>
+          <li class="toc-top"><a href="#decisions">決めたことと理由</a></li>
+          <li class="toc-sub"><a href="#decisions-open">まだ決めていないこと</a></li>
+          <li class="toc-sub"><a href="#decisions-policy">全体の方針</a></li>
+          <li class="toc-sub"><a href="#decisions-screen">画面</a></li>
+          <li class="toc-sub"><a href="#decisions-data">データと保存</a></li>
+          <li class="toc-sub"><a href="#decisions-export">書き出し</a></li>
+          <li class="toc-sub"><a href="#decisions-build">作り方</a></li>
+          <li class="toc-top"><a href="#performance">性能の記録</a></li>
+          <li class="toc-sub"><a href="#performance-vs-target">目標に対する速さ</a></li>
+          <li class="toc-sub"><a href="#performance-results">測った結果の一覧</a></li>
+          <li class="toc-sub"><a href="#performance-not-yet">まだ測っていないもの</a></li>
+          <li class="toc-sub"><a href="#performance-how">測り方</a></li>
+      </ol>
+    </nav>
+    <main class="doc">
+        <h1>Sheetless 説明書</h1>
+
+        <h2 id="about">Sheetless とは</h2>
+        <p class="lead">型の付いた列を持つ「テーブル」を中心にした、ブラウザで動く表計算ソフトです。Excel との互換はあえて捨て、セル番地（A1）ではなく列の名前で考えます。100万行でも引っかからずに動くことを、いちばん大事にしています。</p>
+
+        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/sheetless/" target="_blank" rel="noopener">https://tomy5.github.io/sheetless/</a> で開けます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
+
+        <h3 id="about-pillars">大事にしていること</h3>
+        <div class="cards">
+          <div class="card"><p class="card-title">軽快さ・大量のデータ</p><p>100万行×20列を開いても、スクロール・並べ替え・絞り込み・再計算で待たされない。</p></div>
+          <div class="card"><p class="card-title">分かりやすい数式</p><p><code>[単価] * [数量]</code> のように列の名前で書く。エラーは「どの行の、どの値が、なぜ」だめかを日本語で出す。</p></div>
+          <div class="card"><p class="card-title">型の付いた列</p><p>列ごとに型（数値・日付・選択肢など）を持ち、入力したときに確かめる。「数字に見える文字」が混ざらない。</p></div>
+          <div class="card"><p class="card-title">正しい使い方しかできない</p><p>データを壊す使い方は最初からできないようにする。止めるときは、理由と代わりの方法を日本語で示す。</p></div>
+        </div>
+
+        <h3 id="about-alternatives">できないようにしていることと、代わりの方法</h3>
+        <p>ほかの表計算ソフトでよくある使い方のうち、データを壊しやすいものはできないようにしています。その代わりに、同じ手間以下でできる正しいやり方を用意します。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>よくある使い方</th><th>Sheetless での方法</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>数字を文字として入れる</td><td>型の付いた列。数として読めない値は、理由を示して受け付けない</td><td><span class="badge done">使える</span></td></tr>
+            <tr><td>色だけで意味を持たせる</td><td>選択肢の列（選択肢ごとに色が付く）</td><td><span class="badge done">使える</span></td></tr>
+            <tr><td>セルを結合して見出しをまとめる</td><td>見出しは列の名前1つで表す</td><td><span class="badge done">使える</span></td></tr>
+            <tr><td>同じ値の続くセルを縦に結合する</td><td>各行に値を入れたまま、列の「同じ値を隠す」で見えなくする</td><td><span class="badge done">使える</span></td></tr>
+            <tr><td>セルごとに違う数式を書く</td><td>計算列（列全体に同じ式）。例外の行は列を足して <code>IF</code> で分ける</td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>表の途中に小計の行を入れる</td><td>テーブルの下の集計行。グループごとの小計はグループ化で</td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>税率などを1つのセルに置いて参照する</td><td>名前付きの定数（<code>{税率}</code>）</td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>前の行を参照する（累計、前月比）</td><td>前の行を参照する関数 <code>PREV</code>、累計の関数 <code>CUMSUM</code></td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>見積書・請求書を作る</td><td>別のツールとして作る</td><td><span class="badge other">別のツール</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="about-non-goals">作らないもの</h3>
+        <ul>
+          <li><strong>Excel ファイルの完全な読み書き</strong>：Excel を使う人に渡すための書き出し（.xlsx）だけを行います。読み込みはしません。VBA や Excel の関数との互換もありません。</li>
+          <li><strong>方眼紙のような使い方</strong>：セルごとに自由な型や数式を置くことはできません。</li>
+          <li><strong>帳票</strong>：見積書・請求書のような自由なレイアウトの書類は、別のツールとして作ります。</li>
+          <li><strong>共同編集・クラウドへの保存</strong>：最初は1人で、手元のブラウザに保存する形です。</li>
+        </ul>
+
+        <h3 id="about-data">データの置き場所</h3>
+        <p>「保存」を押すと、データはこのパソコンのブラウザの中に保存されます。サーバーには送りません。一度開けば、ネットにつながっていなくても使えます。</p>
+        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で Sheetless 形式（.sheetless）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
+
+        <hr>
+
+        <h2 id="features">機能と進み具合</h2>
+        <p class="lead">最初の版（v0.1）は「CSV を開き、型を付け、計算列を足し、並べ替え・絞り込みをして、保存・書き出しできる」ところまでです。5つの段階（フェーズ）に分けて作っています。</p>
+
+        <p>印の意味：<span class="badge done">できた</span> <span class="badge doing">一部できた</span> <span class="badge todo">まだ</span></p>
+
+        <h3 id="features-phases">段階ごとの進み具合</h3>
+        <p>期間は決めず、それぞれの段階の完了条件（テストと性能の計測）を満たしてから次へ進みます。</p>
+        <ol class="steps from0">
+          <li><div class="step-head">土台づくり <span class="badge done">できた</span></div><p>開発の道具（テスト・性能の計測の仕組み）をそろえ、空の画面が開くところまで。</p></li>
+          <li><div class="step-head">データと表の表示 <span class="badge done">できた</span></div><p>100万行の CSV を3秒以内に開き、なめらかにスクロールできること。いちばん難しい所なので最初に確かめました。</p></li>
+          <li><div class="step-head">型と編集 <span class="badge done">できた</span></div><p>型の付いた列、セルの編集、行・列の追加と削除、コピー＆貼り付け、元に戻す、ブラウザの中への保存。予定になかった Excel 形式などへの書き出し、ブックの管理、オフラインでの利用も、ここで作りました。</p></li>
+          <li><div class="step-head">数式 <span class="badge todo">まだ</span></div><p>列の名前で書く計算列、集計、名前付きの定数、前の行の参照・累計、約30個の関数、日本語のエラー表示。次に取りかかる段階です。</p></li>
+          <li><div class="step-head">並べ替え・絞り込み・書き出し <span class="badge doing">一部できた</span></div><p>複数の列での並べ替え、絞り込み、検索。CSV の書き出しは先に作りました。ここまでできたら v0.1 の完成です。</p></li>
+        </ol>
+
+        <h3 id="features-list">機能の一覧</h3>
+
+        <h4 id="features-list-view">表の表示</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>大量の行の表示</td><td>100万行でも、見えている所だけを描くのでなめらかにスクロールできる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>列の幅・列の固定</td><td>見出しの境目をドラッグして幅を変える。左から何列かを固定して、横にスクロールしても見えたままにする</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>上と同じ値を隠す</td><td>上の行と同じ値を見えなくして、まとめたように見せる（値は残る）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>表示倍率</td><td>50%〜200%で表を拡大・縮小する</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>行の固定</td><td>上から何行かを固定する</td><td><span class="badge todo">あとで</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-edit">編集</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>セルの編集</td><td>選んで打てば入力。日本語入力もセルの位置にそのまま出る</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>行・列の追加と削除</td><td>リボン・右クリック・キーで。一番下の空の行や右端の空の列に入力しても増える</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>コピー・切り取り・貼り付け</td><td>Excel と同じ形（タブ区切り）でやり取りできる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>元に戻す・やり直す</td><td>100回分まで</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>名前の変更</td><td>列名・テーブル名・ブック名を、その場の入力欄で変える</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>同時に何人かで編集</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-types">型</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>7つの型</td><td>テキスト・数値・通貨・日付・日時・真偽値（チェックボックス）・選択肢</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>型の自動判定</td><td>CSV を開いたとき、新しい列に最初に入力したときに、値から型を決める</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>型の変更</td><td>変換できない値が何件あるかを先に見せてから変える</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>表示の形</td><td>小数の桁・桁区切り・通貨記号・日付の形。小数は列の中でいちばん長い桁にそろえる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>複数選択・添付ファイル・ほかのテーブルへのリンク</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-files">保存とファイル</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、Sheetless 形式（.sheetless）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ダウンロード</td><td>Sheetless 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>Excel ファイルを開く（値だけ）</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-formula">数式</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>計算列</td><td><code>[単価] * [数量]</code> のように、列全体に同じ式を書く</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>集計</td><td>合計・平均・件数などを、テーブルの下の集計行に出す</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>名前付きの定数</td><td>税率などをブックに1つだけ持ち、<code>{税率}</code> で使う</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>前の行の参照・累計</td><td><code>PREV</code>（前月比など）と <code>CUMSUM</code>（累計）</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>日本語のエラー</td><td>「3,812行目：[数量] が空のため計算できません」のように出す</td><td><span class="badge todo">まだ</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-query">並べ替え・絞り込み</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>並べ替え</td><td>複数の列を順に使って並べ替える</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>絞り込み・検索</td><td>列ごとの条件で絞り込み、値を探す</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>グループ化・ピボット</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h4 id="features-list-ops">操作</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>キーボードだけで使う</td><td>すべての操作を「操作を探す」（<kbd>⌘K</kbd>）から名前で選べる。よく使う操作にはショートカットキー</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>右クリックのメニュー</td><td>セル・行番号・列の見出し・テーブルの一覧で</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ヘルプ</td><td>アプリの趣旨と、ショートカットキーの一覧</td><td><span class="badge done">できた</span></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="features-future">v0.1 のあとに考えていること</h3>
+        <div class="cards">
+          <div class="card"><p class="card-title">自作の関数と、操作の自動化</p><p>Excel の LAMBDA・VBA にあたるもの。TypeScript だけで書き、型を確かめてから動かします。</p></div>
+          <div class="card"><p class="card-title">デスクトップ版</p><p>まずブラウザの「インストール」で使えるようにしました。本格的な版は Tauri が第一候補です。</p></div>
+          <div class="card"><p class="card-title">グラフ</p><p>棒グラフ・折れ線グラフ。</p></div>
+          <div class="card"><p class="card-title">AI</p><p>ふつうの言葉で、数式や絞り込みの条件を作る。</p></div>
+        </div>
+
+        <hr>
+
+        <h2 id="screens">画面と操作</h2>
+        <p class="lead">画面は「左にテーブルの一覧、右に表」の形です。ボタンは上のリボンにまとめ、どの操作もキーボードだけで行えます。</p>
+
+        <h3 id="screens-layout">画面の全体</h3>
+        <figure>
+          <div class="shot">
+          <span class="pin" style="left:34%;top:4.5%">1</span>
+          <span class="pin" style="left:70%;top:13%">2</span>
+          <span class="pin" style="left:15%;top:25%">3</span>
+          <span class="pin" style="left:60%;top:48%">4</span>
+          <span class="pin" style="left:36%;top:97.5%">5</span>
+          <img src="images/overview.png" alt="Sheetless の画面。上にリボン、左にテーブルの一覧、右に表、下に状態を出す欄がある" width="1280" height="760">
+          </div>
+          <figcaption>サンプルの「01_売上_基本.csv」を開いたところ</figcaption>
+        </figure>
+        <ol class="legend">
+          <li><strong>上の帯</strong>：開いているブックの名前（押すと名前を変えられる）と、保存の状態（「保存済み」「保存していない変更があります」）。右端の「操作を探す」から、すべての操作を名前で探せます。</li>
+          <li><strong>リボン</strong>：「ファイル」「ホーム」「挿入」「表示」「ヘルプ」のタブに分けてボタンを並べています。使えないボタンにマウスを当てると、使えない理由が出ます。</li>
+          <li><strong>テーブルの一覧</strong>：ブックの中のテーブル。押すと切り替わり、ダブルクリックで名前を変えます。下の「＋」で空のテーブルを足します。</li>
+          <li><strong>表</strong>：列の見出しは、上から列番号・列の名前・型の3段です。列番号は A, B, C ではなく 1, 2, 3 で数えます。</li>
+          <li><strong>下の欄</strong>：行数と列数、選んでいる範囲、お知らせ、エラー（赤い文字）、表示倍率。</li>
+        </ol>
+
+        <h4 id="screens-ribbon">リボンのタブ</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>タブ</th><th>ボタン</th></tr></thead>
+          <tbody>
+            <tr><td>ファイル</td><td>新規・開く・保存・名前を付けて保存・ダウンロード</td></tr>
+            <tr><td>ホーム</td><td>元に戻す・やり直す、貼り付け・切り取り・コピー、行を削除・列を削除、列の設定</td></tr>
+            <tr><td>挿入</td><td>新しいテーブル、上に・下に行を追加、左に・右に列を追加</td></tr>
+            <tr><td>表示</td><td>拡大・縮小・100%、同じ値を隠す</td></tr>
+            <tr><td>ヘルプ</td><td>Sheetless について、ショートカットキー、操作を探す</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="screens-table">表の使い方</h3>
+        <ul>
+          <li><strong>入力</strong>：セルを選んで打ち始めると入力になります。<kbd>Enter</kbd> で下へ、<kbd>Tab</kbd> で右へ移ります。<kbd>Tab</kbd> で右へ入力していったあとの <kbd>Enter</kbd> は、次の行の始めの列へ戻ります。</li>
+          <li><strong>型に合わない値</strong>：数値の列に「abc」と打つなど、型に合わない値はセルの下に理由を出して受け付けません。</li>
+          <li><strong>行と列を増やす</strong>：表の一番下には空の行（行番号の代わりに「+」）、右端には空の列がいつもあります。そこへ入力したり貼り付けたりすると、行や列が増えます。</li>
+          <li><strong>新しい列の型</strong>：新しい列は、最初に入力した値から型が決まります（1,200 なら数値、2026/12/06 なら日付）。</li>
+          <li><strong>右クリック</strong>：セル・行番号・列の見出しの上で、挿入・削除・コピーなどのメニューが出ます。テーブルの削除は、左の一覧の右クリックからだけ行えます（押し間違いを防ぐため）。</li>
+        </ul>
+
+        <h3 id="screens-column">列の設定</h3>
+        <p>列の名前を押すと、右側に「列の設定」が開きます。列名・型・表示の形・選択肢・同じ値の表示・列の固定・削除を変えられます。列名は、見出しをダブルクリックしてその場で変えることもできます。</p>
+        <figure>
+          <img src="images/column-panel.png" alt="右側に列の設定のパネルが開いている。列名、型、選択肢の一覧と色、同じ値の表示のチェックボックスがある" width="1280" height="760">
+          <figcaption>「支店」の列（選択肢）の設定。選択肢ごとに色を選べる</figcaption>
+        </figure>
+        <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><strong>型を変えるとき</strong><p>変換できない値があるときは、何件が空になるかを先に見せてから変えます。「元に戻す」でも戻せます。</p></div></div>
+
+        <h3 id="screens-hide-repeats">同じ値を隠す</h3>
+        <p>上の行と同じ値を見えなくして、複数の行をまとめたように見せます。セルの結合の代わりになる機能です。結合と違って見た目だけなので、各行の値はそのまま残り、並べ替え・コピー・書き出しは今までどおり行ごとの値で動きます。</p>
+        <div class="pair">
+          <figure><img src="images/hide-repeats-off.png" alt="支店・担当者の列で、東京・佐藤などの同じ値が何行も続いている表" width="410" height="400"><figcaption>オフ</figcaption></figure>
+          <figure><img src="images/hide-repeats-on.png" alt="同じ表で、支店と担当者の列の続く値が見えなくなり、まとまって見える" width="410" height="400"><figcaption>オン（支店と担当者の列）</figcaption></figure>
+        </div>
+        <ul>
+          <li><strong>切り替え方</strong>：リボンの「表示」→「同じ値を隠す」、列の右クリック、「操作を探す」、列の設定のチェックボックス。列ごとにオン・オフします。</li>
+          <li><strong>左の列が変わった行</strong>：支店が「東京」から「大阪」に変わった8行目では、担当者が上と同じ「佐藤」でも表示します（東京の佐藤と大阪の佐藤が同じ人に見えないように）。</li>
+          <li><strong>隠さないセル</strong>：選んでいるセルと、画面の一番上に見えている行は隠しません（上書きする前やスクロールしたあとでも、何の値か分かるように）。</li>
+        </ul>
+        <p>試すためのデータ：<code>samples/13_同じ値を隠す.csv</code></p>
+
+        <h3 id="screens-keyboard">操作を探す・ショートカットキー</h3>
+        <p><kbd>⌘K</kbd>（Windows は <kbd>Ctrl</kbd>+<kbd>K</kbd>）で「操作を探す」が開きます。操作の名前の一部を打って <kbd>Enter</kbd> で実行できます。ショートカットキーのない操作も、すべてここから使えます。</p>
+        <figure>
+          <img src="images/command-palette.png" alt="操作を探す画面に「列」と打ち、右に列を追加・列を削除・列名を変更などの候補とショートカットキーが並んでいる" width="1280" height="760">
+          <figcaption>「列」と打ったところ</figcaption>
+        </figure>
+        <div class="table-wrap"><table>
+          <thead><tr><th>操作</th><th>キー</th><th>操作</th><th>キー</th></tr></thead>
+          <tbody>
+            <tr><td>操作を探す</td><td><kbd>⌘K</kbd></td><td>開く</td><td><kbd>⌘O</kbd></td></tr>
+            <tr><td>新規</td><td><kbd>⌥⌘N</kbd></td><td>保存</td><td><kbd>⌘S</kbd></td></tr>
+            <tr><td>名前を付けて保存</td><td><kbd>⇧⌘S</kbd></td><td>ダウンロード</td><td><kbd>⌥⌘S</kbd></td></tr>
+            <tr><td>元に戻す</td><td><kbd>⌘Z</kbd></td><td>やり直す</td><td><kbd>⇧⌘Z</kbd></td></tr>
+            <tr><td>切り取り・コピー・貼り付け</td><td><kbd>⌘X</kbd> <kbd>⌘C</kbd> <kbd>⌘V</kbd></td><td>列の設定</td><td><kbd>⌥⌘E</kbd></td></tr>
+            <tr><td>行を追加</td><td><kbd>⌥⌘G</kbd></td><td>行を削除</td><td><kbd>⇧⌥⌘G</kbd></td></tr>
+            <tr><td>列を追加</td><td><kbd>⌥⌘R</kbd></td><td>列を削除</td><td><kbd>⇧⌥⌘R</kbd></td></tr>
+            <tr><td>新しいテーブル</td><td><kbd>⌥⌘T</kbd></td><td>前・次のテーブル</td><td><kbd>⌥⌘↑</kbd> <kbd>⌥⌘↓</kbd></td></tr>
+            <tr><td>拡大・縮小</td><td><kbd>⌘+</kbd> <kbd>⌘-</kbd></td><td>100%に戻す</td><td><kbd>⌘0</kbd></td></tr>
+          </tbody>
+        </table></div>
+        <p>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd>、<kbd>⌥</kbd> を <kbd>Alt</kbd> に読みかえてください。アプリの「ヘルプ」→「ショートカットキー」にも同じ一覧があります。</p>
+
+        <h3 id="screens-files">保存とファイル</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>操作</th><th>何が起きるか</th></tr></thead>
+          <tbody>
+            <tr><td>保存</td><td>ブラウザの中に保存します。自動では保存しません。初めて保存するときは名前を聞きます</td></tr>
+            <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・Sheetless 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）</td></tr>
+            <tr><td>ダウンロード：Sheetless 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
+            <tr><td>ダウンロード：Excel 形式</td><td>ブック全体を、テーブルごとのシートにします。Excel では「テーブル」として開き、選択肢の列はリストから選ぶ形になります</td></tr>
+            <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="screens-errors">エラーが出る場所</h3>
+        <ul>
+          <li><strong>ファイルが開けない、同じ名前がある など</strong>：下の欄に赤い文字で出し、「×」で閉じるまで残します。</li>
+          <li><strong>セルへの入力の誤り</strong>：そのセルのすぐ下に出します。</li>
+          <li><strong>ダイアログや列の設定の中の誤り</strong>：その入力欄のそばに出します。</li>
+        </ul>
+        <p>どのエラーも、理由と代わりの方法を日本語で書きます。</p>
+
+        <hr>
+
+        <h2 id="decisions">決めたことと理由</h2>
+        <p class="lead">作りながら決めたことを、理由と一緒に残しています。見出しを押すと、くわしい説明が開きます。</p>
+        <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><p>決めたときに理由を記録していなかったものは「理由の記録なし」と書いています。理由を教えてもらえれば書き足します。</p></div></div>
+
+        <h3 id="decisions-open">まだ決めていないこと</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>こと</th><th>今の状態</th></tr></thead>
+          <tbody>
+            <tr><td>アプリの名前</td><td>「Sheetless」は仮の名前です</td></tr>
+            <tr><td>公開の範囲</td><td>自分専用にするか、社内や GitHub で公開するか。今はリポジトリが公開されていて、アプリも URL を知っていれば誰でも開けます</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="decisions-policy">全体の方針</h3>
+        <div class="decision">
+          <p class="decision-title">Excel との互換は目指さない</p>
+          <p class="decision-why">理由：型の付いた列を持つテーブルを基本の単位にするため</p>
+          <p>セル番地（A1）ではなく列の名前で考え、列ごとに型を持たせます。セルごとに自由な型や数式を置く「方眼紙」のような使い方はしません。Excel ファイルへは、Excel を使う人に渡すための書き出しだけを行います。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">データを壊す使い方は、最初からできないようにする</p>
+          <p class="decision-why">理由：「大事にしていること」の柱の1つ</p>
+          <p>止めるものには、必ず同じ手間以下でできる正しいやり方を用意し、止めるときは理由と代わりの方法を日本語で示します。たとえば、セルの縦の結合の代わりに「同じ値を隠す」を作りました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">帳票（見積書・請求書）は作らない</p>
+          <p class="decision-why">理由：記録なし</p>
+          <p>自由なレイアウトの書類は Sheetless の中では作らず、別のツールとして作ります。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">100万行×20列でも待たせない</p>
+          <p class="decision-why">理由：100万行でも引っかからずに動くことを、いちばん大事にしているため</p>
+          <p>スクロールは常に60fps、再計算は200ms以内、並べ替えは500ms以内を目標にしています。くわしくは<a href="#performance">性能の記録</a>へ。ただし、ファイルの書き出しは、秒数を詰めるより「いつまで待っても返ってこない状態にならないこと」を優先します（進み具合を出し、失敗したら必ず理由を返す）。</p>
+        </div>
+
+        <h3 id="decisions-screen">画面</h3>
+        <div class="decision">
+          <p class="decision-title">ボタンは上の「リボン」にまとめる</p>
+          <p class="decision-why">理由：Excel のリボンにならった（画面デザインの案をいくつか比べて決めた）</p>
+          <p>アイコンの下に名前を書いたボタンを、「ファイル」「ホーム」「挿入」「表示」「ヘルプ」のタブに分けて並べます。タブを切り替えてもリボンの高さは変えず、下の表を動かしません。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">列番号は A, B, C ではなく 1, 2, 3</p>
+          <p class="decision-why">理由：行番号と同じく数で数えられ、何列目かがすぐ分かるため</p>
+          <p>数式ではセル番地ではなく列の名前を使うので、A, B, C の記号を覚えておく必要もありません。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">エラーは下の欄に出す</p>
+          <p class="decision-why">理由：表の上に帯で出すと、表が下へずれてしまうため</p>
+          <p>ファイルが開けない、などのエラーは下の欄に赤い文字で出し、「×」で閉じるまで残します。セルへの入力の誤りはセルの下に、ダイアログの中の誤りは入力欄のそばに出します（入力したその場で見えるように）。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">すべての操作をキーボードだけで行える</p>
+          <p class="decision-why">理由：エンジニアにも、そうでない人にも使いやすいツールを目指しているため</p>
+          <p>マウスで使えるのはもちろん、キーボードから手を離さず、考える速さで仕事を進めたい人の要望にも応えます。</p>
+          <p>よく使う操作にはショートカットキーを割り当て、すべての操作を「操作を探す」（<kbd>⌘K</kbd>）から名前で選べるようにしました。ブラウザが使っていて止められないキー（<kbd>⌘N</kbd>・<kbd>⌘T</kbd>・<kbd>⌘W</kbd> など）は使いません。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">フォントはパソコンに入っているものを使う</p>
+          <p class="decision-why">理由：フォントを読み込まずに済み、すぐに表示できるため</p>
+          <p>Mac はヒラギノ角ゴ、Windows は游ゴシック UI。表の値は等幅のフォントにして、桁をそろえて見比べやすくしています。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">開くたびに、新しい空のブックから始める</p>
+          <p class="decision-why">理由：記録なし</p>
+          <p>URL を開くたびに（読み込み直しても）、空のテーブル1つの新しいブックで始まります。保存してあるブックは「開く」から選びます。</p>
+        </div>
+
+        <h3 id="decisions-data">データと保存</h3>
+        <div class="decision">
+          <p class="decision-title">自動では保存せず、「保存」を押したときだけ保存する</p>
+          <p class="decision-why">理由：はじめは自動保存だったのを、途中で変えた（記録なし）</p>
+          <p>保存していない変更があるときは、上の帯に「保存していない変更があります」と出し、閉じたり別のブックを開いたりする前に「保存しますか？」と聞きます。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">CSV を開くとき、型を確かめる画面は出さない</p>
+          <p class="decision-why">理由：はじめは確かめる画面を出していたのを、途中で変えた（記録なし）</p>
+          <p>先頭の1,000行から型を推定して、そのまま開きます。違っていれば「列の設定」で直します。後ろの行に型に合わない値があれば、値を消さないよう、その列をテキストにして知らせます。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">新しい列の型は、最初に入力した値から決める</p>
+          <p class="decision-why">理由：空の列をテキストで始めると、数字が文字として入ってしまうため</p>
+          <p>1,200 と入れれば数値の列、2026/12/06 なら日付の列になり、下の欄に知らせます。型は「列の設定」でいつでも変えられます。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">小数の桁は、列の中でいちばん長い桁にそろえる</p>
+          <p class="decision-why">理由：小数点の位置が縦にそろい、見比べやすいため</p>
+          <p>1.2222 と 1 があれば、1.2222 と 1.0000 と表示します。変わるのは見た目だけで、値や書き出す値はそのままです。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">保存のファイル形式は、専用の形式（.sheetless）</p>
+          <p class="decision-why">理由：Excel の形式では、型の付いた列や列名で書く数式を表せないため</p>
+          <p>中身は ZIP で、列の値をそのままの形で入れるので、開くのが速く（100万行で約1秒）、型や書式も残ります。圧縮するので保存に数秒かかりますが、100万行の規模なら待てると判断しました。</p>
+        </div>
+
+        <h3 id="decisions-export">書き出し</h3>
+        <div class="decision">
+          <p class="decision-title">CSV には、見た目ではなく元の値を書く</p>
+          <p class="decision-why">理由：「¥1,200」のように書くと、ほかのソフトで数字が文字として扱われるため</p>
+          <p>数値は 1200、日付は 2026-12-06 のように書きます。文字コードは UTF-8（BOM 付き）なので、Excel で開いても日本語が化けません。書き出した CSV を開き直すと、同じ型と値に戻ります。</p>
+          <p>= や + で始まる値も、そのまま書きます（Excel で数式として動くのを防ぐために先頭に ' を付ける方法がありますが、値そのものが変わってしまうため行いません）。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">Excel 形式は、書き出しだけ。テーブル名とシート名をそろえる</p>
+          <p class="decision-why">理由：目的は、Excel を使う人に渡すこと</p>
+          <p>テーブル1つを1シートにし、Excel の「テーブル」として書き出します。Excel の決まりで使えない名前（例：sales-small）は、Excel の中だけ使える名前（sales_small）に変え、ダウンロードのお知らせに書きます。選択肢の列は、Excel でもリストから選ぶ形にします。実物の Excel で開いて確かめました。</p>
+        </div>
+
+        <h3 id="decisions-build">作り方</h3>
+        <div class="decision">
+          <p class="decision-title">表は自前で描く（既存の部品は使わない）</p>
+          <p class="decision-why">理由：100万行を速く描くための仕組みと合わせやすいため</p>
+          <p>途中で、既存の表の部品に切り替えるかを判断しました。日本語入力・選択範囲・コピー＆貼り付けが自前で問題なく動き、性能も落ちていなかったので、自前で続けると決めました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">ライブラリはできるだけ使わない</p>
+          <p class="decision-why">理由：依存を増やさず、速さに関わる作りを自分で決められるため</p>
+          <p>たとえば CSV の読み込みは、行ごとの配列を作らずに列へ直接書き込むために自作しました。ほかに ZIP、Excel 形式の書き出し、オフラインの仕組みなども自作しています。ライブラリを足すときは、理由を書いて確かめてから足します。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">プログラムを書く機能は TypeScript だけにする</p>
+          <p class="decision-why">理由：JavaScript は型がなく、数字と文字の取り違えを実行するまで見つけられないため</p>
+          <p>v0.1 のあとに作る機能です。型を確かめてからでないと動かさず、エラーは日本語で出します。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">デスクトップ版は、まずブラウザの「インストール」で</p>
+          <p class="decision-why">理由：表と計算の部分がブラウザの標準の機能だけで動いているので、どの作り方にもそのまま使えるため</p>
+          <p>本格的なデスクトップ版を作るときは、Tauri を第一候補にします（アプリが小さく、パソコンのファイルを直接扱えるため）。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">フォルダは、人が見るものと開発用に分ける</p>
+          <p class="decision-why">理由：フォルダを開いたときに、人が見るものがすぐ見つかるように</p>
+          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/design.md</code>（Markdown）に分けています。</p>
+        </div>
+
+        <hr>
+
+        <h2 id="performance">性能の記録</h2>
+        <p class="lead">目標は「100万行×20列で、どの操作も待たされない」ことです。100万行・20列・184MB の売上データ（<code>samples/large/売上_100万行.csv</code>）で、操作ごとの速さを測っています。</p>
+
+        <div class="stats">
+          <div class="stat"><div class="stat-label">CSV を開いて表が出るまで</div><div class="stat-value">1.7<small>秒</small></div><div class="stat-target">目標 3秒以内 <span class="badge done">達成</span></div></div>
+          <div class="stat"><div class="stat-label">スクロール</div><div class="stat-value">60<small>fps</small></div><div class="stat-target">目標 常に60fps <span class="badge done">達成</span></div></div>
+          <div class="stat"><div class="stat-label">セルを1つ直して描き直すまで</div><div class="stat-value">41<small>ms</small></div><div class="stat-target">目標 50ms以内 <span class="badge done">達成</span></div></div>
+        </div>
+
+        <h3 id="performance-vs-target">目標に対する速さ</h3>
+        <div class="chart">
+          <p class="chart-title">目標の時間に対して、何割の時間で済んでいるか</p>
+          <p class="chart-sub">棒が短いほど速い。縦の線が目標で、線より左なら目標を達成しています。</p>
+          <div class="chart-row"><span class="label">CSV を開いて表が出るまで</span><div class="track"><span class="bar" style="width:47.2%"></span><span class="goal" style="left:83.3%"></span></div><span class="value">57%<small>1.7秒</small></span></div>
+          <div class="chart-row"><span class="label">セルを1つ直して描き直すまで</span><div class="track"><span class="bar" style="width:68.3%"></span><span class="goal" style="left:83.3%"></span></div><span class="value">82%<small>平均41ms</small></span></div>
+          <div class="chart-row"><span class="label">保存した100万行のブックを開いて表が出るまで</span><div class="track"><span class="bar" style="width:33.3%"></span><span class="goal" style="left:83.3%"></span></div><span class="value">40%<small>約0.4秒</small></span></div>
+          <div class="chart-row"><span class="label">アプリを開いて空のブックが出るまで</span><div class="track"><span class="bar" style="width:11.7%"></span><span class="goal" style="left:83.3%"></span></div><span class="value">14%<small>0.14秒</small></span></div>
+          <div class="chart-axis"><span></span><div class="ticks"><span style="left:0%">0%</span><span style="left:41.7%">50%</span><span style="left:83.3%">100%</span></div><span></span></div>
+          <div class="chart-key"><span><i class="key-bar"></i>かかった時間（目標に対する割合）</span><span><i class="key-goal"></i>目標</span></div>
+        </div>
+        
+
+        <h3 id="performance-results">測った結果の一覧</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>操作</th><th class="num">目標</th><th class="num">結果</th><th>メモ</th></tr></thead>
+          <tbody>
+            <tr><td>CSV を開いて表が出るまで</td><td class="num">3秒</td><td class="num">1.7秒</td><td>ファイルを選んでから表が描けるまで</td></tr>
+            <tr><td>スクロール（ふつう・速い・50%に縮小）</td><td class="num">60fps</td><td class="num">60fps</td><td>値が欠けたまま描いたフレームは0</td></tr>
+            <tr><td>遠くへ飛んだとき、値がそろうまで</td><td class="num">—</td><td class="num">約48ms</td><td></td></tr>
+            <tr><td>セルを1つ直して描き直すまで</td><td class="num">50ms</td><td class="num">平均41ms</td><td>最大46ms。計算の側は約3msで、残りは描画の順番待ち</td></tr>
+            <tr><td>アプリを開いて空のブックが出るまで</td><td class="num">1秒</td><td class="num">0.14秒</td><td></td></tr>
+            <tr><td>保存した100万行のブックを開いて表が出るまで</td><td class="num">1秒</td><td class="num">約0.4秒</td><td>「開く」で押してから</td></tr>
+            <tr><td>開いた直後の保存（全体）</td><td class="num">—</td><td class="num">0.81秒</td><td>ブラウザの中への保存</td></tr>
+            <tr><td>Sheetless 形式でダウンロード</td><td class="num">—</td><td class="num">3.9〜4.4秒</td><td>ファイルは34MB</td></tr>
+            <tr><td>Sheetless 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約1.1秒</td><td></td></tr>
+            <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
+            <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>書き出しの速さの考え方</strong><p>ダウンロードは数秒かかっても待てるものとし、秒数を詰めるより「進み具合を出す」「いつまでも返ってこない状態にならない」「失敗したら必ず理由を返す」ことを優先しています。</p></div></div>
+
+        <h3 id="performance-not-yet">まだ測っていないもの</h3>
+        <p>次の操作は、機能がまだできていないので測っていません。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>操作</th><th class="num">目標</th><th>いつ測るか</th></tr></thead>
+          <tbody>
+            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td><span class="badge todo">まだ</span> 数式の段階で</td></tr>
+            <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td><span class="badge todo">まだ</span> 並べ替え・絞り込みの段階で</td></tr>
+            <tr><td>絞り込み・検索</td><td class="num">200ms</td><td><span class="badge todo">まだ</span> 並べ替え・絞り込みの段階で</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="performance-how">測り方</h3>
+        <ul>
+          <li>目標の数字は、MacBook Air（M3）の Chrome で測ることを前提に決めています。</li>
+          <li>計測は、ブラウザの画面を出さずに動かす Chromium で、実際にファイルを開き、スクロールし、セルを直す操作を自動で行って測ります（<code>npm run bench:browser</code>）。</li>
+          <li>計算の部分だけを測る計測もあります（<code>npm run bench</code>）。</li>
+          <li>表示の速さに関わる変更をしたときは、毎回測り直しています。</li>
+        </ul>
+        <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><strong>速くならなかったときの次の手</strong><p>計算と並べ替えを Rust＋WebAssembly に置き換えます。最初からは使わず、測って必要になってから入れます。</p></div></div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # app（開発用）
 
-Sheetless のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](../docs/design.md)。
+Sheetless のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（開発用の設計書。人向けの説明は一番上の [docs/](../docs/index.html) にある HTML）。
 
 コマンドはこのフォルダの中で打つ（一番上で打っても、`../package.json` がここへ中継する）。
 
@@ -13,6 +13,7 @@ Sheetless のコード・テスト・設定。方針と開発の約束は一番�
 | `npm run bench` | 性能計測（`bench/*.bench.ts`） |
 | `npm run bench:browser` | ブラウザでの読み込み・スクロールの計測（`tests/perf/`） |
 | `npm run build` | 型チェックして本番ビルド（`dist/` に出す） |
+| `npm run docs:screenshots` | 人向けの説明（`../docs/images/`）に載せる画面の写真を撮る（`tests/docs/`） |
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 
@@ -22,8 +23,9 @@ Sheetless のコード・テスト・設定。方針と開発の約束は一番�
 
 | 場所 | 内容 |
 | --- | --- |
+| `docs/` | 設計書（Markdown） |
 | `src/` | アプリのコード（`app/` 画面の外枠、`grid/` 表の描画、`engine/` Worker で動く計算、`shared/` 両方で使う型、`pwa/` オフライン用） |
-| `tests/` | `e2e/` 画面のテスト、`perf/` ブラウザでの計測、`unit/` 構成のテスト、`fixtures/` テストで使うデータ |
+| `tests/` | `e2e/` 画面のテスト、`perf/` ブラウザでの計測、`docs/` 説明用の写真の撮影、`unit/` 構成のテスト、`fixtures/` テストで使うデータ |
 | `bench/` | Node での性能計測 |
 | `scripts/` | 計測用の大きな CSV を作るスクリプト |
 | `public/` | アイコンなど、そのまま公開するファイル |

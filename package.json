@@ -12,6 +12,7 @@
     "test:watch": "npm --prefix app run test:watch",
     "test:e2e": "npm --prefix app run test:e2e",
     "bench": "npm --prefix app run bench",
-    "bench:browser": "npm --prefix app run bench:browser"
+    "bench:browser": "npm --prefix app run bench:browser",
+    "docs:screenshots": "npm --prefix app run docs:screenshots"
   }
 }
