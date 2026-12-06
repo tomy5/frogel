@@ -1,5 +1,5 @@
 import type { ColumnMeta } from "../../shared/schema";
-import type { TableInfo } from "../../shared/protocol";
+import type { ColumnFilter, TableInfo } from "../../shared/protocol";
 import { formatValue, fractionDigits } from "../types/values";
 import type { Column, TypedColumn } from "./column";
 
@@ -14,6 +14,23 @@ type SortMark = { columnId: string; direction: SortDirection; orderVersion: numb
 const textCollator = new Intl.Collator("ja", { numeric: true });
 
 const INITIAL_ORDER = 1024;
+
+/** 条件の種類が、列の型に使えるか */
+export function filterFitsType(kind: ColumnFilter["condition"]["kind"], type: ColumnMeta["type"]): boolean {
+  switch (kind) {
+    case "contains":
+    case "notContains":
+    case "equals":
+      return type === "text";
+    case "range":
+      return type === "number" || type === "currency" || type === "date" || type === "datetime";
+    case "values":
+      return type === "text" || type === "choice" || type === "boolean";
+    case "empty":
+    case "notEmpty":
+      return true;
+  }
+}
 
 /** TableInfo を作った順の番号（TableInfo.revision） */
 let infoRevision = 0;
@@ -38,6 +55,25 @@ export class Table {
   orderVersion = 0;
   /** 列ごとの「いちばん長い小数の桁数」と、求めたときの番号 */
   private sortMark: SortMark | null = null;
+  /**
+   * 絞り込みの条件（列ごとに1つ。すべて満たす行を見せる）。見た目だけの設定で、保存も元に戻すもしない
+   */
+  filters: ColumnFilter[] = [];
+  /** 絞り込み中なら、スロットごとに見せるか（1 = 見せる）。絞り込んでいなければ null */
+  private shown: Uint8Array | null = null;
+  /**
+   * 絞り込んだあとに値を直した行・足した行のスロット。条件に合わなくなっても見せたままにし（直した行が手元から消えないように）、
+   * 「条件に合わない行が N 行あります」と出すのに使う
+   */
+  readonly touched = new Set<number>();
+  /** 絞り込みの条件を変えたあと（列を消した・型を変えたなどで条件が外れた）、まだ絞り込み直していない */
+  filterOutdated = false;
+  /** 見せる行が変わるたびに増える番号 */
+  shownVersion = 0;
+  /** 絞り込み直すたびに増える番号（FilterInfo.version） */
+  private filterVersion = 0;
+  /** 見えている行 → 表示順の位置（絞り込み中だけ。表示順か見せる行が変わったら作り直す） */
+  private viewCache: { orderVersion: number; shownVersion: number; rowCount: number; positions: Uint32Array } | null = null;
   private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; digits: number }>();
 
   constructor(
@@ -45,15 +81,21 @@ export class Table {
     public name: string,
   ) {}
 
-  info(): TableInfo {
+  /** countStale：絞り込んだあとに直した・足した行のうち、条件に合わない行の数え方（engine/query/filter.ts） */
+  info(countStale?: (table: Table) => number): TableInfo {
+    this.pruneFilters();
+    const filter = this.shown
+      ? { conditions: this.filters, totalRows: this.rowCount, stale: countStale?.(this) ?? 0, outdated: this.filterOutdated, version: this.filterVersion }
+      : undefined;
     return {
       id: this.id,
       name: this.name,
-      rowCount: this.rowCount,
+      rowCount: this.viewCount(),
       frozenColumns: this.frozenColumns,
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
       ...(this.sorted() && { sorted: this.sorted()! }),
+      ...(filter && { filter }),
       revision: ++infoRevision,
     };
   }
@@ -101,6 +143,11 @@ export class Table {
     const first = this.slotCount;
     this.slotCount += count;
     for (const c of this.columns) c.data.ensureLength(this.slotCount);
+    if (this.shown && this.shown.length < this.slotCount) {
+      const next = new Uint8Array(Math.max(this.slotCount, this.shown.length * 2));
+      next.set(this.shown);
+      this.shown = next;
+    }
     return first;
   }
 
@@ -110,6 +157,14 @@ export class Table {
     this.ensureOrderCapacity(this.rowCount + n);
     this.order.copyWithin(at + n, at, this.rowCount);
     for (let i = 0; i < n; i++) this.order[at + i] = slots[i]!;
+    // 絞り込み中に足した行は、条件によらず見せる（入力した行が消えないように）
+    if (this.shown) {
+      for (let i = 0; i < n; i++) {
+        this.shown[slots[i]!] = 1;
+        this.touched.add(slots[i]!);
+      }
+      this.shownVersion++;
+    }
     this.rowCount += n;
     this.orderDirty = true;
     this.orderVersion++;
@@ -125,6 +180,7 @@ export class Table {
     let k = 0;
     for (let read = write; read < this.rowCount; read++) {
       if (k < rows.length && rows[k] === read) {
+        this.touched.delete(this.order[read]!);
         removed[k++] = this.order[read]!;
       } else {
         this.order[write++] = this.order[read]!;
@@ -144,7 +200,10 @@ export class Table {
     let read = this.rowCount - 1;
     let k = rows.length - 1;
     for (let write = total - 1; write >= 0; write--) {
-      if (k >= 0 && rows[k] === write) this.order[write] = slots[k--]!;
+      if (k >= 0 && rows[k] === write) {
+        if (this.shown && this.shown[slots[k]!] === 1) this.touched.add(slots[k]!);
+        this.order[write] = slots[k--]!;
+      }
       else this.order[write] = this.order[read--]!;
     }
     this.rowCount = total;
@@ -174,16 +233,17 @@ export class Table {
     return digits;
   }
 
-  /** start 行目から count 行分を、列ごとの表示用文字列の配列で返す。空値は空文字 */
+  /** 見えている start 行目から count 行分を、列ごとの表示用文字列の配列で返す。空値は空文字 */
   readRows(start: number, count: number): string[][] {
-    const from = Math.max(0, Math.min(start, this.rowCount));
-    const to = Math.min(this.rowCount, from + Math.max(0, count));
+    const total = this.viewCount();
+    const from = Math.max(0, Math.min(start, total));
+    const to = Math.min(total, from + Math.max(0, count));
     return this.columns.map((column) => {
       const { meta, data } = column;
       const auto = this.autoDecimals(column);
       const out = new Array<string>(to - from);
       for (let r = from; r < to; r++) {
-        const slot = this.order[r]!;
+        const slot = this.viewSlot(r);
         out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot), auto);
       }
       return out;
@@ -197,14 +257,16 @@ export class Table {
   repeatDepths(start: number, count: number): number[] | undefined {
     const hidden = this.columns.filter((c) => c.meta.hideRepeats).map((c) => c.data);
     if (hidden.length === 0) return undefined;
-    const from = Math.max(0, Math.min(start, this.rowCount));
-    const to = Math.min(this.rowCount, from + Math.max(0, count));
+    const total = this.viewCount();
+    const from = Math.max(0, Math.min(start, total));
+    const to = Math.min(total, from + Math.max(0, count));
     const out = new Array<number>(to - from);
     for (let r = from; r < to; r++) {
       let depth = 0;
       if (r > 0) {
-        const slot = this.order[r]!;
-        const above = this.order[r - 1]!;
+        // 上の行は、見えている上の行
+        const slot = this.viewSlot(r);
+        const above = this.viewSlot(r - 1);
         while (depth < hidden.length && hidden[depth]!.value(slot) === hidden[depth]!.value(above)) depth++;
       }
       out[r - from] = depth;
@@ -242,6 +304,88 @@ export class Table {
     out.set(filled);
     out.set(empty, filled.length);
     return out;
+  }
+
+  // ---- 絞り込み（見えている行） ----
+
+  /** 絞り込み中か */
+  get filtered(): boolean {
+    return this.shown !== null;
+  }
+
+  /** 見えている行の数（絞り込んでいなければ全部の行） */
+  viewCount(): number {
+    return this.shown ? this.positions().length : this.rowCount;
+  }
+
+  /** 見えている row 行目の、表示順の位置（絞り込んでいなければ row のまま） */
+  viewPosition(row: number): number {
+    return this.shown ? this.positions()[row]! : row;
+  }
+
+  /** 見えている row 行目のスロット */
+  viewSlot(row: number): number {
+    return this.order[this.viewPosition(row)]!;
+  }
+
+  /** 見えている start 行目から count 行の、絞り込む前の行番号（1 から）。絞り込んでいなければ undefined */
+  rowNumbers(start: number, count: number): number[] | undefined {
+    if (!this.shown) return undefined;
+    const positions = this.positions();
+    const from = Math.max(0, Math.min(start, positions.length));
+    const to = Math.min(positions.length, from + Math.max(0, count));
+    const out = new Array<number>(to - from);
+    for (let r = from; r < to; r++) out[r - from] = positions[r]! + 1;
+    return out;
+  }
+
+  /** スロットを見せているか（絞り込んでいなければいつも true） */
+  isShown(slot: number): boolean {
+    return !this.shown || this.shown[slot] === 1;
+  }
+
+  /** 絞り込み中に値を直したスロットを覚える（条件に合わなくなっても見せたままにし、数を知らせる） */
+  touch(slot: number): void {
+    if (this.shown) this.touched.add(slot);
+  }
+
+  /**
+   * 絞り込みの条件と、見せるスロット（1 = 見せる）を入れる。条件がなければ絞り込みをやめる。
+   * 直した行・足した行の記録は消す（絞り込み直したので、条件に合わない行はもうない）
+   */
+  setFilter(filters: ColumnFilter[], shown: Uint8Array | null): void {
+    this.filters = filters;
+    this.shown = filters.length > 0 ? shown : null;
+    this.touched.clear();
+    this.filterOutdated = false;
+    this.shownVersion++;
+    this.filterVersion++;
+    this.viewCache = null;
+  }
+
+  /** 消した列・型が変わって使えなくなった条件を外す（見せる行はそのまま。「絞り込み直す」を出す） */
+  private pruneFilters(): void {
+    if (this.filters.length === 0) return;
+    const kept = this.filters.filter((f) => {
+      const column = this.columns.find((c) => c.meta.id === f.columnId);
+      return column !== undefined && filterFitsType(f.condition.kind, column.meta.type);
+    });
+    if (kept.length === this.filters.length) return;
+    this.filters = kept;
+    this.filterOutdated = true;
+  }
+
+  private positions(): Uint32Array {
+    const c = this.viewCache;
+    if (c && c.orderVersion === this.orderVersion && c.shownVersion === this.shownVersion && c.rowCount === this.rowCount) return c.positions;
+    const shown = this.shown!;
+    let n = 0;
+    for (let r = 0; r < this.rowCount; r++) if (shown[this.order[r]!] === 1) n++;
+    const positions = new Uint32Array(n);
+    n = 0;
+    for (let r = 0; r < this.rowCount; r++) if (shown[this.order[r]!] === 1) positions[n++] = r;
+    this.viewCache = { orderVersion: this.orderVersion, shownVersion: this.shownVersion, rowCount: this.rowCount, positions };
+    return positions;
   }
 
   /** 値の版番号（どの列の値が変わっても増える） */

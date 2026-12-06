@@ -7,6 +7,7 @@
 // - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
 // - 列を左右へ移すのは ⇧⌥⌘←→（⌥⌘←→ はブラウザのタブの切り替えなので、Shift を足す）
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
+// - 絞り込みは ⇧⌘L（Excel・Google スプレッドシートと同じ）
 // - 検索は ⌘F、置換は ⌥⌘F（Windows は Ctrl+H）、次・前へは ⌘G・⇧⌘G（Windows は F3・Shift+F3）。VSCode と同じ
 // - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
@@ -49,6 +50,7 @@ export const SHORTCUTS = {
   moveColumnsRight: { keys: ["ArrowRight"], mod: true, alt: true, shift: true },
   sortAscending: { keys: ["KeyO"], mod: true, alt: true },
   sortDescending: { keys: ["KeyO"], mod: true, alt: true, shift: true },
+  filter: { keys: ["KeyL"], mod: true, shift: true },
   insertToday: { keys: ["Semicolon"], mod: true, alt: true },
   insertNow: { keys: ["Semicolon"], mod: true, alt: true, shift: true },
   newTable: { keys: ["KeyT"], mod: true, alt: true },

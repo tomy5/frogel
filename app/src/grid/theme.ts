@@ -52,5 +52,7 @@ export const theme = {
     /** 検索で見つけたセル（今の1件はもっと濃く） */
     findMatch: "#FEF3C7",
     findCurrent: "#FCD34D",
+    /** 絞り込み中の行番号（絞り込む前の番号で、飛んでいることが分かるように色を変える） */
+    filteredRowNumber: "#1D4ED8",
   },
 } as const;

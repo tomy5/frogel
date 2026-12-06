@@ -2,14 +2,18 @@
 // スクロールのたびに Worker を待たなくて済むようにする。古いブロックから捨てる。
 // 編集のあとは invalidate で「古い」印を付け、新しい値が届くまでは古い値を見せる（ちらつかせない）。
 
-/** columns[列][行] は表示用の文字列。repeats[行] は「上と同じ値を隠す」列を左から何列目まで隠せるか（protocol の getRows と同じ） */
-export type RowBlock = { columns: string[][]; repeats?: number[] };
+/**
+ * columns[列][行] は表示用の文字列。repeats[行] は「上と同じ値を隠す」列を左から何列目まで隠せるか。
+ * rowNumbers[行] は絞り込み中だけ、絞り込む前の行番号（protocol の getRows と同じ）
+ */
+export type RowBlock = { columns: string[][]; repeats?: number[]; rowNumbers?: number[] };
 
 export type FetchRows = (start: number, count: number) => Promise<RowBlock>;
 
 type Block = {
   data: string[][] | null;
   repeats: number[] | undefined;
+  rowNumbers?: number[] | undefined;
   /** 取得中 */
   pending: boolean;
   /** 値が古い（取り直す） */
@@ -37,6 +41,12 @@ export class RowCache {
   getRepeat(row: number): number {
     const block = this.blocks.get(Math.floor(row / this.blockSize));
     return block?.repeats?.[row % this.blockSize] ?? 0;
+  }
+
+  /** 絞り込み中の、絞り込む前の行番号。まだ届いていなければ undefined */
+  getRowNumber(row: number): number | undefined {
+    const block = this.blocks.get(Math.floor(row / this.blockSize));
+    return block?.rowNumbers?.[row % this.blockSize];
   }
 
   /**
@@ -94,10 +104,11 @@ export class RowCache {
     block.pending = true;
     this.blocks.set(index, block);
     this.fetchRows(index * this.blockSize, this.blockSize).then(
-      ({ columns, repeats }) => {
+      ({ columns, repeats, rowNumbers }) => {
         if (generation !== this.generation || this.blocks.get(index) !== block) return;
         block.data = columns;
         block.repeats = repeats;
+        block.rowNumbers = rowNumbers;
         block.pending = false;
         block.stale = false;
         this.onLoaded();

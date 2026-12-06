@@ -31,8 +31,10 @@ import {
   SortAscendingIcon,
   SortDescendingIcon,
   ReplaceIcon,
+  FilterIcon,
+  FilterOffIcon,
 } from "./icons";
-import type { BookInfo, CellRange, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, FilterCondition, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -47,6 +49,7 @@ import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
 import { FindBar, type FindBarHandle } from "./FindBar";
+import { FilterPopover } from "./FilterPopover";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -174,6 +177,7 @@ export function App() {
   const sortClicked = useRef<(col: number) => void>(() => {});
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
+  const filterClicked = useRef<(col: number) => void>(() => {});
   /** 見出しのドラッグで列を移す */
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
@@ -195,6 +199,8 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** 検索の欄（開いていなければ null）。replace は開いたときに置換の欄も開くか */
   const [findBar, setFindBar] = useState<{ replace: boolean } | null>(null);
+  /** 開いている絞り込みの欄（どの列か、どこに出すか） */
+  const [filterOpen, setFilterOpen] = useState<{ columnId: string; anchor: { left: number; top: number } } | null>(null);
   const findRef = useRef<FindBarHandle>(null);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
@@ -704,8 +710,8 @@ export function App() {
     };
     return {
       fetchRows: async (tableId, start, count) => {
-        const { columns, repeats } = await need().request({ type: "getRows", tableId, start, count });
-        return repeats ? { columns, repeats } : { columns };
+        const { columns, repeats, rowNumbers } = await need().request({ type: "getRows", tableId, start, count });
+        return { columns, ...(repeats && { repeats }), ...(rowNumbers && { rowNumbers }) };
       },
       getEditText: async (tableId, row, columnId) =>
         (await need().request({ type: "getEditText", tableId, row, columnId })).text,
@@ -765,6 +771,7 @@ export function App() {
       headerDoubleClicked: (col) => startColumnRename.current(col),
       sortClicked: (col) => sortClicked.current(col),
       hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
+      filterClicked: (col) => filterClicked.current(col),
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
@@ -960,6 +967,9 @@ export function App() {
       disabled: selectedCols === 0,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
+    const filterOffItems: MenuItem[] = activeTable?.filter
+      ? [{ kind: "item", label: "絞り込みをやめる（すべて表示）", onSelect: () => void clearFilter() }]
+      : [];
     switch (kind) {
       case "row":
         return [...clipboard, ...rowItems, { kind: "separator" }, deleteRowItem];
@@ -981,11 +991,23 @@ export function App() {
           { kind: "separator" },
           { kind: "item", label: "昇順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
           { kind: "item", label: "降順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
+          { kind: "item", label: "絞り込み…", shortcut: formatShortcut(SHORTCUTS.filter), disabled: noSortColumn, onSelect: () => openFilter() },
+          ...filterOffItems,
           { kind: "separator" },
           deleteColumnItem,
         ];
       case "cell":
-        return [...clipboard, ...rowItems, ...columnItems, { kind: "separator" }, deleteRowItem, deleteColumnItem];
+        return [
+          ...clipboard,
+          { kind: "item", label: "この値で絞り込む", disabled: noSortColumn || selection.anchor.row >= (activeTable?.rowCount ?? 0), onSelect: () => void filterByCell() },
+          ...filterOffItems,
+          { kind: "separator" },
+          ...rowItems,
+          ...columnItems,
+          { kind: "separator" },
+          deleteRowItem,
+          deleteColumnItem,
+        ];
     }
   };
 
@@ -1052,6 +1074,98 @@ export function App() {
       else setTimeout(() => grid.current?.selectColumns(col));
     });
   };
+
+  // ---- 絞り込み ----
+
+  const nothingToFilter = "絞り込みに使う列を選んでください（右端の空の列には値がありません）";
+
+  /** 列の絞り込みの欄を、その列の見出しの下に出す */
+  const openFilter = (col = activeCol) => {
+    const meta = activeTable?.columns[col];
+    if (!meta || busy !== null) {
+      if (activeTable && !meta) setError(nothingToFilter);
+      return;
+    }
+    grid.current?.revealColumn(col);
+    // 見えるところまでスクロールしてから、見出しの位置を測る
+    requestAnimationFrame(() => {
+      const rect = grid.current?.headerScreenRect(col);
+      setFilterOpen({ columnId: meta.id, anchor: rect ? { left: rect.left, top: rect.bottom + 2 } : { left: 200, top: 160 } });
+    });
+  };
+  filterClicked.current = (col: number) => {
+    if (filterOpen) setFilterOpen(null);
+    else openFilter(col);
+  };
+  const closeFilter = () => {
+    setFilterOpen(null);
+    grid.current?.focus();
+  };
+
+  /** 絞り込んだあとの知らせ（行数は左下に出るので、何をしたかだけを書く） */
+  const filterNotice = (info: TableInfo | undefined, done: string) => {
+    if (!info) return;
+    setNotice(info.filter ? done : "絞り込みをやめました（すべての行を表示しています）");
+  };
+
+  /** 列の条件を決める（null なら消す）。うまくいかなければ理由を返す */
+  const setFilter = async (columnId: string, condition: FilterCondition | null): Promise<string | null> => {
+    if (!engine || !activeTable || switching.current) return null;
+    const tableId = activeTable.id;
+    try {
+      const r = await engine.request({ type: "setFilter", tableId, columnId, condition });
+      if (!r.ok) return r.message;
+      apply(r.workbook);
+      const name = activeTable.columns.find((c) => c.id === columnId)?.name ?? "";
+      filterNotice(r.workbook.tables.find((t) => t.id === tableId), condition ? `「${name}」で絞り込みました` : `「${name}」の条件を消しました`);
+      return null;
+    } catch (e) {
+      return message(e);
+    }
+  };
+
+  /** 選んでいるセルの値と同じ行だけを見せる */
+  const filterByCell = async () => {
+    const meta = activeTable?.columns[activeCol];
+    if (!engine || !activeTable || !meta || switching.current) return;
+    if (selection.anchor.row >= activeTable.rowCount) {
+      setError("絞り込みに使うセルを選んでください（一番下の空の行には値がありません）");
+      return;
+    }
+    const tableId = activeTable.id;
+    try {
+      const r = await engine.request({ type: "filterByCell", tableId, row: selection.anchor.row, columnId: meta.id });
+      if (!r.ok) setError(r.message);
+      else {
+        apply(r.workbook);
+        filterNotice(r.workbook.tables.find((t) => t.id === tableId), `「${meta.name}」が選んだセルと同じ行だけにしました`);
+        setTimeout(() => grid.current?.select(single(0, activeCol)));
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      grid.current?.focus();
+    }
+  };
+
+  const clearFilter = async () => {
+    if (!engine || !activeTable || !activeTable.filter || switching.current) return;
+    const tableId = activeTable.id;
+    const r = await tableOp(engine.request({ type: "clearFilter", tableId }));
+    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), "");
+  };
+
+  const reapplyFilter = async () => {
+    if (!engine || !activeTable || !activeTable.filter || switching.current) return;
+    const tableId = activeTable.id;
+    const r = await tableOp(engine.request({ type: "reapplyFilter", tableId }));
+    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), "今の条件で絞り込み直しました");
+  };
+
+  const loadFilterValues = useCallback(
+    (tableId: string, columnId: string) => () => engine!.request({ type: "filterValues", tableId, columnId }),
+    [engine],
+  );
 
   startColumnRename.current = (col: number) => {
     const meta = activeTable?.columns[col];
@@ -1338,6 +1452,43 @@ export function App() {
       run: () => void sortRows(direction),
     })),
     {
+      id: "filter",
+      group: "絞り込み",
+      label: "絞り込み…",
+      keywords: "フィルタ フィルター 抽出 条件 絞る 表示する行",
+      shortcut: "filter",
+      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? nothingToFilter : null),
+      run: () => openFilter(),
+    },
+    {
+      id: "filterByCell",
+      group: "絞り込み",
+      label: "この値で絞り込む",
+      keywords: "フィルタ フィルター 抽出 同じ値",
+      disabledReason:
+        noTable ??
+        (activeCol >= (activeTable?.columns.length ?? 0) || selection.anchor.row >= (activeTable?.rowCount ?? 0)
+          ? "絞り込みに使うセルを選んでください（一番下の空の行・右端の空の列には値がありません）"
+          : null),
+      run: () => void filterByCell(),
+    },
+    {
+      id: "clearFilter",
+      group: "絞り込み",
+      label: "すべて表示",
+      keywords: "絞り込みをやめる 解除 フィルタ フィルター クリア",
+      disabledReason: noTable ?? (activeTable?.filter ? null : "絞り込んでいません"),
+      run: () => void clearFilter(),
+    },
+    {
+      id: "reapplyFilter",
+      group: "絞り込み",
+      label: "絞り込み直す",
+      keywords: "再適用 フィルタ フィルター 更新",
+      disabledReason: noTable ?? (activeTable?.filter ? null : "絞り込んでいません"),
+      run: () => void reapplyFilter(),
+    },
+    {
       id: "find",
       group: "検索",
       label: "検索",
@@ -1520,6 +1671,16 @@ export function App() {
                 <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="今の列の値で、小さい順（古い順・あいうえお順）に並べ替える" />
                 <RibbonCommand command={cmd("sortDescending")} icon={<SortDescendingIcon size={22} />} label="降順" title="今の列の値で、大きい順（新しい順）に並べ替える" />
               </RibbonGroup>
+              <RibbonGroup label="絞り込み">
+                <RibbonCommand
+                  command={cmd("filter")}
+                  icon={<FilterIcon size={22} />}
+                  label="絞り込み"
+                  title="今の列の条件で、条件に合う行だけを見せる"
+                  pressed={!!activeTable?.filter}
+                />
+                <RibbonCommand command={cmd("clearFilter")} icon={<FilterOffIcon size={22} />} title="絞り込みをやめて、すべての行を見せる" />
+              </RibbonGroup>
               <RibbonGroup label="削除">
                 <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} title="選んだ行を削除" />
                 <RibbonCommand command={cmd("deleteColumns")} icon={<DeleteColumnIcon size={22} />} title="選んだ列を削除" />
@@ -1687,6 +1848,21 @@ export function App() {
                   onClose={closeFind}
                 />
               )}
+              {filterOpen && activeTable && engine && (() => {
+                const column = activeTable.columns.find((c) => c.id === filterOpen.columnId);
+                if (!column) return null;
+                return (
+                  <FilterPopover
+                    key={`${activeTable.id}/${column.id}`}
+                    column={column}
+                    current={activeTable.filter?.conditions.find((f) => f.columnId === column.id)?.condition ?? null}
+                    anchor={filterOpen.anchor}
+                    loadValues={loadFilterValues(activeTable.id, column.id)}
+                    apply={(condition) => setFilter(column.id, condition)}
+                    onClose={closeFilter}
+                  />
+                );
+              })()}
               {!activeTable && !busy && status.kind !== "connecting" && (
                 <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
@@ -1716,9 +1892,28 @@ export function App() {
         </main>
       </div>
       <footer className="statusbar">
-        {activeTable && (
-          <span data-testid="table-size">
-            {nf.format(activeTable.rowCount)}行 × {nf.format(activeTable.columns.length)}列
+        {activeTable &&
+          (activeTable.filter ? (
+            <span className="statusbar-filter" data-testid="table-size">
+              <FilterIcon size={13} />
+              {nf.format(activeTable.rowCount)} / {nf.format(activeTable.filter.totalRows)}行を表示 × {nf.format(activeTable.columns.length)}列
+              <button type="button" className="statusbar-link" data-testid="filter-clear-all" onClick={() => void clearFilter()}>
+                すべて表示
+              </button>
+            </span>
+          ) : (
+            <span data-testid="table-size">
+              {nf.format(activeTable.rowCount)}行 × {nf.format(activeTable.columns.length)}列
+            </span>
+          ))}
+        {activeTable?.filter && (activeTable.filter.stale > 0 || activeTable.filter.outdated) && (
+          <span className="statusbar-filter-stale" data-testid="filter-stale">
+            {activeTable.filter.stale > 0
+              ? `条件に合わない行が${nf.format(activeTable.filter.stale)}行あります`
+              : "条件が変わりました"}
+            <button type="button" className="statusbar-link" data-testid="filter-reapply" onClick={() => void reapplyFilter()}>
+              絞り込み直す
+            </button>
           </span>
         )}
         {activeTable && selectedCells > 1 && range && (

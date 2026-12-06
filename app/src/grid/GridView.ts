@@ -93,6 +93,8 @@ export interface GridActions {
   sortClicked?(col: number): void;
   /** 見出しの「同じ値を隠す」のボタン */
   hideRepeatsClicked?(col: number): void;
+  /** 見出しの絞り込みのボタン */
+  filterClicked?(col: number): void;
   /** 見出しのドラッグで列を移す（start 列目から count 列を、ほかの列のあいだの to 番目へ。to は移す列を除いて数える） */
   moveColumns?(tableId: string, start: number, count: number, to: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
@@ -119,6 +121,7 @@ type Hit =
   | { kind: "header"; col: number }
   | { kind: "sortButton"; col: number }
   | { kind: "hideButton"; col: number }
+  | { kind: "filterButton"; col: number }
   | { kind: "resize"; col: number }
   | { kind: "corner" }
   | { kind: "none" };
@@ -129,8 +132,10 @@ const SORT_MARGIN = 4;
 /** これより狭い列には「同じ値を隠す」のボタンを置かない（並べ替えのボタンだけにする） */
 const HIDE_MIN_WIDTH = 96;
 
-/** 見出しのボタンの種類 */
-type HeaderButton = "sort" | "hide";
+/** 見出しのボタンの種類（filter は列番号の帯の右端に置き、列名の幅を減らさない） */
+type HeaderButton = "sort" | "hide" | "filter";
+/** 絞り込みのボタンの大きさ */
+const FILTER_BUTTON = 16;
 /** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
 const SORT_MIN_WIDTH = 72;
 
@@ -239,7 +244,9 @@ export class GridView {
       // 列が同じか、右に足しただけなら、取り置いた値を見せたまま取り直す
       const keepsColumns =
         prev.columns.length <= table.columns.length && prev.columns.every((c, i) => c.id === table.columns[i]!.id);
-      if (keepsColumns) this.cache.invalidate();
+      // 絞り込み直したら、行の並びがまるごと変わるので、古い行を見せずに取り直す
+      const refiltered = prev.filter?.version !== table.filter?.version;
+      if (keepsColumns && !refiltered) this.cache.invalidate();
       else this.cache.reset(fetch);
       // 入力中の列が消えたり入れ替わったりしたら入力をやめる
       // （右端の空の列への入力で、その位置に列ができたときは続ける）
@@ -250,7 +257,8 @@ export class GridView {
     this.cols = table ? table.columns.length + 1 : 0;
     this.layoutColumns();
     this.ctx.font = theme.font;
-    const digits = (table?.rowCount ?? 0).toLocaleString("ja-JP");
+    // 絞り込み中は、絞り込む前の行番号を出すので、全部の行数で幅を決める
+    const digits = (table?.filter?.totalRows ?? table?.rowCount ?? 0).toLocaleString("ja-JP");
     this.rowNumberWidth = Math.max(48, Math.ceil(this.ctx.measureText(digits).width) + theme.cellPaddingX * 2);
     // 行や列が減ってはみ出したら収める（画面側にも知らせる）
     if (table) this.setSelection(clampSelection(this.sel, this.rows, this.cols), sameTable);
@@ -331,6 +339,14 @@ export class GridView {
     const table = this.table;
     const w = this.widths[col];
     if (!table || col >= table.columns.length || w === undefined) return null;
+    if (button === "filter") {
+      if (w < SORT_MIN_WIDTH) return null;
+      return {
+        x: this.columnX(col) + w - SORT_MARGIN - (SORT_BUTTON + FILTER_BUTTON) / 2,
+        y: (theme.columnNumberHeight - FILTER_BUTTON) / 2,
+        size: FILTER_BUTTON,
+      };
+    }
     if (w < (button === "sort" ? SORT_MIN_WIDTH : HIDE_MIN_WIDTH)) return null;
     const bandH = theme.columnNumberHeight;
     const fromRight = button === "sort" ? 1 : 2;
@@ -349,7 +365,40 @@ export class GridView {
     const meta = this.table?.columns[col];
     if (!meta) return false;
     if (col === this.hoverCol || col === this.sel.anchor.col) return true;
+    if (button === "filter") return this.isFiltered(col);
     return button === "sort" ? this.table!.sorted?.columnId === meta.id : !!meta.hideRepeats;
+  }
+
+  /** 列に絞り込みの条件があるか */
+  private isFiltered(col: number): boolean {
+    const id = this.table?.columns[col]?.id;
+    return !!id && !!this.table!.filter?.conditions.some((f) => f.columnId === id);
+  }
+
+  /** 左の行番号に出す文字（絞り込み中は絞り込む前の番号）。まだ届いていなければ空。テスト用 */
+  rowLabel(row: number): string {
+    const table = this.table;
+    if (!table || row >= table.rowCount) return "+";
+    const n = table.filter ? this.cache.getRowNumber(row) : row + 1;
+    return n === undefined ? "" : n.toLocaleString("ja-JP");
+  }
+
+  /** 絞り込みのボタンの表示：hidden（見せない）・off・on（条件がある）。テスト用 */
+  filterButtonState(col: number): "hidden" | "off" | "on" {
+    if (!this.headerButtonBox(col, "filter")) return "hidden";
+    return this.isFiltered(col) ? "on" : "off";
+  }
+
+  /** 列の見出しの、画面（ビューポート）上の位置。絞り込みの欄を出す場所に使う。見えていなければ null */
+  headerScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null {
+    const w = this.widths[col];
+    if (!this.table || w === undefined) return null;
+    const box = this.canvas.getBoundingClientRect();
+    const z = this.zoom;
+    const x = Math.max(this.columnX(col), this.rowNumberWidth);
+    const right = Math.min(this.columnX(col) + w, this.width);
+    if (right <= x) return null;
+    return { left: box.left + x * z, top: box.top, right: box.left + right * z, bottom: box.top + theme.headerHeight * z };
   }
 
   /** 見出しのボタンの位置（キャンバスの左上からの CSS px）。見えていなければ null。テスト用 */
@@ -733,11 +782,13 @@ export class GridView {
     }
     ctx.font = theme.font;
     ctx.textBaseline = "middle";
-    ctx.fillStyle = c.muted;
+    // 絞り込み中は、絞り込む前の行番号（1, 4, 9… と飛ぶ）を色を変えて出し、隠れた行があると分かるようにする
+    ctx.fillStyle = table.filter ? c.filteredRowNumber : c.muted;
     ctx.textAlign = "right";
     for (let r = rows.first; r < rows.last; r++) {
       // 一番下の空の行は、番号の代わりに「+」
-      const label = r < table.rowCount ? (r + 1).toLocaleString("ja-JP") : "+";
+      const number = table.filter ? this.cache.getRowNumber(r) : r + 1;
+      const label = r >= table.rowCount ? "+" : number === undefined ? "" : number.toLocaleString("ja-JP");
       ctx.fillText(label, left - theme.cellPaddingX, this.rowTop(r) + theme.rowHeight / 2);
     }
     ctx.restore();
@@ -1041,6 +1092,8 @@ export class GridView {
       ctx.fillStyle = c.muted;
       ctx.textAlign = "center";
       ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
+      const filterButton = this.headerButtonRect(col, "filter");
+      if (filterButton && this.headerButtonShown(col, "filter")) this.drawFilterButton(col, filterButton);
       const sortButton = this.headerButtonRect(col, "sort");
       const hideButton = this.headerButtonRect(col, "hide");
       // ボタンの分は、見せていないときもあけておく（マウスを乗せるたびに列名が動かないように）
@@ -1110,6 +1163,34 @@ export class GridView {
     };
     triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
     triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
+  }
+
+  /** 絞り込みのボタン：じょうご。条件のある列は押した見た目（青い背景と青い線） */
+  private drawFilterButton(col: number, rect: { x: number; y: number; size: number }): void {
+    const { ctx } = this;
+    const c = theme.colors;
+    const on = this.isFiltered(col);
+    const hover = this.hoverButton === "filter" && this.hoverCol === col;
+    if (on || hover) {
+      ctx.fillStyle = on ? c.toggleOnBackground : c.sortButtonHover;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 3);
+      ctx.fill();
+    }
+    const left = rect.x + 3.5;
+    const right = rect.x + rect.size - 3.5;
+    const cx = rect.x + rect.size / 2;
+    const top = rect.y + 4;
+    ctx.fillStyle = on ? c.selectionLine : c.muted;
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(right, top);
+    ctx.lineTo(cx + 1.25, top + 4.5);
+    ctx.lineTo(cx + 1.25, top + 8.5);
+    ctx.lineTo(cx - 1.25, top + 7.5);
+    ctx.lineTo(cx - 1.25, top + 4.5);
+    ctx.closePath();
+    ctx.fill();
   }
 
   /**
@@ -1194,11 +1275,11 @@ export class GridView {
       const col = this.columnAtX(x);
       if (col < 0) return { kind: "none" };
       // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、見えているボタンだけ）
-      for (const button of ["sort", "hide"] as const) {
+      for (const button of ["sort", "hide", "filter"] as const) {
         const rect = this.headerButtonRect(col, button);
         if (!rect || !(col === this.hoverCol || this.headerButtonShown(col, button))) continue;
         if (x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size)
-          return { kind: button === "sort" ? "sortButton" : "hideButton", col };
+          return { kind: button === "sort" ? "sortButton" : button === "hide" ? "hideButton" : "filterButton", col };
       }
       return { kind: "header", col };
     }
@@ -1384,6 +1465,10 @@ export class GridView {
       this.actions.hideRepeatsClicked?.(hit.col);
       return;
     }
+    if (hit.kind === "filterButton") {
+      this.actions.filterClicked?.(hit.col);
+      return;
+    }
     // 選んである列の見出しをつかんだら、列を移すドラッグを始める
     if (hit.kind === "header" && !event.shiftKey && this.movableSelection(hit.col)) {
       const range = rangeOf(this.sel);
@@ -1534,7 +1619,7 @@ export class GridView {
       this.canvas.style.cursor =
         hit.kind === "resize"
           ? "col-resize"
-          : hit.kind === "sortButton" || hit.kind === "hideButton"
+          : hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton"
             ? "pointer"
             : hit.kind === "header" && this.movableSelection(hit.col)
               ? "grab"
@@ -1635,8 +1720,11 @@ export class GridView {
   /** マウスを乗せている見出しの列を覚え、変わったら描き直す。ボタンの上なら、押すと何が起きるかを出す */
   private setHover(hit: Hit): void {
     const col =
-      hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "resize" ? hit.col : -1;
-    const button: HeaderButton | null = hit.kind === "sortButton" ? "sort" : hit.kind === "hideButton" ? "hide" : null;
+      hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton" || hit.kind === "resize"
+        ? hit.col
+        : -1;
+    const button: HeaderButton | null =
+      hit.kind === "sortButton" ? "sort" : hit.kind === "hideButton" ? "hide" : hit.kind === "filterButton" ? "filter" : null;
     if (col === this.hoverCol && button === this.hoverButton) return;
     this.hoverCol = col;
     this.hoverButton = button;
@@ -1645,6 +1733,8 @@ export class GridView {
       const sorted = this.table!.sorted;
       const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
       this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
+    } else if (meta && button === "filter") {
+      this.canvas.title = this.isFiltered(col) ? `「${meta.name}」の絞り込みの条件を変える` : `「${meta.name}」で絞り込む`;
     } else if (meta && button === "hide") {
       this.canvas.title = meta.hideRepeats ? `「${meta.name}」の上と同じ値を隠すのをやめる` : `「${meta.name}」の上と同じ値を隠す`;
     } else this.canvas.removeAttribute("title");

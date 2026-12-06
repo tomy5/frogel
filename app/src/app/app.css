@@ -1493,3 +1493,192 @@ input:focus-visible {
 .find-hint {
   color: #57606a;
 }
+
+/* ---- 絞り込み ---- */
+
+/* 下の欄：絞り込み中の行数と「すべて表示」 */
+.statusbar .statusbar-filter,
+.statusbar .statusbar-filter-stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statusbar .statusbar-filter {
+  color: #1d4ed8;
+}
+
+.statusbar .statusbar-filter-stale {
+  color: #9a6700;
+}
+
+.statusbar-link {
+  margin: -3px 0;
+  padding: 1px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f2328;
+  font: inherit;
+  cursor: pointer;
+}
+
+.statusbar-link:hover {
+  background: #f3f4f6;
+}
+
+/* 列の見出しの下に出す、条件の欄 */
+.filter-popover {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  font-size: 13px;
+  color: #1f2328;
+}
+
+.filter-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-row select {
+  flex: 1;
+  height: 28px;
+  font: inherit;
+}
+
+.filter-label {
+  flex-shrink: 0;
+  color: #57606a;
+}
+
+.filter-input,
+.filter-search {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.filter-input:focus,
+.filter-search:focus {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -1px;
+}
+
+.filter-values {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-all {
+  display: flex;
+  gap: 12px;
+}
+
+.filter-all .link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #1d4ed8;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.filter-list {
+  max-height: 240px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.filter-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.filter-list label:hover {
+  background: #f6f8fa;
+}
+
+.filter-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-value.muted,
+.filter-none {
+  color: #57606a;
+}
+
+.filter-none {
+  padding: 3px 8px;
+}
+
+.filter-count {
+  flex-shrink: 0;
+  color: #57606a;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-note,
+.filter-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.filter-note {
+  color: #57606a;
+}
+
+.filter-error {
+  color: #cf222e;
+}
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-actions .spacer {
+  flex: 1;
+}
+
+.find-filtered {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  color: #1d4ed8;
+}
