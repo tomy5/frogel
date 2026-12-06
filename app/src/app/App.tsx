@@ -170,6 +170,8 @@ export function App() {
   const startColumnRename = useRef<(col: number) => void>(() => {});
   /** 見出しの並べ替えのボタン（最初は昇順、昇順に並んでいる列でもう一度押すと降順） */
   const sortClicked = useRef<(col: number) => void>(() => {});
+  /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
+  const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
@@ -755,6 +757,7 @@ export function App() {
       headerClicked: () => setPanelOpen(true),
       headerDoubleClicked: (col) => startColumnRename.current(col),
       sortClicked: (col) => sortClicked.current(col),
+      hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
     };
@@ -992,6 +995,12 @@ export function App() {
         return;
       }
     }
+  };
+
+  hideRepeatsClicked.current = (col: number) => {
+    const meta = activeTable?.columns[col];
+    if (!panelOps || !meta || busy !== null) return;
+    void panelOps.update(meta.id, { hideRepeats: !meta.hideRepeats }).then((problem) => problem && setError(problem));
   };
 
   startColumnRename.current = (col: number) => {

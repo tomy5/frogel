@@ -84,6 +84,8 @@ export interface GridActions {
   headerDoubleClicked?(col: number): void;
   /** 見出しの並べ替えのボタン */
   sortClicked?(col: number): void;
+  /** 見出しの「同じ値を隠す」のボタン */
+  hideRepeatsClicked?(col: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
   /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
@@ -102,6 +104,7 @@ type Hit =
   | { kind: "rowHeader"; row: number }
   | { kind: "header"; col: number }
   | { kind: "sortButton"; col: number }
+  | { kind: "hideButton"; col: number }
   | { kind: "resize"; col: number }
   | { kind: "corner" }
   | { kind: "none" };
@@ -109,6 +112,11 @@ type Hit =
 /** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
 const SORT_BUTTON = 20;
 const SORT_MARGIN = 4;
+/** これより狭い列には「同じ値を隠す」のボタンを置かない（並べ替えのボタンだけにする） */
+const HIDE_MIN_WIDTH = 96;
+
+/** 見出しのボタンの種類 */
+type HeaderButton = "sort" | "hide";
 /** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
 const SORT_MIN_WIDTH = 72;
 
@@ -138,7 +146,7 @@ export class GridView {
   private widths: number[] = [];
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
-  private hoverSort = false;
+  private hoverButton: HeaderButton | null = null;
   private offsets: Float64Array = new Float64Array(1);
   /** 横にスクロールする列だけの位置（先頭を 0 にしたもの） */
   private scrollOffsets: Float64Array = new Float64Array(1);
@@ -283,41 +291,58 @@ export class GridView {
   }
 
   /**
-   * 見出しの並べ替えのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。
-   * 見せるかどうかは sortButtonShown で決める（見せないときも、列名はこの分をあけて描く）
+   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端、同じ値を隠すはその左。
+   * 見せるかどうかは headerButtonShown で決める（見せないときも、列名はこの分をあけて描く）
    */
-  private sortButtonRect(col: number): { x: number; y: number; size: number } | null {
+  private headerButtonRect(col: number, button: HeaderButton): { x: number; y: number; size: number } | null {
     const table = this.table;
     const w = this.widths[col];
-    if (!table || col >= table.columns.length || w === undefined || w < SORT_MIN_WIDTH) return null;
+    if (!table || col >= table.columns.length || w === undefined) return null;
+    if (w < (button === "sort" ? SORT_MIN_WIDTH : HIDE_MIN_WIDTH)) return null;
     const bandH = theme.columnNumberHeight;
+    const fromRight = button === "sort" ? 1 : 2;
     return {
-      x: this.columnX(col) + w - SORT_MARGIN - SORT_BUTTON,
+      x: this.columnX(col) + w - (SORT_MARGIN + SORT_BUTTON) * fromRight,
       y: bandH + (theme.headerHeight - bandH - SORT_BUTTON) / 2,
       size: SORT_BUTTON,
     };
   }
 
-  /** 並べ替えのボタンを見せるか：マウスを乗せた列、選んでいるセルの列、最後に並べ替えた列 */
-  private sortButtonShown(col: number): boolean {
+  /**
+   * 見出しのボタンを見せるか：マウスを乗せた列と選んでいるセルの列はどちらも。ほかに、並べ替えは最後に並べ替えた列、
+   * 同じ値を隠すはオンにしている列（押した見た目で、どの列がオンかが分かるように）
+   */
+  private headerButtonShown(col: number, button: HeaderButton): boolean {
     const meta = this.table?.columns[col];
     if (!meta) return false;
-    return col === this.hoverCol || col === this.sel.anchor.col || this.table!.sorted?.columnId === meta.id;
+    if (col === this.hoverCol || col === this.sel.anchor.col) return true;
+    return button === "sort" ? this.table!.sorted?.columnId === meta.id : !!meta.hideRepeats;
   }
 
-  /** 並べ替えのボタンの位置（キャンバスの左上からの CSS px）。見えていなければ null。テスト用 */
-  sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null {
-    const rect = this.sortButtonRect(col);
-    if (!rect || !this.sortButtonShown(col)) return null;
+  /** 見出しのボタンの位置（キャンバスの左上からの CSS px）。見えていなければ null。テスト用 */
+  headerButtonBox(col: number, button: HeaderButton): { x: number; y: number; width: number; height: number } | null {
+    const rect = this.headerButtonRect(col, button);
+    if (!rect || !this.headerButtonShown(col, button)) return null;
     const z = this.zoom;
     return { x: rect.x * z, y: rect.y * z, width: rect.size * z, height: rect.size * z };
   }
 
+  /** 並べ替えのボタンの位置。テスト用 */
+  sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null {
+    return this.headerButtonBox(col, "sort");
+  }
+
   /** 並べ替えのボタンの表示：hidden（見せない）・idle（並べ替えていない）・asc・desc。テスト用 */
   sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc" {
-    if (!this.sortButtonRect(col) || !this.sortButtonShown(col)) return "hidden";
+    if (!this.headerButtonBox(col, "sort")) return "hidden";
     const sorted = this.table!.sorted;
     return sorted?.columnId === this.table!.columns[col]!.id ? sorted.direction : "idle";
+  }
+
+  /** 同じ値を隠すのボタンの表示：hidden（見せない）・off・on。テスト用 */
+  hideButtonState(col: number): "hidden" | "off" | "on" {
+    if (!this.headerButtonBox(col, "hide")) return "hidden";
+    return this.table!.columns[col]!.hideRepeats ? "on" : "off";
   }
 
   /**
@@ -906,9 +931,11 @@ export class GridView {
       ctx.textAlign = "center";
       ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
       const right = isRightAligned(meta.type);
-      const button = this.sortButtonRect(col);
+      const sortButton = this.headerButtonRect(col, "sort");
+      const hideButton = this.headerButtonRect(col, "hide");
       // ボタンの分は、見せていないときもあけておく（マウスを乗せるたびに列名が動かないように）
-      const reserve = button ? SORT_BUTTON + SORT_MARGIN * 2 : 0;
+      const buttons = (sortButton ? 1 : 0) + (hideButton ? 1 : 0);
+      const reserve = buttons > 0 ? (SORT_BUTTON + SORT_MARGIN) * buttons + SORT_MARGIN : 0;
       ctx.textAlign = right ? "right" : "left";
       const textX = right ? x + w - Math.max(theme.cellPaddingX, reserve) : x + theme.cellPaddingX;
       ctx.save();
@@ -927,7 +954,8 @@ export class GridView {
           : TYPE_LABELS[meta.type];
       ctx.fillText(typeLabel, textX, bandH + 32);
       ctx.restore();
-      if (button && this.sortButtonShown(col)) this.drawSortButton(col, button);
+      if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
+      if (hideButton && this.headerButtonShown(col, "hide")) this.drawHideButton(col, hideButton);
     }
     ctx.strokeStyle = c.headerLine;
     ctx.beginPath();
@@ -948,7 +976,7 @@ export class GridView {
   private drawSortButton(col: number, rect: { x: number; y: number; size: number }): void {
     const { ctx } = this;
     const c = theme.colors;
-    if (this.hoverSort && this.hoverCol === col) {
+    if (this.hoverButton === "sort" && this.hoverCol === col) {
       ctx.fillStyle = c.sortButtonHover;
       ctx.beginPath();
       ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
@@ -971,6 +999,48 @@ export class GridView {
     };
     triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
     triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
+  }
+
+  /**
+   * 同じ値を隠すのボタン：リボンと同じ絵（横線で区切った枠の中に、点線）。オンの列は押した見た目（青い背景と青い線）
+   */
+  private drawHideButton(col: number, rect: { x: number; y: number; size: number }): void {
+    const { ctx } = this;
+    const c = theme.colors;
+    const on = !!this.table!.columns[col]!.hideRepeats;
+    const hover = this.hoverButton === "hide" && this.hoverCol === col;
+    if (on || hover) {
+      ctx.fillStyle = on ? c.toggleOnBackground : c.sortButtonHover;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
+      ctx.fill();
+    }
+    // 24 の枠で描いた絵を、16 の大きさにして真ん中に置く
+    const scale = 16 / 24;
+    ctx.save();
+    ctx.translate(rect.x + (rect.size - 16) / 2, rect.y + (rect.size - 16) / 2);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = on ? c.selectionLine : c.muted;
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.roundRect(5, 3, 14, 18, 2);
+    ctx.moveTo(5, 9);
+    ctx.lineTo(19, 9);
+    ctx.moveTo(5, 15);
+    ctx.lineTo(19, 15);
+    ctx.moveTo(9, 6);
+    ctx.lineTo(15, 6);
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const [px, py] of [[11, 11], [13, 11], [11, 17], [13, 17]] as const) {
+      ctx.moveTo(px, py);
+      ctx.lineTo(px, py + 1.5);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawScrollbars(): void {
@@ -1012,10 +1082,13 @@ export class GridView {
       if (resize >= 0) return { kind: "resize", col: resize };
       const col = this.columnAtX(x);
       if (col < 0) return { kind: "none" };
-      const button = this.sortButtonRect(col);
-      // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、選んだ列か並べ替えた列だけ）
-      if (button && (col === this.hoverCol || this.sortButtonShown(col)) && x >= button.x && x < button.x + button.size && y >= button.y && y < button.y + button.size)
-        return { kind: "sortButton", col };
+      // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、見えているボタンだけ）
+      for (const button of ["sort", "hide"] as const) {
+        const rect = this.headerButtonRect(col, button);
+        if (!rect || !(col === this.hoverCol || this.headerButtonShown(col, button))) continue;
+        if (x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size)
+          return { kind: button === "sort" ? "sortButton" : "hideButton", col };
+      }
       return { kind: "header", col };
     }
     const row = Math.floor((y - headerH + this.scrollY) / theme.rowHeight);
@@ -1105,6 +1178,10 @@ export class GridView {
     this.editor.focus();
     if (hit.kind === "sortButton") {
       this.actions.sortClicked?.(hit.col);
+      return;
+    }
+    if (hit.kind === "hideButton") {
+      this.actions.hideRepeatsClicked?.(hit.col);
       return;
     }
     this.selectHit(hit, event.shiftKey);
@@ -1237,7 +1314,7 @@ export class GridView {
     const drag = this.drag;
     if (!drag) {
       const hit = this.hitTest(x, y);
-      this.canvas.style.cursor = hit.kind === "resize" ? "col-resize" : hit.kind === "sortButton" ? "pointer" : "default";
+      this.canvas.style.cursor = hit.kind === "resize" ? "col-resize" : hit.kind === "sortButton" || hit.kind === "hideButton" ? "pointer" : "default";
       if (event.pointerType === "mouse") this.setHover(hit);
       return;
     }
@@ -1312,16 +1389,19 @@ export class GridView {
 
   /** マウスを乗せている見出しの列を覚え、変わったら描き直す。ボタンの上なら、押すと何が起きるかを出す */
   private setHover(hit: Hit): void {
-    const col = hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "resize" ? hit.col : -1;
-    const onSort = hit.kind === "sortButton";
-    if (col === this.hoverCol && onSort === this.hoverSort) return;
+    const col =
+      hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "resize" ? hit.col : -1;
+    const button: HeaderButton | null = hit.kind === "sortButton" ? "sort" : hit.kind === "hideButton" ? "hide" : null;
+    if (col === this.hoverCol && button === this.hoverButton) return;
     this.hoverCol = col;
-    this.hoverSort = onSort;
-    if (onSort) {
+    this.hoverButton = button;
+    const meta = button ? this.table!.columns[col]! : null;
+    if (meta && button === "sort") {
       const sorted = this.table!.sorted;
-      const meta = this.table!.columns[col]!;
       const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
       this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
+    } else if (meta && button === "hide") {
+      this.canvas.title = meta.hideRepeats ? `「${meta.name}」の上と同じ値を隠すのをやめる` : `「${meta.name}」の上と同じ値を隠す`;
     } else this.canvas.removeAttribute("title");
     this.invalidate();
   }

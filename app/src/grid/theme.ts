@@ -47,5 +47,7 @@ export const theme = {
     /** 並べ替えのボタンにマウスを乗せたときの背景と、並べ替えた向きでない方の三角 */
     sortButtonHover: "#E1E6EC",
     sortInactive: "#C4CBD3",
+    /** 見出しの「同じ値を隠す」をオンにしている列のボタンの背景 */
+    toggleOnBackground: "#DBEAFE",
   },
 } as const;
