@@ -12,9 +12,9 @@
 | --- | --- | --- |
 | [README.md](README.md) | この案内 | 人 |
 | [CLAUDE.md](CLAUDE.md) | Claude Code への指示（方針・構成・開発の約束） | 人が書き、Claude Code が読む |
-| [docs/](docs/design.md) | 設計書 | 人 |
+| [docs/](docs/index.html) | 説明書（考え方・機能と進み具合・画面と操作・決めたこと・性能を1枚にまとめたもの）。`docs/index.html` をダブルクリックするとブラウザで開く | 人 |
 | [samples/](samples/README.md) | 手で動きを確かめるためのデータ（CSV）と、その開き方・期待される結果 | 人 |
-| [app/](app/README.md) | アプリのコード・テスト・設定（開発用） | 主に Claude Code |
+| [app/](app/README.md) | アプリのコード・テスト・設定と、技術の設計書（`app/docs/design.md`）。開発用 | 主に Claude Code |
 
 ## コマンド
 
@@ -28,5 +28,6 @@
 | `npm run test:e2e` | 画面のテスト（E2E） |
 | `npm run bench` / `npm run bench:browser` | 性能の計測 |
 | `npm run build` | 公開用にビルド |
+| `npm run docs:screenshots` | 説明のページに載せる画面の写真を撮り直す |
 
 くわしくは [app/README.md](app/README.md)。

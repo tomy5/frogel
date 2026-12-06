@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "bench": "node scripts/gen-csv.ts --if-missing && vitest bench --run --reporter=verbose",
-    "bench:browser": "node scripts/gen-csv.ts --if-missing && playwright test -c playwright.perf.config.ts"
+    "bench:browser": "node scripts/gen-csv.ts --if-missing && playwright test -c playwright.perf.config.ts",
+    "docs:screenshots": "playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

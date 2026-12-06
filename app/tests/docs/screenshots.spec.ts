@@ -1,0 +1,58 @@
+// 人向けの説明（../docs/）に載せる画面の写真を撮る。画面を変えたら npm run docs:screenshots で撮り直す。
+// 写真は ../docs/images/ に置く。説明に要る場面だけを撮る。
+import { expect, test, type Page } from "@playwright/test";
+import { chooseFileToOpen, openApp, ribbonButton, waitForGridDrawn } from "../e2e/helpers";
+
+const OUT = "../docs/images";
+
+async function open(page: Page, sample: string) {
+  await openApp(page);
+  await chooseFileToOpen(page, `../samples/${sample}`);
+  await expect(page.getByTestId("book-name")).toHaveText(sample.replace(/\.csv$/, ""));
+  await waitForGridDrawn(page);
+}
+
+/** 表（グリッド）の左上の範囲だけを撮る */
+async function shootGrid(page: Page, path: string, width: number, height: number) {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await page.screenshot({ path, clip: { x: box.x, y: box.y, width, height } });
+}
+
+test("画面の全体", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await page.screenshot({ path: `${OUT}/overview.png` });
+});
+
+test("列の設定", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  // 2列目（支店）の列名を押す
+  await page.mouse.click(box.x + 48 + 120 + 60, box.y + 36);
+  await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
+  await page.screenshot({ path: `${OUT}/column-panel.png` });
+});
+
+test("同じ値を隠す（前と後）", async ({ page }) => {
+  await open(page, "13_同じ値を隠す.csv");
+  // 選んだセルは隠さないので、金額の列を選んでおく
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const clickCell = (row: number, col: number) => page.mouse.click(box.x + 48 + col * 120 + 60, box.y + 64 + row * 28 + 14);
+  await clickCell(0, 5);
+  await shootGrid(page, `${OUT}/hide-repeats-off.png`, 48 + 120 * 3 + 2, 64 + 28 * 12);
+  for (const col of [0, 1]) {
+    await clickCell(0, col);
+    await (await ribbonButton(page, "同じ値を隠す")).click();
+  }
+  await clickCell(0, 5);
+  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.isRepeatHidden(1, 0))).toBe(true);
+  await page.mouse.move(0, 0);
+  await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 64 + 28 * 12);
+});
+
+test("操作を探す", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("列");
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/command-palette.png` });
+});
