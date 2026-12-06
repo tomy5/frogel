@@ -5,11 +5,52 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 16;
+export const ENGINE_PROTOCOL_VERSION = 17;
+
+// ---- 絞り込み ----
+
+/**
+ * 1つの列の絞り込みの条件。文字は編集用の文字（数値は 1200、日付は 2026-12-06、選択肢は名前、真偽値は TRUE / FALSE）
+ * - contains・notContains・equals：テキストの列。大文字・小文字、全角・半角は区別しない（検索と同じ）。含まないは空のセルも見せる
+ * - range：数値・通貨・日付・日時の列。min 以上 max 以下（"" なら端なし）。空のセルは見せない
+ * - values：テキスト・選択肢・真偽値の列。values のどれかと同じ値の行（empty なら空のセルも）
+ * - empty・notEmpty：すべての型
+ */
+export type FilterCondition =
+  | { kind: "contains" | "notContains" | "equals"; text: string }
+  | { kind: "range"; min: string; max: string }
+  | { kind: "values"; values: string[]; empty: boolean }
+  | { kind: "empty" }
+  | { kind: "notEmpty" };
+
+export type ColumnFilter = { columnId: string; condition: FilterCondition };
+
+/** 値の一覧で絞り込むときに出す、違う値の数の上限（超えたら一覧を出さず、文字の条件だけにする） */
+export const MAX_FILTER_VALUES = 1000;
+
+/** 列の違う値と、それぞれの行数（絞り込む前の全部の行で数える）。多い順 */
+export type FilterValuesResult =
+  | { ok: true; values: { value: string; count: number }[]; empty: number }
+  /** 違う値が多すぎる（MAX_FILTER_VALUES を超える）か、値の一覧で絞り込めない型 */
+  | { ok: false };
+
+export type FilterInfo = {
+  /** 列ごとの条件（すべて満たす行を見せる） */
+  conditions: ColumnFilter[];
+  /** 絞り込む前の行数 */
+  totalRows: number;
+  /** 絞り込んだあとに値を直した・足した行のうち、条件に合わないのに見せている行の数 */
+  stale: number;
+  /** 列を消した・型を変えたなどで条件が外れ、まだ絞り込み直していない */
+  outdated: boolean;
+  /** 絞り込み直すたびに増える番号（画面は、変わったら取り置いた行を捨てて取り直す） */
+  version: number;
+};
 
 export type TableInfo = {
   id: string;
   name: string;
+  /** 見えている行の数（絞り込み中は条件に合う行だけ。絞り込む前の行数は filter.totalRows） */
   rowCount: number;
   /** 左から何列を固定するか */
   frozenColumns: number;
@@ -18,6 +59,8 @@ export type TableInfo = {
   undecided: string[];
   /** 最後に並べ替えた列と向き。そのあと値・行・列が変わって、並んでいると言えなくなったらない */
   sorted?: { columnId: string; direction: "asc" | "desc" };
+  /** 絞り込み中なら、その条件と行数。絞り込んでいなければない */
+  filter?: FilterInfo;
   /**
    * この情報を作った順の番号（あとで作ったものほど大きい）。画面には、編集の返事と React の再描画の
    * 2つの道で届くので、古い情報があとから届いても新しい情報を上書きしないよう見分けるのに使う
@@ -195,6 +238,19 @@ export type EngineRequestBody =
   | { type: "replaceCell"; tableId: string; row: number; col: number; query: FindQuery; replacement: string }
   /** テーブル全体の当たる所を置き換える。1回の「元に戻す」で全部戻る */
   | { type: "replaceAll"; tableId: string; query: FindQuery; replacement: string }
+  /**
+   * 列の絞り込みの条件を変える（condition が null ならその列の条件を消す）。ほかの列の条件と合わせて絞り込み直す。
+   * 行の番号（row）を使うやり取りはすべて、絞り込み中は見えている行の番号になる
+   */
+  | { type: "setFilter"; tableId: string; columnId: string; condition: FilterCondition | null }
+  /** 選んでいるセルの値と同じ行だけを見せる（その列の条件にする） */
+  | { type: "filterByCell"; tableId: string; row: number; columnId: string }
+  /** 絞り込みをやめて、すべての行を見せる */
+  | { type: "clearFilter"; tableId: string }
+  /** 今の条件で絞り込み直す（直した行・足した行のうち、条件に合わない行を隠す） */
+  | { type: "reapplyFilter"; tableId: string }
+  /** 値の一覧で絞り込むための、列の違う値と行数 */
+  | { type: "filterValues"; tableId: string; columnId: string }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -209,9 +265,10 @@ export type EngineResultMap = {
     | { ok: false; message: string };
   /**
    * columns[列][行]。表示用の文字列で、空値は空文字。
-   * repeats[行]は、「上と同じ値を隠す」列を左から数えて、何列目まで上の行と同じ値か（そういう列がなければ付けない）
+   * repeats[行]は、「上と同じ値を隠す」列を左から数えて、何列目まで上の行と同じ値か（そういう列がなければ付けない）。
+   * rowNumbers[行]は、絞り込み中だけ、絞り込む前の行番号（1 から）
    */
-  getRows: { start: number; columns: string[][]; repeats?: number[] };
+  getRows: { start: number; columns: string[][]; repeats?: number[]; rowNumbers?: number[] };
   getEditText: { text: string };
   createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;
@@ -251,6 +308,11 @@ export type EngineResultMap = {
   cancelFind: Record<string, never>;
   replaceCell: ReplaceResult;
   replaceAll: ReplaceResult;
+  setFilter: EditResult;
+  filterByCell: EditResult;
+  clearFilter: { workbook: WorkbookInfo };
+  reapplyFilter: { workbook: WorkbookInfo };
+  filterValues: FilterValuesResult;
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
 };

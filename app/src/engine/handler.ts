@@ -37,6 +37,8 @@ import { cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tab
 import { compileSearch } from "./search/matcher";
 import { LocalRunner } from "./search/runner";
 import { EditError, Workbook } from "./workbook";
+import { conditionFromCell, filterValues, FilterError, matchRows, predicateForAll } from "./query/filter";
+import type { ColumnFilter, FilterCondition } from "../shared/protocol";
 
 export type Emit = (message: EngineMessage) => void;
 
@@ -389,6 +391,38 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
+  // ---- 絞り込み ----
+
+  /**
+   * 条件で絞り込み直す（見た目だけの設定なので、元に戻す記録にも保存していない変更にもしない）。
+   * 順番待ちの中で、少しずつ進めてほかのメッセージに順番を譲る。条件が正しくなければ理由を返す
+   */
+  async function applyFilter(tableId: string, filters: ColumnFilter[], onProgress: (done: number, total: number) => void): Promise<EditResult> {
+    const table = wb.table(tableId);
+    if (filters.length === 0) {
+      table.setFilter([], null);
+      return { ok: true, workbook: wb.info() };
+    }
+    try {
+      const predicate = predicateForAll(table, filters, defaultContext());
+      const shown = await matchRows(table, predicate, { shouldStop: () => false, pause: yieldToEvents, onProgress });
+      table.setFilter(filters, shown);
+      return { ok: true, workbook: wb.info() };
+    } catch (e) {
+      if (e instanceof FilterError) return { ok: false, message: e.message };
+      throw e;
+    }
+  }
+
+  /** 列の条件を変えて（null なら消して）、ほかの列の条件と合わせて絞り込み直す */
+  function setFilter(tableId: string, columnId: string, condition: FilterCondition | null, onProgress: (done: number, total: number) => void) {
+    const table = wb.table(tableId);
+    if (table.columnIndex(columnId) < 0) throw new EditError("列が見つかりません");
+    const others = table.filters.filter((f) => f.columnId !== columnId);
+    const filters = condition ? [...others, { columnId, condition }] : others;
+    return applyFilter(tableId, filters, onProgress);
+  }
+
   /** 保存してあるブックを消す。開いているブックは消せない */
   async function deleteBook(bookId: string): Promise<EngineResult> {
     const entry = index?.books.find((b) => b.id === bookId);
@@ -435,7 +469,13 @@ export function createEngine(options: EngineOptions = {}) {
         const table = wb.table(request.tableId);
         const count = Math.min(request.count, MAX_ROWS_PER_REQUEST);
         const repeats = table.repeatDepths(request.start, count);
-        return { start: request.start, columns: table.readRows(request.start, count), ...(repeats && { repeats }) };
+        const rowNumbers = table.rowNumbers(request.start, count);
+        return {
+          start: request.start,
+          columns: table.readRows(request.start, count),
+          ...(repeats && { repeats }),
+          ...(rowNumbers && { rowNumbers }),
+        };
       }
       case "getEditText":
         return { text: wb.getEditText(request.tableId, request.row, request.columnId) };
@@ -517,6 +557,29 @@ export function createEngine(options: EngineOptions = {}) {
         return replaceCell(request.tableId, request.row, request.col, request.query, request.replacement);
       case "replaceAll":
         return replaceAll(request.tableId, request.query, request.replacement, onProgress);
+      case "setFilter":
+        return setFilter(request.tableId, request.columnId, request.condition, onProgress);
+      case "filterByCell": {
+        const table = wb.table(request.tableId);
+        const index = table.columnIndex(request.columnId);
+        if (index < 0 || request.row < 0 || request.row >= table.viewCount()) return { ok: false, message: "絞り込むセルを選んでください" };
+        const condition = conditionFromCell(table, table.columns[index]!, table.viewSlot(request.row));
+        return setFilter(request.tableId, request.columnId, condition, onProgress);
+      }
+      case "clearFilter":
+        wb.table(request.tableId).setFilter([], null);
+        return { workbook: wb.info() };
+      case "reapplyFilter": {
+        const table = wb.table(request.tableId);
+        const result = await applyFilter(request.tableId, table.filters, onProgress);
+        return { workbook: result.ok ? result.workbook : wb.info() };
+      }
+      case "filterValues": {
+        const table = wb.table(request.tableId);
+        const index = table.columnIndex(request.columnId);
+        if (index < 0) return { ok: false };
+        return filterValues(table, table.columns[index]!);
+      }
       case "undo": {
         const label = wb.undo();
         return { workbook: wb.info(), label };

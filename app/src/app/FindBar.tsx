@@ -406,6 +406,11 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           </p>
         )}
         {!problem && found && found.total === 0 && !searching && <p className="find-hint">{HINT}</p>}
+        {table.filter && (
+          <p className="find-filtered" data-testid="find-filtered">
+            絞り込み中の行だけを探し、置き換えます
+          </p>
+        )}
       </div>
     </div>
   );

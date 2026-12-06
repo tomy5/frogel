@@ -8,7 +8,7 @@
 // 列ごとの照らし合わせ方：
 // - 辞書化したテキストの列・選択肢・真偽値は、違う値の一覧（辞書・選択肢の名前・TRUE / FALSE）を一度だけ照らし合わせ、行には番号で当てはめる
 // - ほかの列（数値・通貨・日付・日時・辞書化していないテキスト）は、行ごとに編集用の文字にして照らし合わせる
-// 空のセルは探さない。
+// 空のセルは探さない。絞り込み中は、見えている行だけを探し・置き換える（行の番号も見えている行の番号）。
 
 import { TextColumn, type TypedColumn } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
@@ -46,10 +46,12 @@ export type JobControl = {
 export function tableStamp(table: Table): () => boolean {
   const orderVersion = table.orderVersion;
   const rowCount = table.rowCount;
+  const shownVersion = table.shownVersion;
   const columns = table.columns.map((c) => ({ meta: c.meta, data: c.data, version: c.data.version }));
   return () =>
     table.orderVersion === orderVersion &&
     table.rowCount === rowCount &&
+    table.shownVersion === shownVersion &&
     table.columns.length === columns.length &&
     table.columns.every((c, i) => c.meta === columns[i]!.meta && c.data === columns[i]!.data && c.data.version === columns[i]!.version);
 }
@@ -143,8 +145,9 @@ export async function findInTable(
   const rows: number[] = [];
   const cols: number[] = [];
   let capped = false;
-  for (let start = 0; start < table.rowCount && !capped; start += BLOCK_ROWS) {
-    const end = Math.min(table.rowCount, start + BLOCK_ROWS);
+  const rowCount = table.viewCount();
+  for (let start = 0; start < rowCount && !capped; start += BLOCK_ROWS) {
+    const end = Math.min(rowCount, start + BLOCK_ROWS);
     /** このブロックで見つけたセル（行 × 列の数 + 列） */
     const keys: number[] = [];
     for (let c = 0; c < width; c++) {
@@ -152,7 +155,7 @@ export async function findInTable(
       if (source.kind === "domain") {
         const hits = domainHits[c]!;
         for (let r = start; r < end; r++) {
-          const code = source.code(table.order[r]!);
+          const code = source.code(table.viewSlot(r));
           if (code >= 0 && hits[code] === 1) keys.push(r * width + c);
         }
         continue;
@@ -160,7 +163,7 @@ export async function findInTable(
       const texts: string[] = [];
       const at: number[] = [];
       for (let r = start; r < end; r++) {
-        const text = source.text(table.order[r]!);
+        const text = source.text(table.viewSlot(r));
         if (text === null || text === "") continue;
         texts.push(text);
         at.push(r);
@@ -180,7 +183,7 @@ export async function findInTable(
       rows.push(Math.floor(key / width));
       cols.push(key % width);
     }
-    control.onProgress?.(end, table.rowCount);
+    control.onProgress?.(end, rowCount);
     if (await step()) return null;
   }
   return { rows: Uint32Array.from(rows), cols: Uint32Array.from(cols), total: rows.length, capped };
@@ -202,7 +205,8 @@ export async function replacementsInTable(
 ): Promise<Replacement[] | null> {
   const step = pacer(control);
   const out: Replacement[] = [];
-  const total = table.rowCount * table.columns.length;
+  const rowCount = table.viewCount();
+  const total = rowCount * table.columns.length;
   let done = 0;
   for (let c = 0; c < table.columns.length; c++) {
     const source = sourceOf(table.columns[c]!);
@@ -215,21 +219,21 @@ export async function replacementsInTable(
         for (let k = 0; k < part.length; k++) next.push(part[k] === "" || replaced[k] === part[k] ? null : replaced[k]!);
         if (await step()) return null;
       }
-      for (let r = 0; r < table.rowCount; r++) {
-        const code = source.code(table.order[r]!);
+      for (let r = 0; r < rowCount; r++) {
+        const code = source.code(table.viewSlot(r));
         const text = code >= 0 ? next[code] : null;
         if (text !== null && text !== undefined) out.push({ col: c, row: r, text });
       }
-      done += table.rowCount;
+      done += rowCount;
       control.onProgress?.(done, total);
       continue;
     }
-    for (let start = 0; start < table.rowCount; start += BLOCK_ROWS) {
-      const end = Math.min(table.rowCount, start + BLOCK_ROWS);
+    for (let start = 0; start < rowCount; start += BLOCK_ROWS) {
+      const end = Math.min(rowCount, start + BLOCK_ROWS);
       const texts: string[] = [];
       const at: number[] = [];
       for (let r = start; r < end; r++) {
-        const text = source.text(table.order[r]!);
+        const text = source.text(table.viewSlot(r));
         if (text === null || text === "") continue;
         texts.push(text);
         at.push(r);
@@ -253,7 +257,7 @@ export async function replacementsInTable(
 /** 1つのセルの編集用の文字（空のセルは null） */
 export function cellEditText(table: Table, row: number, col: number): string | null {
   const column = table.columns[col];
-  if (!column || row < 0 || row >= table.rowCount) return null;
-  const slot = table.order[row]!;
+  if (!column || row < 0 || row >= table.viewCount()) return null;
+  const slot = table.viewSlot(row);
   return column.data.isNull(slot) ? null : editText(column.meta, column.data.get(slot));
 }

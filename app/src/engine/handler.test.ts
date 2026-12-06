@@ -377,3 +377,96 @@ describe("検索と置換", () => {
     expect((await send({ type: "getRows", tableId, start: 0, count: 3 })).columns[0]).toEqual(["東京", "大阪", "東京"]);
   });
 });
+
+describe("絞り込み", () => {
+  // 東京・大阪・東京・名古屋・東京
+  const text = "支店,金額\n東京,100\n大阪,200\n東京,300\n名古屋,400\n東京,500\n";
+
+  async function filtered() {
+    const s = setup();
+    await s.send({ type: "open" });
+    const { tableId } = await importSales(s.send, text);
+    const r = await s.send({ type: "setFilter", tableId, columnId: "c1", condition: { kind: "values", values: ["東京"], empty: false } });
+    if (!r.ok) throw new Error(r.message);
+    return { ...s, tableId, info: r.workbook.tables[0]! };
+  }
+  const rows = async (send: ReturnType<typeof setup>["send"], tableId: string) => (await send({ type: "getRows", tableId, start: 0, count: 100 })).columns;
+
+  it("条件に合う行だけを見せ、行数と元の行番号を返す。元に戻す記録にも、保存していない変更にもしない", async () => {
+    const { send, tableId, info } = await filtered();
+    expect(info.rowCount).toBe(3);
+    expect(info.filter).toEqual({ conditions: [{ columnId: "c1", condition: { kind: "values", values: ["東京"], empty: false } }], totalRows: 5, stale: 0, outdated: false, version: 1 });
+    const got = await send({ type: "getRows", tableId, start: 0, count: 10 });
+    expect(got).toEqual({ start: 0, columns: [["東京", "東京", "東京"], ["100", "300", "500"]], rowNumbers: [1, 3, 5] });
+    const wb = (await send({ type: "clearFilter", tableId })).workbook;
+    expect([wb.tables[0]!.rowCount, wb.tables[0]!.filter, wb.undoLabel]).toEqual([5, undefined, null]);
+  });
+
+  it("入力・貼り付け・消去・コピー・行の削除は見えている行にだけ効き、隠れた行は変えない", async () => {
+    const { send, tableId } = await filtered();
+    await send({ type: "setCell", tableId, row: 1, columnId: "c2", input: "301" });
+    await send({ type: "pasteCells", tableId, row: 0, col: 1, values: [["1"], ["2"], ["3"]] });
+    expect((await send({ type: "copyCells", tableId, range: { rowStart: 0, rowEnd: 3, colStart: 1, colEnd: 2 } })).text).toBe("1\n2\n3");
+    await send({ type: "deleteRows", tableId, start: 1, end: 2 });
+    await send({ type: "clearFilter", tableId });
+    expect(await rows(send, tableId)).toEqual([
+      ["東京", "大阪", "名古屋", "東京"],
+      ["1", "200", "400", "3"],
+    ]);
+    // 元に戻すと、消した行が元の場所に戻る
+    await send({ type: "undo" });
+    expect((await rows(send, tableId))[1]).toEqual(["1", "200", "2", "400", "3"]);
+  });
+
+  it("下の空の行への入力と行の追加は、条件に合わなくても見せ、条件に合わない行の数を返す。絞り込み直すと隠す", async () => {
+    const { send, tableId } = await filtered();
+    const set = await send({ type: "setCell", tableId, row: 3, columnId: "c1", input: "福岡" });
+    if (!set.ok) throw new Error(set.message);
+    expect([set.workbook.tables[0]!.rowCount, set.workbook.tables[0]!.filter?.stale]).toEqual([4, 1]);
+    // 見えている 1 行目の前に足すと、表全体でもその行の前に入る
+    await send({ type: "addRows", tableId, at: 1, count: 1 });
+    // 値を直して条件に合わなくなった行も、見せたまま数える
+    const edited = await send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
+    if (!edited.ok) throw new Error(edited.message);
+    expect(edited.workbook.tables[0]!.filter?.stale).toBe(3);
+    expect((await rows(send, tableId))[0]).toEqual(["札幌", "", "東京", "東京", "福岡"]);
+    const again = (await send({ type: "reapplyFilter", tableId })).workbook.tables[0]!;
+    expect([again.rowCount, again.filter?.stale]).toEqual([2, 0]);
+    await send({ type: "clearFilter", tableId });
+    expect((await rows(send, tableId))[0]).toEqual(["札幌", "大阪", "", "東京", "名古屋", "東京", "福岡"]);
+  });
+
+  it("検索と置換は見えている行だけ。書き出しはすべての行", async () => {
+    const { send, tableId } = await filtered();
+    const found = await send({ type: "find", tableId, query: { query: "00", regex: false } });
+    expect(found.status === "done" && Array.from(found.rows)).toEqual([0, 1, 2]);
+    await send({ type: "replaceAll", tableId, query: { query: "東京", regex: false }, replacement: "江戸" });
+    const file = await send({ type: "exportCsv", tableId });
+    if (!file.ok) throw new Error(file.message);
+    expect((await file.file.text()).replace(/^﻿/, "")).toBe("支店,金額\r\n江戸,100\r\n大阪,200\r\n江戸,300\r\n名古屋,400\r\n江戸,500\r\n");
+  });
+
+  it("並べ替えても絞り込みは残る。セルの値で絞り込める。条件の誤りは理由を返す", async () => {
+    const { send, tableId } = await filtered();
+    await send({ type: "sortRows", tableId, columnId: "c2", direction: "desc" });
+    expect(await send({ type: "getRows", tableId, start: 0, count: 10 })).toMatchObject({ columns: [["東京", "東京", "東京"], ["500", "300", "100"]], rowNumbers: [1, 3, 5] });
+    const byCell = await send({ type: "filterByCell", tableId, row: 1, columnId: "c2" });
+    expect(byCell.ok && byCell.workbook.tables[0]!.rowCount).toBe(1);
+    expect(await send({ type: "setFilter", tableId, columnId: "c2", condition: { kind: "range", min: "たくさん", max: "" } })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("「以上」の値が正しくありません"),
+    });
+    // 列の条件を消すと、ほかの列の条件だけで絞り込み直す
+    const cleared = await send({ type: "setFilter", tableId, columnId: "c2", condition: null });
+    expect(cleared.ok && cleared.workbook.tables[0]!.rowCount).toBe(3);
+    expect(await send({ type: "filterValues", tableId, columnId: "c1" })).toEqual({
+      ok: true,
+      values: [
+        { value: "東京", count: 3 },
+        { value: "大阪", count: 1 },
+        { value: "名古屋", count: 1 },
+      ],
+      empty: 0,
+    });
+  });
+});

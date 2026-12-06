@@ -256,6 +256,21 @@ export const SortAscendingIcon = (p: Props) => (
   </Icon>
 );
 
+/** 絞り込み：じょうご */
+export const FilterIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 5h16l-6 7.5V19l-4-1.5v-5L4 5z" />
+  </Icon>
+);
+
+/** すべて表示（絞り込みをやめる）：じょうごに斜線 */
+export const FilterOffIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 5h13l-5 6.2M10 12.5v5l4 1.5v-4" />
+    <path d="M3 3l18 18" />
+  </Icon>
+);
+
 /** 降順で並べ替え：下向きの矢印と、上から長い→短い線 */
 export const SortDescendingIcon = (p: Props) => (
   <Icon {...p}>

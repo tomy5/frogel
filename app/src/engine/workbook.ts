@@ -19,6 +19,7 @@ import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
 import { Table, type SortDirection, type TableColumn } from "./store/table";
 import { convertColumn } from "./types/convert";
+import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 
@@ -36,6 +37,9 @@ type PasteSummary = Omit<PasteResult, "workbook">;
 
 /** 書き換えたセルの記録（元に戻す用）。行オブジェクトを作らないよう、配列を並べて持つ */
 class CellChanges {
+  /** table：絞り込み中なら、直した行を覚えさせる（条件に合わなくなっても見せたままにする） */
+  constructor(private readonly table: Table) {}
+
   readonly columns: Column[] = [];
   readonly slots: number[] = [];
   readonly before: (CellRaw | null)[] = [];
@@ -47,14 +51,21 @@ class CellChanges {
     this.before.push(column.value(slot));
     this.after.push(value);
     column.set(slot, value);
+    this.table.touch(slot);
   }
 
   undo(): void {
-    for (let i = this.slots.length - 1; i >= 0; i--) this.columns[i]!.set(this.slots[i]!, this.before[i]!);
+    for (let i = this.slots.length - 1; i >= 0; i--) {
+      this.columns[i]!.set(this.slots[i]!, this.before[i]!);
+      this.table.touch(this.slots[i]!);
+    }
   }
 
   redo(): void {
-    for (let i = 0; i < this.slots.length; i++) this.columns[i]!.set(this.slots[i]!, this.after[i]!);
+    for (let i = 0; i < this.slots.length; i++) {
+      this.columns[i]!.set(this.slots[i]!, this.after[i]!);
+      this.table.touch(this.slots[i]!);
+    }
   }
 
   get size(): number {
@@ -112,9 +123,12 @@ export class Workbook {
 
   constructor(private readonly context: () => ParseContext) {}
 
+  /** 絞り込んだあとに直した・足した行のうち、条件に合わない行の数え方 */
+  private readonly staleCounter = (table: Table) => countStale(table, this.context());
+
   info(): WorkbookInfo {
     return {
-      tables: this.tables.map((t) => t.info()),
+      tables: this.tables.map((t) => t.info(this.staleCounter)),
       undoLabel: this.history.undoLabel,
       redoLabel: this.history.redoLabel,
     };
@@ -127,7 +141,7 @@ export class Workbook {
   }
 
   tableInfo(id: string): TableInfo {
-    return this.table(id).info();
+    return this.table(id).info(this.staleCounter);
   }
 
   newTableId(): string {
@@ -158,8 +172,9 @@ export class Workbook {
     return { index, column: table.columns[index]! };
   }
 
+  /** 行の番号（絞り込み中は見えている行の番号）が表の中か */
   private checkRow(table: Table, row: number): void {
-    if (!Number.isInteger(row) || row < 0 || row >= table.rowCount) throw new EditError("行が見つかりません");
+    if (!Number.isInteger(row) || row < 0 || row >= table.viewCount()) throw new EditError("行が見つかりません");
   }
 
   // ---- テーブル ----
@@ -278,7 +293,7 @@ export class Workbook {
     const table = this.table(tableId);
     this.checkRow(table, row);
     const { column } = this.column(table, columnId);
-    const slot = table.slot(row);
+    const slot = table.viewSlot(row);
     return column.data.isNull(slot) ? "" : editText(column.meta, column.data.get(slot));
   }
 
@@ -295,15 +310,17 @@ export class Workbook {
     addChoice = false,
   ): { col: number; typeNotice: string | null } {
     const table = this.table(tableId);
-    if (!Number.isInteger(row) || row < 0 || row > table.rowCount) throw new EditError("行が見つかりません");
+    const shownRows = table.viewCount();
+    if (!Number.isInteger(row) || row < 0 || row > shownRows) throw new EditError("行が見つかりません");
     const existing = columnId === null ? null : this.column(table, columnId);
     // 空の行・列に何も入れなければ、何も変えない
-    if (input.trim() === "" && (row === table.rowCount || existing === null)) {
+    if (input.trim() === "" && (row === shownRows || existing === null)) {
       return { col: existing?.index ?? -1, typeNotice: null };
     }
     const steps: Step[] = [];
     try {
-      if (row === table.rowCount) steps.push(this.insertRowsStep(table, row, 1));
+      // 下の空の行に入れたら、表の最後に行を足す（絞り込み中も、足した行は見せる）
+      if (row === shownRows) steps.push(this.insertRowsStep(table, table.rowCount, 1));
       let column: TableColumn;
       let col: number;
       if (existing) {
@@ -325,8 +342,8 @@ export class Workbook {
         parsed = parseInput(column.meta, input, this.context());
       }
       if (!parsed.ok) throw new EditError(parsed.message, parsed.notInChoices);
-      const changes = new CellChanges();
-      changes.record(column.data, table.slot(row), parsed.value);
+      const changes = new CellChanges(table);
+      changes.record(column.data, table.viewSlot(row), parsed.value);
       steps.push(changes);
       this.commit({ label: "セルの編集", ...combine(steps) });
       return { col, typeNotice: typeNotice(decided ? [decided.decided] : []) };
@@ -387,13 +404,15 @@ export class Workbook {
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
       throw new EditError(`一度に貼り付けられるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
     }
-    if (row < 0 || row > table.rowCount || col < 0 || col > table.columns.length) {
+    // 絞り込み中は、見えている行にだけ貼る（隠れた行を書き換えない）
+    const shownRows = table.viewCount();
+    if (row < 0 || row > shownRows || col < 0 || col > table.columns.length) {
       throw new EditError("貼り付ける場所が表の外です");
     }
     const ctx = this.context();
     const width = values.reduce((w, r) => Math.max(w, r.length), 0);
     const columnsAdded = Math.max(0, col + width - table.columns.length);
-    const rowsAdded = Math.max(0, row + values.length - table.rowCount);
+    const rowsAdded = Math.max(0, row + values.length - shownRows);
     const steps: Step[] = [];
     if (columnsAdded > 0) steps.push(this.insertColumnsStep(table, table.columns.length, columnsAdded).step);
     if (rowsAdded > 0) steps.push(this.insertRowsStep(table, table.rowCount, rowsAdded));
@@ -404,18 +423,18 @@ export class Workbook {
       if (d.step) steps.push(d.step);
       decided.push(d.decided);
     }
-    const changes = new CellChanges();
+    const changes = new CellChanges(table);
     let rejected = 0;
     let firstError: string | null = null;
     for (let i = 0; i < values.length; i++) {
-      const slot = table.slot(row + i);
+      const slot = table.viewSlot(row + i);
       const line = values[i]!;
       for (let j = 0; j < width; j++) {
         const { meta, data } = table.columns[col + j]!;
         const parsed = parseInput(meta, line[j] ?? "", ctx);
         if (!parsed.ok) {
           rejected++;
-          firstError ??= `${(row + i + 1).toLocaleString("ja-JP")}行目の「${meta.name}」：${parsed.message}`;
+          firstError ??= `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」：${parsed.message}`;
           continue;
         }
         changes.record(data, slot, parsed.value);
@@ -433,19 +452,19 @@ export class Workbook {
   applyReplacements(tableId: string, edits: readonly { col: number; row: number; text: string }[], label: string): { applied: number; rejected: number; firstError: string | null } {
     const table = this.table(tableId);
     const ctx = this.context();
-    const changes = new CellChanges();
+    const changes = new CellChanges(table);
     let rejected = 0;
     let firstError: string | null = null;
     for (const { col, row, text } of edits) {
       const column = table.columns[col];
-      if (!column || row < 0 || row >= table.rowCount) continue;
+      if (!column || row < 0 || row >= table.viewCount()) continue;
       const parsed = parseInput(column.meta, text, ctx);
       if (!parsed.ok) {
         rejected++;
-        firstError ??= `${(row + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」：${parsed.message}`;
+        firstError ??= `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」：${parsed.message}`;
         continue;
       }
-      changes.record(column.data, table.slot(row), parsed.value);
+      changes.record(column.data, table.viewSlot(row), parsed.value);
     }
     if (changes.size > 0) this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() });
     return { applied: changes.size, rejected, firstError };
@@ -460,7 +479,7 @@ export class Workbook {
   insertNow(tableId: string, cellRange: CellRange, kind: "date" | "datetime", now: { date: string; datetime: string }): PasteSummary {
     const table = this.table(tableId);
     const { rowStart, rowEnd, colStart, colEnd } = cellRange;
-    if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.rowCount || colStart > table.columns.length) {
+    if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.viewCount() || colStart > table.columns.length) {
       throw new EditError("入れる場所が表の外です");
     }
     const what = kind === "date" ? "日付" : "日時";
@@ -484,7 +503,7 @@ export class Workbook {
   private clampRange(table: Table, r: CellRange): CellRange {
     return {
       rowStart: Math.max(0, r.rowStart),
-      rowEnd: Math.min(table.rowCount, r.rowEnd),
+      rowEnd: Math.min(table.viewCount(), r.rowEnd),
       colStart: Math.max(0, r.colStart),
       colEnd: Math.min(table.columns.length, r.colEnd),
     };
@@ -493,11 +512,11 @@ export class Workbook {
   clearCells(tableId: string, cellRange: CellRange): void {
     const table = this.table(tableId);
     const r = this.clampRange(table, cellRange);
-    const changes = new CellChanges();
+    const changes = new CellChanges(table);
     for (let c = r.colStart; c < r.colEnd; c++) {
       const data = table.columns[c]!.data;
       for (let row = r.rowStart; row < r.rowEnd; row++) {
-        const slot = table.slot(row);
+        const slot = table.viewSlot(row);
         if (!data.isNull(slot)) changes.record(data, slot, null);
       }
     }
@@ -516,7 +535,7 @@ export class Workbook {
     const autos = table.columns.map((column) => table.autoDecimals(column));
     const rows: string[][] = [];
     for (let row = r.rowStart; row < r.rowEnd; row++) {
-      const slot = table.slot(row);
+      const slot = table.viewSlot(row);
       const line: string[] = [];
       for (let c = r.colStart; c < r.colEnd; c++) {
         const { meta, data } = table.columns[c]!;
@@ -536,10 +555,12 @@ export class Workbook {
 
   addRows(tableId: string, at: number, count: number): void {
     const table = this.table(tableId);
-    if (!Number.isInteger(count) || count < 1 || at < 0 || at > table.rowCount) {
+    const shownRows = table.viewCount();
+    if (!Number.isInteger(count) || count < 1 || at < 0 || at > shownRows) {
       throw new EditError("行を追加する位置が正しくありません");
     }
-    const step = this.insertRowsStep(table, at, count);
+    // 見えている at 行目の前（絞り込み中は、その行の表示順の位置の前。いちばん下なら表の最後）
+    const step = this.insertRowsStep(table, at < shownRows ? table.viewPosition(at) : table.rowCount, count);
     this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, ...step });
   }
 
@@ -555,7 +576,8 @@ export class Workbook {
 
   deleteRows(tableId: string, start: number, end: number): void {
     const table = this.table(tableId);
-    const rows = range(Math.max(0, start), Math.min(table.rowCount, end));
+    // 絞り込み中は、見えている行だけを消す（隠れた行は消さない）
+    const rows = range(Math.max(0, start), Math.min(table.viewCount(), end)).map((r) => table.viewPosition(r));
     if (rows.length === 0) return;
     const slots = table.removeRows(rows);
     this.commit({
@@ -726,7 +748,7 @@ export class Workbook {
       }
       after.format = { ...changes.format };
     }
-    const cleared = new CellChanges();
+    const cleared = new CellChanges(table);
     if (changes.options !== undefined) {
       const labels = new Set<string>();
       for (const o of changes.options) {
