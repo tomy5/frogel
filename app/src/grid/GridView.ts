@@ -365,6 +365,12 @@ export class GridView {
     return !(row === this.sel.anchor.row && col === this.sel.anchor.col);
   }
 
+  /** 「上と同じ値を隠す」列で、この行の上の横線を引かないか（上の行と同じ値のまとまりの途中）。テスト用 */
+  isRowLineMerged(row: number, col: number): boolean {
+    const rank = this.repeatRank[col] ?? -1;
+    return rank >= 0 && row > 0 && row < (this.table?.rowCount ?? 0) && this.cache.getRepeat(row) > rank;
+  }
+
   /**
    * 「上と同じ値を隠す」列で、画面の一番上にかかっている行（その行の値は、まとまりの値と同じ）と、
    * その値を描く位置（行の上端の y）。値はまとまりの上の端に貼り付き、まとまりの最後の行が上へ抜けるときは一緒に押し上げられる
@@ -789,13 +795,33 @@ export class GridView {
     ctx.strokeStyle = c.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    const lastX = this.columnX(cols.last - 1) + this.widths[cols.last - 1]!;
+    const lastX = Math.min(clipRight, this.columnX(cols.last - 1) + this.widths[cols.last - 1]!);
     const bottom = Math.min(headerH + bodyH, this.rowTop(rows.last));
+    // 「上と同じ値を隠す」列では、隠している行（上の行と同じ値）の上の横線を引かない（結合したセルのように見せる）
+    const merged: { col: number; rank: number; x0: number; x1: number }[] = [];
+    for (let col = cols.first; col < cols.last; col++) {
+      const rank = this.repeatRank[col] ?? -1;
+      if (rank >= 0) merged.push({ col, rank, x0: this.columnX(col), x1: this.columnX(col) + this.widths[col]! });
+    }
     for (let r = rows.first; r <= rows.last; r++) {
       const y = Math.round(this.rowTop(r)) + 0.5;
       if (y < headerH || y > headerH + bodyH) continue;
-      ctx.moveTo(clipLeft, y);
-      ctx.lineTo(Math.min(clipRight, lastX), y);
+      let from = clipLeft;
+      if (merged.length > 0 && r > 0 && r < table.rowCount) {
+        const depth = this.cache.getRepeat(r);
+        for (const m of merged) {
+          if (depth <= m.rank) continue;
+          if (m.x0 > from) {
+            ctx.moveTo(from, y);
+            ctx.lineTo(Math.min(m.x0, lastX), y);
+          }
+          from = Math.max(from, m.x1);
+        }
+      }
+      if (from < lastX) {
+        ctx.moveTo(from, y);
+        ctx.lineTo(lastX, y);
+      }
     }
     for (let col = cols.first; col < cols.last; col++) {
       const x = Math.round(this.columnX(col) + this.widths[col]!) - 0.5;
@@ -968,14 +994,14 @@ export class GridView {
       ctx.fillStyle = c.muted;
       ctx.textAlign = "center";
       ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
-      const right = isRightAligned(meta.type);
       const sortButton = this.headerButtonRect(col, "sort");
       const hideButton = this.headerButtonRect(col, "hide");
       // ボタンの分は、見せていないときもあけておく（マウスを乗せるたびに列名が動かないように）
       const buttons = (sortButton ? 1 : 0) + (hideButton ? 1 : 0);
       const reserve = buttons > 0 ? (SORT_BUTTON + SORT_MARGIN) * buttons + SORT_MARGIN : 0;
-      ctx.textAlign = right ? "right" : "left";
-      const textX = right ? x + w - Math.max(theme.cellPaddingX, reserve) : x + theme.cellPaddingX;
+      // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
+      ctx.textAlign = "left";
+      const textX = x + theme.cellPaddingX;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, 0, w - 1 - reserve, headerH);

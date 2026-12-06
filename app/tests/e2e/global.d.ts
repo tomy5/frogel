@@ -13,6 +13,7 @@ declare global {
         select(selection: { anchor: Cell; focus: Cell }): void;
         cellText(row: number, col: number): string | undefined;
         isRepeatHidden(row: number, col: number): boolean;
+        isRowLineMerged(row: number, col: number): boolean;
         stickyRepeat(col: number): { row: number; y: number } | null;
         sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
         sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc";
