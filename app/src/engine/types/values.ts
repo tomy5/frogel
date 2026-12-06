@@ -6,7 +6,7 @@
 //   日時：1970-01-01 00:00 からの秒数（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
 
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
-import { parseNumber } from "../io/parseNumber";
+import { MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, MAX_SIGNIFICANT_DIGITS, parseNumber, plainNumber } from "../io/parseNumber";
 
 export type CellRaw = number | string;
 
@@ -203,10 +203,11 @@ export function parseBoolean(input: string): 1 | 0 | null {
 
 // ---- 数値・通貨 ----
 
-export function parseNumberInput(input: string, allowLeadingZeros = true): number | null {
+/** round：ファイルから読むときは、小数の桁の多い数を丸めて読む（numberParse.rounded で分かる） */
+export function parseNumberInput(input: string, allowLeadingZeros = true, round = false): number | null {
   const s = input.normalize("NFKC").trim();
   if (s === "") return null;
-  const n = parseNumber(s, 0, s.length, allowLeadingZeros);
+  const n = parseNumber(s, 0, s.length, allowLeadingZeros, round);
   return Number.isNaN(n) ? null : n;
 }
 
@@ -214,7 +215,7 @@ const CURRENCY_PREFIX = /^(-?)\s*[¥$€]\s*/;
 const YEN_SUFFIX = /\s*円$/;
 
 /** 通貨として読む。記号（¥ $ €）と「円」と桁区切りを除いて数にする */
-export function parseCurrency(input: string): { value: number; symbol: string | null } | null {
+export function parseCurrency(input: string, round = false): { value: number; symbol: string | null } | null {
   let s = input.normalize("NFKC").trim();
   let symbol: string | null = null;
   const prefix = CURRENCY_PREFIX.exec(s);
@@ -226,8 +227,38 @@ export function parseCurrency(input: string): { value: number; symbol: string | 
     symbol ??= "円";
     s = s.replace(YEN_SUFFIX, "");
   }
-  const value = parseNumberInput(s);
+  const value = parseNumberInput(s, true, round);
   return value === null ? null : { value, symbol };
+}
+
+/**
+ * 数として読めなかった入力が、桁の上限のせいか（どの上限か）。数の形でなければ null。
+ * 「読めません」ではなく、上限と代わりの方法を伝えるために使う
+ */
+export function numberDigitsProblem(input: string): "integer" | "fraction" | "total" | null {
+  const s = input.normalize("NFKC").trim().replace(CURRENCY_PREFIX, "$1").replace(YEN_SUFFIX, "").replaceAll(",", "");
+  const m = /^-?0*(\d*?)(?:\.(\d+))?$/.exec(s);
+  if (m === null || !/\d/.test(s)) return null;
+  const integer = m[1]!.length;
+  if (integer > MAX_INTEGER_DIGITS) return "integer";
+  const fraction = (m[2] ?? "").replace(/0+$/, "");
+  if (fraction.length > MAX_FRACTION_DIGITS) return "fraction";
+  const total = integer > 0 ? integer + fraction.length : fraction.replace(/^0+/, "").length;
+  return total > MAX_SIGNIFICANT_DIGITS ? "total" : null;
+}
+
+/** 桁が多すぎる数を入れたときの知らせ（数の形でなければ null） */
+function tooManyDigitsMessage(input: string): string | null {
+  switch (numberDigitsProblem(input)) {
+    case "integer":
+      return `${MAX_INTEGER_DIGITS}桁を超える数は正確に持てないため、入れられません：「${quote(input)}」。番号やコードなら、テキストの列にしてください`;
+    case "fraction":
+      return `小数は${MAX_FRACTION_DIGITS}桁までです：「${quote(input)}」。${MAX_FRACTION_DIGITS}桁までに丸めて入れてください`;
+    case "total":
+      return `整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁を超える数は正確に持てないため、入れられません：「${quote(input)}」`;
+    default:
+      return null;
+  }
 }
 
 // ---- 入力 → 値 ----
@@ -245,11 +276,13 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       return { ok: true, value: input };
     case "number": {
       const n = parseNumberInput(input);
-      return n === null ? { ok: false, message: `数値として読めません：「${quote(input)}」` } : { ok: true, value: n };
+      if (n !== null) return { ok: true, value: n };
+      return { ok: false, message: tooManyDigitsMessage(input) ?? `数値として読めません：「${quote(input)}」` };
     }
     case "currency": {
       const c = parseCurrency(input);
-      return c === null ? { ok: false, message: `金額として読めません：「${quote(input)}」` } : { ok: true, value: c.value };
+      if (c !== null) return { ok: true, value: c.value };
+      return { ok: false, message: tooManyDigitsMessage(input) ?? `金額として読めません：「${quote(input)}」` };
     }
     case "date": {
       const d = parseDate(input, ctx);
@@ -283,24 +316,24 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
-/** 小数の桁数の上限。Excel と同じく有効数字15桁で丸めて数える */
-export const MAX_DECIMALS = 15;
+/** 表示する小数の桁数の上限（入力できる小数の桁数と同じ）。数える前に有効数字15桁で丸める */
+export const MAX_DECIMALS = MAX_FRACTION_DIGITS;
 
-const POW10 = Array.from({ length: MAX_DECIMALS + 1 }, (_, i) => 10 ** i);
+const POW10 = Array.from({ length: MAX_SIGNIFICANT_DIGITS + 1 }, (_, i) => 10 ** i);
 
 /**
- * 数を表示するのに要る小数の桁数（有効数字15桁で丸め、末尾の0は数えない。上限15）。
- * 1.25 → 2、1 → 0、0.1 + 0.2（0.30000000000000004）→ 1、1/3 → 15
+ * 数を表示するのに要る小数の桁数（有効数字15桁で丸め、末尾の0は数えない。上限10）。
+ * 1.25 → 2、1 → 0、0.1 + 0.2（0.30000000000000004）→ 1、1/3 → 10
  */
 export function fractionDigits(n: number): number {
   if (Number.isInteger(n) || !Number.isFinite(n)) return 0;
   const a = Math.abs(n);
   // 速い道：d 桁の10進数にいちばん近い数そのものなら d 桁（入力された値はほとんどこれで決まる）
-  for (let d = 1; d <= MAX_DECIMALS && a < POW10[MAX_DECIMALS - d]!; d++) {
+  for (let d = 1; d <= MAX_DECIMALS && a < POW10[MAX_SIGNIFICANT_DIGITS - d]!; d++) {
     if (Math.round(a * POW10[d]!) / POW10[d]! === a) return d;
   }
   // 計算の誤差を含む数など：有効数字15桁の10進数にして数える
-  const s = a.toPrecision(MAX_DECIMALS);
+  const s = a.toPrecision(MAX_SIGNIFICANT_DIGITS);
   const e = s.indexOf("e");
   const mantissa = e < 0 ? s : s.slice(0, e);
   const exponent = e < 0 ? 0 : Number(s.slice(e + 1));
@@ -402,7 +435,8 @@ export function editText(meta: ColumnMeta, raw: CellRaw): string {
   switch (meta.type) {
     case "number":
     case "currency":
-      return String(raw);
+      // 1e21 のような指数の形にしない（入力欄で読み直せなくなるため）
+      return plainNumber(raw as number);
     case "date": {
       // 表示の形が年だけなどでも、全部の値を ISO の形で出す（確定しても月日が消えないように）
       const [y, m, d] = ymdFromDays(raw as number);

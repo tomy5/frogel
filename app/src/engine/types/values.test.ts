@@ -82,6 +82,36 @@ describe("parseInput", () => {
     expect(parse("number", input)).toEqual({ ok: true, value: expected });
   });
 
+  it("整数の部分が15桁を超える数は入れず、理由と代わりの方法を示す", () => {
+    expect(parse("number", "999,999,999,999,999")).toEqual({ ok: true, value: 999999999999999 });
+    for (const [type, input] of [
+      ["number", "1234567890123456"],
+      ["number", "１２３４５６７８９０１２３４５６７"],
+      ["number", "-12,345,678,901,234,567.5"],
+      ["currency", "¥1,234,567,890,123,456"],
+      ["currency", "12345678901234567円"],
+    ] as const) {
+      const result = parse(type, input);
+      expect(result.ok).toBe(false);
+      expect(!result.ok && result.message).toMatch(/^15桁を超える数は正確に持てないため、入れられません：「.+」。番号やコードなら、テキストの列にしてください$/);
+    }
+    // 小数は10桁まで
+    expect(parse("number", "0.1234567891")).toEqual({ ok: true, value: 0.1234567891 });
+    expect(parse("number", "0.12345678912")).toEqual({
+      ok: false,
+      message: "小数は10桁までです：「0.12345678912」。10桁までに丸めて入れてください",
+    });
+    expect(parse("currency", "$0.30000000000000004")).toMatchObject({ ok: false, message: expect.stringMatching(/^小数は10桁までです/) });
+    // 整数と小数を合わせて15桁まで
+    expect(parse("number", "1234567890.12345")).toEqual({ ok: true, value: 1234567890.12345 });
+    expect(parse("number", "1234567890.123456")).toEqual({
+      ok: false,
+      message: "整数と小数を合わせて15桁を超える数は正確に持てないため、入れられません：「1234567890.123456」",
+    });
+    // 桁が多くても数の形でないものは、ふつうの「読めません」
+    expect(parse("number", "12345678901234567a")).toMatchObject({ ok: false, message: expect.stringMatching(/^数値として読めません/) });
+  });
+
   it.each([
     ["1,200円", 1200],
     ["￥980", 980],
@@ -176,9 +206,15 @@ describe("editText", () => {
     expect(editText(m, 1234.5678)).toBe("1234.5678");
   });
 
+  it("とても大きい数や小さい数も、指数の形（1e+21）にしない", () => {
+    expect(editText(meta("number"), 1.5e22)).toBe("15000000000000000000000");
+    expect(editText(meta("number"), 1e-7)).toBe("0.0000001");
+  });
+
   it("編集の文字列を読み直すと、同じ値に戻る", () => {
     const cases: [ColumnType, CellRaw][] = [
       ["number", -0.125],
+      ["number", 999999999999999],
       ["currency", 1200],
       ["date", day(2026, 12, 5)],
       ["boolean", 0],
@@ -232,13 +268,13 @@ describe("fractionDigits（表示に要る小数の桁数）", () => {
     expect(fractionDigits(1e-7)).toBe(7);
   });
 
-  it("Excel と同じく有効数字15桁で丸めて数える（計算の誤差で桁が伸びない）。上限は15桁", () => {
+  it("Excel と同じく有効数字15桁で丸めて数える（計算の誤差で桁が伸びない）。上限は入力できる小数の桁数と同じ10桁", () => {
     expect(fractionDigits(0.1 + 0.2)).toBe(1);
     expect(fractionDigits(1.1 * 3)).toBe(1);
     expect(fractionDigits(123456789.12345679)).toBe(6);
     expect(fractionDigits(123456789012345.6)).toBe(0);
-    expect(fractionDigits(1 / 3)).toBe(15);
-    expect(fractionDigits(1e-16)).toBe(15);
+    expect(fractionDigits(1 / 3)).toBe(10);
+    expect(fractionDigits(1e-16)).toBe(10);
   });
 
   it("速い道で数えた桁は、有効数字15桁の10進数にして数えた桁と同じ", () => {
@@ -249,7 +285,7 @@ describe("fractionDigits（表示に要る小数の桁数）", () => {
       const exponent = e < 0 ? 0 : Number(s.slice(e + 1));
       const dot = mantissa.indexOf(".");
       const fraction = dot < 0 ? 0 : mantissa.slice(dot + 1).replace(/0+$/, "").length;
-      return Math.min(15, Math.max(0, fraction - exponent));
+      return Math.min(10, Math.max(0, fraction - exponent));
     };
     // 決まった並びの乱数（テストを毎回同じにする）
     let seed = 1;

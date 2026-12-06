@@ -13,7 +13,7 @@ import {
 } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
-import { SECONDS_PER_DAY, formatValue, parseInput, type CellRaw, type ParseContext } from "./values";
+import { SECONDS_PER_DAY, formatValue, parseCurrency, parseInput, parseNumberInput, type CellRaw, type ParseContext } from "./values";
 
 const MAX_EXAMPLES = 5;
 
@@ -24,6 +24,8 @@ export type Conversion = {
   examples: { row: number; value: string }[];
   /** 日時を日付にしたとき、時刻が 0:00 でなかった（時刻が消えた）行の数 */
   timesDropped: number;
+  /** テキストを数値・通貨にしたとき、桁が多いため丸めた行の数 */
+  rounded: number;
 };
 
 function isNumeric(type: ColumnType): boolean {
@@ -76,6 +78,7 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
   const dateToDatetime = from.type === "date" && type === "datetime";
   const datetimeToDate = from.type === "datetime" && type === "date";
   let timesDropped = 0;
+  let rounded = 0;
   for (let r = 0; r < table.rowCount; r++) {
     const slot = table.slot(r);
     if (old.isNull(slot)) continue;
@@ -90,8 +93,13 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
     } else {
       const text = formatValue(from, raw);
       const parsed = parseInput(meta, text, ctx);
+      // 小数の桁が多い数は、空にせず丸める（ファイルを開くときと同じ）。丸める数は先に見せて確かめる
+      const roundedValue = parsed.ok || !isNumeric(type) ? null : type === "number" ? parseNumberInput(text, true, true) : (parseCurrency(text, true)?.value ?? null);
       if (parsed.ok) value = parsed.value;
-      else {
+      else if (roundedValue !== null) {
+        value = roundedValue;
+        rounded++;
+      } else {
         value = null;
         failures++;
         if (examples.length < MAX_EXAMPLES) examples.push({ row: r + 1, value: text });
@@ -100,7 +108,7 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
     if (value !== null) data.set(slot, value);
   }
   data.markAllDirty();
-  return { meta, data, failures, examples, timesDropped };
+  return { meta, data, failures, examples, timesDropped, rounded };
 }
 
 function tooManyChoices(from: ColumnMeta, type: ColumnType, table: Table): Conversion {
@@ -112,5 +120,6 @@ function tooManyChoices(from: ColumnMeta, type: ColumnType, table: Table): Conve
     failures: table.rowCount,
     examples: [{ row: 1, value: `値の種類が${MAX_CHOICES.toLocaleString("ja-JP")}を超えるため、選択肢にできません` }],
     timesDropped: 0,
+    rounded: 0,
   };
 }

@@ -20,7 +20,8 @@ const CHOICE_MAX_LENGTH = 30;
 
 function isStrictNumber(s: string): boolean {
   const t = s.trim();
-  return t !== "" && !Number.isNaN(parseNumber(t, 0, t.length));
+  // 小数の桁が多い数（ほかのツールの計算結果など）も数とみなす。読み込むときに丸めて知らせる
+  return t !== "" && !Number.isNaN(parseNumber(t, 0, t.length, false, true));
 }
 
 const SYMBOL_TO_CURRENCY: Record<string, CurrencyCode> = { "¥": "JPY", 円: "JPY", $: "USD", "€": "EUR" };
@@ -56,7 +57,7 @@ export function inferType(values: readonly string[], ctx: ParseContext): Inferre
   let sawSymbol = false;
   const allCurrency = values.every((v) => {
     if (isStrictNumber(v)) return true;
-    const c = parseCurrency(v);
+    const c = parseCurrency(v, true);
     if (!c || c.symbol === null) return false;
     sawSymbol = true;
     symbol ??= c.symbol;
