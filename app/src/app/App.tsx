@@ -617,8 +617,10 @@ export function App() {
         return;
       }
       void (async () => {
+        // 今日の日付・今の日時は、入力中なら確定せずに文字を差し込む
+        const inserts = command.id === "insertToday" || command.id === "insertNow";
         // 入力中のセルは先に確定する（型に合わなければ入力欄に理由が出て、操作はしない）
-        if (grid.current && !(await grid.current.commitEdit())) return;
+        if (grid.current && !(inserts && grid.current.isEditing) && !(await grid.current.commitEdit())) return;
         await commandsRef.current.find((c) => c.id === command.id)?.run();
       })();
     };
@@ -850,6 +852,29 @@ export function App() {
 
   const selectedColumnIds = () =>
     activeTable && dataRange ? activeTable.columns.slice(dataRange.colStart, dataRange.colEnd).map((c) => c.id) : [];
+
+  /**
+   * 今日の日付（kind = "date"）か今の日時を入れる。入力中ならカーソルの位置に文字を差し込み、
+   * そうでなければ選んだセルすべてに入れて確定する（型の合わない列があれば理由を出して入れない）
+   */
+  const insertNow = async (kind: "date" | "datetime") => {
+    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
+    const d = new Date();
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    const date = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    const now = { date, datetime: `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}` };
+    if (grid.current?.isEditing) {
+      grid.current.insertText(kind === "date" ? now.date : now.datetime);
+      return;
+    }
+    // 1つのセルだけなら、一番下の空の行や右端の空の列でもそこへ入れる。範囲なら値の入る行・列だけ
+    const single = range.rowEnd - range.rowStart === 1 && range.colEnd - range.colStart === 1;
+    const target = single || selectedRows === 0 || selectedCols === 0 ? { ...range, rowEnd: range.rowStart + 1, colEnd: range.colStart + 1 } : dataRange;
+    const r = await tableOp(engine.request({ type: "insertNow", tableId: activeTable.id, range: target, kind, now }));
+    if (!r) return;
+    const what = kind === "date" ? `今日の日付（${now.date}）` : `今の日時（${now.datetime}）`;
+    setNotice(`${what}を入れました${r.typeNotice ? `。${r.typeNotice}` : ""}`);
+  };
 
   const pasteFromClipboard = () => {
     navigator.clipboard
@@ -1153,6 +1178,24 @@ export function App() {
     { id: "cut", group: "編集", label: "切り取り", shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
     { id: "copy", group: "編集", label: "コピー", shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
     { id: "paste", group: "編集", label: "貼り付け", keywords: "ペースト", shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
+    {
+      id: "insertToday",
+      group: "編集",
+      label: "今日の日付を入れる",
+      keywords: "きょう 本日 日付 today",
+      shortcut: "insertToday",
+      disabledReason: noTable,
+      run: () => void insertNow("date"),
+    },
+    {
+      id: "insertNow",
+      group: "編集",
+      label: "今の日時を入れる",
+      keywords: "いま 現在 日時 時刻 now",
+      shortcut: "insertNow",
+      disabledReason: noTable,
+      run: () => void insertNow("datetime"),
+    },
     { id: "addRows", group: "行", label: `下に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
     { id: "addRowsAbove", group: "行", label: `上に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
     {

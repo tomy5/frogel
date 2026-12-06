@@ -380,6 +380,16 @@ export class GridView {
     return this.editor.commit("none");
   }
 
+  /** セルに入力中か */
+  get isEditing(): boolean {
+    return this.editor.isEditing;
+  }
+
+  /** 入力中のセルの、カーソルの位置に文字を差し込む（入力中でなければ何もしない） */
+  insertText(text: string): void {
+    if (this.editor.isEditing) this.editor.insertText(text);
+  }
+
   /** キーボードの入力先にフォーカスを移す */
   focus(): void {
     this.editor.focus();

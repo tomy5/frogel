@@ -6,6 +6,7 @@
 //   ⌥⌘I・⌥⌘J・⌥⌘C（開発者ツール）など）は使わない
 // - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
+// - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
 
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -40,6 +41,8 @@ export const SHORTCUTS = {
   columnSettings: { keys: ["KeyE"], mod: true, alt: true },
   sortAscending: { keys: ["KeyO"], mod: true, alt: true },
   sortDescending: { keys: ["KeyO"], mod: true, alt: true, shift: true },
+  insertToday: { keys: ["Semicolon"], mod: true, alt: true },
+  insertNow: { keys: ["Semicolon"], mod: true, alt: true, shift: true },
   newTable: { keys: ["KeyT"], mod: true, alt: true },
   previousTable: { keys: ["ArrowUp"], mod: true, alt: true },
   nextTable: { keys: ["ArrowDown"], mod: true, alt: true },

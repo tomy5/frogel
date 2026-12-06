@@ -120,6 +120,8 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["columnSettings", "列の設定"],
   ["sortAscending", "昇順で並べ替え"],
   ["sortDescending", "降順で並べ替え"],
+  ["insertToday", "今日の日付を入れる"],
+  ["insertNow", "今の日時を入れる"],
   ["newTable", "新しいテーブル"],
   ["previousTable", "前のテーブルへ"],
   ["nextTable", "次のテーブルへ"],

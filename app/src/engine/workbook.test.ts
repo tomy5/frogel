@@ -453,6 +453,59 @@ describe("テーブルのコピー", () => {
   });
 });
 
+describe("今日の日付・今の日時を入れる", () => {
+  const now = { date: "2026-12-06", datetime: "2026-12-06 14:30:05" };
+
+  it("型の決まっていない列は、入れた値で日付・日時の列になる。範囲のセルすべてに入れ、まとめて元に戻せる", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const rowsBefore = wb.table(tableId).rowCount;
+    const r = wb.insertNow(tableId, { rowStart: 0, rowEnd: 2, colStart: 0, colEnd: 2 }, "datetime", now);
+    const t = wb.table(tableId);
+    expect(t.columns.map((c) => c.meta.type)).toEqual(["datetime", "datetime"]);
+    expect(t.readRows(0, t.rowCount)).toEqual([
+      ["2026-12-06 14:30", "2026-12-06 14:30"],
+      ["2026-12-06 14:30", "2026-12-06 14:30"],
+    ]);
+    expect(r.typeNotice).toContain("列1：日時、列2：日時");
+    expect(wb.info().undoLabel).toBe("今の日時の入力");
+    wb.undo();
+    expect(wb.table(tableId).columns.length).toBe(1);
+    expect(wb.table(tableId).rowCount).toBe(rowsBefore);
+  });
+
+  it("日付の列には日付だけ、日時の列には今日の日付なら 0:00 を入れる", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const id = wb.table(tableId).columns[0]!.meta.id;
+    wb.setCell(tableId, 0, id, "2026-01-01");
+    wb.insertNow(tableId, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, "datetime", now);
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-06"]]);
+    wb.setCell(tableId, 0, null, "2026-01-01 09:00");
+    wb.insertNow(tableId, { rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }, "date", now);
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-06"], ["2026-12-06 00:00"]]);
+  });
+
+  it("ほかの型の列が範囲にあれば、何も入れずに理由を返す", () => {
+    // 商品（テキスト）・金額（通貨）
+    expect(() => wb.insertNow("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, "date", now)).toThrow(
+      "「商品」はテキストの列なので、日付を入れられません。「列の設定」で型を日付にしてください",
+    );
+    expect(() => wb.insertNow("t1", { rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }, "datetime", now)).toThrow("「金額」は通貨の列なので、日時を入れられません");
+    expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+    expect(wb.info().undoLabel).toBeNull();
+  });
+
+  it("一番下の空の行に入れると、行が増える", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const rows = wb.table(tableId).rowCount;
+    wb.insertNow(tableId, { rowStart: rows, rowEnd: rows + 1, colStart: 0, colEnd: 1 }, "date", now);
+    expect(wb.table(tableId).rowCount).toBe(rows + 1);
+    expect(wb.table(tableId).columns[0]!.meta.type).toBe("date");
+  });
+});
+
 describe("日時の列", () => {
   it("年だけ・時刻だけの表示でも、コピーと入力の始めは全部の値を ISO の形で出す", () => {
     const wb = new Workbook(ctx);
