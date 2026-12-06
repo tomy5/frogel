@@ -1,4 +1,5 @@
 import { writeCsv } from "./io/csvWriter";
+import { MAX_FRACTION_DIGITS, MAX_SIGNIFICANT_DIGITS } from "./io/parseNumber";
 import type { Delimiter } from "./io/csvTokenizer";
 import { TYPE_LABELS } from "../shared/schema";
 import {
@@ -256,14 +257,19 @@ export function createEngine(options: EngineOptions = {}) {
       const preview = await previewCsv(file, ctx, delimiter);
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
       const options = { id: "t1", name: tableNameFromFile(fileName), ctx, onProgress, delimiter };
-      let { table, failures } = await importCsv(file, specs, options);
-      let notice: string | null = null;
+      let { table, failures, rounded } = await importCsv(file, specs, options);
+      const notices: string[] = [];
       if (failures.length > 0) {
         const failed = new Set(failures.map((f) => f.columnName));
-        ({ table } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
+        ({ table, rounded } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
         const list = failures.map((f) => `「${f.columnName}」（${TYPE_LABELS[f.type]}として読めない値が${f.count.toLocaleString("ja-JP")}件）`);
-        notice = `${list.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`;
+        notices.push(`${list.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`);
       }
+      if (rounded.length > 0) {
+        const list = rounded.map((r) => `「${r.columnName}」の${r.count.toLocaleString("ja-JP")}件`);
+        notices.push(`${list.join("、")}は桁が多いため、小数${MAX_FRACTION_DIGITS}桁に丸めて読みました（整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁まで持てます）`);
+      }
+      const notice = notices.length > 0 ? notices.join("。") : null;
       const next = new Workbook(defaultContext);
       next.addTable(table);
       // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない

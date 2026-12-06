@@ -2,7 +2,7 @@ import type { ImportColumnSpec, ImportFailure, PreviewColumn } from "../../share
 import type { Table } from "../store/table";
 import { inferType } from "../types/infer";
 import type { ParseContext } from "../types/values";
-import { CsvImportSink, CsvPreviewSink } from "./csvSinks";
+import { CsvImportSink, CsvPreviewSink, type ImportRounded } from "./csvSinks";
 import { CsvSyntaxError, CsvTokenizer, type CsvSink, type Delimiter } from "./csvTokenizer";
 
 /** 画面に出せる日本語のメッセージを持つエラー */
@@ -139,7 +139,7 @@ export async function importCsv(
   blob: Blob,
   specs: readonly ImportColumnSpec[],
   options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress; delimiter?: DelimiterChoice },
-): Promise<{ table: Table; failures: ImportFailure[] }> {
+): Promise<{ table: Table; failures: ImportFailure[]; rounded: ImportRounded[] }> {
   const sink = new CsvImportSink(specs, options.ctx);
   await readCsv(blob, sink, { onProgress: options.onProgress, delimiter: options.delimiter });
   try {

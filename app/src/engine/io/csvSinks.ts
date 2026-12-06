@@ -4,6 +4,9 @@
 
 import { CHOICE_COLOR_ORDER, DEFAULT_FORMAT, MAX_CHOICES, defaultWidth, type ColumnMeta } from "../../shared/schema";
 import type { ImportColumnSpec, ImportFailure } from "../../shared/protocol";
+
+/** 桁が多いため丸めて読んだ値の数（列ごと） */
+export type ImportRounded = { columnName: string; count: number };
 import { createColumn, TypedColumn, type Column } from "../store/column";
 import { Table } from "../store/table";
 import {
@@ -16,7 +19,7 @@ import {
   type ParseContext,
 } from "../types/values";
 import { CsvSyntaxError, type CsvSink } from "./csvTokenizer";
-import { parseNumber } from "./parseNumber";
+import { numberParse, parseNumber } from "./parseNumber";
 
 /** 半角空白・タブ・全角空白 */
 function isSpaceCode(c: number): boolean {
@@ -119,6 +122,8 @@ export class CsvImportSink implements CsvSink {
   private choiceLookup: (Map<string, number> | null)[] = [];
   private rowCount = 0;
   private readonly failures: ImportFailure[] = [];
+  /** 列ごとの、桁が多いため丸めて読んだ値の数 */
+  private rounded: number[] = [];
 
   private stagedState = new Uint8Array(0);
   private stagedNumber = new Float64Array(0);
@@ -158,9 +163,10 @@ export class CsvImportSink implements CsvSink {
     }
     let value: number | null;
     if (kind === KIND_NUMBER) {
-      const n = parseNumber(text, s, e, true);
+      const n = parseNumber(text, s, e, true, true);
       // 全角数字などは、正規化してから読み直す
       value = Number.isNaN(n) ? this.slowNumber(text.slice(s, e)) : n;
+      if (numberParse.rounded) this.rounded[col]!++;
     } else if (kind === KIND_DATE) {
       const fast = parseYmdAscii(text, s, e);
       value = fast === undefined ? parseDate(text.slice(s, e), this.ctx) : fast;
@@ -171,7 +177,8 @@ export class CsvImportSink implements CsvSink {
       const raw = text.slice(s, e);
       switch (kind) {
         case KIND_CURRENCY:
-          value = parseCurrency(raw)?.value ?? null;
+          value = parseCurrency(raw, true)?.value ?? null;
+          if (numberParse.rounded) this.rounded[col]!++;
           break;
         case KIND_BOOLEAN:
           value = parseBoolean(raw);
@@ -213,15 +220,16 @@ export class CsvImportSink implements CsvSink {
     this.rowCount++;
   }
 
-  /** 読み込んだテーブルと、型に合わなかった値の一覧 */
-  finish(id: string, name: string): { table: Table; failures: ImportFailure[] } {
+  /** 読み込んだテーブルと、型に合わなかった値の一覧と、桁が多いため丸めた値の数（列ごと。0 の列は除く） */
+  finish(id: string, name: string): { table: Table; failures: ImportFailure[]; rounded: ImportRounded[] } {
     if (!this.headerDone) throw new CsvSyntaxError("CSVファイルが空です", 0);
     const table = new Table(id, name);
     table.columns = this.columns.map((data, i) => ({ meta: this.metas[i]!, data }));
     table.nextColumnId = this.columns.length + 1;
     table.resetOrder(this.rowCount);
     for (const c of table.columns) c.data.markAllDirty();
-    return { table, failures: this.failures.filter((f) => f.count > 0) };
+    const rounded = this.metas.map((m, i) => ({ columnName: m.name, count: this.rounded[i] ?? 0 })).filter((r) => r.count > 0);
+    return { table, failures: this.failures.filter((f) => f.count > 0), rounded };
   }
 
   private startColumns(): void {
@@ -243,6 +251,7 @@ export class CsvImportSink implements CsvSink {
     this.kinds = Uint8Array.from(this.metas, (m) => KINDS[m.type]);
     this.choiceLookup = this.metas.map((m) => (m.type === "choice" ? new Map(m.options.map((o) => [o.label, o.id])) : null));
     this.stagedState = new Uint8Array(n);
+    this.rounded = new Array<number>(n).fill(0);
     this.stagedNumber = new Float64Array(n);
     this.stagedText = new Array<string>(n).fill("");
     for (const m of this.metas) this.failures.push({ columnName: m.name, type: m.type, count: 0, examples: [] });
@@ -250,7 +259,7 @@ export class CsvImportSink implements CsvSink {
 
   private slowNumber(raw: string): number | null {
     const s = raw.normalize("NFKC").trim();
-    const n = parseNumber(s, 0, s.length, true);
+    const n = parseNumber(s, 0, s.length, true, true);
     return Number.isNaN(n) ? null : n;
   }
 

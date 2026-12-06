@@ -61,23 +61,31 @@ export type TypeChangeOps = {
  */
 export async function requestTypeChange(column: ColumnMeta, type: ColumnType, ops: TypeChangeOps): Promise<void> {
   const preview = await ops.previewTypeChange(column.id, type);
-  if (preview.failures === 0 && preview.timesDropped === 0) {
+  if (preview.failures === 0 && preview.timesDropped === 0 && preview.rounded === 0) {
     ops.changeType(column.id, type);
     return;
   }
-  const message: ReactNode =
-    preview.failures === 0 ? (
-      // 日時を日付にする：時刻は消えるが、日付は残る
-      <p>{nf.format(preview.timesDropped)}行の値の時刻が消え、日付だけが残ります。「元に戻す」で取り消せます。</p>
-    ) : (
-      <>
-        <p>
-          {nf.format(preview.failures)}行の値が{TYPE_LABELS[type]}として読めないため、空値になります。
-          「元に戻す」で取り消せます。
-        </p>
-        <p className="examples">例：{preview.examples.map((e) => `${nf.format(e.row)}行目「${e.value}」`).join("、")}</p>
-      </>
-    );
+  const message: ReactNode = (
+    <>
+      {preview.failures > 0 && (
+        <>
+          <p>
+            {nf.format(preview.failures)}行の値が{TYPE_LABELS[type]}として読めないため、空値になります。
+          </p>
+          <p className="examples">例：{preview.examples.map((e) => `${nf.format(e.row)}行目「${e.value}」`).join("、")}</p>
+        </>
+      )}
+      {preview.rounded > 0 && (
+        // 小数の桁が多い数は、空にせず丸める
+        <p>{nf.format(preview.rounded)}行の値は桁が多いため、小数10桁に丸めます（整数と小数を合わせて15桁まで持てます）。</p>
+      )}
+      {preview.timesDropped > 0 && (
+        // 日時を日付にする：時刻は消えるが、日付は残る
+        <p>{nf.format(preview.timesDropped)}行の値の時刻が消え、日付だけが残ります。</p>
+      )}
+      <p>「元に戻す」で取り消せます。</p>
+    </>
+  );
   ops.confirm({
     title: "型の変更",
     message,

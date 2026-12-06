@@ -134,6 +134,15 @@ describe("importCsv", () => {
     expect(all(table)).toEqual([["7", "120"]]);
   });
 
+  it("整数の部分が15桁を超える数の列は、0 に化けないようテキストの列として読む（カード番号・長い ID など）", async () => {
+    const { table } = await load("ID,金額\n1234567890123456,100\n9876543210987654321,200\n");
+    expect(types(table)).toEqual(["text", "number"]);
+    expect(all(table)).toEqual([
+      ["1234567890123456", "9876543210987654321"],
+      ["100", "200"],
+    ]);
+  });
+
   it("テキストの列は元の表記のまま残す（先頭が0のコード）", async () => {
     const { table } = await load("コード\n007\n120\n");
     expect(types(table)).toEqual(["text"]);

@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 17;
+export const ENGINE_PROTOCOL_VERSION = 18;
 
 // ---- 絞り込み ----
 
@@ -138,6 +138,8 @@ export type TypeChangePreview = {
   examples: { row: number; value: string }[];
   /** 日時を日付にするとき、時刻が 0:00 でなく、時刻が消える行の数 */
   timesDropped: number;
+  /** テキストを数値・通貨にするとき、桁が多いため丸める行の数（小数10桁、合わせて15桁まで） */
+  rounded: number;
 };
 
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない

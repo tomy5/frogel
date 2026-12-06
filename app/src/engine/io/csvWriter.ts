@@ -12,6 +12,9 @@ import { TextColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
 import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
 import type { Delimiter } from "./csvTokenizer";
+import { plainNumber } from "./parseNumber";
+
+export { plainNumber };
 
 export const CSV_BOM = "﻿";
 
@@ -23,28 +26,6 @@ const NEEDS_QUOTE: Record<Delimiter, RegExp> = { ",": /[",\r\n]/, "\t": /["\t\r\
 /** 必要なら "…" で囲む */
 export function quoteCsv(value: string, delimiter: Delimiter = ","): string {
   return NEEDS_QUOTE[delimiter].test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-}
-
-/**
- * 数を、読み込み直せる普通の10進数の形にする（1e21 や 1e-7 のような指数表記にしない）。
- * 桁は String(n) と同じ（元の数に戻せる最短の桁）
- */
-export function plainNumber(n: number): string {
-  const s = String(n);
-  const e = s.indexOf("e");
-  if (e < 0) return s;
-  const negative = s.startsWith("-");
-  const mantissa = s.slice(negative ? 1 : 0, e);
-  const exponent = Number(s.slice(e + 1));
-  const dot = mantissa.indexOf(".");
-  const digits = dot < 0 ? mantissa : mantissa.slice(0, dot) + mantissa.slice(dot + 1);
-  // 小数点の位置（digits の先頭から何桁目の後ろか）
-  const point = (dot < 0 ? mantissa.length : dot) + exponent;
-  let body: string;
-  if (point <= 0) body = `0.${"0".repeat(-point)}${digits}`;
-  else if (point >= digits.length) body = digits + "0".repeat(point - digits.length);
-  else body = `${digits.slice(0, point)}.${digits.slice(point)}`;
-  return negative ? `-${body}` : body;
 }
 
 function pad2(n: number): string {

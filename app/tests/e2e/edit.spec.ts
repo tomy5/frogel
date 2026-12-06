@@ -53,6 +53,32 @@ test("型に合わない入力は、理由を出して確定しない", async ({
   await expect.poll(() => cellText(page, 0, 3)).toBe("12,000");
 });
 
+test("整数15桁・小数10桁を超える数は、0 に化けたり丸まったりしないよう入れずに理由を出す", async ({ page }) => {
+  await clickCell(page, 0, 3, W);
+  await page.keyboard.type("12345678901234567890");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText(
+    "15桁を超える数は正確に持てないため、入れられません：「12345678901234567890」。番号やコードなら、テキストの列にしてください",
+  );
+  await page.keyboard.press("Escape");
+  expect(await cellText(page, 0, 3)).toBe("9,600");
+
+  // 15桁までは入る
+  await page.keyboard.type("999999999999999");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("999,999,999,999,999");
+
+  // 小数は10桁まで。黙って丸めず、理由を出す
+  await clickCell(page, 1, 3, W);
+  await page.keyboard.type("0.12345678912");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("小数は10桁までです：「0.12345678912」。10桁までに丸めて入れてください");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("0.1234567891");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 3)).toBe("0.1234567891");
+});
+
 test("日本語入力（IME）の変換中の文字が、そのままセルの入力になる", async ({ page }) => {
   await clickCell(page, 1, 1, W);
   const cdp = await page.context().newCDPSession(page);

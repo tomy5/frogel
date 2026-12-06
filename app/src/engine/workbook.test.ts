@@ -349,6 +349,16 @@ describe("列", () => {
     expect(cells(wb)[2]).toEqual(["未着手", "完了", "完了"]);
   });
 
+  it("テキストを数値にするとき、小数の桁が多い値は空にせず小数10桁に丸める。丸める数を先に知らせる", () => {
+    wb.setCell("t1", 0, "c1", "0.30000000000000004");
+    wb.setCell("t1", 1, "c1", "1.5");
+    wb.setCell("t1", 2, "c1", "2");
+    expect(wb.previewTypeChange("t1", "c1", "number")).toEqual({ failures: 0, examples: [], timesDropped: 0, rounded: 1 });
+    wb.changeType("t1", "c1", "number");
+    expect(wb.getEditText("t1", 0, "c1")).toBe("0.3");
+    expect(wb.getEditText("t1", 1, "c1")).toBe("1.5");
+  });
+
   it("重複した選択肢は作れない", () => {
     expect(() =>
       wb.updateColumn("t1", "c3", {
@@ -369,6 +379,7 @@ describe("列", () => {
         { row: 2, value: "みかん" },
       ],
       timesDropped: 0,
+      rounded: 0,
     });
     wb.changeType("t1", "c1", "number");
     expect(wb.tableInfo("t1").columns[0]!.type).toBe("number");
@@ -582,7 +593,7 @@ describe("日時の列", () => {
     expect(col().meta.type).toBe("datetime");
     expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05 14:30", "2026-12-06 00:00"]]);
 
-    expect(wb.previewTypeChange(tableId, col().meta.id, "date")).toEqual({ failures: 0, examples: [], timesDropped: 1 });
+    expect(wb.previewTypeChange(tableId, col().meta.id, "date")).toEqual({ failures: 0, examples: [], timesDropped: 1, rounded: 0 });
     wb.changeType(tableId, col().meta.id, "date");
     expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05", "2026-12-06"]]);
     wb.changeType(tableId, col().meta.id, "datetime");
