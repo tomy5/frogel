@@ -78,7 +78,8 @@ describe("表示形式とシリアル値", () => {
     expect(numberFormatCode(meta({ type: "currency" }), undefined)).toBe('"¥"#,##0;-"¥"#,##0');
     expect(numberFormatCode(meta({ type: "currency", format: { ...DEFAULT_FORMAT, currency: "USD" } }), undefined)).toBe('"$"#,##0.00;-"$"#,##0.00');
     expect(numberFormatCode(meta({ type: "date" }), undefined)).toBe("yyyy-mm-dd");
-    expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yyyy/MM/dd" } }), undefined)).toBe("yyyy/mm/dd");
+    expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yy-MM" } }), undefined)).toBe("yy-mm");
+    expect(numberFormatCode(meta({ type: "datetime", format: { ...DEFAULT_FORMAT, datetimePattern: "HH:mm:ss" } }), undefined)).toBe("hh:mm:ss");
     expect(numberFormatCode(meta({ type: "datetime" }), undefined)).toBe("yyyy-mm-dd hh:mm");
     expect(numberFormatCode(meta({ type: "text" }), undefined)).toBeNull();
   });

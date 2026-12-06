@@ -22,40 +22,69 @@ export const CURRENCIES: Record<CurrencyCode, { symbol: string; label: string; d
   EUR: { symbol: "€", label: "ユーロ（€）", decimals: 2 },
 };
 
-// 日付・日時の表示の形。日本語でしか読めない形（2026年12月6日）は置かない（日本語以外の人にも使えるように）
-export type DatePattern = "yyyy-MM-dd" | "yyyy/MM/dd";
+// 日付・日時の表示の形は ISO 8601 の書き方（年-月-日 時:分:秒）だけにする。書き方がいくつもあると混乱を招くため、
+// 正しいやり方を1つにする（日本語でしか読めない「2026年12月6日」や、国で読み方が変わる「12/06/2026」も置かない）。
+// 年だけ・年月だけ・時刻だけのように一部を省く形は選べる（省いても値はそのまま。コピーと書き出しは全部の値を書く）
+export type DatePattern = "yyyy-MM-dd" | "yyyy-MM" | "yy-MM" | "yyyy" | "yy";
 
-export const DATE_PATTERNS: readonly DatePattern[] = ["yyyy-MM-dd", "yyyy/MM/dd"];
+export type DatetimePattern =
+  | "yyyy-MM-dd HH:mm"
+  | "yyyy-MM-dd HH:mm:ss"
+  | "yyyy-MM"
+  | "yy-MM"
+  | "yyyy"
+  | "yy"
+  | "HH:mm:ss"
+  | "HH:mm";
 
-export type DatetimePattern = "yyyy-MM-dd HH:mm" | "yyyy/MM/dd HH:mm" | "yyyy/MM/dd HH:mm:ss";
+/** 列の設定で並べる順と、まとまり */
+export const DATE_PATTERN_GROUPS: readonly { label: string; patterns: readonly DatePattern[] }[] = [
+  { label: "年月日", patterns: ["yyyy-MM-dd"] },
+  { label: "年・年月", patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
+];
+export const DATETIME_PATTERN_GROUPS: readonly { label: string; patterns: readonly DatetimePattern[] }[] = [
+  { label: "年月日と時刻", patterns: ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"] },
+  { label: "年・年月", patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
+  { label: "時刻だけ", patterns: ["HH:mm:ss", "HH:mm"] },
+];
 
-export const DATETIME_PATTERNS: readonly DatetimePattern[] = ["yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm", "yyyy/MM/dd HH:mm:ss"];
+/** 日時の初めの形（前に保存した、日時の形の設定がない列もこの形で出す） */
+export const DEFAULT_DATETIME_PATTERN: DatetimePattern = "yyyy-MM-dd HH:mm";
+
+export const DATE_PATTERNS: readonly DatePattern[] = DATE_PATTERN_GROUPS.flatMap((g) => g.patterns);
+export const DATETIME_PATTERNS: readonly DatetimePattern[] = DATETIME_PATTERN_GROUPS.flatMap((g) => g.patterns);
 
 /**
- * 前の版で使えた、今はない形（年月日）。保存したブックやファイルにあれば、開くときに初めの形（ハイフン区切り）にする。
+ * 前の版で使えた、今はない形と、置き換える形。保存したブックやファイルにあれば、開くときに置き換える。
  * 変わるのは見た目だけで、値はそのまま
  */
-const RETIRED_DATE_PATTERNS: readonly string[] = ["yyyy年M月d日"];
-const RETIRED_DATETIME_PATTERNS: readonly string[] = ["yyyy年M月d日 H:mm"];
+const RETIRED_DATE_PATTERNS: Readonly<Record<string, DatePattern>> = {
+  "yyyy年M月d日": "yyyy-MM-dd",
+  "yyyy/MM/dd": "yyyy-MM-dd",
+};
+const RETIRED_DATETIME_PATTERNS: Readonly<Record<string, DatetimePattern>> = {
+  "yyyy年M月d日 H:mm": "yyyy-MM-dd HH:mm",
+  "yyyy/MM/dd HH:mm": "yyyy-MM-dd HH:mm",
+  "yyyy/MM/dd HH:mm:ss": "yyyy-MM-dd HH:mm:ss",
+};
 
-/** 書式の日付・日時の形が、前の版の今はない形なら、初めの形にした書式を返す（そうでなければそのまま） */
+/** 書式の日付・日時の形が、前の版の今はない形なら、置き換えた書式を返す（そうでなければそのまま） */
 export function upgradeFormat(format: ColumnFormat): ColumnFormat {
-  const date = RETIRED_DATE_PATTERNS.includes(format.datePattern);
-  const datetime = format.datetimePattern !== undefined && RETIRED_DATETIME_PATTERNS.includes(format.datetimePattern);
+  const date = Object.hasOwn(RETIRED_DATE_PATTERNS, format.datePattern) ? RETIRED_DATE_PATTERNS[format.datePattern] : undefined;
+  const datetime =
+    format.datetimePattern !== undefined && Object.hasOwn(RETIRED_DATETIME_PATTERNS, format.datetimePattern)
+      ? RETIRED_DATETIME_PATTERNS[format.datetimePattern]
+      : undefined;
   if (!date && !datetime) return format;
-  return {
-    ...format,
-    ...(date && { datePattern: DEFAULT_FORMAT.datePattern }),
-    ...(datetime && { datetimePattern: DEFAULT_FORMAT.datetimePattern }),
-  };
+  return { ...format, ...(date && { datePattern: date }), ...(datetime && { datetimePattern: datetime }) };
 }
 
 /** 前の版の形も含めて、日付・日時の形として読めるか（ファイルを開くときの確かめ） */
 export function isKnownDatePattern(p: unknown): boolean {
-  return DATE_PATTERNS.includes(p as DatePattern) || RETIRED_DATE_PATTERNS.includes(p as string);
+  return DATE_PATTERNS.includes(p as DatePattern) || (typeof p === "string" && Object.hasOwn(RETIRED_DATE_PATTERNS, p));
 }
 export function isKnownDatetimePattern(p: unknown): boolean {
-  return DATETIME_PATTERNS.includes(p as DatetimePattern) || RETIRED_DATETIME_PATTERNS.includes(p as string);
+  return DATETIME_PATTERNS.includes(p as DatetimePattern) || (typeof p === "string" && Object.hasOwn(RETIRED_DATETIME_PATTERNS, p));
 }
 
 /** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
@@ -75,7 +104,7 @@ export const DEFAULT_FORMAT: ColumnFormat = {
   thousands: true,
   currency: "JPY",
   datePattern: "yyyy-MM-dd",
-  datetimePattern: "yyyy-MM-dd HH:mm",
+  datetimePattern: DEFAULT_DATETIME_PATTERN,
 };
 
 export type ChoiceColor = "gray" | "blue" | "green" | "orange" | "red" | "purple" | "teal" | "pink";

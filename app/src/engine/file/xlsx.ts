@@ -12,7 +12,7 @@
 // 読み込み（xlsx を開く）は扱わない。
 
 import type { RenamedName } from "../../shared/protocol";
-import { CURRENCIES, DEFAULT_FORMAT, type ColumnMeta } from "../../shared/schema";
+import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnMeta } from "../../shared/schema";
 import type { Column, TextColumn } from "../store/column";
 import type { Table } from "../store/table";
 import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
@@ -137,21 +137,10 @@ export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefi
       return `"${c.symbol}"${b};-"${c.symbol}"${b}`;
     }
     case "date":
-      switch (f.datePattern) {
-        case "yyyy/MM/dd":
-          return "yyyy/mm/dd";
-        default:
-          return "yyyy-mm-dd";
-      }
+      // Excel の表示形式は小文字（mm は hh のあとなら分、それ以外は月）
+      return f.datePattern.toLowerCase();
     case "datetime":
-      switch (f.datetimePattern ?? DEFAULT_FORMAT.datetimePattern) {
-        case "yyyy/MM/dd HH:mm:ss":
-          return "yyyy/mm/dd hh:mm:ss";
-        case "yyyy/MM/dd HH:mm":
-          return "yyyy/mm/dd hh:mm";
-        default:
-          return "yyyy-mm-dd hh:mm";
-      }
+      return (f.datetimePattern ?? DEFAULT_DATETIME_PATTERN).toLowerCase();
   }
   return null;
 }

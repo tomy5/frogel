@@ -454,6 +454,21 @@ describe("テーブルのコピー", () => {
 });
 
 describe("日時の列", () => {
+  it("年だけ・時刻だけの表示でも、コピーと入力の始めは全部の値を ISO の形で出す", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const id = () => wb.table(tableId).columns[0]!.meta.id;
+    wb.setCell(tableId, 0, id(), "2026-12-05 09:30:15");
+    const format = wb.table(tableId).columns[0]!.meta.format;
+    wb.updateColumn(tableId, id(), { format: { ...format, datetimePattern: "yyyy" } });
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026"]]);
+    expect(wb.copyCells(tableId, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toBe("2026-12-05 09:30:15");
+    expect(wb.getEditText(tableId, 0, id())).toBe("2026-12-05 09:30:15");
+    wb.updateColumn(tableId, id(), { format: { ...format, datetimePattern: "HH:mm" } });
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["09:30"]]);
+    expect(wb.copyCells(tableId, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toBe("2026-12-05 09:30:15");
+  });
+
   it("新しい列に時刻付きの値を入れると日時の列になり、日付と日時は値のまま変換できる（日時→日付は時刻が消える数を先に知らせる）", () => {
     const wb = new Workbook(ctx);
     const tableId = wb.createTable();

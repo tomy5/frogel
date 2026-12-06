@@ -151,7 +151,14 @@ describe("formatValue", () => {
     const d = day(2026, 1, 5);
     // 初めはハイフン区切り（国によって読み方が変わらない形）
     expect(formatValue(meta("date"), d)).toBe("2026-01-05");
-    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy/MM/dd" } }), d)).toBe("2026/01/05");
+    const show = (datePattern: string) => formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: datePattern as never } }), d);
+    expect(show("yyyy-MM")).toBe("2026-01");
+    expect(show("yy-MM")).toBe("26-01");
+    expect(show("yyyy")).toBe("2026");
+    expect(show("yy")).toBe("26");
+    // 2桁の年は、2000年ちょうどや1905年でも2桁
+    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yy" } }), day(2000, 1, 1))).toBe("00");
+    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yy" } }), day(1905, 1, 1))).toBe("05");
   });
 
   it("真偽値と選択肢", () => {
@@ -309,9 +316,14 @@ describe("日時", () => {
     const v = at(2026, 12, 5, 9, 5, 7);
     const show = (datetimePattern?: string) =>
       formatValue(meta("datetime", { format: { ...DEFAULT_FORMAT, datetimePattern: datetimePattern as never } }), v);
-    expect(show("yyyy/MM/dd HH:mm")).toBe("2026/12/05 09:05");
-    expect(show("yyyy/MM/dd HH:mm:ss")).toBe("2026/12/05 09:05:07");
     expect(show("yyyy-MM-dd HH:mm")).toBe("2026-12-05 09:05");
+    expect(show("yyyy-MM-dd HH:mm:ss")).toBe("2026-12-05 09:05:07");
+    expect(show("yyyy-MM")).toBe("2026-12");
+    expect(show("yy-MM")).toBe("26-12");
+    expect(show("yyyy")).toBe("2026");
+    expect(show("yy")).toBe("26");
+    expect(show("HH:mm:ss")).toBe("09:05:07");
+    expect(show("HH:mm")).toBe("09:05");
     const { datetimePattern: _omit, ...older } = DEFAULT_FORMAT;
     expect(formatValue(meta("datetime", { format: older }), v)).toBe("2026-12-05 09:05");
     expect(isoDatetime(v)).toBe("2026-12-05 09:05:07");
@@ -321,8 +333,8 @@ describe("日時", () => {
 
   it("編集の文字列を読み直すと、同じ値に戻る（秒は 0 でなければ出す）", () => {
     const m = meta("datetime");
-    expect(editText(m, at(2026, 12, 5, 9, 5))).toBe("2026/12/5 9:05");
-    expect(editText(m, at(2026, 12, 5, 9, 5, 7))).toBe("2026/12/5 9:05:07");
+    expect(editText(m, at(2026, 12, 5, 9, 5))).toBe("2026-12-05 09:05");
+    expect(editText(m, at(2026, 12, 5, 9, 5, 7))).toBe("2026-12-05 09:05:07");
     for (const v of [at(2026, 12, 5, 9, 5), at(2026, 12, 5, 23, 59, 59), at(1969, 1, 1, 0, 0, 1)]) {
       expect(parseInput(m, editText(m, v), ctx)).toEqual({ ok: true, value: v });
     }
