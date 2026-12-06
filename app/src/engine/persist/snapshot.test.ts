@@ -93,6 +93,29 @@ describe("保存と復元", () => {
     expect(all(restored)).toEqual([["2025-12-05"]]);
   });
 
+  it("見た目だけの設定の変更は、保存していない変更に数えないが、保存するときは書く", async () => {
+    const wb = new Workbook(ctx);
+    wb.addTable(bigTable(10));
+    const store = new MemoryStore();
+    const first = takeSaveBatch(wb)!;
+    await store.write(first.deletes, first.puts);
+    expect(hasUnsaved(wb)).toBe(false);
+
+    wb.updateColumn("t1", "c2", { hideRepeats: true, width: 222 });
+    wb.setFrozen("t1", 2);
+    expect(hasUnsaved(wb)).toBe(false);
+    const batch = takeSaveBatch(wb)!;
+    // 一覧（列の定義）だけを書く。値のチャンクは書かない
+    expect(batch.puts.map(([k]) => k)).toEqual(["manifest"]);
+    await store.write(batch.deletes, batch.puts);
+    expect(takeSaveBatch(wb)).toBeNull();
+
+    const restored = new Workbook(ctx);
+    await restoreInto(restored, store);
+    expect(restored.table("t1").columns[1]!.meta).toMatchObject({ hideRepeats: true, width: 222 });
+    expect(restored.table("t1").frozenColumns).toBe(2);
+  });
+
   it("変わったチャンクだけを書く", async () => {
     const wb = new Workbook(ctx);
     wb.addTable(bigTable(CHUNK_ROWS * 3));

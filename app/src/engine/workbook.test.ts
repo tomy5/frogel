@@ -225,6 +225,19 @@ describe("並べ替え", () => {
 });
 
 describe("列", () => {
+  it("列の幅・上と同じ値を隠す・列の固定は見た目だけなので、保存していない変更に数えない（保存するときはいっしょに書く）", () => {
+    const before = changes;
+    wb.updateColumn("t1", "c1", { width: 200 });
+    wb.updateColumn("t1", "c1", { hideRepeats: true });
+    wb.setFrozen("t1", 1);
+    expect(changes).toBe(before);
+    expect(wb.viewDirty).toBe(true);
+    expect(wb.history.undoLabel).toBeNull();
+    // 名前を変えるのはデータの変更
+    wb.updateColumn("t1", "c1", { name: "品名" });
+    expect(changes).toBe(before + 1);
+  });
+
   it("列を足すと重ならない名前が付き、固定列の数も合わせる", () => {
     wb.setFrozen("t1", 1);
     const [id] = wb.addColumns("t1", 0, 1);

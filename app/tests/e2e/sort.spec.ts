@@ -94,6 +94,8 @@ test("見出しの並べ替えのボタン：最初は昇順、もう一度押�
   await expect(page.getByTestId("notice")).toHaveText("「金額」で昇順に並べ替えました");
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
   await expect.poll(() => buttonState(page, 1)).toBe("asc");
+  // どの列で並べ替えたかが分かるよう、その列全体を選ぶ
+  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 4, col: 1 } });
   // 列の設定は開かない
   await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
 

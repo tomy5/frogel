@@ -65,25 +65,30 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, false, true]);
 });
 
-test("スクロールしても、画面の一番上に見えている行は値を見せる", async ({ page }) => {
-  const rows = Array.from({ length: 300 }, (_, i) => `東京,${i + 1}`).join("\n");
-  await importCsv(page, csv("東京だけ.csv", `支店,番号\n${rows}\n`));
+test("スクロールすると、まとまりの値は上の端に貼り付き、まとまりの終わりで次のまとまりに押し上げられる", async ({ page }) => {
+  // 東京が150行、そのあと大阪が150行
+  const rows = Array.from({ length: 300 }, (_, i) => `${i < 150 ? "東京" : "大阪"},${i + 1}`).join("\n");
+  await importCsv(page, csv("支店別.csv", `支店,番号\n${rows}\n`));
   await waitForGridDrawn(page);
   await clickCell(page, 0, 0, W);
   await (await ribbonButton(page, "同じ値を隠す")).click();
   await expect.poll(() => cellHidden(page, 1, 0)).toBe(true);
-  // 選んだセルは隠さないので、選ぶのは隣の列にしておく
   await clickCell(page, 0, 1, W);
+  const sticky = () => page.evaluate(() => window.__sheetless!.grid!.stickyRepeat(0));
 
-  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 100));
+  // まとまりの途中：一番上にかかっている行（100行目）の値を、見出しのすぐ下（y = 64）に描く。その行の場所には描かない
+  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 100 + 10));
   await waitForGridDrawn(page);
-  await expect.poll(() => cellHidden(page, 100, 0)).toBe(false);
-  expect(await cellHidden(page, 101, 0)).toBe(true);
-  // 半分以上が見出しに隠れた行の次の行を、一番上の行とみなす
-  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 200 + 20));
+  await expect.poll(sticky).toEqual({ row: 100, y: 64 });
+  expect(await cellHidden(page, 100, 0)).toBe(true);
+  expect(await cellText(page, 100, 0)).toBe("東京");
+
+  // 東京の最後の行（150行目）が上へ抜けていくところ：値も一緒に押し上げられる（見出しより 10px 上）
+  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 149 + 10));
   await waitForGridDrawn(page);
-  await expect.poll(() => cellHidden(page, 201, 0)).toBe(false);
-  expect(await cellHidden(page, 202, 0)).toBe(true);
+  await expect.poll(sticky).toEqual({ row: 149, y: 54 });
+  // 大阪のまとまりの最初の行は、ふつうに値を見せる
+  expect(await cellHidden(page, 150, 0)).toBe(false);
 });
 
 test("列の見出しのボタンで、その列だけを切り替える。オンの列はボタンが出たままになる", async ({ page }) => {
@@ -105,8 +110,8 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
   await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」の上と同じ値を隠す");
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
-  // 選んでいるセルは動かさず、列の設定も開かない
-  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection.anchor)).toEqual({ row: 0, col: 2 });
+  // どの列を切り替えたかが分かるよう、その列全体を選ぶ。列の設定は開かない
+  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 4, col: 0 } });
   await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
 
   // マウスを離しても、オンの列のボタンは押した見た目で残る
@@ -119,4 +124,25 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
   await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」の上と同じ値を隠すのをやめる");
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
+});
+
+test("「同じ値を隠す」は見た目だけの設定なので、保存していない変更にしない。次に保存するときにいっしょに保存する", async ({ page }) => {
+  await importCsv(page, csv("支店別.csv", BRANCHES));
+  await waitForGridDrawn(page);
+  await saveBook(page, "支店別");
+  const status = page.getByTestId("save-status");
+  await expect(status).toHaveAttribute("data-status", "saved");
+
+  await clickCell(page, 0, 0, W);
+  await (await ribbonButton(page, "同じ値を隠す")).click();
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
+  await expect(status).toHaveAttribute("data-status", "saved");
+
+  // 保存すれば、開き直しても残る
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status).toHaveAttribute("data-status", "saved");
+  await (await ribbonButton(page, "新規")).click();
+  await openBook(page, "支店別");
+  await waitForGridDrawn(page);
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
 });

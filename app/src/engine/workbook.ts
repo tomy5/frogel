@@ -100,6 +100,11 @@ export class Workbook {
   readonly history = new History();
   /** テーブル一覧・列の定義などが変わり、まだ保存していない */
   metaDirty = true;
+  /**
+   * 見た目だけの設定（列の幅・上と同じ値を隠す・列の固定）が変わり、まだ保存していない。
+   * データは変わっていないので「保存していない変更」には数えない（onChange も呼ばない）。次に保存するときにいっしょに書く
+   */
+  viewDirty = false;
   /** 保存先から消すキーの接頭辞（テーブルや列を消したとき） */
   pendingDeletes: string[] = [];
   /** 変更があったときに呼ぶ（自動保存の予約に使う） */
@@ -129,6 +134,11 @@ export class Workbook {
     let id = `t${this.nextTableId++}`;
     while (this.tables.some((t) => t.id === id)) id = `t${this.nextTableId++}`;
     return id;
+  }
+
+  /** 見た目だけの設定が変わった（保存していない変更には数えない） */
+  viewChanged(): void {
+    this.viewDirty = true;
   }
 
   /** 保存されていない変更があることを知らせる */
@@ -695,7 +705,7 @@ export class Workbook {
     // 幅と「上と同じ値を隠す」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
     const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
     if (onlyView) {
-      this.changed();
+      this.viewChanged();
       return;
     }
     this.commit({
@@ -760,7 +770,7 @@ export class Workbook {
   setFrozen(tableId: string, count: number): void {
     const table = this.table(tableId);
     table.frozenColumns = Math.max(0, Math.min(Math.floor(count), table.columns.length));
-    this.changed();
+    this.viewChanged();
   }
 
   // ---- 元に戻す／やり直し ----
