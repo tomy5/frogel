@@ -28,7 +28,7 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   // 値は消えていない
   expect(await cellText(page, 1, 0)).toBe("東京");
   // 隠している行の上の横線は引かない（結合したセルのように見せる）。値が変わる境目と、ほかの列の線は残す
-  const merged = (col: number) => Promise.all([0, 1, 2, 3, 4].map((r) => page.evaluate(([r, c]) => window.__sheetless!.grid!.isRowLineMerged(r!, c!), [r, col])));
+  const merged = (col: number) => Promise.all([0, 1, 2, 3, 4].map((r) => page.evaluate(([r, c]) => window.__inoshika!.grid!.isRowLineMerged(r!, c!), [r, col])));
   expect(await merged(0)).toEqual([false, true, true, false, true]);
   expect(await merged(1)).toEqual([false, false, false, false, false]);
 
@@ -78,17 +78,17 @@ test("スクロールすると、まとまりの値は上の端に貼り付き�
   await (await ribbonButton(page, "同じ値を隠す")).click();
   await expect.poll(() => cellHidden(page, 1, 0)).toBe(true);
   await clickCell(page, 0, 1, W);
-  const sticky = () => page.evaluate(() => window.__sheetless!.grid!.stickyRepeat(0));
+  const sticky = () => page.evaluate(() => window.__inoshika!.grid!.stickyRepeat(0));
 
   // まとまりの途中：一番上にかかっている行（100行目）の値を、見出しのすぐ下（y = 64）に描く。その行の場所には描かない
-  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 100 + 10));
+  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 28 * 100 + 10));
   await waitForGridDrawn(page);
   await expect.poll(sticky).toEqual({ row: 100, y: 64 });
   expect(await cellHidden(page, 100, 0)).toBe(true);
   expect(await cellText(page, 100, 0)).toBe("東京");
 
   // 東京の最後の行（150行目）が上へ抜けていくところ：値も一緒に押し上げられる（見出しより 10px 上）
-  await page.evaluate(() => window.__sheetless!.grid!.scrollTo(0, 28 * 149 + 10));
+  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 28 * 149 + 10));
   await waitForGridDrawn(page);
   await expect.poll(sticky).toEqual({ row: 149, y: 54 });
   // 大阪のまとまりの最初の行は、ふつうに値を見せる
@@ -98,7 +98,7 @@ test("スクロールすると、まとまりの値は上の端に貼り付き�
 test("列の見出しのボタンで、その列だけを切り替える。オンの列はボタンが出たままになる", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
-  const state = (col: number) => page.evaluate((c) => window.__sheetless!.grid!.hideButtonState(c), col);
+  const state = (col: number) => page.evaluate((c) => window.__inoshika!.grid!.hideButtonState(c), col);
   await clickCell(page, 0, 2, W);
   // ボタンが見えるのは、選んでいるセルの列と、マウスを乗せた列
   expect(await state(2)).toBe("off");
@@ -107,7 +107,7 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
   await page.mouse.move(grid.x + 48 + 30, grid.y + 36);
   await expect.poll(() => state(0)).toBe("off");
 
-  const box = (await page.evaluate(() => window.__sheetless!.grid!.headerButtonBox(0, "hide")))!;
+  const box = (await page.evaluate(() => window.__inoshika!.grid!.headerButtonBox(0, "hide")))!;
   const canvas = (await page.locator("canvas").first().boundingBox())!;
   const at = { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
   await page.mouse.move(at.x, at.y);
@@ -115,7 +115,7 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   // どの列を切り替えたかが分かるよう、その列全体を選ぶ。列の設定は開かない
-  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 4, col: 0 } });
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 4, col: 0 } });
   await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
 
   // マウスを離しても、オンの列のボタンは押した見た目で残る

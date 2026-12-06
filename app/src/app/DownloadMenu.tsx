@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-export type DownloadFormat = "sheetless" | "xlsx" | "csv" | "tsv";
+export type DownloadFormat = "ishk" | "xlsx" | "csv" | "tsv";
 
 type Option = { format: DownloadFormat; title: string; detail: string; disabled: boolean };
 
 /**
- * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（Sheetless・Excel・CSV・TSV）のメニューを出す
+ * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（INOSHIKA・Excel・CSV・TSV）のメニューを出す
  * （Google スプレッドシートの「ダウンロード」のように）。選ぶとすぐダウンロードする。
  * ボタンの上で ↓・Enter・Space を押すとメニューの最初の項目へ移り、↑↓ で選び、Esc でボタンへ戻る
  */
@@ -51,8 +51,8 @@ export function DownloadMenu({
   const noTable = tableName === null ? "開いているテーブルがありません。左の一覧でテーブルを選んでください" : null;
   const options: Option[] = [
     {
-      format: "sheetless",
-      title: "Sheetless 形式（.sheetless）",
+      format: "ishk",
+      title: "INOSHIKA 形式（.ishk）",
       detail: `ブック「${bookName}」全体を、型と書式ごと。あとで「開く」から開き直せます`,
       disabled: false,
     },

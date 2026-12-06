@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sheetless 説明書</title>
+  <title>INOSHIKA 説明書</title>
   <style>
     /* 白い紙のような、シンプルな見た目。見出しは明朝体、本文はゴシック体（どちらもパソコンに入っているもの） */
     :root {
@@ -160,7 +160,7 @@
     <nav class="toc" aria-label="目次">
       <p class="toc-title">目次</p>
       <ol>
-          <li class="toc-top"><a href="#about">Sheetless とは</a></li>
+          <li class="toc-top"><a href="#about">INOSHIKA とは</a></li>
           <li class="toc-sub"><a href="#about-pillars">大事にしていること</a></li>
           <li class="toc-sub"><a href="#about-alternatives">できないようにしていることと、代わりの方法</a></li>
           <li class="toc-sub"><a href="#about-non-goals">作らないもの</a></li>
@@ -193,12 +193,13 @@
       </ol>
     </nav>
     <main class="doc">
-        <h1>Sheetless 説明書</h1>
+        <h1>INOSHIKA 説明書</h1>
 
-        <h2 id="about">Sheetless とは</h2>
+        <h2 id="about">INOSHIKA とは</h2>
         <p class="lead">型の付いた列を持つ「テーブル」を中心にした、ブラウザで動く表計算ソフトです。Excel との互換はあえて捨て、セル番地（A1）ではなく列の名前で考えます。100万行でも引っかからずに動くことを、いちばん大事にしています。</p>
+        <p>名前は花札の役「猪鹿蝶（いのしかちょう）」から取り、日本語では「猪鹿」と書きます。アイコンの蝶と合わせて「猪鹿蝶」になります。保存するファイルの拡張子は <code>.ishk</code>（INOSHIKA から）です。</p>
 
-        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/sheetless/" target="_blank" rel="noopener">https://tomy5.github.io/sheetless/</a> で開けます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
+        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/inoshika/" target="_blank" rel="noopener">https://tomy5.github.io/inoshika/</a> で開けます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
 
         <h3 id="about-pillars">大事にしていること</h3>
         <div class="cards">
@@ -211,7 +212,7 @@
         <h3 id="about-alternatives">できないようにしていることと、代わりの方法</h3>
         <p>ほかの表計算ソフトでよくある使い方のうち、データを壊しやすいものはできないようにしています。その代わりに、同じ手間以下でできる正しいやり方を用意します。</p>
         <div class="table-wrap"><table>
-          <thead><tr><th>よくある使い方</th><th>Sheetless での方法</th><th>状況</th></tr></thead>
+          <thead><tr><th>よくある使い方</th><th>INOSHIKA での方法</th><th>状況</th></tr></thead>
           <tbody>
             <tr><td>数字を文字として入れる</td><td>型の付いた列。数として読めない値は、理由を示して受け付けない</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>色だけで意味を持たせる</td><td>選択肢の列（選択肢ごとに色が付く）</td><td><span class="badge done">使える</span></td></tr>
@@ -235,7 +236,7 @@
 
         <h3 id="about-data">データの置き場所</h3>
         <p>「保存」を押すと、データはこのパソコンのブラウザの中に保存されます。サーバーには送りません。一度開けば、ネットにつながっていなくても使えます。</p>
-        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で Sheetless 形式（.sheetless）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
+        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
 
         <hr>
 
@@ -299,8 +300,8 @@
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
             <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、Sheetless 形式（.sheetless）</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>ダウンロード</td><td>Sheetless 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>Excel ファイルを開く（値だけ）</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
@@ -360,7 +361,7 @@
           <span class="pin" style="left:15%;top:25%">3</span>
           <span class="pin" style="left:60%;top:48%">4</span>
           <span class="pin" style="left:36%;top:97.5%">5</span>
-          <img src="images/overview.png" alt="Sheetless の画面。上にリボン、左にテーブルの一覧、右に表、下に状態を出す欄がある" width="1280" height="760">
+          <img src="images/overview.png" alt="INOSHIKA の画面。上にリボン、左にテーブルの一覧、右に表、下に状態を出す欄がある" width="1280" height="760">
           </div>
           <figcaption>サンプルの「01_売上_基本.csv」を開いたところ</figcaption>
         </figure>
@@ -380,7 +381,7 @@
             <tr><td>ホーム</td><td>元に戻す・やり直す、貼り付け・切り取り・コピー、昇順・降順（並べ替え）、行を削除・列を削除、列の設定</td></tr>
             <tr><td>挿入</td><td>新しいテーブル、上に・下に行を追加、左に・右に列を追加</td></tr>
             <tr><td>表示</td><td>拡大・縮小・100%、同じ値を隠す</td></tr>
-            <tr><td>ヘルプ</td><td>Sheetless について、ショートカットキー、操作を探す</td></tr>
+            <tr><td>ヘルプ</td><td>INOSHIKA について、ショートカットキー、操作を探す</td></tr>
           </tbody>
         </table></div>
 
@@ -463,8 +464,8 @@
           <thead><tr><th>操作</th><th>何が起きるか</th></tr></thead>
           <tbody>
             <tr><td>保存</td><td>ブラウザの中に保存します。自動では保存しません。初めて保存するときは名前を聞きます</td></tr>
-            <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・Sheetless 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）</td></tr>
-            <tr><td>ダウンロード：Sheetless 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
+            <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・INOSHIKA 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）</td></tr>
+            <tr><td>ダウンロード：INOSHIKA 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
             <tr><td>ダウンロード：Excel 形式</td><td>ブック全体を、テーブルごとのシートにします。Excel では「テーブル」として開き、選択肢の列はリストから選ぶ形になります</td></tr>
             <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます</td></tr>
           </tbody>
@@ -488,7 +489,6 @@
         <div class="table-wrap"><table>
           <thead><tr><th>こと</th><th>今の状態</th></tr></thead>
           <tbody>
-            <tr><td>アプリの名前</td><td>「Sheetless」は仮の名前です</td></tr>
             <tr><td>公開の範囲</td><td>自分専用にするか、社内や GitHub で公開するか。今はリポジトリが公開されていて、アプリも URL を知っていれば誰でも開けます</td></tr>
           </tbody>
         </table></div>
@@ -507,7 +507,7 @@
         <div class="decision">
           <p class="decision-title">帳票（見積書・請求書）は作らない</p>
           <p class="decision-why">理由：記録なし</p>
-          <p>自由なレイアウトの書類は Sheetless の中では作らず、別のツールとして作ります。</p>
+          <p>自由なレイアウトの書類は INOSHIKA の中では作らず、別のツールとして作ります。</p>
         </div>
         <div class="decision">
           <p class="decision-title">ゆくゆくは、日本語を使わない人にも使えるようにする</p>
@@ -521,6 +521,11 @@
         </div>
 
         <h3 id="decisions-screen">画面</h3>
+        <div class="decision">
+          <p class="decision-title">名前は INOSHIKA（猪鹿）、アイコンは花札風の蝶、拡張子は .ishk</p>
+          <p class="decision-why">理由：アイコンの蝶と合わせて、花札の役「猪鹿蝶」を思い出させるため</p>
+          <p>英字は大文字の INOSHIKA、日本語では「猪鹿」と書きます（日本語を読まない人にも読めて発音できるように、英字を正式な表記にしました）。アイコンは、生成りの地に朱の枠、墨の縁取りの朱の蝶です（花札の色）。ブラウザのタブに出る 16px でも蝶と分かるよう、牡丹は入れず蝶を大きく描いています。拡張子は短い <code>.ishk</code> にしました（<code>.ino</code> は Arduino、<code>.isk</code> はディスクイメージなどで使われているため）。前の名前「Sheetless」のときのファイル（.sheetless）は開けません。ブラウザに保存したブックは、そのまま開けます。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">ボタンは上の「リボン」にまとめる</p>
           <p class="decision-why">理由：Excel のリボンにならった（画面デザインの案をいくつか比べて決めた）</p>
@@ -605,7 +610,7 @@
           <p>1.2222 と 1 があれば、1.2222 と 1.0000 と表示します。変わるのは見た目だけで、値や書き出す値はそのままです。</p>
         </div>
         <div class="decision">
-          <p class="decision-title">保存のファイル形式は、専用の形式（.sheetless）</p>
+          <p class="decision-title">保存のファイル形式は、専用の形式（.ishk）</p>
           <p class="decision-why">理由：Excel の形式では、型の付いた列や列名で書く数式を表せないため</p>
           <p>中身は ZIP で、列の値をそのままの形で入れるので、開くのが速く（100万行で約1秒）、型や書式も残ります。圧縮するので保存に数秒かかりますが、100万行の規模なら待てると判断しました。</p>
         </div>
@@ -687,8 +692,8 @@
             <tr><td>アプリを開いて空のブックが出るまで</td><td class="num">1秒</td><td class="num">0.14秒</td><td></td></tr>
             <tr><td>保存した100万行のブックを開いて表が出るまで</td><td class="num">1秒</td><td class="num">約0.4秒</td><td>「開く」で押してから</td></tr>
             <tr><td>開いた直後の保存（全体）</td><td class="num">—</td><td class="num">0.81秒</td><td>ブラウザの中への保存</td></tr>
-            <tr><td>Sheetless 形式でダウンロード</td><td class="num">—</td><td class="num">3.9〜4.4秒</td><td>ファイルは34MB</td></tr>
-            <tr><td>Sheetless 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約1.1秒</td><td></td></tr>
+            <tr><td>INOSHIKA 形式でダウンロード</td><td class="num">—</td><td class="num">3.9〜4.4秒</td><td>ファイルは34MB</td></tr>
+            <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約1.1秒</td><td></td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.15〜0.72秒</td><td>計算の側だけの時間。数値約0.25秒、日付約0.22秒、選択肢約0.15秒、テキスト約0.22〜0.72秒。<span class="badge todo">未達</span> 担当者の列（テキスト）は約0.72秒で、目標を超えています。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
             <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>

@@ -1,4 +1,4 @@
-// Sheetless の Service Worker：一度開いたら、ネットにつながっていなくても開けるようにする（PWA）。
+// INOSHIKA の Service Worker：一度開いたら、ネットにつながっていなくても開けるようにする（PWA）。
 //
 // ビルドのとき（vite.config.ts の serviceWorker プラグイン）に、下の PRECACHE と CACHE の印を
 // そのビルドのファイルの一覧と版に置き換えて dist/sw.js にする。ビルドが変われば sw.js の中身も変わるので、
@@ -10,7 +10,7 @@
 // - ブックのデータは IndexedDB にあり、ここでは扱わない
 
 const PRECACHE = __PRECACHE__;
-const CACHE = `sheetless-${__VERSION__}`;
+const CACHE = `inoshika-${__VERSION__}`;
 const scope = self.registration.scope;
 const assetsPath = new URL("assets/", scope).pathname;
 /**

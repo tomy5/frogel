@@ -25,7 +25,7 @@ import {
   type BookIndex,
 } from "./persist/books";
 import { XlsxError, writeXlsx } from "./file/xlsx";
-import { FILE_EXTENSION, FileFormatError, readSheetlessInto, writeSheetless } from "./file/sheetless";
+import { FILE_EXTENSION, FileFormatError, readIshkInto, writeIshk } from "./file/ishk";
 import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
 import { markAllUnsaved, RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
@@ -255,7 +255,7 @@ export function createEngine(options: EngineOptions = {}) {
   async function openFile(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const next = new Workbook(defaultContext);
     try {
-      await readSheetlessInto(next, file, onProgress);
+      await readIshkInto(next, file, onProgress);
     } catch (e) {
       if (!(e instanceof FileFormatError)) throw e;
       return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
@@ -267,7 +267,7 @@ export function createEngine(options: EngineOptions = {}) {
   /** 今のブックを専用ファイルの中身にする。ファイル名はブックの名前から作る */
   async function saveFile(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
-      const file = await writeSheetless(wb, { onProgress });
+      const file = await writeIshk(wb, { onProgress });
       return { ok: true, file, fileName: `${safeFileName(book.name)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;

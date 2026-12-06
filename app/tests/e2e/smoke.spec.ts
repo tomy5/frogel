@@ -7,10 +7,10 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Sheetless" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "INOSHIKA" })).toBeVisible();
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
-  // タブの名前は「ブックの名前 - Sheetless」（起動の途中は「Sheetless」）
-  await expect(page).toHaveTitle("ブック1 - Sheetless");
+  // タブの名前は「ブックの名前 - INOSHIKA」（起動の途中は「INOSHIKA」）
+  await expect(page).toHaveTitle("ブック1 - INOSHIKA");
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await expect(page.getByRole("button", { name: "新しいテーブル" })).toBeEnabled();
@@ -43,7 +43,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
     ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 並べ替え: ["昇順", "降順"], 削除: ["行を削除", "列を削除"], 列: ["列の設定"] },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
     表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す"] },
-    ヘルプ: { ヘルプ: ["Sheetless について", "ショートカットキー", "操作を探す"] },
+    ヘルプ: { ヘルプ: ["INOSHIKA について", "ショートカットキー", "操作を探す"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
@@ -80,8 +80,8 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   await page.getByRole("tab", { name: "ヘルプ" }).click();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
 
-  await ribbon.getByRole("button", { name: "Sheetless について" }).click();
-  const about = page.getByRole("dialog", { name: "Sheetless について" });
+  await ribbon.getByRole("button", { name: "INOSHIKA について" }).click();
+  const about = page.getByRole("dialog", { name: "INOSHIKA について" });
   await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
   await expect(about.getByRole("heading", { level: 3 })).toHaveText([
     "大事にしていること",

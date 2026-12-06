@@ -1,8 +1,8 @@
-# Sheetless（仮称）
+# INOSHIKA（猪鹿）
 
 型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。
 
-**アプリ：https://tomy5.github.io/sheetless/**
+**アプリ：https://tomy5.github.io/inoshika/**
 
 ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
 

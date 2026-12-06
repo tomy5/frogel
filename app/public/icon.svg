@@ -1,60 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="スキューバダイビングの格好で水たまりに飛び込むカエル">
-  <!-- 背景 -->
-  <rect width="128" height="128" rx="28" fill="#E6F4FF"/>
-
-  <!-- 飛び散ったしずく（カエルの後ろ） -->
-  <g fill="#5BA4F5">
-    <circle cx="40" cy="78" r="3"/>
-    <circle cx="47" cy="68" r="2"/>
-    <circle cx="108" cy="74" r="3"/>
-    <circle cx="101" cy="64" r="2"/>
-  </g>
-
-  <!-- カエル（スキューバダイビングの格好で、横から見て頭から水たまりへ飛び込む）。水に入った頭の先は、あとで描く水面で隠れる -->
-  <g transform="translate(62 70) rotate(50)">
-    <!-- 後ろ足（奥）とフィン -->
-    <path d="M-14 -3 L-38 -12" stroke="#179344" stroke-width="7.5" stroke-linecap="round"/>
-    <path d="M-36 -14 L-58 -26 Q-63 -18 -60 -10 L-37 -8 Z" fill="#EA580C" stroke="#EA580C" stroke-width="2" stroke-linejoin="round"/>
-    <!-- 後ろ足（手前）とフィン -->
-    <path d="M-14 5 L-39 9" stroke="#1E9E4A" stroke-width="8" stroke-linecap="round"/>
-    <path d="M-38 6 L-61 0 Q-64 9 -59 16 L-38 12 Z" fill="#F97316" stroke="#F97316" stroke-width="2" stroke-linejoin="round"/>
-    <!-- 体と頭 -->
-    <ellipse cx="0" cy="0" rx="24" ry="14.5" fill="#2DBE5C"/>
-    <circle cx="17" cy="-1" r="13.5" fill="#2DBE5C"/>
-    <!-- おなか -->
-    <path d="M-21 4 Q2 19 28 6 Q6 12 -21 4z" fill="#B6F0C8"/>
-    <!-- ボンベを留めるベルト -->
-    <path d="M-12 -14 Q-15 0 -12 14" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
-    <!-- 背中の空気ボンベ -->
-    <rect x="-29" y="-26" width="30" height="12" rx="6" fill="#FBBF24" stroke="#B45309" stroke-width="1.6"/>
-    <rect x="-24" y="-23.5" width="14" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.6"/>
-    <rect x="0" y="-24" width="5" height="7" rx="1.5" fill="#475569"/>
-    <!-- ホース（ボンベから口のレギュレーターへ） -->
-    <path d="M4 -18 C-2 -4 12 12 27 8" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="25" y="4" width="7" height="7" rx="2" fill="#1F2937"/>
-    <!-- 目 -->
-    <circle cx="15" cy="-14" r="8.5" fill="#2DBE5C"/>
-    <circle cx="16.5" cy="-14.5" r="5.6" fill="#FFFFFF"/>
-    <circle cx="18.6" cy="-13.8" r="2.8" fill="#14321F"/>
-    <circle cx="19.5" cy="-14.9" r="0.9" fill="#FFFFFF"/>
-    <!-- 水中マスク（ガラス越しに目が見える）とストラップ -->
-    <path d="M9 -16 L-3 -12" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="9" y="-22" width="17" height="15" rx="4.5" fill="#A5F3FC" fill-opacity="0.35" stroke="#0F172A" stroke-width="2.6"/>
-    <path d="M12 -19 L15 -19" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
-    <!-- ほお -->
-    <ellipse cx="20" cy="2" rx="3" ry="1.8" fill="#FF9DB0" opacity="0.85"/>
-  </g>
-
-  <!-- 水たまり（カエルの上に重ね、水に入った頭の先を隠す） -->
-  <ellipse cx="66" cy="103" rx="52" ry="15" fill="#2F7BEA"/>
-  <ellipse cx="66" cy="101" rx="42" ry="10.5" fill="#5BA4F5"/>
-  <!-- 飛び込んだところの波紋 -->
-  <ellipse cx="76" cy="99" rx="15" ry="4.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" opacity="0.9"/>
-  <ellipse cx="76" cy="99" rx="26" ry="7" fill="none" stroke="#FFFFFF" stroke-width="1.6" opacity="0.5"/>
-
-  <!-- しぶき（飛び込んだところの両側に上がる） -->
-  <g fill="#5BA4F5">
-    <path d="M60 96 C54 90 51 83 53 79 C57 83 60 89 60 96z"/>
-    <path d="M93 96 C99 90 102 83 100 79 C96 83 93 89 93 96z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="INOSHIKA：花札風の朱の蝶">
+  <!-- 生成りの地と墨の縁、朱の内枠（花札の色） -->
+  <rect id="bg" x="4" y="4" width="120" height="120" rx="24" fill="#F4ECD8" stroke="#1A1A1A" stroke-width="4"/>
+  <rect x="12" y="12" width="104" height="104" rx="16" fill="none" stroke="#C8102E" stroke-width="3"/>
+  <!-- 蝶（64 の大きさで描き、枠いっぱいに広げる） -->
+  <g transform="translate(14 14) scale(1.5625)">
+    <g stroke="#1A1A1A" stroke-width="2.2" stroke-linejoin="round" fill="#C8102E">
+      <path d="M32 30 C27 15 15 7 8 11 C2 15 7 28 30 33 Z"/>
+      <path d="M31 35 C19 35 11 43 15 51 C19 57 28 50 31 39 Z"/>
+      <path d="M32 30 C37 15 49 7 56 11 C62 15 57 28 34 33 Z"/>
+      <path d="M33 35 C45 35 53 43 49 51 C45 57 36 50 33 39 Z"/>
+    </g>
+    <g fill="#1A1A1A">
+      <path d="M10 13 C14 10 20 12 24 17 C18 15 13 16 10 19 Z"/>
+      <path d="M54 13 C50 10 44 12 40 17 C46 15 51 16 54 19 Z"/>
+    </g>
+    <g fill="#E8B931" stroke="#1A1A1A" stroke-width="1.2">
+      <circle cx="17" cy="23" r="3.2"/>
+      <circle cx="47" cy="23" r="3.2"/>
+      <circle cx="20" cy="46" r="2.6"/>
+      <circle cx="44" cy="46" r="2.6"/>
+    </g>
+    <rect x="30.2" y="24" width="3.6" height="24" rx="1.8" fill="#1A1A1A"/>
+    <path d="M31 25 C29 18 26 14 22 12 M33 25 C35 18 38 14 42 12" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round"/>
   </g>
 </svg>

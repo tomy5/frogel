@@ -103,5 +103,5 @@ test("入力中にショートカットキーを押すと、入力を確定し�
   await expect(activeTable(page)).toHaveText("テーブル1");
   await page.keyboard.press("ControlOrMeta+Alt+ArrowUp");
   await expect(activeTable(page)).toHaveText("sales-small");
-  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.cellText(0, 1))).toBe("確定する値");
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 1))).toBe("確定する値");
 });

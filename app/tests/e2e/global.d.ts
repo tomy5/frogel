@@ -1,11 +1,11 @@
-// アプリが ?debug のときに置く window.__sheetless の型（src/app/App.tsx と合わせる）
+// アプリが ?debug のときに置く window.__inoshika の型（src/app/App.tsx と合わせる）
 export {};
 
 type Cell = { row: number; col: number };
 
 declare global {
   interface Window {
-    __sheetless?: {
+    __inoshika?: {
       grid: {
         scrollPosition: { x: number; y: number };
         canvas: HTMLCanvasElement;

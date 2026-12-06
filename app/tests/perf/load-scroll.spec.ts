@@ -27,7 +27,7 @@ async function measureScroll(page: Page, deltaY: number, durationMs: number): Pr
   return page.evaluate(
     ({ deltaY, durationMs }) =>
       new Promise<ScrollResult>((resolve) => {
-        const debug = window.__sheetless!;
+        const debug = window.__inoshika!;
         const canvas = debug.grid!.canvas;
         const rect = canvas.getBoundingClientRect();
         const times: number[] = [];
@@ -74,7 +74,7 @@ async function measureScroll(page: Page, deltaY: number, durationMs: number): Pr
 /** 離れた位置へ飛んだとき（スクロールバーのドラッグなど）に、値がそろうまでの時間 */
 async function measureJumps(page: Page, count: number): Promise<{ avgMs: number; maxMs: number }> {
   return page.evaluate(async (count) => {
-    const debug = window.__sheetless!;
+    const debug = window.__inoshika!;
     const grid = debug.grid as unknown as { scrollTo(x: number, y: number): void };
     const waits: number[] = [];
     let seed = 7;
@@ -103,13 +103,13 @@ async function measureEdits(page: Page, col: number, count: number): Promise<{ a
   for (let i = 0; i < count; i++) {
     const row = 1000 + i * 37_123;
     const value = String(10_000 + i);
-    await page.evaluate(([r, c]) => window.__sheetless!.grid!.select({ anchor: { row: r!, col: c! }, focus: { row: r!, col: c! } }), [row, col]);
-    await page.evaluate(() => window.__sheetless!.grid!.focus());
+    await page.evaluate(([r, c]) => window.__inoshika!.grid!.select({ anchor: { row: r!, col: c! }, focus: { row: r!, col: c! } }), [row, col]);
+    await page.evaluate(() => window.__inoshika!.grid!.focus());
     await page.keyboard.type(value);
     const ms = await page.evaluate(
       ([r, c, v]) =>
         new Promise<number>((resolve) => {
-          const debug = window.__sheetless!;
+          const debug = window.__inoshika!;
           const editor = document.querySelector<HTMLTextAreaElement>("[data-testid=cell-editor]")!;
           const before = debug.frames ?? 0;
           const start = performance.now();
@@ -140,7 +140,7 @@ function watchDrawn(page: Page, check: string | null) {
       const started = performance.now();
       let switched = false;
       const tick = () => {
-        const debug = window.__sheetless;
+        const debug = window.__inoshika;
         const size = document.querySelector("[data-testid=table-size]")?.textContent ?? "";
         const status = document.querySelector("[data-testid=save-status]")?.textContent ?? "";
         // 前の表の描画を数えないよう、切り替わったこと（表の大きさと、確かめる文言）を先に見る
@@ -191,7 +191,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
 
   // 「同じ値を隠す」を支店・担当者の2列でオンにして、速く回す・飛ぶ（Worker で上の行と比べ、描くときに隠すかを判定する分が増える）
   const selectColumns = (from: number, to: number) =>
-    page.evaluate(([a, b]) => window.__sheetless!.grid!.select({ anchor: { row: 0, col: a! }, focus: { row: 0, col: b! } }), [from, to]);
+    page.evaluate(([a, b]) => window.__inoshika!.grid!.select({ anchor: { row: 0, col: a! }, focus: { row: 0, col: b! } }), [from, to]);
   const hideButton = await ribbonButton(page, "同じ値を隠す");
   await selectColumns(2, 3);
   await hideButton.click();
@@ -224,7 +224,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   const restoreSeconds = Number(await restoreTime.getAttribute("data-seconds"));
 
   // 開いているテーブルを CSV に保存する（ダウンロードが始まるまで）
-  const saveFileAs = (format: "Sheetless" | "Excel" | "CSV") => downloadAs(page, format, 120_000);
+  const saveFileAs = (format: "INOSHIKA" | "Excel" | "CSV") => downloadAs(page, format, 120_000);
   const csvSaveStarted = Date.now();
   const csvDownload = await saveFileAs("CSV");
   const csvSaveSeconds = (Date.now() - csvSaveStarted) / 1000;
@@ -238,12 +238,12 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await xlsxDownload.saveAs("test-results/100万行.xlsx");
   const xlsxSizeMb = statSync("test-results/100万行.xlsx").size / 1024 / 1024;
 
-  // 専用ファイル（.sheetless）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
+  // 専用ファイル（.ishk）に保存し（ダウンロードが始まるまで）、そのファイルを新しいブックとして開いて描けるまで
   const fileSaveStarted = Date.now();
-  const download = await saveFileAs("Sheetless");
+  const download = await saveFileAs("INOSHIKA");
   const fileSaveSeconds = (Date.now() - fileSaveStarted) / 1000;
   // ダウンロードの置き場のファイル名には拡張子がないので、名前を付けて置き直す
-  const savedFile = "test-results/100万行.sheetless";
+  const savedFile = "test-results/100万行.ishk";
   await download.saveAs(savedFile);
   const fileSizeMb = statSync(savedFile).size / 1024 / 1024;
   await (await ribbonButton(page, "開く")).click();

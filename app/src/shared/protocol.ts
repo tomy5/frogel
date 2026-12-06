@@ -155,7 +155,7 @@ export type EngineRequestBody =
   /** bookId が null なら、開いている保存前のブック（名前は保存するときに使う） */
   | { type: "renameBook"; bookId: string | null; name: string }
   | { type: "deleteBook"; bookId: string }
-  /** 今のブックを専用ファイル（.sheetless）の中身にする */
+  /** 今のブックを専用ファイル（.ishk）の中身にする */
   | { type: "saveFile" }
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
   /** delimiter が "\t" なら TSV（.tsv）にする */

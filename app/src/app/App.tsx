@@ -72,9 +72,9 @@ function isCsvFile(file: File): boolean {
   return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
 }
 
-/** 専用ファイル（.sheetless） */
-function isSheetlessFile(file: File): boolean {
-  return /\.sheetless$/i.test(file.name);
+/** 専用ファイル（.ishk） */
+function isIshkFile(file: File): boolean {
+  return /\.ishk$/i.test(file.name);
 }
 
 /** ダウンロードとして保存する（どのブラウザでも同じ動きにする） */
@@ -119,7 +119,7 @@ async function writeClipboard(text: Promise<string>): Promise<void> {
 declare global {
   interface Window {
     /** ?debug を付けて開いたときだけ置く。性能の計測とテストに使う */
-    __sheetless?: { grid: GridView | null; lastFrame?: FrameInfo; frames?: number };
+    __inoshika?: { grid: GridView | null; lastFrame?: FrameInfo; frames?: number };
   }
 }
 
@@ -176,7 +176,7 @@ export function App() {
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
-  /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
+  /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
   const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
@@ -515,7 +515,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (book.name) document.title = `${book.name} - Sheetless`;
+    if (book.name) document.title = `${book.name} - INOSHIKA`;
   }, [book.name]);
 
   // ⌘O / Ctrl+O で「開く」（ブラウザの「ファイルを開く」は出さない）
@@ -642,8 +642,8 @@ export function App() {
     if (!engine || busy) return;
     setBookList(null);
     const csv = isCsvFile(file);
-    if (!csv && !isSheetlessFile(file)) {
-      setError(`「${file.name}」は開けません。Sheetless のファイル（.sheetless）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください`);
+    if (!csv && !isIshkFile(file)) {
+      setError(`「${file.name}」は開けません。INOSHIKA のファイル（.ishk）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください`);
       return;
     }
     if (grid.current && !(await grid.current.commitEdit())) {
@@ -1111,9 +1111,9 @@ export function App() {
   // ---- 計測 ----
 
   const onFrame = useCallback((info: FrameInfo, table: TableInfo | null) => {
-    if (debug && window.__sheetless) {
-      window.__sheetless.lastFrame = info;
-      window.__sheetless.frames = (window.__sheetless.frames ?? 0) + 1;
+    if (debug && window.__inoshika) {
+      window.__inoshika.lastFrame = info;
+      window.__inoshika.frames = (window.__inoshika.frames ?? 0) + 1;
     }
     const t = timing.current;
     if (!t || !table || table.id !== t.tableId || info.missingCells > 0) return;
@@ -1130,7 +1130,7 @@ export function App() {
 
   const onReady = useCallback((g: GridView | null) => {
     grid.current = g;
-    if (debug) window.__sheetless = { grid: g };
+    if (debug) window.__inoshika = { grid: g };
   }, []);
 
   const onDrop = (event: DragEvent) => {
@@ -1168,7 +1168,7 @@ export function App() {
   const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
   const commands: Command[] = [
     { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く 一覧", shortcut: "open", disabledReason: noBook, run: () => void showBookList() },
-    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv sheetless 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
+    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv ishk inoshika 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
     { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook, run: () => void newBook() },
     {
       id: "save",
@@ -1207,7 +1207,7 @@ export function App() {
         setDownloadOpen(true);
       },
     },
-    { id: "downloadSheetless", group: "ブック", label: "ダウンロード：Sheetless 形式（.sheetless）", keywords: "ファイルに保存 書き出し", disabledReason: noBook, run: () => void saveToFile("sheetless") },
+    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook, run: () => void saveToFile("ishk") },
     { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook, run: () => void saveToFile("xlsx") },
     { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable, run: () => void saveToFile("csv") },
     { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable, run: () => void saveToFile("tsv") },
@@ -1360,7 +1360,7 @@ export function App() {
         run: () => showTable(t.id),
       }),
     ),
-    { id: "about", group: "ヘルプ", label: "Sheetless について", keywords: "趣旨 目的 使い方 説明 ヘルプ", run: () => setHelp("about") },
+    { id: "about", group: "ヘルプ", label: "INOSHIKA について", keywords: "趣旨 目的 使い方 説明 ヘルプ", run: () => setHelp("about") },
     { id: "shortcutList", group: "ヘルプ", label: "ショートカットキーの一覧", keywords: "キー 一覧 ヘルプ", run: () => setHelp("shortcuts") },
     { id: "commandPalette", group: "ヘルプ", label: "操作を探す", shortcut: "commandPalette", run: () => setPaletteOpen(true) },
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
@@ -1376,7 +1376,7 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <div className="topbar">
-          <h1 className="app-title">Sheetless</h1>
+          <h1 className="app-title">INOSHIKA</h1>
           {book.name &&
             (renamingBook ? (
               <BookNameEditor
@@ -1438,7 +1438,7 @@ export function App() {
                 />
                 <DownloadMenu
                   icon={<DownloadIcon size={22} />}
-                  title={withShortcut("Sheetless 形式（ブック全体）か、CSV・TSV 形式（開いているテーブルだけ）を選んでダウンロードします", "download")}
+                  title={withShortcut("INOSHIKA 形式（ブック全体）か、CSV・TSV 形式（開いているテーブルだけ）を選んでダウンロードします", "download")}
                   disabledReason={cmd("download").disabledReason ?? null}
                   bookName={book.name}
                   tableName={activeTable?.name ?? null}
@@ -1532,7 +1532,7 @@ export function App() {
           <input
             ref={openFileInput}
             type="file"
-            accept=".sheetless,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
+            accept=".ishk,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
             hidden
             data-testid="open-file-input"
             onChange={(e) => {
@@ -1610,7 +1610,7 @@ export function App() {
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や Sheetless のファイルは「開く」から開くか、ここにドロップすると開けます</p>
+                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">
