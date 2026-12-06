@@ -49,5 +49,8 @@ export const theme = {
     sortInactive: "#C4CBD3",
     /** 見出しの「同じ値を隠す」をオンにしている列のボタンの背景 */
     toggleOnBackground: "#DBEAFE",
+    /** 検索で見つけたセル（今の1件はもっと濃く） */
+    findMatch: "#FEF3C7",
+    findCurrent: "#FCD34D",
   },
 } as const;

@@ -1331,3 +1331,165 @@ input:focus-visible {
   font-family: ui-monospace, "SF Mono", Consolas, monospace;
   font-size: 12px;
 }
+
+/* ---- 検索と置換の欄（表の右上。VSCode と同じ形） ---- */
+
+.find-bar {
+  position: absolute;
+  top: 4px;
+  /* 縦のスクロールバー（12px）にかからないように */
+  right: 20px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 6px 4px 2px;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(31, 35, 40, 0.15);
+}
+
+.find-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.find-field {
+  display: flex;
+  align-items: center;
+  width: 260px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.find-field:focus-within {
+  border-color: #1d4ed8;
+  outline: 1px solid #1d4ed8;
+}
+
+.find-field.invalid {
+  border-color: #cf222e;
+  outline-color: #cf222e;
+}
+
+.find-field input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+}
+
+.find-option,
+.find-button,
+.find-toggle-replace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #57606a;
+  font: inherit;
+  cursor: pointer;
+}
+
+.find-toggle-replace {
+  min-width: 18px;
+  align-self: stretch;
+  height: auto;
+}
+
+.find-option {
+  margin-right: 2px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.find-option:hover,
+.find-button:hover:not(:disabled),
+.find-toggle-replace:hover {
+  background: #eef1f4;
+}
+
+.find-option.on {
+  border-color: #1d4ed8;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.find-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.find-count {
+  min-width: 88px;
+  padding: 0 6px;
+  color: #57606a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.find-text-button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #f6f8fa;
+  color: #1f2328;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.find-text-button + .find-text-button {
+  margin-left: 4px;
+}
+
+.find-row > .find-field + .find-text-button {
+  margin-left: 6px;
+}
+
+.find-text-button:hover:not(:disabled) {
+  background: #eef1f4;
+}
+
+.find-text-button:disabled {
+  color: #8c959f;
+  cursor: default;
+}
+
+.find-problem,
+.find-hint {
+  max-width: 420px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.find-problem {
+  color: #cf222e;
+}
+
+.find-hint {
+  color: #57606a;
+}

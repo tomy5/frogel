@@ -7,6 +7,7 @@
 // - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
 // - 列を左右へ移すのは ⇧⌥⌘←→（⌥⌘←→ はブラウザのタブの切り替えなので、Shift を足す）
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
+// - 検索は ⌘F、置換は ⌥⌘F（Windows は Ctrl+H）、次・前へは ⌘G・⇧⌘G（Windows は F3・Shift+F3）。VSCode と同じ
 // - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
 
@@ -25,6 +26,10 @@ export type Shortcut = {
 
 export const SHORTCUTS = {
   commandPalette: { keys: ["KeyK"], mod: true },
+  find: { keys: ["KeyF"], mod: true },
+  replace: { keys: ["KeyF"], mod: true, alt: true, windows: { keys: ["KeyH"], mod: true } },
+  findNext: { keys: ["KeyG"], mod: true, windows: { keys: ["F3"] } },
+  findPrevious: { keys: ["KeyG"], mod: true, shift: true, windows: { keys: ["F3"], shift: true } },
   open: { keys: ["KeyO"], mod: true },
   newBook: { keys: ["KeyN"], mod: true, alt: true },
   save: { keys: ["KeyS"], mod: true },

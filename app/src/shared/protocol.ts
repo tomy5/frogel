@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 15;
+export const ENGINE_PROTOCOL_VERSION = 16;
 
 export type TableInfo = {
   id: string;
@@ -115,6 +115,26 @@ export type RenamedName = { kind: "sheet" | "table"; from: string; to: string };
 
 export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable";
 
+// ---- 検索と置換 ----
+
+/** 探す文字と探し方。照らし合わせるのは編集用の文字（数値は 1200、日付は 2026-12-06）。大文字・小文字、全角・半角は区別しない */
+export type FindQuery = { query: string; regex: boolean };
+
+/** 見つけたセルの数の上限（超えたら「10万件以上」と出す） */
+export const MAX_FIND_RESULTS = 100_000;
+
+export type FindResult =
+  /** rows・cols：見つけたセルの行（表示順）と列（左から何列目か）。行の順、同じ行では列の順 */
+  | { status: "done"; rows: Uint32Array; cols: Uint32Array; total: number; capped: boolean }
+  /** 探す文字の誤り（正規表現の書き間違い・危ない形）や、時間がかかりすぎて止めたとき */
+  | { status: "error"; message: string }
+  /** 新しい検索が来た、または探している途中で表が変わったので、やめた */
+  | { status: "stopped" };
+
+export type ReplaceResult =
+  | { ok: true; workbook: WorkbookInfo; applied: number; rejected: number; firstError: string | null }
+  | { ok: false; message: string };
+
 export type EngineRequestBody =
   | { type: "ping" }
   | { type: "open" }
@@ -164,6 +184,17 @@ export type EngineRequestBody =
   | { type: "exportXlsx" }
   /** 専用ファイルを、新しいブックとして開く */
   | { type: "openFile"; file: Blob; fileName: string }
+  /**
+   * テーブルを探す。エンジンの順番待ちの外で少しずつ進めるので、探しているあいだも入力や保存はできる。
+   * 新しい find が来たら前の検索はやめる（"stopped"）
+   */
+  | { type: "find"; tableId: string; query: FindQuery }
+  /** 探している途中の検索をやめる（検索欄を閉じたとき） */
+  | { type: "cancelFind" }
+  /** 1つのセルの当たる所を置き換える（row は表示順、col は左から何列目か） */
+  | { type: "replaceCell"; tableId: string; row: number; col: number; query: FindQuery; replacement: string }
+  /** テーブル全体の当たる所を置き換える。1回の「元に戻す」で全部戻る */
+  | { type: "replaceAll"; tableId: string; query: FindQuery; replacement: string }
   | { type: "undo" }
   | { type: "redo" };
 
@@ -216,6 +247,10 @@ export type EngineResultMap = {
   /** renamed：Excel の決まりに合わせて変えたシート名・テーブル名 */
   exportXlsx: { ok: true; file: Blob; fileName: string; renamed: RenamedName[] } | { ok: false; message: string };
   openFile: { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo } | { ok: false; message: string };
+  find: FindResult;
+  cancelFind: Record<string, never>;
+  replaceCell: ReplaceResult;
+  replaceAll: ReplaceResult;
   undo: { workbook: WorkbookInfo; label: string | null };
   redo: { workbook: WorkbookInfo; label: string | null };
 };

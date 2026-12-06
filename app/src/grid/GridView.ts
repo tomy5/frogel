@@ -59,6 +59,9 @@ export function clampZoom(zoom: number): number {
 }
 
 /** 右クリックで出すメニューの種類（どこを押したか） */
+/** 検索で見つけたセル。rows・cols は行の順（同じ行では列の順）。current は今の1件の番号（なければ -1） */
+export type FindMarks = { rows: Uint32Array; cols: Uint32Array; current: number };
+
 export type ContextMenuKind = "cell" | "row" | "column";
 
 /** グリッドから画面（App）へ頼む操作 */
@@ -177,6 +180,8 @@ export class GridView {
   /** Tab で右へ入力していったときの、始めの列（Enter で次の行のその列へ戻る） */
   private tabRun: { originCol: number; at: Cell } | null = null;
   private readonly frameListeners = new Set<(info: FrameInfo) => void>();
+  /** 検索で見つけたセル（行の順）と、今の1件の番号（なければ -1） */
+  private found: FindMarks | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -224,6 +229,7 @@ export class GridView {
     this.table = table;
     const fetch: FetchRows = table ? (start, count) => this.actions.fetchRows(table.id, start, count) : noRows;
     if (!sameTable) {
+      this.found = null;
       this.scrollX = 0;
       this.scrollY = 0;
       this.sel = single(0, 0);
@@ -249,6 +255,12 @@ export class GridView {
     // 行や列が減ってはみ出したら収める（画面側にも知らせる）
     if (table) this.setSelection(clampSelection(this.sel, this.rows, this.cols), sameTable);
     this.scrollTo(this.scrollX, this.scrollY);
+    this.invalidate();
+  }
+
+  /** 検索で見つけたセルを塗る（null なら消す）。rows は行の順に並んでいること */
+  setFindMarks(marks: FindMarks | null): void {
+    this.found = marks;
     this.invalidate();
   }
 
@@ -786,6 +798,8 @@ export class GridView {
     ctx.rect(clipLeft, headerH, clipRight - clipLeft, bodyH);
     ctx.clip();
 
+    this.drawFindMarks(cols, rows);
+
     // セルの値
     ctx.font = theme.font;
     ctx.textBaseline = "middle";
@@ -886,6 +900,26 @@ export class GridView {
     }
     ctx.restore();
     return missing;
+  }
+
+  /** 検索で見つけたセルの背景を塗る（見えている行だけ。行の順に並んでいるので、始まりは二分探索で探す） */
+  private drawFindMarks(cols: { first: number; last: number }, rows: { first: number; last: number }): void {
+    const found = this.found;
+    if (!found || found.rows.length === 0) return;
+    const { ctx } = this;
+    let lo = 0;
+    let hi = found.rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (found.rows[mid]! < rows.first) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < found.rows.length && found.rows[i]! < rows.last; i++) {
+      const col = found.cols[i]!;
+      if (col < cols.first || col >= cols.last) continue;
+      ctx.fillStyle = i === found.current ? theme.colors.findCurrent : theme.colors.findMatch;
+      ctx.fillRect(this.columnX(col), this.rowTop(found.rows[i]!), this.widths[col]!, theme.rowHeight);
+    }
   }
 
   private drawColumnCells(meta: ColumnMeta, col: number, x: number, w: number, rows: { first: number; last: number }): number {

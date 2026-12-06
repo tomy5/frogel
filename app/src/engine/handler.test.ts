@@ -304,3 +304,76 @@ describe("ブックと保存", () => {
     expect(r).toMatchObject({ ok: true, display: "¥1,000", typeNotice: "「列2」を通貨の列にしました（型は「列の設定」で変えられます）" });
   });
 });
+
+describe("検索と置換", () => {
+  const text = "支店,金額,メモ\n東京,1200,Tokyo\n大阪,300,\n東京,1200.5,東京駅\n";
+
+  it("find：行の順・列の順に、見つけたセルを返す。正規表現の書き間違いは理由を返す", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, text);
+    const r = await send({ type: "find", tableId, query: { query: "東京", regex: false } });
+    expect(r.status).toBe("done");
+    if (r.status !== "done") return;
+    expect(Array.from(r.rows, (row, i) => [row, r.cols[i]])).toEqual([[0, 0], [2, 0], [2, 2]]);
+    expect([r.total, r.capped]).toEqual([3, false]);
+    expect(await send({ type: "find", tableId, query: { query: "(東京", regex: true } })).toMatchObject({
+      status: "error",
+      message: expect.stringMatching(/^正規表現の書き方に誤りがあります/),
+    });
+    expect(await send({ type: "find", tableId, query: { query: "(.+)+", regex: true } })).toMatchObject({ status: "error" });
+  });
+
+  it("新しい find が来たら、前の検索はやめる。cancelFind でもやめる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, text);
+    const [first, second] = await Promise.all([
+      send({ type: "find", tableId, query: { query: "東京", regex: false } }),
+      send({ type: "find", tableId, query: { query: "大阪", regex: false } }),
+    ]);
+    expect(first).toEqual({ status: "stopped" });
+    expect(second.status).toBe("done");
+    const [third] = await Promise.all([send({ type: "find", tableId, query: { query: "東京", regex: false } }), send({ type: "cancelFind" })]);
+    expect(third).toEqual({ status: "stopped" });
+  });
+
+  it("探している途中で表が変わったら、やめる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, text);
+    const [found] = await Promise.all([
+      send({ type: "find", tableId, query: { query: "東京", regex: false } }),
+      send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "東京" }),
+    ]);
+    expect(found).toEqual({ status: "stopped" });
+  });
+
+  it("replaceCell：1つのセルを置き換える。型に合わなければ書かずに数える", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, text);
+    const query = { query: "東京", regex: false };
+    const r = await send({ type: "replaceCell", tableId, row: 2, col: 2, query, replacement: "大阪" });
+    expect(r).toMatchObject({ ok: true, applied: 1, rejected: 0 });
+    expect((await send({ type: "getRows", tableId, start: 2, count: 1 })).columns[2]).toEqual(["大阪駅"]);
+    expect(r.ok && r.workbook.undoLabel).toBe("置換");
+    expect(await send({ type: "replaceCell", tableId, row: 1, col: 0, query, replacement: "x" })).toEqual({
+      ok: false,
+      message: "このセルには探す文字が見つかりません",
+    });
+    const bad = await send({ type: "replaceCell", tableId, row: 0, col: 1, query: { query: "12", regex: false }, replacement: "千二" });
+    expect(bad).toMatchObject({ ok: true, applied: 0, rejected: 1 });
+  });
+
+  it("replaceAll：全部を置き換え、1回の「元に戻す」で全部戻る", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send, text);
+    const r = await send({ type: "replaceAll", tableId, query: { query: "^(東)京$", regex: true }, replacement: "$1北" });
+    expect(r).toMatchObject({ ok: true, applied: 2, rejected: 0, firstError: null });
+    expect((await send({ type: "getRows", tableId, start: 0, count: 3 })).columns[0]).toEqual(["東北", "大阪", "東北"]);
+    await send({ type: "undo" });
+    expect((await send({ type: "getRows", tableId, start: 0, count: 3 })).columns[0]).toEqual(["東京", "大阪", "東京"]);
+  });
+});

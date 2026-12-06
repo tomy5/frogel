@@ -56,3 +56,14 @@ test("操作を探す", async ({ page }) => {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/command-palette.png` });
 });
+
+test("検索と置換", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await page.getByTestId("find-input").fill("東京");
+  await expect(page.getByTestId("find-count")).toContainText("/");
+  await page.getByTestId("replace-input").fill("東京本店");
+  await page.getByTestId("replace-input").focus();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/find-replace.png` });
+});
