@@ -1,4 +1,4 @@
-// 専用ファイル（.sheetless）の書き出しと読み込み。
+// 専用ファイル（.ishk）の書き出しと読み込み。
 //
 // 中身は ZIP。行は表示順に並べ直して書く（消した行の跡は残さない）。
 //   manifest.json                 形式のバージョンと、テーブル・列の定義（人が読めるテキスト）
@@ -28,9 +28,9 @@ import { Table } from "../store/table";
 import type { Workbook } from "../workbook";
 import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } from "./zip";
 
-export const FILE_FORMAT = "sheetless";
+export const FILE_FORMAT = "inoshika";
 export const FILE_VERSION = 1;
-export const FILE_EXTENSION = ".sheetless";
+export const FILE_EXTENSION = ".ishk";
 export const MANIFEST_NAME = "manifest.json";
 
 export type ColumnEncoding = Exclude<Storage, "text"> | "dict" | "strings";
@@ -112,8 +112,8 @@ function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntr
   return "dict";
 }
 
-/** ワークブックを .sheetless の中身（ZIP）にする */
-export async function writeSheetless(wb: Workbook, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
+/** ワークブックを .ishk の中身（ZIP）にする */
+export async function writeIshk(wb: Workbook, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
   if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルに保存できません（バイトの並びが違います）");
   const data: ZipEntryInput[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({
@@ -211,10 +211,10 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
 }
 
 function checkManifest(raw: unknown): FileManifest {
-  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError("Sheetless のファイルではありません");
+  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError("INOSHIKA のファイルではありません");
   if (typeof raw.version !== "number") throw new FileFormatError("ファイルの形式のバージョンが書かれていません");
   if (raw.version > FILE_VERSION) {
-    throw new FileFormatError("新しいバージョンの Sheetless で保存されたファイルです。Sheetless を新しくしてから開いてください");
+    throw new FileFormatError("新しいバージョンの INOSHIKA で保存されたファイルです。INOSHIKA を新しくしてから開いてください");
   }
   if (raw.version !== FILE_VERSION) throw new FileFormatError(`この形式のバージョン（${raw.version}）は読めません`);
   if (raw.byteOrder !== "little") throw new FileFormatError("値のバイトの並びが読めない形式です");
@@ -332,17 +332,17 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   return data;
 }
 
-/** .sheetless を読み、ワークブックの中身をそれで置き換える */
+/** .ishk を読み、ワークブックの中身をそれで置き換える */
 /** onProgress には、読み終えた列の数と列の数を渡す */
-export async function readSheetlessInto(wb: Workbook, file: Blob, onProgress?: ZipProgress): Promise<void> {
+export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipProgress): Promise<void> {
   if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルを開けません（バイトの並びが違います）");
   let zip: ZipReader;
   try {
     zip = await ZipReader.open(file);
   } catch (e) {
-    throw new FileFormatError(e instanceof ZipError ? `Sheetless のファイルとして読めません（${e.message}）` : "ファイルを読めませんでした");
+    throw new FileFormatError(e instanceof ZipError ? `INOSHIKA のファイルとして読めません（${e.message}）` : "ファイルを読めませんでした");
   }
-  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError("Sheetless のファイルではありません（manifest.json がありません）");
+  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError("INOSHIKA のファイルではありません（manifest.json がありません）");
   try {
     let raw: unknown;
     try {

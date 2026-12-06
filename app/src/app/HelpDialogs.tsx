@@ -10,14 +10,14 @@ function CloseFooter({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 「Sheetless について」：このアプリの趣旨と目的、考え方 */
+/** 「INOSHIKA について」：このアプリの趣旨と目的、考え方 */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const types = COLUMN_TYPES.map((t) => TYPE_LABELS[t]).join("・");
   return (
-    <Modal title="Sheetless について" wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+    <Modal title="INOSHIKA について" wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help">
         <p className="help-lead">
-          Sheetless は、表のデータを<strong>正しく、速く</strong>扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。
+          INOSHIKA（猪鹿）は、表のデータを<strong>正しく、速く</strong>扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。
         </p>
 
         <h3>大事にしていること</h3>
@@ -51,7 +51,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <thead>
             <tr>
               <th scope="col">ほかの表計算でよくある使い方</th>
-              <th scope="col">Sheetless での方法</th>
+              <th scope="col">INOSHIKA での方法</th>
             </tr>
           </thead>
           <tbody>
@@ -93,7 +93,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
         <h3>データの置き場所</h3>
         <p>
-          「保存」すると、データはこのブラウザの中に保存され、どこにも送られません。別のブラウザやパソコンでは開けないので、持ち出すときや控えを残すときは、「ファイル」タブの「ダウンロード」で Sheetless 形式（.sheetless）のファイルにしてください。ブラウザのデータを消すと、ブラウザの中に保存したブックも消えます。
+          「保存」すると、データはこのブラウザの中に保存され、どこにも送られません。別のブラウザやパソコンでは開けないので、持ち出すときや控えを残すときは、「ファイル」タブの「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにしてください。ブラウザのデータを消すと、ブラウザの中に保存したブックも消えます。
         </p>
       </div>
     </Modal>

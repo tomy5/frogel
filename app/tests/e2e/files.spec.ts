@@ -17,7 +17,7 @@ async function openFromFile(page: Page, file: string | { name: string; mimeType:
   await (await chooser).setFiles(file);
 }
 
-test("「ダウンロード」で .sheetless をダウンロードし、「開く」からそのファイルを開ける", async ({ page }) => {
+test("「ダウンロード」で .ishk をダウンロードし、「開く」からそのファイルを開ける", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
@@ -25,15 +25,15 @@ test("「ダウンロード」で .sheetless をダウンロードし、「開�
   await saveBook(page, "12月の売上");
 
   // マウスを当てると形式のメニューが出る
-  const download = await downloadAs(page, "Sheetless");
-  expect(download.suggestedFilename()).toBe("12月の売上.sheetless");
-  await expect(page.getByTestId("notice")).toHaveText("「12月の売上.sheetless」をダウンロードしました");
+  const download = await downloadAs(page, "INOSHIKA");
+  expect(download.suggestedFilename()).toBe("12月の売上.ishk");
+  await expect(page.getByTestId("notice")).toHaveText("「12月の売上.ishk」をダウンロードしました");
   const saved = await download.path();
 
   // 新しいブックにしてから、保存したファイルを開く
   await (await ribbonButton(page, "新規")).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
-  await openFromFile(page, { name: "12月の売上.sheetless", mimeType: "application/zip", buffer: readFileSync(saved) });
+  await openFromFile(page, { name: "12月の売上.ishk", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる。ブラウザの中にはまだ保存していない
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
   await expect(page.getByTestId("save-status")).toBeEmpty();
@@ -78,7 +78,7 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await button.focus();
   await expect(menu).toBeVisible();
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Sheetless 形式（\.sheetless）/, /^Excel 形式（\.xlsx）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^INOSHIKA 形式（\.ishk）/, /^Excel 形式（\.xlsx）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
 
   // ↓ でメニューへ。Esc でボタンへ戻り、メニューは閉じる
   await page.keyboard.press("ArrowDown");
@@ -158,11 +158,11 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {
   await openFromFile(page, { name: "メモ.txt.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
   await expect(page.getByRole("alert")).toContainText(
-    "「メモ.txt.docx」は開けません。Sheetless のファイル（.sheetless）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
+    "「メモ.txt.docx」は開けません。INOSHIKA のファイル（.ishk）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
   );
 
-  await openFromFile(page, { name: "壊れた.sheetless", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
-  await expect(page.getByRole("alert")).toContainText("「壊れた.sheetless」を開けませんでした。Sheetless のファイルとして読めません");
+  await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
+  await expect(page.getByRole("alert")).toContainText("「壊れた.ishk」を開けませんでした。INOSHIKA のファイルとして読めません");
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
 });
 

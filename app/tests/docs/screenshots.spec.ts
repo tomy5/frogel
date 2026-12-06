@@ -44,7 +44,7 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
     await (await ribbonButton(page, "同じ値を隠す")).click();
   }
   await clickCell(0, 5);
-  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.isRepeatHidden(1, 0))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isRepeatHidden(1, 0))).toBe(true);
   await page.mouse.move(0, 0);
   await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 64 + 28 * 12);
 });

@@ -1,5 +1,5 @@
 {
-  "name": "sheetless",
+  "name": "inoshika",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
+    "icons": "node scripts/gen-icons.ts",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.node.json",
     "test": "npm run typecheck && vitest run",
     "test:watch": "vitest",

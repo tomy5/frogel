@@ -1,4 +1,4 @@
-// ZIP の読み書き（専用ファイル .sheetless の入れ物）。
+// ZIP の読み書き（専用ファイル .ishk の入れ物）。
 // 圧縮はブラウザ標準の CompressionStream（deflate-raw）を使い、ライブラリには頼らない。
 // 扱うのは「格納（0）」と「deflate（8）」だけ。ZIP64・暗号化・複数ディスクは扱わない。
 

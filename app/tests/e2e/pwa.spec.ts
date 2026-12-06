@@ -6,7 +6,7 @@ test("アプリとしてインストールできる情報（manifest）とアイ
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
   expect(href).toBe("/manifest.webmanifest");
   const manifest = (await (await request.get(href!)).json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string }[] };
-  expect(manifest).toMatchObject({ name: "Sheetless", display: "standalone", start_url: "./" });
+  expect(manifest).toMatchObject({ name: "INOSHIKA", display: "standalone", start_url: "./" });
   expect(manifest.icons.map((i) => i.sizes)).toEqual(["192x192", "512x512", "any"]);
   for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).ok()).toBe(true);
 });
@@ -18,8 +18,8 @@ test("一度開けば、ネットにつながっていなくても開いて使�
   await expect
     .poll(() =>
       page.evaluate(async () => {
-        // 取り置きの名前は「sheetless-（ビルドの版）」
-        const name = (await caches.keys()).find((k) => k.startsWith("sheetless-"));
+        // 取り置きの名前は「inoshika-（ビルドの版）」
+        const name = (await caches.keys()).find((k) => k.startsWith("inoshika-"));
         const keys = name ? await (await caches.open(name)).keys() : [];
         const names = keys.map((k) => new URL(k.url).pathname);
         return {

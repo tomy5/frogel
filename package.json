@@ -1,5 +1,5 @@
 {
-  "name": "sheetless-root",
+  "name": "inoshika-root",
   "private": true,
   "description": "一番上から app/ のコマンドを打つための中継。中身は app/package.json にある",
   "scripts": {

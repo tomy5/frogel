@@ -70,12 +70,12 @@ test("右端の空の列では並べ替えられず、理由を出す。並べ�
 
 /** 見出しの並べ替えのボタンの中心（画面上の位置）。見えていなければ null */
 async function sortButton(page: Page, col: number): Promise<{ x: number; y: number } | null> {
-  const box = await page.evaluate((c) => window.__sheetless!.grid!.sortButtonBox(c), col);
+  const box = await page.evaluate((c) => window.__inoshika!.grid!.sortButtonBox(c), col);
   if (!box) return null;
   const canvas = (await page.locator("canvas").first().boundingBox())!;
   return { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
 }
-const buttonState = (page: Page, col: number) => page.evaluate((c) => window.__sheetless!.grid!.sortButtonState(c), col);
+const buttonState = (page: Page, col: number) => page.evaluate((c) => window.__inoshika!.grid!.sortButtonState(c), col);
 
 test("見出しの並べ替えのボタン：最初は昇順、もう一度押すと降順、また押すと昇順。値を直すと印が消える", async ({ page }) => {
   await clickCell(page, 0, 0, W);
@@ -95,7 +95,7 @@ test("見出しの並べ替えのボタン：最初は昇順、もう一度押�
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
   await expect.poll(() => buttonState(page, 1)).toBe("asc");
   // どの列で並べ替えたかが分かるよう、その列全体を選ぶ
-  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 4, col: 1 } });
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 4, col: 1 } });
   // 列の設定は開かない
   await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
 

@@ -11,7 +11,7 @@ import type { Plugin } from "vite";
  */
 function serviceWorker(): Plugin {
   return {
-    name: "sheetless-service-worker",
+    name: "inoshika-service-worker",
     apply: "build",
     generateBundle(_options, bundle) {
       const built = Object.keys(bundle).filter((file) => !file.endsWith(".map") && file !== "index.html");
@@ -28,7 +28,7 @@ function serviceWorker(): Plugin {
 }
 
 export default defineConfig({
-  // 公開する場所のパス。GitHub Pages（https://tomy5.github.io/sheetless/）へ載せるときは BASE_PATH=/sheetless/ でビルドする。
+  // 公開する場所のパス。GitHub Pages（https://tomy5.github.io/inoshika/）へ載せるときは BASE_PATH=/inoshika/ でビルドする。
   // 開発・テストでは "/"
   base: process.env.BASE_PATH ?? "/",
   plugins: [react(), serviceWorker()],

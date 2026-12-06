@@ -20,7 +20,7 @@ const unsavedDialog = (page: Page) => page.getByRole("dialog", { name: "保存�
 test("開くといつも新しいブック。初めての保存で名前を聞き、同じ名前は使えない", async ({ page }) => {
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await expect(page.getByTestId("save-status")).toBeEmpty();
-  await expect(page).toHaveTitle("ブック1 - Sheetless");
+  await expect(page).toHaveTitle("ブック1 - INOSHIKA");
 
   // 名前の初めの値は「ブック1」
   await typeValue(page, "100");
@@ -226,7 +226,7 @@ test("上の帯のブック名を押して、ブックの名前を変える", as
   await input.fill("12月の売上");
   await input.press("Enter");
   await expect(bookName).toHaveText("12月の売上");
-  await expect(page).toHaveTitle("12月の売上 - Sheetless");
+  await expect(page).toHaveTitle("12月の売上 - INOSHIKA");
   await (await ribbonButton(page, "保存")).click();
   const saveDialog = page.getByRole("dialog", { name: "ブックを保存" });
   await expect(saveDialog.getByRole("textbox", { name: "ブックの名前" })).toHaveValue("12月の売上");

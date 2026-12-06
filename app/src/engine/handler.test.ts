@@ -237,11 +237,11 @@ describe("ブックと保存", () => {
     await send({ type: "save", name: "12月/売上?" });
     const saved = await send({ type: "saveFile" });
     if (!saved.ok) throw new Error(saved.message);
-    expect(saved.fileName).toBe("12月_売上_.sheetless");
+    expect(saved.fileName).toBe("12月_売上_.ishk");
 
     await send({ type: "newBook" });
     events.length = 0;
-    const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.sheetless" });
+    const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.ishk" });
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.book).toEqual({ id: null, name: "12月の売上" });
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
@@ -259,9 +259,9 @@ describe("ブックと保存", () => {
     expect([...store.data.keys()].some((k) => k.startsWith("b2/"))).toBe(true);
 
     // 開けないファイルなら、今のブックのまま理由を返す
-    expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.sheetless" })).toMatchObject({
+    expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.ishk" })).toMatchObject({
       ok: false,
-      message: expect.stringContaining("「x.sheetless」を開けませんでした。Sheetless のファイルとして読めません"),
+      message: expect.stringContaining("「x.ishk」を開けませんでした。INOSHIKA のファイルとして読めません"),
     });
     expect((await send({ type: "listBooks" })).books).toHaveLength(2);
   });
