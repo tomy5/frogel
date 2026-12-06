@@ -84,3 +84,12 @@ export function columnAt(offsets: Float64Array, x: number): number {
   }
   return lo;
 }
+
+/**
+ * start 列目から count 列を、列の境目 gap（移す列も含めて数える）へ落としたときの、移す先（移す列を除いて数えた位置）。
+ * 今と同じ位置なら null
+ */
+export function moveTarget(start: number, count: number, gap: number): number | null {
+  if (gap < 0 || (gap >= start && gap <= start + count)) return null;
+  return gap < start ? gap : gap - count;
+}

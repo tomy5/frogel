@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 14;
+export const ENGINE_PROTOCOL_VERSION = 15;
 
 export type TableInfo = {
   id: string;
@@ -136,6 +136,8 @@ export type EngineRequestBody =
   | { type: "sortRows"; tableId: string; columnId: string; direction: "asc" | "desc" }
   | { type: "addColumns"; tableId: string; at: number; count: number }
   | { type: "deleteColumns"; tableId: string; columnIds: string[] }
+  /** 左から start 番目から count 列を、ほかの列のあいだの to 番目へ移す（移す列を除いて数えた位置） */
+  | { type: "moveColumns"; tableId: string; start: number; count: number; to: number }
   | { type: "updateColumn"; tableId: string; columnId: string; changes: ColumnChanges }
   | { type: "countChoiceUse"; tableId: string; columnId: string; optionId: number }
   | { type: "previewTypeChange"; tableId: string; columnId: string; columnType: ColumnType }
@@ -191,6 +193,7 @@ export type EngineResultMap = {
   sortRows: { workbook: WorkbookInfo };
   addColumns: { columnIds: string[]; workbook: WorkbookInfo };
   deleteColumns: EditResult;
+  moveColumns: { workbook: WorkbookInfo };
   updateColumn: EditResult;
   countChoiceUse: { count: number };
   previewTypeChange: TypeChangePreview;

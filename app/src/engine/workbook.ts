@@ -648,6 +648,30 @@ export class Workbook {
     });
   }
 
+  /**
+   * 続いた列（左から start 番目から count 列）を、ほかの列のあいだの to 番目（移す列を除いて数えた位置。0 は左端）へ移す。
+   * 固定する列の数は変えない（固定した範囲へ入れた列は固定され、外へ出した列は固定が外れる）
+   */
+  moveColumns(tableId: string, start: number, count: number, to: number): void {
+    const table = this.table(tableId);
+    const n = table.columns.length;
+    if (!Number.isInteger(start) || !Number.isInteger(count) || !Number.isInteger(to) || count < 1 || start < 0 || start + count > n) {
+      throw new Error("移す列の範囲が正しくありません");
+    }
+    if (to < 0 || to > n - count) throw new Error("移す先の位置が正しくありません");
+    if (to === start) return;
+    const apply = (from: number, at: number) => {
+      const moved = table.columns.splice(from, count);
+      table.columns.splice(at, 0, ...moved);
+    };
+    apply(start, to);
+    this.commit({
+      label: count === 1 ? "列の移動" : `${count.toLocaleString("ja-JP")}列の移動`,
+      undo: () => apply(to, start),
+      redo: () => apply(start, to),
+    });
+  }
+
   /** 列名・書式・幅・選択肢・「上と同じ値を隠す」を変える。幅と「上と同じ値を隠す」だけの変更は元に戻す記録に残さない */
   updateColumn(tableId: string, columnId: string, changes: ColumnChanges): void {
     const table = this.table(tableId);

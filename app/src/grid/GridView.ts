@@ -16,6 +16,7 @@ import {
   columnAt,
   columnOffsets,
   maxScroll,
+  moveTarget,
   scrollbarThumb,
   scrollFromThumb,
   visibleColumns,
@@ -45,6 +46,9 @@ const GHOST_META: ColumnMeta = {
   width: GHOST_WIDTH,
   autoType: true,
 };
+
+/** 見出しをつかんでこれだけ動かしたら、列を移すドラッグにする（px） */
+const MOVE_THRESHOLD = 4;
 
 /** 表示倍率の範囲 */
 export const ZOOM_MIN = 0.5;
@@ -86,6 +90,8 @@ export interface GridActions {
   sortClicked?(col: number): void;
   /** 見出しの「同じ値を隠す」のボタン */
   hideRepeatsClicked?(col: number): void;
+  /** 見出しのドラッグで列を移す（start 列目から count 列を、ほかの列のあいだの to 番目へ。to は移す列を除いて数える） */
+  moveColumns?(tableId: string, start: number, count: number, to: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
   /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
@@ -97,7 +103,12 @@ type Drag =
   | { kind: "cells" }
   | { kind: "rows" }
   | { kind: "columns" }
-  | { kind: "resize"; col: number; startX: number; startWidth: number };
+  | { kind: "resize"; col: number; startX: number; startWidth: number }
+  /**
+   * 選んだ列の見出しをつかんで移す。動かすまで（active が false のあいだ）は、見出しを押しただけと同じに扱う。
+   * gap は落とす先の列の境目（0 は左端、n は右端。移す列も含めて数える）
+   */
+  | { kind: "move"; start: number; count: number; col: number; downX: number; grabOffset: number; x: number; gap: number; active: boolean };
 
 type Hit =
   | { kind: "cell"; row: number; col: number }
@@ -745,6 +756,8 @@ export class GridView {
       ctx.lineWidth = 1;
     }
 
+    if (this.drag?.kind === "move" && this.drag.active) this.drawMoveOverlay(this.drag);
+
     this.drawScrollbars();
     this.editor.reposition();
 
@@ -1162,6 +1175,95 @@ export class GridView {
     return col < 0 ? { kind: "none" } : { kind: "cell", row, col };
   }
 
+  /** 列 col の見出しをつかむと、選んである列を移せるか（列全体を選んでいて、col がその中にあるとき。右端の空の列は移せない） */
+  private movableSelection(col: number): boolean {
+    const table = this.table;
+    if (!table) return false;
+    const range = rangeOf(this.sel);
+    const n = table.columns.length;
+    return (
+      range.rowStart === 0 &&
+      range.rowEnd >= Math.max(1, table.rowCount) &&
+      col >= range.colStart &&
+      col < range.colEnd &&
+      range.colEnd <= n &&
+      range.colEnd - range.colStart < n
+    );
+  }
+
+  /** 画面の x にいちばん近い列の境目（0 は左端、列の数なら右端。右端の空の列より右へは落とせない） */
+  private dropGap(x: number): number {
+    const n = this.table?.columns.length ?? 0;
+    const col = this.columnAtX(Math.max(x, this.rowNumberWidth));
+    if (col < 0 || col >= n) return n;
+    return x < this.columnX(col) + this.widths[col]! / 2 ? col : col + 1;
+  }
+
+  /** 列の境目 gap の画面上の x（固定した列の下に隠れているときは、固定した列の右端） */
+  private gapX(gap: number): number {
+    const n = this.table?.columns.length ?? 0;
+    const x = gap < n ? this.columnX(gap) : this.columnX(n - 1) + this.widths[n - 1]!;
+    const frozenRight = this.rowNumberWidth + this.frozenWidth;
+    return gap >= this.frozen && gap > 0 ? Math.max(x, frozenRight) : x;
+  }
+
+  /** 列を移すドラッグ中に、表の左右の端に近づいたら横にスクロールする */
+  private autoScrollFrame = 0;
+  private readonly autoScroll = (): void => {
+    this.autoScrollFrame = 0;
+    const drag = this.drag;
+    if (drag?.kind !== "move" || !drag.active) return;
+    const left = this.rowNumberWidth + this.frozenWidth;
+    const right = this.rowNumberWidth + this.bodyWidth();
+    const zone = 40;
+    let dx = 0;
+    if (drag.x > right - zone) dx = Math.min(zone, drag.x - (right - zone)) / 2;
+    else if (drag.x < left + zone && (this.frozen === 0 || drag.x >= left)) dx = -Math.min(zone, left + zone - drag.x) / 2;
+    if (dx === 0) return;
+    const before = this.scrollX;
+    this.scrollTo(this.scrollX + dx, this.scrollY);
+    if (this.scrollX === before) return;
+    drag.gap = this.dropGap(drag.x);
+    this.invalidate();
+    this.autoScrollFrame = requestAnimationFrame(this.autoScroll);
+  };
+
+  /** 列を移すドラッグ中の、つかんだ列の影と、落とす先の線 */
+  private drawMoveOverlay(drag: Extract<Drag, { kind: "move" }>): void {
+    const table = this.table!;
+    const { ctx } = this;
+    const c = theme.colors;
+    const headerH = theme.headerHeight;
+    const bottom = headerH + this.bodyHeight();
+    // 落とす先（今と同じ位置なら出さない）
+    if (moveTarget(drag.start, drag.count, drag.gap) !== null) {
+      ctx.fillStyle = c.selectionLine;
+      ctx.fillRect(Math.round(this.gapX(drag.gap)) - 1, 0, 3, bottom);
+    }
+    // つかんだ列の影（見出しと、下へ薄く）
+    let w = 0;
+    for (let i = drag.start; i < drag.start + drag.count; i++) w += this.widths[i]!;
+    const x = drag.x - drag.grabOffset;
+    ctx.save();
+    ctx.fillStyle = c.headerSelected;
+    ctx.fillRect(x, 0, w, headerH);
+    ctx.fillStyle = c.selection;
+    ctx.fillRect(x, headerH, w, bottom - headerH);
+    ctx.strokeStyle = c.selectionLine;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, 0.5, w - 1, bottom - 1);
+    ctx.beginPath();
+    ctx.rect(x, 0, w, headerH);
+    ctx.clip();
+    ctx.font = theme.headerFont;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = c.text;
+    const names = table.columns.slice(drag.start, drag.start + drag.count).map((m) => m.name);
+    ctx.fillText(names.join("、"), x + theme.cellPaddingX, theme.columnNumberHeight + 16);
+    ctx.restore();
+  }
+
   private columnAtX(x: number): number {
     const inBody = x - this.rowNumberWidth;
     if (inBody < 0) return -1;
@@ -1246,6 +1348,23 @@ export class GridView {
     }
     if (hit.kind === "hideButton") {
       this.actions.hideRepeatsClicked?.(hit.col);
+      return;
+    }
+    // 選んである列の見出しをつかんだら、列を移すドラッグを始める
+    if (hit.kind === "header" && !event.shiftKey && this.movableSelection(hit.col)) {
+      const range = rangeOf(this.sel);
+      this.drag = {
+        kind: "move",
+        start: range.colStart,
+        count: range.colEnd - range.colStart,
+        col: hit.col,
+        downX: x,
+        grabOffset: x - this.columnX(range.colStart),
+        x,
+        gap: -1,
+        active: false,
+      };
+      this.canvas.setPointerCapture(event.pointerId);
       return;
     }
     this.selectHit(hit, event.shiftKey);
@@ -1378,12 +1497,29 @@ export class GridView {
     const drag = this.drag;
     if (!drag) {
       const hit = this.hitTest(x, y);
-      this.canvas.style.cursor = hit.kind === "resize" ? "col-resize" : hit.kind === "sortButton" || hit.kind === "hideButton" ? "pointer" : "default";
+      this.canvas.style.cursor =
+        hit.kind === "resize"
+          ? "col-resize"
+          : hit.kind === "sortButton" || hit.kind === "hideButton"
+            ? "pointer"
+            : hit.kind === "header" && this.movableSelection(hit.col)
+              ? "grab"
+              : "default";
       if (event.pointerType === "mouse") this.setHover(hit);
       return;
     }
     const table = this.table;
     switch (drag.kind) {
+      case "move": {
+        drag.x = x;
+        if (!drag.active && Math.abs(x - drag.downX) < MOVE_THRESHOLD) return;
+        drag.active = true;
+        this.canvas.style.cursor = "grabbing";
+        drag.gap = this.dropGap(x);
+        if (this.autoScrollFrame === 0) this.autoScrollFrame = requestAnimationFrame(this.autoScroll);
+        this.invalidate();
+        return;
+      }
       case "scroll":
         this.scrollDragTo(drag.axis === "y" ? y - theme.headerHeight : x - this.horizontalTrack().start);
         return;
@@ -1439,6 +1575,17 @@ export class GridView {
     if (!drag) return;
     if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId);
     this.drag = null;
+    if (drag.kind === "move" && this.table) {
+      this.canvas.style.cursor = "default";
+      if (!drag.active) {
+        // 動かさずに離したら、見出しを押したのと同じ（その列だけを選ぶ）
+        this.selectHit({ kind: "header", col: drag.col }, false);
+        this.actions.headerClicked?.(drag.col);
+      } else {
+        const to = moveTarget(drag.start, drag.count, drag.gap);
+        if (to !== null) this.actions.moveColumns?.(this.table.id, drag.start, drag.count, to);
+      }
+    }
     if (drag.kind === "resize" && this.table) {
       const meta = this.table.columns[drag.col];
       const w = this.widths[drag.col]!;
