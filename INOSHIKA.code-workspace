@@ -1,0 +1,15 @@
+{
+  "folders": [
+    {
+      "name": "INOSHIKA",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "search.exclude": {
+      "**/node_modules": true,
+      "app/dist": true,
+      "app/test-results": true
+    }
+  }
+}

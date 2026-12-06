@@ -91,7 +91,7 @@ flowchart LR
 
 **ディレクトリ構成**
 
-一番上は人が見るもの（README・CLAUDE.md・docs・samples）だけにし、コード・テスト・設定はすべて app/ に入れる（フォルダの一覧を開いたときに、人が見るものがすぐ見つかるように）。
+一番上は人が見るもの（README・CLAUDE.md・docs・samples）と、VSCode でフォルダを開くための INOSHIKA.code-workspace だけにし、コード・テスト・設定はすべて app/ に入れる（フォルダの一覧を開いたときに、人が見るものがすぐ見つかるように）。
 
 ```text
 README.md     フォルダの案内とアプリの URL

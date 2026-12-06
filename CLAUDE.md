@@ -8,7 +8,7 @@
 - 性能目標：100万行×20列でスクロール60fps、再計算200ms、ソート500ms
 
 ## 構成
-- フォルダは人間用と開発用に分ける。一番上には人が見るもの（README.md・CLAUDE.md・docs/・samples/）だけを置き、コード・テスト・設定・スクリプトはすべて app/ に置く。新しく作る開発用のファイルも app/ に入れ、一番上に増やさない。コマンドは app/ の中で打つ（一番上の package.json は app/ へ中継するだけ）
+- フォルダは人間用と開発用に分ける。一番上には人が見るもの（README.md・CLAUDE.md・docs/・samples/）と、フォルダを開くための INOSHIKA.code-workspace だけを置き、コード・テスト・設定・スクリプトはすべて app/ に置く。新しく作る開発用のファイルも app/ に入れ、一番上に増やさない。コマンドは app/ の中で打つ（一番上の package.json は app/ へ中継するだけ）
 - 説明は2つに分ける。人向けは docs/index.html（縦に長い1枚の文書。白いシンプルな見た目で、見出しは明朝体。左に目次を置く。折りたたみやページの切り替えなど、読むためにクリックが要る作りにはしない。中身は考え方・機能と進み具合・画面と操作・決めたこと・性能の5章）、開発用は app/docs/design.md（Markdown。技術の細部まで書く）。機能・方針・性能の結果が変わったら両方を直す。画面が変わって写真が古くなったら npm run docs:screenshots で撮り直す
 - TypeScript（strict）、Vite、ReactはUIの外枠だけ。グリッドはCanvasで自前描画
 - app/src/engine はWeb Workerで動く。DOMやReactをimportしない
