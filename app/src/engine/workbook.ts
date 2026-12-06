@@ -17,7 +17,7 @@ import { MAX_CELLS_PER_CLIPBOARD } from "../shared/protocol";
 import { toTsv } from "../shared/tsv";
 import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
-import { Table, type TableColumn } from "./store/table";
+import { Table, type SortDirection, type TableColumn } from "./store/table";
 import { convertColumn } from "./types/convert";
 import { inferType } from "./types/infer";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
@@ -493,6 +493,21 @@ export class Workbook {
       label: rows.length === 1 ? "行の削除" : `${rows.length.toLocaleString("ja-JP")}行の削除`,
       undo: () => table.restoreRows(rows, slots),
       redo: () => table.removeRows(rows),
+    });
+  }
+
+  /** 1列の値で、テーブル全体の行を並べ替える（その時の1回だけ。元に戻すと前の順に戻る） */
+  sortRows(tableId: string, columnId: string, direction: SortDirection): void {
+    const table = this.table(tableId);
+    const { index, column } = this.column(table, columnId);
+    if (direction !== "asc" && direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
+    const before = table.order.slice(0, table.rowCount);
+    const after = table.sortedOrder(index, direction);
+    table.setOrder(after);
+    this.commit({
+      label: `「${column.meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替え`,
+      undo: () => table.setOrder(before),
+      redo: () => table.setOrder(after),
     });
   }
 

@@ -118,6 +118,8 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["addColumns", "右に列を追加"],
   ["deleteColumns", "列を削除"],
   ["columnSettings", "列の設定"],
+  ["sortAscending", "昇順で並べ替え"],
+  ["sortDescending", "降順で並べ替え"],
   ["newTable", "新しいテーブル"],
   ["previousTable", "前のテーブルへ"],
   ["nextTable", "次のテーブルへ"],

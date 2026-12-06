@@ -33,8 +33,8 @@ test("「操作を探す」で名前を打って Enter で実行する。Esc で
 
   // 合うものがなければそう出す。Esc で閉じる
   await page.keyboard.press("ControlOrMeta+KeyK");
-  await page.keyboard.type("あいうえお");
-  await expect(palette).toContainText("「あいうえお」に合う操作はありません");
+  await page.keyboard.type("かきくけこ");
+  await expect(palette).toContainText("「かきくけこ」に合う操作はありません");
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();
 

@@ -5,6 +5,11 @@ import type { Column, TypedColumn } from "./column";
 
 export type TableColumn = { meta: ColumnMeta; data: Column };
 
+export type SortDirection = "asc" | "desc";
+
+/** 文字の比べ方（日本語の並び。「2」は「10」より前） */
+const textCollator = new Intl.Collator("ja", { numeric: true });
+
 const INITIAL_ORDER = 1024;
 
 /** TableInfo を作った順の番号（TableInfo.revision） */
@@ -200,6 +205,45 @@ export class Table {
       out[r - from] = depth;
     }
     return out;
+  }
+
+  /**
+   * 1列の値で並べ替えた表示順（スロットの並び）を返す。表そのものは変えない。
+   * 同じ値の行は今の順のまま（安定）。空のセルは昇順でも降順でも一番下。
+   * 文字は日本語の並び（数字は数として）、真偽値は FALSE → TRUE、選択肢は選択肢の並び順。
+   */
+  sortedOrder(columnIndex: number, direction: SortDirection): Uint32Array {
+    const { meta, data } = this.columns[columnIndex]!;
+    const filled: number[] = [];
+    const empty: number[] = [];
+    for (let r = 0; r < this.rowCount; r++) {
+      const slot = this.order[r]!;
+      (data.isNull(slot) ? empty : filled).push(slot);
+    }
+    const sign = direction === "asc" ? 1 : -1;
+    let compare: (a: number, b: number) => number;
+    if (meta.type === "text") {
+      compare = (a, b) => sign * textCollator.compare(data.get(a) as string, data.get(b) as string);
+    } else if (meta.type === "choice") {
+      const rank = new Map(meta.options.map((o, i) => [o.id, i]));
+      const of = (slot: number) => rank.get(data.get(slot) as number) ?? meta.options.length;
+      compare = (a, b) => sign * (of(a) - of(b));
+    } else {
+      const values = (data as TypedColumn).values;
+      compare = (a, b) => sign * (values[a]! - values[b]!);
+    }
+    filled.sort(compare);
+    const out = new Uint32Array(this.rowCount);
+    out.set(filled);
+    out.set(empty, filled.length);
+    return out;
+  }
+
+  /** 表示順をまるごと入れ替える（並べ替えと、その取り消し） */
+  setOrder(order: Uint32Array): void {
+    this.order.set(order);
+    this.orderDirty = true;
+    this.orderVersion++;
   }
 
   private ensureOrderCapacity(n: number): void {

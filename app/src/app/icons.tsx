@@ -248,6 +248,22 @@ export const HideRepeatsIcon = (p: Props) => (
   </Icon>
 );
 
+/** 昇順で並べ替え：下向きの矢印と、上から短い→長い線 */
+export const SortAscendingIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 4v16M3.5 16.5 7 20l3.5-3.5" />
+    <path d="M13 6h3M13 12h5M13 18h7" />
+  </Icon>
+);
+
+/** 降順で並べ替え：下向きの矢印と、上から長い→短い線 */
+export const SortDescendingIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 4v16M3.5 16.5 7 20l3.5-3.5" />
+    <path d="M13 6h7M13 12h5M13 18h3" />
+  </Icon>
+);
+
 /** このアプリについて：丸の中の i */
 export const InfoIcon = (p: Props) => (
   <Icon {...p}>
