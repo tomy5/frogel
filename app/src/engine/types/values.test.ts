@@ -149,9 +149,9 @@ describe("formatValue", () => {
 
   it("日付：表示形式", () => {
     const d = day(2026, 1, 5);
-    expect(formatValue(meta("date"), d)).toBe("2026/01/05");
-    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy-MM-dd" } }), d)).toBe("2026-01-05");
-    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy年M月d日" } }), d)).toBe("2026年1月5日");
+    // 初めはハイフン区切り（国によって読み方が変わらない形）
+    expect(formatValue(meta("date"), d)).toBe("2026-01-05");
+    expect(formatValue(meta("date", { format: { ...DEFAULT_FORMAT, datePattern: "yyyy/MM/dd" } }), d)).toBe("2026/01/05");
   });
 
   it("真偽値と選択肢", () => {
@@ -312,9 +312,8 @@ describe("日時", () => {
     expect(show("yyyy/MM/dd HH:mm")).toBe("2026/12/05 09:05");
     expect(show("yyyy/MM/dd HH:mm:ss")).toBe("2026/12/05 09:05:07");
     expect(show("yyyy-MM-dd HH:mm")).toBe("2026-12-05 09:05");
-    expect(show("yyyy年M月d日 H:mm")).toBe("2026年12月5日 9:05");
     const { datetimePattern: _omit, ...older } = DEFAULT_FORMAT;
-    expect(formatValue(meta("datetime", { format: older }), v)).toBe("2026/12/05 09:05");
+    expect(formatValue(meta("datetime", { format: older }), v)).toBe("2026-12-05 09:05");
     expect(isoDatetime(v)).toBe("2026-12-05 09:05:07");
     // 1970年より前も
     expect(isoDatetime(at(1969, 12, 31, 23, 0))).toBe("1969-12-31 23:00:00");

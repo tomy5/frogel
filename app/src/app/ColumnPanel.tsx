@@ -7,6 +7,7 @@ import {
   CURRENCIES,
   DATE_PATTERNS,
   DATETIME_PATTERNS,
+  DEFAULT_FORMAT,
   MAX_CHOICES,
   TYPE_LABELS,
   type ChoiceColor,
@@ -23,16 +24,14 @@ import type { ConfirmRequest } from "./Modal";
 const nf = new Intl.NumberFormat("ja-JP");
 
 const DATE_EXAMPLES: Record<DatePattern, string> = {
-  "yyyy/MM/dd": "2026/12/05",
   "yyyy-MM-dd": "2026-12-05",
-  "yyyy年M月d日": "2026年12月5日",
+  "yyyy/MM/dd": "2026/12/05",
 };
 
 const DATETIME_EXAMPLES: Record<DatetimePattern, string> = {
+  "yyyy-MM-dd HH:mm": "2026-12-05 09:30",
   "yyyy/MM/dd HH:mm": "2026/12/05 09:30",
   "yyyy/MM/dd HH:mm:ss": "2026/12/05 09:30:15",
-  "yyyy-MM-dd HH:mm": "2026-12-05 09:30",
-  "yyyy年M月d日 H:mm": "2026年12月5日 9:30",
 };
 
 export type PanelOps = {
@@ -333,7 +332,7 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
           <label className="field">
             <span>日時の形</span>
             <select
-              value={f.datetimePattern ?? "yyyy/MM/dd HH:mm"}
+              value={f.datetimePattern ?? DEFAULT_FORMAT.datetimePattern}
               onChange={(e) => set({ datetimePattern: e.target.value as DatetimePattern })}
             >
               {DATETIME_PATTERNS.map((p) => (

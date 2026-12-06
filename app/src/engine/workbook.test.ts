@@ -121,7 +121,7 @@ describe("貼り付け", () => {
     const [id] = wb.addColumns("t1", 3, 1);
     const r = wb.pasteCells("t1", 0, 3, [["2026/12/01"], ["2026/12/02"], [""]]);
     expect(r.typeNotice).toBe("「列4」を日付の列にしました（型は「列の設定」で変えられます）");
-    expect(cells(wb)[3]).toEqual(["2026/12/01", "2026/12/02", ""]);
+    expect(cells(wb)[3]).toEqual(["2026-12-01", "2026-12-02", ""]);
     expect(wb.tableInfo("t1").undecided).toEqual([]);
     wb.undo();
     expect(wb.tableInfo("t1").columns[3]!.type).toBe("text");
@@ -185,6 +185,35 @@ describe("並べ替え", () => {
     wb.sortRows("t1", "c2", "asc");
     wb.setCell("t1", 0, "c2", "999");
     expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+  });
+
+  it("最後に並べ替えた列と向きを返す。値・行が変わったら消え、元に戻すと前の印に戻る", () => {
+    const sorted = () => wb.tableInfo("t1").sorted;
+    expect(sorted()).toBeUndefined();
+    wb.sortRows("t1", "c2", "asc");
+    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
+    wb.sortRows("t1", "c2", "desc");
+    expect(sorted()).toEqual({ columnId: "c2", direction: "desc" });
+    wb.undo();
+    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
+    wb.undo();
+    expect(sorted()).toBeUndefined();
+    wb.redo();
+    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
+
+    // 並べ替えたあと、ほかの列でも値を直したら、並んでいるとは言えないので消す
+    wb.setCell("t1", 0, "c1", "かき");
+    expect(sorted()).toBeUndefined();
+    wb.sortRows("t1", "c1", "asc");
+    wb.addRows("t1", 0, 1);
+    expect(sorted()).toBeUndefined();
+    wb.sortRows("t1", "c1", "asc");
+    wb.deleteRows("t1", 0, 1);
+    expect(sorted()).toBeUndefined();
+    // 列の幅など見た目の設定では消えない
+    wb.sortRows("t1", "c1", "asc");
+    wb.updateColumn("t1", "c1", { width: 200 });
+    expect(sorted()).toEqual({ columnId: "c1", direction: "asc" });
   });
 
   it("並べ替えると変更ありになる。ない列ではエラー", () => {
@@ -432,23 +461,23 @@ describe("日時の列", () => {
     wb.setCell(tableId, 0, col().meta.id, "2026/12/5 14:30");
     wb.setCell(tableId, 1, col().meta.id, "2026/12/6");
     expect(col().meta.type).toBe("datetime");
-    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 14:30", "2026/12/06 00:00"]]);
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05 14:30", "2026-12-06 00:00"]]);
 
     expect(wb.previewTypeChange(tableId, col().meta.id, "date")).toEqual({ failures: 0, examples: [], timesDropped: 1 });
     wb.changeType(tableId, col().meta.id, "date");
-    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05", "2026/12/06"]]);
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05", "2026-12-06"]]);
     wb.changeType(tableId, col().meta.id, "datetime");
-    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 00:00", "2026/12/06 00:00"]]);
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05 00:00", "2026-12-06 00:00"]]);
     // 元に戻すと時刻も戻る
     wb.undo();
     wb.undo();
-    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026/12/05 14:30", "2026/12/06 00:00"]]);
+    expect(wb.table(tableId).readRows(0, 2)).toEqual([["2026-12-05 14:30", "2026-12-06 00:00"]]);
 
     // テキストにすると表示の文字列に、テキストから日時へは読み直す
     wb.changeType(tableId, col().meta.id, "text");
-    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026/12/05 14:30"]]);
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-05 14:30"]]);
     wb.changeType(tableId, col().meta.id, "datetime");
-    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026/12/05 14:30"]]);
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-05 14:30"]]);
   });
 
   it("並べ替えは日時の順", () => {

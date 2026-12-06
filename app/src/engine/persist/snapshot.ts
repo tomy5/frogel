@@ -8,7 +8,7 @@
 //   {t}/{c}/dict          … テキスト列の辞書
 // テーブルや列を消したときは、その接頭辞（{t}/ や {t}/{c}/）で始まるキーをまとめて消す。
 
-import type { ColumnMeta } from "../../shared/schema";
+import { upgradeFormat, type ColumnMeta } from "../../shared/schema";
 import { CHUNK_ROWS, TextColumn, TypedColumn, createColumn } from "../store/column";
 import { Table } from "../store/table";
 import type { Workbook } from "../workbook";
@@ -202,7 +202,9 @@ export async function restoreInto(wb: Workbook, store: KeyValueStore): Promise<b
       throw new RestoreError(`テーブル「${mt.name}」の行の並びが壊れています`);
     }
     const chunks = Math.ceil(mt.slotCount / CHUNK_ROWS);
-    for (const { meta } of mt.columns) {
+    for (const { meta: stored } of mt.columns) {
+      // 前の版の今はない日付の形（年月日）は、初めの形にする
+      const meta = { ...stored, format: upgradeFormat(stored.format) };
       const data = createColumn(meta.type);
       if (data instanceof TextColumn) {
         const dict = byKey.get(dictKey(mt.id, meta.id));

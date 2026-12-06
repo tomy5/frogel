@@ -332,10 +332,8 @@ export function formatDate(days: number, format: ColumnFormat): string {
   switch (format.datePattern) {
     case "yyyy/MM/dd":
       return `${y}/${pad2(m)}/${pad2(d)}`;
-    case "yyyy-MM-dd":
+    default:
       return `${y}-${pad2(m)}-${pad2(d)}`;
-    case "yyyy年M月d日":
-      return `${y}年${m}月${d}日`;
   }
 }
 
@@ -345,12 +343,10 @@ export function formatDatetime(seconds: number, format: ColumnFormat): string {
   switch (format.datetimePattern ?? DEFAULT_FORMAT.datetimePattern) {
     case "yyyy/MM/dd HH:mm:ss":
       return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
-    case "yyyy-MM-dd HH:mm":
-      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
-    case "yyyy年M月d日 H:mm":
-      return `${y}年${mo}月${d}日 ${h}:${pad2(m)}`;
-    default:
+    case "yyyy/MM/dd HH:mm":
       return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}`;
+    default:
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
   }
 }
 

@@ -89,7 +89,7 @@ describe("importCsv", () => {
     expect(types(table)).toEqual(["date", "choice", "currency", "boolean", "text"]);
     expect(table.rowCount).toBe(4);
     expect(table.readRows(0, 2)).toEqual([
-      ["2026/12/01", "2026/12/02"],
+      ["2026-12-01", "2026-12-02"],
       ["東京", "大阪"],
       ["¥1,200", "¥300"],
       ["TRUE", "FALSE"],

@@ -77,8 +77,9 @@ describe("表示形式とシリアル値", () => {
     expect(numberFormatCode(meta({ type: "number", format: { ...DEFAULT_FORMAT, decimals: 0, thousands: false } }), 3)).toBe("0");
     expect(numberFormatCode(meta({ type: "currency" }), undefined)).toBe('"¥"#,##0;-"¥"#,##0');
     expect(numberFormatCode(meta({ type: "currency", format: { ...DEFAULT_FORMAT, currency: "USD" } }), undefined)).toBe('"$"#,##0.00;-"$"#,##0.00');
-    expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yyyy年M月d日" } }), undefined)).toBe('yyyy"年"m"月"d"日"');
-    expect(numberFormatCode(meta({ type: "datetime" }), undefined)).toBe("yyyy/mm/dd hh:mm");
+    expect(numberFormatCode(meta({ type: "date" }), undefined)).toBe("yyyy-mm-dd");
+    expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yyyy/MM/dd" } }), undefined)).toBe("yyyy/mm/dd");
+    expect(numberFormatCode(meta({ type: "datetime" }), undefined)).toBe("yyyy-mm-dd hh:mm");
     expect(numberFormatCode(meta({ type: "text" }), undefined)).toBeNull();
   });
 
@@ -146,7 +147,7 @@ describe("Excel 形式の書き出し", () => {
     const styles = await read("xl/styles.xml");
     expect(styles).toContain('formatCode="#,##0.0"'); // 数量（小数の桁数は自動：いちばん長い 1 桁）
     expect(styles).toContain('formatCode="&quot;¥&quot;#,##0;-&quot;¥&quot;#,##0"');
-    expect(styles).toContain('formatCode="yyyy/mm/dd"');
+    expect(styles).toContain('formatCode="yyyy-mm-dd"');
 
     expect(await read("xl/worksheets/sheet2.xml")).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
     expect(strings).toContain("<t>a &amp; b</t>");

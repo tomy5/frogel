@@ -7,6 +7,9 @@ export type TableColumn = { meta: ColumnMeta; data: Column };
 
 export type SortDirection = "asc" | "desc";
 
+/** 最後に並べ替えた列と向き。並べ替えたときの表示順と値の版番号を持ち、どちらかが変わったら無効になる */
+type SortMark = { columnId: string; direction: SortDirection; orderVersion: number; dataVersion: number };
+
 /** 文字の比べ方（日本語の並び。「2」は「10」より前） */
 const textCollator = new Intl.Collator("ja", { numeric: true });
 
@@ -34,6 +37,7 @@ export class Table {
   /** 表示順が変わるたびに増える番号 */
   orderVersion = 0;
   /** 列ごとの「いちばん長い小数の桁数」と、求めたときの番号 */
+  private sortMark: SortMark | null = null;
   private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; digits: number }>();
 
   constructor(
@@ -49,6 +53,7 @@ export class Table {
       frozenColumns: this.frozenColumns,
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
+      ...(this.sorted() && { sorted: this.sorted()! }),
       revision: ++infoRevision,
     };
   }
@@ -237,6 +242,29 @@ export class Table {
     out.set(filled);
     out.set(empty, filled.length);
     return out;
+  }
+
+  /** 値の版番号（どの列の値が変わっても増える） */
+  private dataVersion(): number {
+    let sum = 0;
+    for (const c of this.columns) sum += c.data.version;
+    return sum;
+  }
+
+  /**
+   * 最後に並べ替えた列と向き。並べ替えたあとに値・行・列が変わって、並んでいると言えなくなったら null。
+   * 見出しの並べ替えのボタンの ▲▼ に使う
+   */
+  sorted(): { columnId: string; direction: SortDirection } | null {
+    const m = this.sortMark;
+    if (!m || m.orderVersion !== this.orderVersion || m.dataVersion !== this.dataVersion()) return null;
+    if (this.columnIndex(m.columnId) < 0) return null;
+    return { columnId: m.columnId, direction: m.direction };
+  }
+
+  /** 今の表示順が、この列とこの向きで並んでいると覚える（null なら忘れる） */
+  markSorted(mark: { columnId: string; direction: SortDirection } | null): void {
+    this.sortMark = mark && { ...mark, orderVersion: this.orderVersion, dataVersion: this.dataVersion() };
   }
 
   /** 表示順をまるごと入れ替える（並べ替えと、その取り消し） */
