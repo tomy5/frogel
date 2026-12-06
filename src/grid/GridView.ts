@@ -80,6 +80,8 @@ export interface GridActions {
   redo(): void;
   selectionChanged?(selection: Selection): void;
   headerClicked?(col: number): void;
+  /** 列の見出しのダブルクリック（列名をその場で変える） */
+  headerDoubleClicked?(col: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
   /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
@@ -282,6 +284,30 @@ export class GridView {
   }
 
   /** 入力中のセルがあれば確定する。型に合わず確定できなければ false（入力欄に理由が出る） */
+  /**
+   * 列名を描いている場所の、画面（ビューポート）上の位置。列名をその場で変える入力欄を重ねるのに使う。
+   * 列が見えていなければ（横にスクロールして外れた、固定した列の下に隠れたなど）null
+   */
+  columnNameRect(col: number): { left: number; top: number; width: number; height: number; zoom: number; align: "left" | "right" } | null {
+    if (!this.table || col >= this.table.columns.length) return null;
+    const x = this.columnX(col);
+    const w = this.widths[col]!;
+    const left = this.rowNumberWidth + (col < this.frozen ? 0 : this.frozenWidth);
+    const right = this.rowNumberWidth + this.bodyWidth();
+    if (x < left - 1 || x + w > right + 1) return null;
+    const box = this.canvas.getBoundingClientRect();
+    const z = this.zoom;
+    // 列名は見出しの列番号の帯の下、bandH + 16 を中心に描いている。下の型の文字にかからない高さにする
+    const top = theme.columnNumberHeight + 3;
+    const align = isRightAligned(this.table.columns[col]!.type) ? "right" : "left";
+    return { left: box.left + x * z, top: box.top + top * z, width: w * z, height: 22 * z, zoom: z, align };
+  }
+
+  /** 列が見えるように横にスクロールする */
+  revealColumn(col: number): void {
+    this.scrollTo(this.revealX(col), this.scrollY);
+  }
+
   commitEdit(): Promise<boolean> {
     return this.editor.commit("none");
   }
@@ -426,14 +452,19 @@ export class GridView {
     const top = cell.row * rowH;
     if (top < y) y = top;
     else if (top + rowH > y + this.bodyHeight()) y = top + rowH - this.bodyHeight();
+    this.scrollTo(this.revealX(cell.col), y);
+  }
+
+  /** 列 col が見える横のスクロール位置 */
+  private revealX(col: number): number {
     let x = this.scrollX;
-    if (cell.col >= this.frozen) {
-      const start = this.offsets[cell.col]! - this.frozenWidth;
-      const end = start + this.widths[cell.col]!;
+    if (col >= this.frozen && col < this.widths.length) {
+      const start = this.offsets[col]! - this.frozenWidth;
+      const end = start + this.widths[col]!;
       if (start < x) x = start;
       else if (end > x + this.scrollViewWidth()) x = Math.min(start, end - this.scrollViewWidth());
     }
-    this.scrollTo(x, y);
+    return x;
   }
 
   /** 選択を動かす。toData なら、値の入る範囲（空の行・列の手前）までで止める（Ctrl+矢印など） */
@@ -1153,6 +1184,7 @@ export class GridView {
     const { x, y } = this.localPoint(event);
     const hit = this.hitTest(x, y);
     if (hit.kind === "cell" && !this.onCheckbox(hit, x)) void this.editor.begin();
+    else if (hit.kind === "header" && this.table && hit.col < this.table.columns.length) this.actions.headerDoubleClicked?.(hit.col);
   };
 
   /** 入力していないときのキー操作。処理したら true */

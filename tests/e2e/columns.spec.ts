@@ -34,6 +34,85 @@ test("見出しを押すと列の設定が開き、列名を変えられる", as
   await expect(panel).toBeHidden();
 });
 
+test("列の見出しをダブルクリックすると、その場で列名を変えられる。Esc でやめ、同じ名前なら理由を出す", async ({ page }) => {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const headerAt = (col: number) => ({ x: box.x + 48 + W.slice(0, col).reduce((a, b) => a + b, 0) + W[col]! / 2, y: box.y + 36 });
+  const input = page.getByRole("textbox", { name: "列名の変更" });
+  const panelName = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "列名" });
+
+  // ダブルクリックで、今の名前を選んだ入力欄が見出しの上に出る
+  await page.mouse.dblclick(headerAt(1).x, headerAt(1).y);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("支店");
+  const inputBox = (await input.boundingBox())!;
+  expect(inputBox.x).toBeGreaterThanOrEqual(box.x + 48 + 120 - 1);
+  expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(box.x + 48 + 120 + 160 + 1);
+  expect(inputBox.y).toBeGreaterThan(box.y + 20);
+  expect(inputBox.y + inputBox.height).toBeLessThan(box.y + 64);
+  await page.keyboard.type("拠点");
+  await page.keyboard.press("Enter");
+  await expect(input).toBeHidden();
+  await expect(panelName).toHaveValue("拠点");
+  await expect((await ribbonButton(page, "元に戻す"))).toHaveAttribute("title", /列の設定の変更/);
+
+  // Esc でやめると、名前は変わらない
+  await page.mouse.dblclick(headerAt(1).x, headerAt(1).y);
+  await page.keyboard.type("店舗");
+  await page.keyboard.press("Escape");
+  await expect(input).toBeHidden();
+  await expect(panelName).toHaveValue("拠点");
+
+  // ほかの列と同じ名前なら、理由を出して元の名前のまま
+  await page.mouse.dblclick(headerAt(1).x, headerAt(1).y);
+  await page.keyboard.type("日付");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("同じ名前の列がすでにあります：「日付」");
+  await expect(panelName).toHaveValue("拠点");
+});
+
+test("エラーは下の欄に出し、表をずらさない。「×」で閉じる", async ({ page }) => {
+  const gridBox = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const before = await gridBox();
+  const box = before;
+  await page.mouse.dblclick(box.x + 48 + 120 + 80, box.y + 36);
+  await page.keyboard.type("日付");
+  await page.keyboard.press("Enter");
+  const error = page.getByRole("contentinfo").getByRole("alert");
+  await expect(error).toHaveText("同じ名前の列がすでにあります：「日付」");
+  await expect(error.locator(".statusbar-error-text")).toHaveAttribute("title", "同じ名前の列がすでにあります：「日付」");
+  // 表の上下の位置と高さは変わらない（幅は、見出しを押して開いた列の設定のパネルの分だけ変わる）
+  const after = await gridBox();
+  expect({ y: after.y, height: after.height }).toEqual({ y: before.y, height: before.height });
+  await error.getByRole("button", { name: "エラーを閉じる" }).click();
+  await expect(error).toBeHidden();
+});
+
+test("右クリックの「列名を変更」と、「操作を探す」からも列名を変えられる", async ({ page }) => {
+  const input = page.getByRole("textbox", { name: "列名の変更" });
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await page.mouse.click(box.x + 48 + 120 + 160 + 80, box.y + 36, { button: "right" });
+  await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "列名を変更" }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("商品");
+  await page.keyboard.type("品名");
+  await page.keyboard.press("Enter");
+  await expect(input).toBeHidden();
+  await clickHeader(page, 2);
+  await expect(page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "列名" })).toHaveValue("品名");
+
+  // 選んでいるセルの列の名前を、操作を探すから変える
+  await clickCell(page, 0, 3, W);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("列名を変更");
+  await page.keyboard.press("Enter");
+  await expect(input).toBeFocused();
+  await page.keyboard.type("売上金額");
+  await page.keyboard.press("Enter");
+  await expect(input).toBeHidden();
+  await clickHeader(page, 3);
+  await expect(page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "列名" })).toHaveValue("売上金額");
+});
+
 test("型を変えると、空値になる行の数を確かめてから変える", async ({ page }) => {
   await clickHeader(page, 2);
   const panel = page.getByRole("complementary", { name: "列の設定" });

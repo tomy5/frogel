@@ -4,7 +4,11 @@
 
 export class ZipError extends Error {}
 
-export type ZipEntryInput = { name: string; data: Uint8Array };
+/**
+ * ZIP に入れる項目。data は中身そのもの。chunks は中身を少しずつ作る関数で、作るそばから圧縮する
+ * （xlsx のシートのように大きな中身を、1つのバイト列にまとめずに入れるため）
+ */
+export type ZipEntryInput = { name: string; data: Uint8Array } | { name: string; chunks: () => AsyncIterable<Uint8Array> };
 
 const LOCAL_SIGNATURE = 0x04034b50;
 const CENTRAL_SIGNATURE = 0x02014b50;
@@ -34,9 +38,10 @@ const CRC_TABLES = (() => {
   return tables;
 })();
 
-export function crc32(data: Uint8Array): number {
+/** CRC-32。previous に前の部分の CRC を渡すと、続きとして計算する */
+export function crc32(data: Uint8Array, previous = 0): number {
   const t = CRC_TABLES;
-  let crc = 0xffffffff;
+  let crc = (previous ^ 0xffffffff) >>> 0;
   let i = 0;
   const end4 = data.length & ~3;
   for (; i < end4; i += 4) {
@@ -50,6 +55,39 @@ export function crc32(data: Uint8Array): number {
 
 async function pipe(data: Blob, transform: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   return new Uint8Array(await new Response(data.stream().pipeThrough(transform)).arrayBuffer());
+}
+
+/** 少しずつ作る中身を、作るそばから deflate で圧縮する。圧縮したものと、元の CRC・大きさを返す */
+async function deflateChunks(chunks: AsyncIterable<Uint8Array>): Promise<{ body: Uint8Array[]; crc: number; size: number }> {
+  const stream = new CompressionStream("deflate-raw");
+  const body: Uint8Array[] = [];
+  const reader = stream.readable.getReader();
+  const reading = (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      body.push(value);
+    }
+  })();
+  const writer = stream.writable.getWriter();
+  let crc = 0;
+  let size = 0;
+  try {
+    for await (const chunk of chunks) {
+      crc = crc32(chunk, crc);
+      size += chunk.length;
+      // 圧縮が終わるのを待たずに次を作る（待つのは、圧縮の待ち行列が空くまで）。失敗は close で受け取る
+      await writer.ready;
+      writer.write(chunk as Uint8Array<ArrayBuffer>).catch(() => {});
+    }
+    await writer.close();
+  } catch (e) {
+    await writer.abort(e).catch(() => {});
+    await reading.catch(() => {});
+    throw e;
+  }
+  await reading;
+  return { body, crc, size };
 }
 
 /** MS-DOS 形式の日時（ZIP の項目に書く更新日時） */
@@ -70,7 +108,8 @@ export async function writeZip(
   options: { now?: Date; onProgress?: ZipProgress } = {},
 ): Promise<Blob> {
   const now = options.now ?? new Date();
-  const total = entries.reduce((n, e) => n + e.data.length, 0);
+  // 少しずつ作る項目は大きさが先に分からないので、進み具合には数えない
+  const total = entries.reduce((n, e) => n + ("data" in e ? e.data.length : 0), 0);
   let done = 0;
   const encoder = new TextEncoder();
   const { time, day } = dosDateTime(now);
@@ -80,12 +119,23 @@ export async function writeZip(
 
   for (const entry of entries) {
     const name = encoder.encode(entry.name);
-    const crc = crc32(entry.data);
-    const deflated = entry.data.length > 0 ? await pipe(new Blob([entry.data as Uint8Array<ArrayBuffer>]), new CompressionStream("deflate-raw")) : null;
-    const useDeflate = deflated !== null && deflated.length < entry.data.length;
-    const body = useDeflate ? deflated : entry.data;
-    const method = useDeflate ? METHOD_DEFLATE : METHOD_STORE;
-    if (entry.data.length > MAX_UINT32 || offset + 30 + name.length + body.length > MAX_UINT32) {
+    let crc: number;
+    let size: number;
+    let body: Uint8Array[];
+    let method: number;
+    if ("data" in entry) {
+      crc = crc32(entry.data);
+      size = entry.data.length;
+      const deflated = size > 0 ? await pipe(new Blob([entry.data as Uint8Array<ArrayBuffer>]), new CompressionStream("deflate-raw")) : null;
+      const useDeflate = deflated !== null && deflated.length < size;
+      body = [useDeflate ? deflated : entry.data];
+      method = useDeflate ? METHOD_DEFLATE : METHOD_STORE;
+    } else {
+      ({ body, crc, size } = await deflateChunks(entry.chunks()));
+      method = METHOD_DEFLATE;
+    }
+    const bodyLength = body.reduce((n, b) => n + b.length, 0);
+    if (size > MAX_UINT32 || offset + 30 + name.length + bodyLength > MAX_UINT32) {
       throw new ZipError("ファイルが大きすぎて保存できません（4GB まで）。テーブルを分けて保存してください");
     }
 
@@ -97,11 +147,11 @@ export async function writeZip(
     local.setUint16(10, time, true);
     local.setUint16(12, day, true);
     local.setUint32(14, crc, true);
-    local.setUint32(18, body.length, true);
-    local.setUint32(22, entry.data.length, true);
+    local.setUint32(18, bodyLength, true);
+    local.setUint32(22, size, true);
     local.setUint16(26, name.length, true);
     local.setUint16(28, 0, true);
-    parts.push(local.buffer, name as Uint8Array<ArrayBuffer>, body as Uint8Array<ArrayBuffer>);
+    parts.push(local.buffer, name as Uint8Array<ArrayBuffer>, ...(body as Uint8Array<ArrayBuffer>[]));
 
     const header = new Uint8Array(46 + name.length);
     const c = new DataView(header.buffer);
@@ -113,15 +163,17 @@ export async function writeZip(
     c.setUint16(12, time, true);
     c.setUint16(14, day, true);
     c.setUint32(16, crc, true);
-    c.setUint32(20, body.length, true);
-    c.setUint32(24, entry.data.length, true);
+    c.setUint32(20, bodyLength, true);
+    c.setUint32(24, size, true);
     c.setUint16(28, name.length, true);
     c.setUint32(42, offset, true);
     header.set(name, 46);
     central.push(header);
-    offset += 30 + name.length + body.length;
-    done += entry.data.length;
-    options.onProgress?.(done, total);
+    offset += 30 + name.length + bodyLength;
+    if ("data" in entry) {
+      done += size;
+      options.onProgress?.(done, total);
+    }
   }
 
   if (entries.length > 0xffff) throw new ZipError("ファイルに入れる項目が多すぎます。列やテーブルを減らしてください");

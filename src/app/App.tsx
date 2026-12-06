@@ -28,7 +28,7 @@ import {
   ZoomOutIcon,
   ZoomResetIcon,
 } from "./icons";
-import type { BookInfo, CellRange, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -84,6 +84,15 @@ function download(file: Blob, fileName: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Excel 形式に書き出すとき、Excel の決まりに合わせて変えた名前の知らせ（なければ空文字） */
+function renamedNotice(renamed: readonly RenamedName[]): string {
+  if (renamed.length === 0) return "";
+  const KIND = { sheet: "シート名", table: "テーブル名" } as const;
+  const shown = renamed.slice(0, 3).map((r) => `${KIND[r.kind]}「${r.from}」→「${r.to}」`);
+  const more = renamed.length > 3 ? `ほか${renamed.length - 3}件` : "";
+  return `。Excel で使えない名前は、Excel の中だけ変えています：${shown.join("、")}${more}`;
 }
 
 function message(e: unknown): string {
@@ -152,6 +161,10 @@ export function App() {
   const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
   /** 左の一覧で名前を変えているテーブル */
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  /** 見出しの上で名前を変えている列 */
+  const [renamingColumn, setRenamingColumn] = useState<string | null>(null);
+  /** 列名の変更を始める（グリッドの操作から呼ぶので、いつも最新の関数を指す） */
+  const startColumnRename = useRef<(col: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
@@ -517,25 +530,35 @@ export function App() {
         return;
       }
       const tableId = activeId;
-      const table = format !== "sheetless";
+      const table = format === "csv" || format === "tsv";
       if (table && !tableId) {
         setError(`${format.toUpperCase()} にするテーブルがありません。左の一覧でテーブルを選んでください`);
         return;
       }
-      const label = table ? `${format.toUpperCase()} を作っています…` : "ファイルを作っています（圧縮しています）…";
+      const label = table
+        ? `${format.toUpperCase()} を作っています…`
+        : format === "xlsx"
+          ? "Excel 形式のファイルを作っています…"
+          : "ファイルを作っています（圧縮しています）…";
       setBusy({ label, loaded: 0, total: 0 });
       try {
         const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
-        const r =
-          table && tableId
-            ? await engine.request({ type: "exportCsv", tableId, delimiter: format === "tsv" ? "\t" : "," }, onProgress)
-            : await engine.request({ type: "saveFile" }, onProgress);
+        let renamed: RenamedName[] = [];
+        let r;
+        if (table && tableId) {
+          r = await engine.request({ type: "exportCsv", tableId, delimiter: format === "tsv" ? "\t" : "," }, onProgress);
+        } else if (format === "xlsx") {
+          r = await engine.request({ type: "exportXlsx" }, onProgress);
+          if (r.ok) renamed = r.renamed;
+        } else {
+          r = await engine.request({ type: "saveFile" }, onProgress);
+        }
         if (!r.ok) {
           setError(r.message);
           return;
         }
         download(r.file, r.fileName);
-        setNotice(`「${r.fileName}」をダウンロードしました`);
+        setNotice(`「${r.fileName}」をダウンロードしました${renamedNotice(renamed)}`);
       } catch (e) {
         fail(e);
       } finally {
@@ -720,6 +743,7 @@ export function App() {
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
       headerClicked: () => setPanelOpen(true),
+      headerDoubleClicked: (col) => startColumnRename.current(col),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
     };
@@ -849,6 +873,7 @@ export function App() {
         return [
           ...clipboard,
           ...columnItems,
+          { kind: "item", label: "列名を変更", disabled: activeCol >= (activeTable?.columns.length ?? 0), onSelect: () => startColumnRename.current(activeCol) },
           { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
           { kind: "separator" },
           deleteColumnItem,
@@ -894,6 +919,25 @@ export function App() {
           confirm: setConfirm,
         }
       : null;
+
+  startColumnRename.current = (col: number) => {
+    const meta = activeTable?.columns[col];
+    if (!meta || busy !== null) return;
+    grid.current?.revealColumn(col);
+    setRenamingColumn(meta.id);
+  };
+
+  /** 見出しの上の入力欄で決めた列名にする。name が null ならやめる。backToGrid なら表へフォーカスを戻す（Enter・Esc のとき） */
+  const finishColumnRename = async (columnId: string, name: string | null, backToGrid: boolean) => {
+    setRenamingColumn(null);
+    if (backToGrid) grid.current?.focus();
+    const meta = activeTable?.columns.find((c) => c.id === columnId);
+    if (!panelOps || !meta || name === null) return;
+    const next = name.trim();
+    if (next === "" || next === meta.name) return;
+    const problem = await panelOps.update(columnId, { name: next });
+    if (problem) setError(problem);
+  };
 
   /** 変えられなければ false（入力欄を元の名前に戻す） */
   const renameTable = async (tableId: string, name: string): Promise<boolean> => {
@@ -1036,6 +1080,7 @@ export function App() {
       },
     },
     { id: "downloadSheetless", group: "ブック", label: "ダウンロード：Sheetless 形式（.sheetless）", keywords: "ファイルに保存 書き出し", disabledReason: noBook, run: () => void saveToFile("sheetless") },
+    { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook, run: () => void saveToFile("xlsx") },
     { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable, run: () => void saveToFile("csv") },
     { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable, run: () => void saveToFile("tsv") },
     {
@@ -1080,6 +1125,14 @@ export function App() {
       shortcut: "deleteColumns",
       disabledReason: noTable ?? (selectedCols === 0 ? "削除する列を選んでください（右端の空の列は消せません）" : null),
       run: () => deleteColumns(selectedColumnIds()),
+    },
+    {
+      id: "renameColumn",
+      group: "列",
+      label: "列名を変更",
+      keywords: "列の名前 名前を変更 見出し",
+      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "名前を変える列を選んでください（右端の空の列には名前がありません）" : null),
+      run: () => startColumnRename.current(activeCol),
     },
     {
       id: "columnSettings",
@@ -1353,15 +1406,6 @@ export function App() {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          {error && (
-            <div className="error-banner" role="alert">
-              <span>{error}</span>
-              <button type="button" className="btn" onClick={() => setError(null)}>
-                <CloseIcon />
-                閉じる
-              </button>
-            </div>
-          )}
           <div className="table-body">
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
@@ -1402,6 +1446,17 @@ export function App() {
         {activeTable && selectedCells > 1 && range && (
           <span data-testid="selection-size">
             選択：{nf.format(range.rowEnd - range.rowStart)}行 × {nf.format(range.colEnd - range.colStart)}列
+          </span>
+        )}
+        {/* エラーは知らせと同じ並びに出す（表の上に帯を出すと、表が下へずれるため）。閉じるまで残す */}
+        {error && (
+          <span className="statusbar-error" role="alert" data-testid="error">
+            <span className="statusbar-error-text" title={error}>
+              {error}
+            </span>
+            <button type="button" className="statusbar-error-close" aria-label="エラーを閉じる" title="エラーを閉じる" onClick={() => setError(null)}>
+              <CloseIcon size={12} />
+            </button>
           </span>
         )}
         {notice && (
@@ -1465,6 +1520,17 @@ export function App() {
           initialName={book.name}
           onSave={saveWithName}
           onCancel={cancelSaveAs}
+        />
+      )}
+      {renamingColumn && activeTable?.columns.some((c) => c.id === renamingColumn) && (
+        <ColumnNameEditor
+          key={renamingColumn}
+          name={activeTable.columns.find((c) => c.id === renamingColumn)!.name}
+          locate={() => {
+            const col = activeTable.columns.findIndex((c) => c.id === renamingColumn);
+            return col < 0 ? null : (grid.current?.columnNameRect(col) ?? null);
+          }}
+          onDone={(name, backToGrid) => void finishColumnRename(renamingColumn, name, backToGrid)}
         />
       )}
       {menu && activeTable && (
@@ -1681,6 +1747,80 @@ function BookNameEditor({
         </span>
       )}
     </span>
+  );
+}
+
+type NameRect = { left: number; top: number; width: number; height: number; zoom: number; align: "left" | "right" };
+
+/**
+ * 列の見出しの上に重ねて出す、列名の入力欄。Enter で決め、Esc でやめる。ほかを押すと（フォーカスが外れると）決める。
+ * 表をスクロールしても列名の上にあるよう、描くたびに位置を取り直す。列が見えなくなったら決めて閉じる
+ */
+function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () => NameRect | null; onDone: (name: string | null, backToGrid: boolean) => void }) {
+  const [value, setValue] = useState(name);
+  const [rect, setRect] = useState<NameRect | null>(() => locate());
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const finish = (result: string | null, backToGrid: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(result, backToGrid);
+  };
+  const locateRef = useRef(locate);
+  locateRef.current = locate;
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    // メニューやパレットを閉じたあとに表へフォーカスが戻るので、そのあとで入力欄へ移す
+    input.current?.focus();
+    input.current?.select();
+    let frame = 0;
+    const follow = () => {
+      const next = locateRef.current();
+      if (!next) {
+        finishRef.current(valueRef.current, false);
+        return;
+      }
+      setRect((prev) =>
+        prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.zoom === next.zoom ? prev : next,
+      );
+      frame = requestAnimationFrame(follow);
+    };
+    frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  if (!rect) return null;
+  return (
+    <input
+      ref={input}
+      className="column-name-input"
+      aria-label="列名の変更"
+      value={value}
+      style={{
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        fontSize: 13 * rect.zoom,
+        paddingInline: 9 * rect.zoom,
+        textAlign: rect.align,
+      }}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => finish(value, false)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(value, true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(null, true);
+        }
+      }}
+    />
   );
 }
 

@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import { defaultContext } from "../types/values";
+import { Workbook } from "../workbook";
+import { XlsxError, columnLetters, excelSerial, numberFormatCode, sheetNameFor, tableNameFor, writeXlsx, xmlAttr, xmlText } from "./xlsx";
+import { ZipReader } from "./zip";
+import type { TextColumn } from "../store/column";
+import { DEFAULT_FORMAT, type ColumnMeta } from "../../shared/schema";
+
+/** 入力と同じ道で値を入れた表を作る。1行目は列名 */
+function addTable(wb: Workbook, name: string, rows: string[][]): string {
+  const tableId = wb.createTable();
+  wb.renameTable(tableId, name);
+  wb.pasteCells(tableId, 0, 0, rows.slice(1));
+  rows[0]!.forEach((col, c) => wb.updateColumn(tableId, wb.table(tableId).columns[c]!.meta.id, { name: col }));
+  return tableId;
+}
+
+async function unzip(blob: Blob): Promise<(name: string) => Promise<string>> {
+  const reader = await ZipReader.open(blob);
+  return async (name) => new TextDecoder().decode(await reader.read(name));
+}
+
+const meta = (m: Partial<ColumnMeta> & Pick<ColumnMeta, "type">): ColumnMeta => ({
+  id: "c1",
+  name: "列",
+  format: { ...DEFAULT_FORMAT },
+  options: [],
+  width: 120,
+  ...m,
+});
+
+describe("Excel の名前", () => {
+  it("テーブル名：使えない文字は _ に、先頭が文字でなければ _ を付ける。セル番地に見える名前も _ を付ける", () => {
+    const used = new Set<string>();
+    expect(tableNameFor("売上", used)).toBe("売上");
+    expect(tableNameFor("sales-small", used)).toBe("sales_small");
+    expect(tableNameFor("12月の売上", used)).toBe("_12月の売上");
+    expect(tableNameFor("顧客 一覧（2026）", used)).toBe("顧客_一覧_2026_");
+    expect(tableNameFor("A1", used)).toBe("_A1");
+    expect(tableNameFor("R1C1", used)).toBe("_R1C1");
+    expect(tableNameFor("c", used)).toBe("_c");
+    expect(tableNameFor("Table.v2", used)).toBe("Table.v2");
+    // 大文字・小文字を区別せずに重なりを避ける
+    expect(tableNameFor("SALES_SMALL", used)).toBe("SALES_SMALL_2");
+  });
+
+  it("シート名：31文字まで、: \\ / ? * [ ] は使えない、重なれば番号を付ける", () => {
+    const used = new Set<string>();
+    expect(sheetNameFor("sales-small", used)).toBe("sales-small");
+    expect(sheetNameFor("12月の売上", used)).toBe("12月の売上");
+    expect(sheetNameFor("a/b:c[1]", used)).toBe("a_b_c_1_");
+    expect(sheetNameFor("'引用'", used)).toBe("_引用_");
+    expect(sheetNameFor("history", used)).toBe("history_");
+    expect(sheetNameFor("あ".repeat(40), used)).toBe("あ".repeat(31));
+    expect(sheetNameFor("あ".repeat(35), used)).toBe(`${"あ".repeat(29)}_2`);
+    expect(sheetNameFor("SALES-SMALL", used)).toBe("SALES-SMALL_2");
+  });
+
+  it("列の記号", () => {
+    expect([0, 25, 26, 27, 701, 702, 16383].map(columnLetters)).toEqual(["A", "Z", "AA", "AB", "ZZ", "AAA", "XFD"]);
+  });
+});
+
+describe("XML の文字", () => {
+  it("& < > と制御文字を書ける形にし、元からある _xHHHH_ はそのまま読まれるようにする", () => {
+    expect(xmlText("a&b<c>d")).toBe("a&amp;b&lt;c&gt;d");
+    expect(xmlText("1行目\n2行目")).toBe("1行目\n2行目");
+    expect(xmlText("ベル\u0007")).toBe("ベル_x0007_");
+    expect(xmlText("_x0041_")).toBe("_x005F_x0041_");
+    expect(xmlAttr('"引用"\n')).toBe("&quot;引用&quot;_x000A_");
+  });
+});
+
+describe("表示形式とシリアル値", () => {
+  it("型と書式から Excel の表示形式を作る", () => {
+    expect(numberFormatCode(meta({ type: "number" }), 2)).toBe("#,##0.00");
+    expect(numberFormatCode(meta({ type: "number", format: { ...DEFAULT_FORMAT, decimals: 0, thousands: false } }), 3)).toBe("0");
+    expect(numberFormatCode(meta({ type: "currency" }), undefined)).toBe('"¥"#,##0;-"¥"#,##0');
+    expect(numberFormatCode(meta({ type: "currency", format: { ...DEFAULT_FORMAT, currency: "USD" } }), undefined)).toBe('"$"#,##0.00;-"$"#,##0.00');
+    expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yyyy年M月d日" } }), undefined)).toBe('yyyy"年"m"月"d"日"');
+    expect(numberFormatCode(meta({ type: "datetime" }), undefined)).toBe("yyyy/mm/dd hh:mm");
+    expect(numberFormatCode(meta({ type: "text" }), undefined)).toBeNull();
+  });
+
+  it("1970-01-01 からの日数を Excel のシリアル値にする（1900 年の閏年の扱いも Excel に合わせる）", () => {
+    expect(excelSerial(0)).toBe(25569); // 1970-01-01
+    expect(excelSerial(20_427)).toBe(45996); // 2025-12-05（Excel で 45996）
+    expect(excelSerial(-25_508)).toBe(61); // 1900-03-01
+    expect(excelSerial(-25_509)).toBe(59); // 1900-02-28
+    expect(excelSerial(-25_567)).toBe(1); // 1900-01-01
+    expect(excelSerial(-25_568)).toBeNull(); // 1899-12-31
+  });
+});
+
+describe("Excel 形式の書き出し", () => {
+  it("テーブルごとにシートを作り、Excel のテーブル・表示形式・固定・入力規則を付ける", async () => {
+    const wb = new Workbook(defaultContext);
+    const salesId = addTable(wb, "sales-small", [
+      ["店舗", "数量", "日付", "済み", "金額", "受付"],
+      ["東京", "1,200", "2026/12/1", "TRUE", "¥1,500", "2026/12/5 9:05"],
+      ["大阪", "", "2026/12/02", "FALSE", "-¥600", ""],
+      ["東京", "3.5", "", "", "", "2026/12/6 18:30:15"],
+    ]);
+    const sales = wb.table(salesId);
+    wb.changeType(salesId, sales.columns[0]!.meta.id, "choice");
+    wb.setFrozen(salesId, 1);
+    addTable(wb, "12月の売上", [["メモ"], ["a & b"]]);
+    wb.tables.splice(0, wb.tables.length - 2); // 最初からある空の表は外す
+
+    const { file, renamed } = await writeXlsx(wb.tables);
+    expect(file.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(renamed).toEqual([
+      { kind: "table", from: "sales-small", to: "sales_small" },
+      { kind: "table", from: "12月の売上", to: "_12月の売上" },
+    ]);
+    const read = await unzip(file);
+
+    const workbook = await read("xl/workbook.xml");
+    expect(workbook).toContain('<sheet name="sales-small" sheetId="1" r:id="rId1"/><sheet name="12月の売上" sheetId="2" r:id="rId2"/>');
+
+    const table = await read("xl/tables/table1.xml");
+    expect(table).toContain('name="sales_small" displayName="sales_small" ref="A1:F4"');
+    expect(table).toContain('<tableColumn id="1" name="店舗"/><tableColumn id="2" name="数量"/>');
+    expect(table).toContain("TableStyleMedium2");
+
+    const sheet = await read("xl/worksheets/sheet1.xml");
+    const strings = await read("xl/sharedStrings.xml");
+    const sst = [...strings.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]);
+    // 見出しは文字、値は型のまま
+    expect(sst.slice(0, 6)).toEqual(["店舗", "数量", "日付", "済み", "金額", "受付"]);
+    const tokyo = sst.indexOf("東京");
+    const osaka = sst.indexOf("大阪");
+    // 2行目：数は数、日付・日時はシリアル値（2026-12-01、2026-12-05 09:05）、真偽値は TRUE / FALSE。
+    // セルの番地は、すぐ右のセルなら省く
+    expect(sheet).toContain(
+      `<row r="2"><c t="s"><v>${tokyo}</v></c><c s="1"><v>1200</v></c><c s="2"><v>46357</v></c><c t="b"><v>1</v></c><c s="3"><v>1500</v></c><c s="4"><v>46361.37847222222</v></c></row>`,
+    );
+    // 空値のセルは書かず、そのあとのセルには番地を書く
+    expect(sheet).toContain(`<row r="3"><c t="s"><v>${osaka}</v></c><c r="C3" s="2"><v>46358</v></c><c t="b"><v>0</v></c><c s="3"><v>-600</v></c></row>`);
+    // 見出しの行と、固定した1列を固定する
+    expect(sheet).toContain('<pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/>');
+    // 選択肢の列には入力規則を付ける
+    expect(sheet).toContain('sqref="A2:A4"><formula1>"東京,大阪"</formula1>');
+    expect(sheet).toContain('<tableParts count="1"><tablePart r:id="rId1"/></tableParts>');
+
+    const styles = await read("xl/styles.xml");
+    expect(styles).toContain('formatCode="#,##0.0"'); // 数量（小数の桁数は自動：いちばん長い 1 桁）
+    expect(styles).toContain('formatCode="&quot;¥&quot;#,##0;-&quot;¥&quot;#,##0"');
+    expect(styles).toContain('formatCode="yyyy/mm/dd"');
+
+    expect(await read("xl/worksheets/sheet2.xml")).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
+    expect(strings).toContain("<t>a &amp; b</t>");
+    expect(await read("[Content_Types].xml")).toContain('PartName="/xl/tables/table2.xml"');
+  });
+
+  it("ほかの行と同じ値の少ないテキストの列は、共有の文字にせずセルに直接書く", async () => {
+    const wb = new Workbook(defaultContext);
+    const rows = Array.from({ length: 10_000 }, (_, i) => [`値${i}`]);
+    rows[1] = [" 前後に空白 "];
+    rows[2] = ["1行目\n2行目"];
+    rows[3] = ["a & <b>"];
+    const id = addTable(wb, "メモ", [["本文"], ...rows]);
+    const t = wb.table(id);
+    expect((t.columns[0]!.data as TextColumn).encoding).toBe("plain");
+    wb.tables.splice(0, wb.tables.length - 1);
+    const read = await unzip((await writeXlsx(wb.tables)).file);
+    const sheet = await read("xl/worksheets/sheet1.xml");
+    expect(sheet).toContain('<row r="2"><c t="inlineStr"><is><t>値0</t></is></c></row>');
+    expect(sheet).toContain('<row r="3"><c t="inlineStr"><is><t xml:space="preserve"> 前後に空白 </t></is></c></row>');
+    expect(sheet).toContain('<row r="4"><c t="inlineStr"><is><t xml:space="preserve">1行目\n2行目</t></is></c></row>');
+    expect(sheet).toContain("<t>a &amp; &lt;b&gt;</t>");
+    // 共有の文字は見出しだけ
+    expect(await read("xl/sharedStrings.xml")).toContain('count="1" uniqueCount="1"');
+  });
+
+  it("行のない表も、見出しと空の1行のテーブルにする", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "空", [["名前"], ["x"]]);
+    wb.deleteRows(id, 0, 1);
+    wb.tables.splice(0, wb.tables.length - 1);
+    const read = await unzip((await writeXlsx(wb.tables)).file);
+    expect(await read("xl/tables/table1.xml")).toContain('ref="A1:A2"');
+  });
+
+  it("入力規則に直接書けない選択肢は、隠したシートの一覧を指す", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "顧客", [["区分"], ["A,B"], ["C"]]);
+    wb.changeType(id, wb.table(id).columns[0]!.meta.id, "choice");
+    wb.tables.splice(0, wb.tables.length - 1);
+    const read = await unzip((await writeXlsx(wb.tables)).file);
+    expect(await read("xl/workbook.xml")).toContain('<sheet name="選択肢の一覧" sheetId="2" state="hidden" r:id="rId2"/>');
+    expect(await read("xl/worksheets/sheet1.xml")).toContain("<formula1>'選択肢の一覧'!$A$1:$A$2</formula1>");
+    expect(await read("xl/worksheets/sheet2.xml")).toContain('<c r="A1" t="s">');
+  });
+
+  it("列名が大文字・小文字だけ違うときは、Excel の見出しを変えて重ならないようにする", async () => {
+    const wb = new Workbook(defaultContext);
+    addTable(wb, "t", [["id", "ID"], ["1", "2"]]);
+    wb.tables.splice(0, wb.tables.length - 1);
+    const read = await unzip((await writeXlsx(wb.tables)).file);
+    expect(await read("xl/tables/table1.xml")).toContain('<tableColumn id="1" name="id"/><tableColumn id="2" name="ID_2"/>');
+  });
+
+  it("Excel に入らない値は、理由と代わりの方法を示して止める", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "長文", [["本文"], ["短い"]]);
+    wb.setCell(id, 1, wb.table(id).columns[0]!.meta.id, "あ".repeat(32_768));
+    wb.tables.splice(0, wb.tables.length - 1);
+    const error = await writeXlsx(wb.tables).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(XlsxError);
+    expect((error as Error).message).toBe(
+      "テーブル「長文」の列「本文」の2行目の値が 32,767 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式でダウンロードしてください",
+    );
+  });
+
+  it("書き出した行の数を、進み具合として知らせる", async () => {
+    const wb = new Workbook(defaultContext);
+    addTable(wb, "t", [["n"], ["1"], ["2"]]);
+    wb.tables.splice(0, wb.tables.length - 1);
+    const seen: [number, number][] = [];
+    await writeXlsx(wb.tables, { onProgress: (d, t) => seen.push([d, t]) });
+    expect(seen.at(-1)).toEqual([2, 2]);
+  });
+});

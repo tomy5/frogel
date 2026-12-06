@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { ZipReader } from "../../src/engine/file/zip";
 import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook, activeTable, downloadAs, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
@@ -77,7 +78,7 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await button.focus();
   await expect(menu).toBeVisible();
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Sheetless 形式（\.sheetless）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Sheetless 形式（\.sheetless）/, /^Excel 形式（\.xlsx）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
 
   // ↓ でメニューへ。Esc でボタンへ戻り、メニューは閉じる
   await page.keyboard.press("ArrowDown");
@@ -86,7 +87,8 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await expect(menu).toBeHidden();
   await expect(button).toBeFocused();
 
-  // ↓↓↓ で TSV、Enter でダウンロード
+  // ↓↓↓↓ で TSV、Enter でダウンロード
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -113,6 +115,23 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+});
+
+test("Excel 形式でダウンロードすると、テーブルごとのシートに Excel のテーブルを作る。使えない名前は変えて知らせる", async ({ page }) => {
+  await importCsv(page, SMALL_CSV);
+  const download = await downloadAs(page, "Excel");
+  expect(download.suggestedFilename()).toBe("sales-small.xlsx");
+  await expect(page.getByTestId("notice")).toHaveText(
+    "「sales-small.xlsx」をダウンロードしました。Excel で使えない名前は、Excel の中だけ変えています：テーブル名「sales-small」→「sales_small」",
+  );
+  const zip = await ZipReader.open(new Blob([readFileSync(await download.path())]));
+  const read = async (name: string) => new TextDecoder().decode(await zip.read(name));
+  expect(await read("xl/workbook.xml")).toContain('<sheet name="sales-small" sheetId="1" r:id="rId1"/>');
+  const table = await read("xl/tables/table1.xml");
+  expect(table).toContain('displayName="sales_small" ref="A1:D6"');
+  expect(await read("xl/worksheets/sheet1.xml")).toMatch(/<row r="2">(?:(?!<\/row>).)*<c s="\d+"><v>9600<\/v><\/c><\/row>/);
+  // 保存したのはファイルだけで、ブラウザの中の保存の状態は変わらない
+  await expect(page.getByTestId("save-status")).toBeEmpty();
 });
 
 test("「開く」から CSV を選ぶと新しいブックとして開く。今のブックの変更は先に聞く", async ({ page }) => {
