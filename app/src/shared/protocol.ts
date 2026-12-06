@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 13;
+export const ENGINE_PROTOCOL_VERSION = 14;
 
 export type TableInfo = {
   id: string;
@@ -126,6 +126,8 @@ export type EngineRequestBody =
   /** row が行数と同じなら新しい行に、columnId が null なら右端の新しい列に入力する */
   | { type: "setCell"; tableId: string; row: number; columnId: string | null; input: string; addChoice?: boolean }
   | { type: "pasteCells"; tableId: string; row: number; col: number; values: string[][] }
+  /** 範囲に今日の日付か今の日時を入れる。値は画面側の時計で作る（date：2026-12-06、datetime：2026-12-06 14:30:05） */
+  | { type: "insertNow"; tableId: string; range: CellRange; kind: "date" | "datetime"; now: { date: string; datetime: string } }
   | { type: "clearCells"; tableId: string; range: CellRange }
   | { type: "copyCells"; tableId: string; range: CellRange }
   | { type: "addRows"; tableId: string; at: number; count: number }
@@ -181,6 +183,7 @@ export type EngineResultMap = {
   createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;
   pasteCells: PasteResult;
+  insertNow: PasteResult;
   clearCells: { workbook: WorkbookInfo };
   copyCells: { text: string };
   addRows: { workbook: WorkbookInfo };

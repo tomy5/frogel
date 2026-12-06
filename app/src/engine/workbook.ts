@@ -371,7 +371,7 @@ export class Workbook {
    * 貼り付け。表の下や右にはみ出した分は行や列を足す。型に合わない値は入力せず数える。
    * 型がまだ決まっていない列は、貼り付ける値から型を決める
    */
-  pasteCells(tableId: string, row: number, col: number, values: string[][]): PasteSummary {
+  pasteCells(tableId: string, row: number, col: number, values: string[][], label = "貼り付け"): PasteSummary {
     const table = this.table(tableId);
     const cells = values.reduce((n, r) => n + r.length, 0);
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
@@ -412,8 +412,38 @@ export class Workbook {
       }
     }
     steps.push(changes);
-    if (changes.size > 0 || steps.length > 1) this.commit({ label: "貼り付け", ...combine(steps) });
+    if (changes.size > 0 || steps.length > 1) this.commit({ label, ...combine(steps) });
     return { applied: changes.size, rejected, firstError, rowsAdded, columnsAdded, typeNotice: typeNotice(decided) };
+  }
+
+  /**
+   * 範囲のセルすべてに、今日の日付（kind = "date"）か今の日時（"datetime"）を入れる。値は画面側の時計で作って渡す
+   * （now.date は 2026-12-06、now.datetime は 2026-12-06 14:30:05）。
+   * 日付の列には日付だけ、日時の列には今日の日付なら 0:00 を入れる。型の決まっていない列は、入れた値で日付か日時の列になる。
+   * ほかの型の列が範囲にあれば、何も入れずに理由を返す（日付を文字や数として入れないように）
+   */
+  insertNow(tableId: string, cellRange: CellRange, kind: "date" | "datetime", now: { date: string; datetime: string }): PasteSummary {
+    const table = this.table(tableId);
+    const { rowStart, rowEnd, colStart, colEnd } = cellRange;
+    if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.rowCount || colStart > table.columns.length) {
+      throw new EditError("入れる場所が表の外です");
+    }
+    const what = kind === "date" ? "日付" : "日時";
+    const line: string[] = [];
+    for (let c = colStart; c < colEnd; c++) {
+      const column = table.columns[c];
+      // 右端の空の列と、型がまだ決まっていない列は、入れた値で型を決める
+      if (!column || (column.meta.autoType && table.isEmpty(column.data))) line.push(kind === "date" ? now.date : now.datetime);
+      else if (column.meta.type === "date") line.push(now.date);
+      else if (column.meta.type === "datetime") line.push(kind === "date" ? now.date : now.datetime);
+      else {
+        throw new EditError(
+          `「${column.meta.name}」は${TYPE_LABELS[column.meta.type]}の列なので、${what}を入れられません。「列の設定」で型を${what}にしてください`,
+        );
+      }
+    }
+    const values = Array.from({ length: rowEnd - rowStart }, () => line);
+    return this.pasteCells(tableId, rowStart, colStart, values, kind === "date" ? "今日の日付の入力" : "今の日時の入力");
   }
 
   private clampRange(table: Table, r: CellRange): CellRange {

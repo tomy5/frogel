@@ -78,6 +78,13 @@ export class CellEditor {
     return this.editing;
   }
 
+  /** 入力中の文字のカーソルの位置に、文字を差し込む（選んでいる文字があれば置き換える） */
+  insertText(text: string): void {
+    const ta = this.textarea;
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   focus(): void {
     if (document.activeElement !== this.textarea) this.textarea.focus({ preventScroll: true });
   }

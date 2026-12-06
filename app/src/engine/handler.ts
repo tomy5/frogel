@@ -361,6 +361,10 @@ export function createEngine(options: EngineOptions = {}) {
         const summary = wb.pasteCells(request.tableId, request.row, request.col, request.values);
         return { ...summary, workbook: wb.info() };
       }
+      case "insertNow": {
+        const summary = wb.insertNow(request.tableId, request.range, request.kind, request.now);
+        return { ...summary, workbook: wb.info() };
+      }
       case "clearCells":
         wb.clearCells(request.tableId, request.range);
         return { workbook: wb.info() };
