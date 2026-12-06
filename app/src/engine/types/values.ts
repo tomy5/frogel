@@ -5,7 +5,7 @@
 //   テキスト：文字列 / 数値・通貨：数 / 日付：1970-01-01 からの日数 /
 //   日時：1970-01-01 00:00 からの秒数（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
 
-import { CURRENCIES, DEFAULT_FORMAT, type ColumnMeta, type ColumnFormat } from "../../shared/schema";
+import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
 import { parseNumber } from "../io/parseNumber";
 
 export type CellRaw = number | string;
@@ -327,27 +327,39 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+/** 年月日と時刻を、表示の形（ISO 8601 の書き方。一部を省く形もある）にする */
+function formatParts(pattern: DatePattern | DatetimePattern, y: number, mo: number, d: number, h = 0, m = 0, s = 0): string {
+  switch (pattern) {
+    case "yyyy":
+      return String(y);
+    case "yy":
+      return pad2(((y % 100) + 100) % 100);
+    case "yyyy-MM":
+      return `${y}-${pad2(mo)}`;
+    case "yy-MM":
+      return `${pad2(((y % 100) + 100) % 100)}-${pad2(mo)}`;
+    case "HH:mm:ss":
+      return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+    case "HH:mm":
+      return `${pad2(h)}:${pad2(m)}`;
+    case "yyyy-MM-dd HH:mm:ss":
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+    case "yyyy-MM-dd HH:mm":
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
+    default:
+      return `${y}-${pad2(mo)}-${pad2(d)}`;
+  }
+}
+
 export function formatDate(days: number, format: ColumnFormat): string {
   const [y, m, d] = ymdFromDays(days);
-  switch (format.datePattern) {
-    case "yyyy/MM/dd":
-      return `${y}/${pad2(m)}/${pad2(d)}`;
-    default:
-      return `${y}-${pad2(m)}-${pad2(d)}`;
-  }
+  return formatParts(format.datePattern, y, m, d);
 }
 
 export function formatDatetime(seconds: number, format: ColumnFormat): string {
   const { days, h, m, s } = partsFromDatetime(seconds);
   const [y, mo, d] = ymdFromDays(days);
-  switch (format.datetimePattern ?? DEFAULT_FORMAT.datetimePattern) {
-    case "yyyy/MM/dd HH:mm:ss":
-      return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
-    case "yyyy/MM/dd HH:mm":
-      return `${y}/${pad2(mo)}/${pad2(d)} ${pad2(h)}:${pad2(m)}`;
-    default:
-      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}`;
-  }
+  return formatParts(format.datetimePattern ?? DEFAULT_DATETIME_PATTERN, y, mo, d, h, m, s);
 }
 
 /** 日時を、読み込み直せる形（2026-12-06 14:30:00）にする。CSV の書き出しで使う */
@@ -392,14 +404,15 @@ export function editText(meta: ColumnMeta, raw: CellRaw): string {
     case "currency":
       return String(raw);
     case "date": {
+      // 表示の形が年だけなどでも、全部の値を ISO の形で出す（確定しても月日が消えないように）
       const [y, m, d] = ymdFromDays(raw as number);
-      return `${y}/${m}/${d}`;
+      return `${y}-${pad2(m)}-${pad2(d)}`;
     }
     case "datetime": {
       // 秒は 0 でなければ出す（入力し直しても値が変わらないように）
       const { days, h, m, s } = partsFromDatetime(raw as number);
       const [y, mo, d] = ymdFromDays(days);
-      return `${y}/${mo}/${d} ${h}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
     }
     default:
       return formatValue(meta, raw);

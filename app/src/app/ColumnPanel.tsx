@@ -5,8 +5,8 @@ import {
   CHOICE_COLORS,
   COLUMN_TYPES,
   CURRENCIES,
-  DATE_PATTERNS,
-  DATETIME_PATTERNS,
+  DATE_PATTERN_GROUPS,
+  DATETIME_PATTERN_GROUPS,
   DEFAULT_FORMAT,
   MAX_CHOICES,
   TYPE_LABELS,
@@ -23,15 +23,24 @@ import type { ConfirmRequest } from "./Modal";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
+/** 形の見本（2026-12-05 09:30:15 を、その形で書いたもの） */
 const DATE_EXAMPLES: Record<DatePattern, string> = {
   "yyyy-MM-dd": "2026-12-05",
-  "yyyy/MM/dd": "2026/12/05",
+  "yyyy-MM": "2026-12",
+  "yy-MM": "26-12",
+  yyyy: "2026",
+  yy: "26",
 };
 
 const DATETIME_EXAMPLES: Record<DatetimePattern, string> = {
   "yyyy-MM-dd HH:mm": "2026-12-05 09:30",
-  "yyyy/MM/dd HH:mm": "2026/12/05 09:30",
-  "yyyy/MM/dd HH:mm:ss": "2026/12/05 09:30:15",
+  "yyyy-MM-dd HH:mm:ss": "2026-12-05 09:30:15",
+  "yyyy-MM": "2026-12",
+  "yy-MM": "26-12",
+  yyyy: "2026",
+  yy: "26",
+  "HH:mm:ss": "09:30:15",
+  "HH:mm": "09:30",
 };
 
 export type PanelOps = {
@@ -316,10 +325,14 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
           <label className="field">
             <span>日付の形</span>
             <select value={f.datePattern} onChange={(e) => set({ datePattern: e.target.value as DatePattern })}>
-              {DATE_PATTERNS.map((p) => (
-                <option key={p} value={p}>
-                  {DATE_EXAMPLES[p]}
-                </option>
+              {DATE_PATTERN_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.patterns.map((p) => (
+                    <option key={p} value={p}>
+                      {DATE_EXAMPLES[p]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -335,10 +348,14 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
               value={f.datetimePattern ?? DEFAULT_FORMAT.datetimePattern}
               onChange={(e) => set({ datetimePattern: e.target.value as DatetimePattern })}
             >
-              {DATETIME_PATTERNS.map((p) => (
-                <option key={p} value={p}>
-                  {DATETIME_EXAMPLES[p]}
-                </option>
+              {DATETIME_PATTERN_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.patterns.map((p) => (
+                    <option key={p} value={p}>
+                      {DATETIME_EXAMPLES[p]}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>

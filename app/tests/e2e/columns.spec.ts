@@ -257,14 +257,36 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
   const type = panel.getByRole("combobox", { name: "型" });
   await expect(type).toHaveValue("datetime");
   await expect(type.locator("option:checked")).toHaveText("日時");
-  await panel.getByRole("combobox", { name: "日時の形" }).selectOption({ label: "2026/12/05 09:30:15" });
-  await expect.poll(() => cellText(page, 1, 0)).toBe("2026/12/06 18:30:15");
+  // 形は ISO の書き方だけ。年月日と時刻・年・年月・時刻だけのまとまりに分けて並べる
+  const pattern = panel.getByRole("combobox", { name: "日時の形" });
+  await expect(pattern.locator("optgroup")).toHaveCount(3);
+  await expect(pattern.locator("option")).toHaveText([
+    "2026-12-05 09:30",
+    "2026-12-05 09:30:15",
+    "2026-12",
+    "26-12",
+    "2026",
+    "26",
+    "09:30:15",
+    "09:30",
+  ]);
+  await pattern.selectOption({ label: "2026-12-05 09:30:15" });
+  await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06 18:30:15");
+  // 時刻だけにしても、値の日付は残る（入力を始めると全部の値が出る）
+  await pattern.selectOption({ label: "09:30" });
+  await expect.poll(() => cellText(page, 1, 0)).toBe("18:30");
+  await clickCell(page, 1, 0, widths);
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("cell-editor")).toHaveValue("2026-12-06 18:30:15");
+  await page.keyboard.press("Escape");
+  await clickHeader(page, 0, widths);
+  await pattern.selectOption({ label: "2026-12-05 09:30:15" });
 
   // 入力：時刻を書き換える。型に合わない値は理由を出す
   await clickCell(page, 0, 0, widths);
   await page.keyboard.type("2026/12/7 8:00");
   await page.keyboard.press("Enter");
-  await expect.poll(() => cellText(page, 0, 0)).toBe("2026/12/07 08:00:00");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-07 08:00:00");
   await clickCell(page, 0, 0, widths);
   await page.keyboard.type("あした");
   await page.keyboard.press("Enter");

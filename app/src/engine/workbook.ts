@@ -455,8 +455,12 @@ export class Workbook {
       const line: string[] = [];
       for (let c = r.colStart; c < r.colEnd; c++) {
         const { meta, data } = table.columns[c]!;
-        // 画面に見えているとおりの文字でコピーする（小数の桁もそろえたまま）
-        line.push(data.isNull(slot) ? "" : formatValue(meta, data.get(slot), autos[c]));
+        // 画面に見えているとおりの文字でコピーする（小数の桁もそろえたまま）。
+        // 日付・日時は、表示が年だけ・時刻だけなどでも全部の値を書く（貼り付けた先で月日が消えないように）
+        const raw = data.isNull(slot) ? null : data.get(slot);
+        line.push(
+          raw === null ? "" : meta.type === "date" || meta.type === "datetime" ? editText(meta, raw) : formatValue(meta, raw, autos[c]),
+        );
       }
       rows.push(line);
     }
