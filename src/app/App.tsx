@@ -27,6 +27,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
   ZoomResetIcon,
+  HideRepeatsIcon,
 } from "./icons";
 import type { BookInfo, CellRange, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
@@ -687,7 +688,10 @@ export function App() {
       return switching.current;
     };
     return {
-      fetchRows: async (tableId, start, count) => (await need().request({ type: "getRows", tableId, start, count })).columns,
+      fetchRows: async (tableId, start, count) => {
+        const { columns, repeats } = await need().request({ type: "getRows", tableId, start, count });
+        return repeats ? { columns, repeats } : { columns };
+      },
       getEditText: async (tableId, row, columnId) =>
         (await need().request({ type: "getEditText", tableId, row, columnId })).text,
       setCell: async (tableId, row, columnId, input, addChoice) => {
@@ -874,6 +878,12 @@ export function App() {
           ...clipboard,
           ...columnItems,
           { kind: "item", label: "列名を変更", disabled: activeCol >= (activeTable?.columns.length ?? 0), onSelect: () => startColumnRename.current(activeCol) },
+          {
+            kind: "item",
+            label: activeTable?.columns[activeCol]?.hideRepeats ? "上と同じ値を隠すのをやめる" : "上と同じ値を隠す",
+            disabled: activeCol >= (activeTable?.columns.length ?? 0),
+            onSelect: () => void toggleHideRepeats(),
+          },
           { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
           { kind: "separator" },
           deleteColumnItem,
@@ -919,6 +929,21 @@ export function App() {
           confirm: setConfirm,
         }
       : null;
+
+  /** 選んだ列（なければ今の列）の「上と同じ値を隠す」を切り替える。今の列に合わせて、全部オンか全部オフにする */
+  const toggleHideRepeats = async () => {
+    const meta = activeTable?.columns[activeCol];
+    if (!panelOps || !meta) return;
+    const next = !meta.hideRepeats;
+    const ids = selectedColumnIds();
+    for (const id of ids.includes(meta.id) ? ids : [meta.id]) {
+      const problem = await panelOps.update(id, { hideRepeats: next });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+  };
 
   startColumnRename.current = (col: number) => {
     const meta = activeTable?.columns[col];
@@ -1135,6 +1160,15 @@ export function App() {
       run: () => startColumnRename.current(activeCol),
     },
     {
+      id: "hideRepeats",
+      group: "列",
+      label: activeTable?.columns[activeCol]?.hideRepeats ? "上と同じ値を隠すのをやめる" : "上と同じ値を隠す",
+      keywords: "同じ値 重複 繰り返し 結合 まとめる 非表示 グループ",
+      disabledReason:
+        noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "値を隠す列を選んでください（右端の空の列には値がありません）" : null),
+      run: () => void toggleHideRepeats(),
+    },
+    {
       id: "columnSettings",
       group: "列",
       label: panelOpen ? "列の設定を閉じる" : "列の設定",
@@ -1312,11 +1346,22 @@ export function App() {
             </>
           )}
           {ribbonTab === "view" && (
-            <RibbonGroup label="表示倍率">
-              <RibbonCommand command={cmd("zoomIn")} icon={<ZoomInIcon size={22} />} />
-              <RibbonCommand command={cmd("zoomOut")} icon={<ZoomOutIcon size={22} />} />
-              <RibbonCommand command={cmd("zoomReset")} icon={<ZoomResetIcon size={22} />} label="100%" />
-            </RibbonGroup>
+            <>
+              <RibbonGroup label="表示倍率">
+                <RibbonCommand command={cmd("zoomIn")} icon={<ZoomInIcon size={22} />} />
+                <RibbonCommand command={cmd("zoomOut")} icon={<ZoomOutIcon size={22} />} />
+                <RibbonCommand command={cmd("zoomReset")} icon={<ZoomResetIcon size={22} />} label="100%" />
+              </RibbonGroup>
+              <RibbonGroup label="列">
+                <RibbonCommand
+                  command={cmd("hideRepeats")}
+                  icon={<HideRepeatsIcon size={22} />}
+                  label="同じ値を隠す"
+                  title="選んだ列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
+                  pressed={!!activeTable?.columns[activeCol]?.hideRepeats}
+                />
+              </RibbonGroup>
+            </>
           )}
           {ribbonTab === "help" && (
             <RibbonGroup label="ヘルプ">

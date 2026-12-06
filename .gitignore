@@ -4,6 +4,5 @@ test-results/
 playwright-report/
 .DS_Store
 *.local
-bench/data/
-samples/13_売上_10万行.csv
+samples/large/
 *.tsbuildinfo

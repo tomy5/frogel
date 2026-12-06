@@ -4,7 +4,7 @@ import { activeTable, downloadAs, ribbonButton } from "../e2e/helpers";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
-const FILE = "bench/data/sales-1m.csv";
+const FILE = "samples/large/売上_100万行.csv";
 const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
 const EDIT_TARGET_MS = 50;
@@ -189,6 +189,19 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await expect(page.getByTestId("zoom-value")).toHaveText("100%");
   const jumps = await measureJumps(page, 20);
 
+  // 「同じ値を隠す」を支店・担当者の2列でオンにして、速く回す・飛ぶ（Worker で上の行と比べ、描くときに隠すかを判定する分が増える）
+  const selectColumns = (from: number, to: number) =>
+    page.evaluate(([a, b]) => window.__sheetless!.grid!.select({ anchor: { row: 0, col: a! }, focus: { row: 0, col: b! } }), [from, to]);
+  const hideButton = await ribbonButton(page, "同じ値を隠す");
+  await selectColumns(2, 3);
+  await hideButton.click();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "true");
+  const hiddenFast = await measureScroll(page, 2000, 3000);
+  const hiddenJumps = await measureJumps(page, 20);
+  await selectColumns(2, 3);
+  await hideButton.click();
+  await expect(hideButton).toHaveAttribute("aria-pressed", "false");
+
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
   await (await ribbonButton(page, "保存")).click();
@@ -254,6 +267,9 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     /** 50% に縮小して速く回す */
     scrollZoomedOut: zoomedOut,
     jumps,
+    /** 「同じ値を隠す」を2列でオンにして、速く回す・飛ぶ */
+    scrollFastHidingRepeats: hiddenFast,
+    jumpsHidingRepeats: hiddenJumps,
     edits,
     restoreSeconds,
     /** 開き直してから空の表が出るまで */

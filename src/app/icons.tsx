@@ -239,6 +239,15 @@ export const ZoomResetIcon = (p: Props) => (
   </Icon>
 );
 
+/** 上と同じ値を隠す：縦に3つ並んだセルの、一番上にだけ文字があり、下の2つは「〃」 */
+export const HideRepeatsIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="5" y="3" width="14" height="18" rx="2" />
+    <path d="M5 9h14M5 15h14M9 6h6" />
+    <path d="M11 11v1.5M13 11v1.5M11 17v1.5M13 17v1.5" strokeWidth={1.5} />
+  </Icon>
+);
+
 /** このアプリについて：丸の中の i */
 export const InfoIcon = (p: Props) => (
   <Icon {...p}>

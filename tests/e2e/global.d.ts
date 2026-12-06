@@ -12,6 +12,7 @@ declare global {
         selection: { anchor: Cell; focus: Cell };
         select(selection: { anchor: Cell; focus: Cell }): void;
         cellText(row: number, col: number): string | undefined;
+        isRepeatHidden(row: number, col: number): boolean;
         scrollTo(x: number, y: number): void;
         focus(): void;
       } | null;

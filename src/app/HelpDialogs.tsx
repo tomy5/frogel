@@ -64,6 +64,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               <td>見出しは列の名前1つで表す</td>
             </tr>
             <tr>
+              <td>同じ値の続くセルを縦に結合する</td>
+              <td>各行に値を入れたまま、列の「同じ値を隠す」で上と同じ値を見えなくする</td>
+            </tr>
+            <tr>
               <td>色だけで意味を持たせる</td>
               <td>選択肢の列にする（選択肢ごとに色が付く）</td>
             </tr>

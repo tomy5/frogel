@@ -65,6 +65,11 @@ export function cellText(page: Page, row: number, col: number): Promise<string |
   return page.evaluate(([r, c]) => window.__sheetless!.grid!.cellText(r!, c!), [row, col]);
 }
 
+/** 「上と同じ値を隠す」で、そのセルの値を描いていないか */
+export function cellHidden(page: Page, row: number, col: number): Promise<boolean> {
+  return page.evaluate(([r, c]) => window.__sheetless!.grid!.isRepeatHidden(r!, c!), [row, col]);
+}
+
 export function selection(page: Page) {
   return page.evaluate(() => window.__sheetless!.grid!.selection);
 }
@@ -127,6 +132,7 @@ const RIBBON_TAB: Record<string, string> = {
   拡大: "表示",
   縮小: "表示",
   "100%": "表示",
+  同じ値を隠す: "表示",
 };
 
 /** リボンのボタン。そのボタンのあるタブを開いてから返す（「2行を削除」などの削除はホーム） */

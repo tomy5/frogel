@@ -18,6 +18,8 @@ main に push すると GitHub Actions でビルドし、このURLに公開す�
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 
+手で動きを確かめるためのデータ（CSV）は [samples/](samples/README.md) にまとめている。100万行の計測用データもここ（`samples/large/`、git には入れない）。
+
 ## 構成の要点
 
 - `src/engine` は Web Worker で動く。`tsconfig.worker.json` は DOM の型を含めないので、DOM を使うと型チェックで失敗する。React や画面側のコードを import すると `tests/unit/engine-boundary.test.ts` が失敗する

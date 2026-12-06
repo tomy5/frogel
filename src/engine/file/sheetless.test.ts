@@ -46,6 +46,21 @@ describe("専用ファイル（.sheetless）", () => {
     expect(back.table(tableId).columns.every((c) => c.data.dirtyChunks.size > 0)).toBe(true);
   });
 
+  it("「上と同じ値を隠す」の設定も書いて読み戻す。true / false 以外なら開かない", async () => {
+    const { wb, tableId } = sample();
+    const columnId = wb.table(tableId).columns[0]!.meta.id;
+    wb.updateColumn(tableId, columnId, { hideRepeats: true });
+    const back = await roundTrip(wb);
+    expect(back.table(tableId).columns.map((c) => !!c.meta.hideRepeats)).toEqual([true, false, false, false, false]);
+
+    const zip = await ZipReader.open(await writeSheetless(wb));
+    const manifest = JSON.parse(new TextDecoder().decode(await zip.read("manifest.json")));
+    manifest.tables[0].columns[0].hideRepeats = "yes";
+    const entries: { name: string; data: Uint8Array }[] = [{ name: "manifest.json", data: text(JSON.stringify(manifest)) }];
+    for (const name of zip.names()) if (name !== "manifest.json") entries.push({ name, data: await zip.read(name) });
+    await expect(readSheetlessInto(new Workbook(defaultContext), await writeZip(entries))).rejects.toThrow("の設定が正しくありません");
+  });
+
   it("日時の列も、表示の形ごと書いて読み戻す。日時の形が正しくなければ開かない", async () => {
     const wb = new Workbook(defaultContext);
     const tableId = wb.createTable();

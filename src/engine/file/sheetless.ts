@@ -193,6 +193,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   const encodingOk = storage === "text" ? encoding === "dict" || encoding === "strings" : encoding === storage;
   if (!encodingOk) throw new FileFormatError(`${named}の値の持ち方が型と合いません`);
   if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(`${named}の列幅が正しくありません`);
+  if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
   if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
   const meta: FileColumn = {
     id: raw.id,
@@ -204,6 +205,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
     encoding,
   };
   if (raw.autoType === true) meta.autoType = true;
+  if (raw.hideRepeats === true) meta.hideRepeats = true;
   return meta;
 }
 

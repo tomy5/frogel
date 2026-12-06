@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 10;
+export const ENGINE_PROTOCOL_VERSION = 11;
 
 export type TableInfo = {
   id: string;
@@ -84,6 +84,7 @@ export type ColumnChanges = {
   format?: ColumnFormat;
   width?: number;
   options?: ChoiceOption[];
+  hideRepeats?: boolean;
 };
 
 export type TypeChangePreview = {
@@ -167,8 +168,11 @@ export type EngineResultMap = {
   openCsv:
     | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
     | { ok: false; message: string };
-  /** columns[列][行]。表示用の文字列で、空値は空文字 */
-  getRows: { start: number; columns: string[][] };
+  /**
+   * columns[列][行]。表示用の文字列で、空値は空文字。
+   * repeats[行]は、「上と同じ値を隠す」列を左から数えて、何列目まで上の行と同じ値か（そういう列がなければ付けない）
+   */
+  getRows: { start: number; columns: string[][]; repeats?: number[] };
   getEditText: { text: string };
   createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;

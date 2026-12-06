@@ -180,6 +180,28 @@ export class Table {
     });
   }
 
+  /**
+   * start 行から count 行について、「上と同じ値を隠す」列（hideRepeats）を左から順に見て、
+   * 何列目まで上の行と同じ値か（元の値で比べる。空値どうしも同じとみなす）。そういう列がなければ undefined
+   */
+  repeatDepths(start: number, count: number): number[] | undefined {
+    const hidden = this.columns.filter((c) => c.meta.hideRepeats).map((c) => c.data);
+    if (hidden.length === 0) return undefined;
+    const from = Math.max(0, Math.min(start, this.rowCount));
+    const to = Math.min(this.rowCount, from + Math.max(0, count));
+    const out = new Array<number>(to - from);
+    for (let r = from; r < to; r++) {
+      let depth = 0;
+      if (r > 0) {
+        const slot = this.order[r]!;
+        const above = this.order[r - 1]!;
+        while (depth < hidden.length && hidden[depth]!.value(slot) === hidden[depth]!.value(above)) depth++;
+      }
+      out[r - from] = depth;
+    }
+    return out;
+  }
+
   private ensureOrderCapacity(n: number): void {
     if (n <= this.order.length) return;
     let capacity = this.order.length;

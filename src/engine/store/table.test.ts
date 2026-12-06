@@ -131,3 +131,52 @@ describe("Table の行の追加・削除", () => {
     expect(t.readRows(2499, 1)).toEqual([["1,499"]]);
   });
 });
+
+describe("Table.repeatDepths（上と同じ値を隠す）", () => {
+  /** 支店・担当者・金額の表。支店と担当者を隠す列にする */
+  function sales(): Table {
+    const t = new Table("t1", "売上");
+    const specs: [ColumnMeta, (number | string | null)[]][] = [
+      [meta("c1", "支店", "text", { hideRepeats: true }), ["東京", "東京", "東京", "大阪", "大阪", null, null]],
+      [meta("c2", "金額", "number"), [1, 1, 2, 3, 4, 5, 6]],
+      [meta("c3", "担当者", "text", { hideRepeats: true }), ["佐藤", "佐藤", "鈴木", "佐藤", "佐藤", "佐藤", "佐藤"]],
+    ];
+    for (const [m, values] of specs) {
+      const data = createColumn(m.type);
+      values.forEach((v) => data.push(v));
+      t.columns.push({ meta: m, data });
+    }
+    t.resetOrder(7);
+    return t;
+  }
+
+  it("隠す列を左から見て、何列目まで上の行と同じかを返す（左の列で変わったら、右の列も隠さない）", () => {
+    // 1行目は上がないので 0。4行目は担当者が上と同じ「佐藤」でも、支店が変わったので 0
+    expect(sales().repeatDepths(0, 7)).toEqual([0, 2, 1, 0, 2, 0, 2]);
+  });
+
+  it("隠さない列（金額）は判定に使わない。範囲の先頭の行も、その上の行と比べる", () => {
+    expect(sales().repeatDepths(4, 10)).toEqual([2, 0, 2]);
+  });
+
+  it("表示順（並べ替えたあとの順）で上の行と比べる", () => {
+    const t = sales();
+    // 大阪・佐藤、大阪・佐藤、東京・佐藤、東京・佐藤、東京・鈴木、空・佐藤、空・佐藤 の順
+    t.order.set([3, 4, 0, 1, 2, 5, 6]);
+    expect(t.repeatDepths(0, 7)).toEqual([0, 2, 0, 2, 1, 0, 2]);
+  });
+
+  it("元の値で比べる（表示が同じ「1.00」でも、値が違えば隠さない）", () => {
+    const t = new Table("t1", "小数");
+    const data = createColumn("number");
+    [1.001, 1.004, 1.004].forEach((v) => data.push(v));
+    t.columns.push({ meta: meta("c1", "値", "number", { hideRepeats: true, format: { ...DEFAULT_FORMAT, decimals: 2 } }), data });
+    t.resetOrder(3);
+    expect(t.readRows(0, 3)[0]).toEqual(["1.00", "1.00", "1.00"]);
+    expect(t.repeatDepths(0, 3)).toEqual([0, 0, 1]);
+  });
+
+  it("隠す列がなければ undefined", () => {
+    expect(numbered(3).repeatDepths(0, 3)).toBeUndefined();
+  });
+});

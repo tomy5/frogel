@@ -339,7 +339,8 @@ export function createEngine(options: EngineOptions = {}) {
       case "getRows": {
         const table = wb.table(request.tableId);
         const count = Math.min(request.count, MAX_ROWS_PER_REQUEST);
-        return { start: request.start, columns: table.readRows(request.start, count) };
+        const repeats = table.repeatDepths(request.start, count);
+        return { start: request.start, columns: table.readRows(request.start, count), ...(repeats && { repeats }) };
       }
       case "getEditText":
         return { text: wb.getEditText(request.tableId, request.row, request.columnId) };
