@@ -226,6 +226,14 @@ describe("列", () => {
     expect(wb.info().undoLabel).toBeNull();
   });
 
+  it("「上と同じ値を隠す」は見た目の設定なので、切り替えても元に戻す記録には残さない", () => {
+    wb.updateColumn("t1", "c1", { hideRepeats: true });
+    expect(wb.tableInfo("t1").columns[0]!.hideRepeats).toBe(true);
+    wb.updateColumn("t1", "c1", { hideRepeats: false });
+    expect(wb.tableInfo("t1").columns[0]).not.toHaveProperty("hideRepeats");
+    expect(wb.info().undoLabel).toBeNull();
+  });
+
   it("選択肢を消すと、使っていたセルは空値になり、元に戻せる", () => {
     expect(wb.countChoiceUse("t1", "c3", 2)).toBe(2);
     wb.updateColumn("t1", "c3", { options: [{ id: 1, label: "未着手", color: "gray" }] });

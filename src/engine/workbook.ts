@@ -580,7 +580,7 @@ export class Workbook {
     });
   }
 
-  /** 列名・書式・幅・選択肢を変える。幅だけの変更は元に戻す記録に残さない */
+  /** 列名・書式・幅・選択肢・「上と同じ値を隠す」を変える。幅と「上と同じ値を隠す」だけの変更は元に戻す記録に残さない */
   updateColumn(tableId: string, columnId: string, changes: ColumnChanges): void {
     const table = this.table(tableId);
     const { column } = this.column(table, columnId);
@@ -597,6 +597,10 @@ export class Workbook {
     }
     if (changes.width !== undefined) {
       after.width = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, changes.width)));
+    }
+    if (changes.hideRepeats !== undefined) {
+      if (changes.hideRepeats) after.hideRepeats = true;
+      else delete after.hideRepeats;
     }
     if (changes.format !== undefined) {
       const decimals = changes.format.decimals;
@@ -630,8 +634,9 @@ export class Workbook {
       }
     }
     column.meta = after;
-    const onlyWidth = Object.keys(changes).every((k) => k === "width");
-    if (onlyWidth) {
+    // 幅と「上と同じ値を隠す」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
+    const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
+    if (onlyView) {
       this.changed();
       return;
     }

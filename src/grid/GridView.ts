@@ -22,7 +22,7 @@ import {
   visibleRows,
   type Thumb,
 } from "./geometry";
-import { RowCache, type FetchRows } from "./rowCache";
+import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { theme } from "./theme";
 
@@ -59,7 +59,7 @@ export type ContextMenuKind = "cell" | "row" | "column";
 
 /** グリッドから画面（App）へ頼む操作 */
 export interface GridActions {
-  fetchRows(tableId: string, start: number, count: number): Promise<string[][]>;
+  fetchRows(tableId: string, start: number, count: number): Promise<RowBlock>;
   getEditText(tableId: string, row: number, columnId: string): Promise<string>;
   /**
    * 入力を確定する。成功したら表示用の文字列と、入力のあとの表の情報を返す。
@@ -103,7 +103,7 @@ type Hit =
   | { kind: "corner" }
   | { kind: "none" };
 
-const noRows: FetchRows = async () => [];
+const noRows: FetchRows = async () => ({ columns: [] });
 
 /**
  * Canvas に表を描くグリッド。DOM のセルは作らず、見えている範囲だけを毎フレーム描く。
@@ -133,6 +133,8 @@ export class GridView {
   private frozen = 0;
   private frozenWidth = 0;
   private chipColors: (Map<string, { background: string; text: string }> | null)[] = [];
+  /** 「上と同じ値を隠す」列が、その設定の列の中で左から何番目か（設定していない列は -1） */
+  private repeatRank: number[] = [];
   private rowNumberWidth = 48;
   private width = 0;
   private height = 0;
@@ -267,6 +269,21 @@ export class GridView {
     return this.cache.getCell(row, col);
   }
 
+  /**
+   * 「上と同じ値を隠す」列で、このセルの値を描かないか。次のセルは隠さない：
+   * 選んでいるセル（上書きする前に値が見えるように）、画面の一番上に見えている行（スクロールしても何の値か分かるように）
+   */
+  isRepeatHidden(row: number, col: number): boolean {
+    const rank = this.repeatRank[col] ?? -1;
+    if (rank < 0 || this.cache.getRepeat(row) <= rank) return false;
+    if (row === this.sel.anchor.row && col === this.sel.anchor.col) return false;
+    const rowH = theme.rowHeight;
+    let top = Math.floor(this.scrollY / rowH);
+    // 半分より上が見出しに隠れている行は、その下の行を「一番上に見えている行」とする
+    if (this.rowTop(top) + rowH / 2 < theme.headerHeight) top++;
+    return row > top;
+  }
+
   get zoomLevel(): number {
     return this.zoom;
   }
@@ -334,9 +351,12 @@ export class GridView {
     this.chipColors = columns.map((c) =>
       c.type === "choice" ? new Map(c.options.map((o) => [o.label, CHOICE_COLORS[o.color]])) : null,
     );
+    let rank = 0;
+    this.repeatRank = columns.map((c) => (c.hideRepeats ? rank++ : -1));
     if (this.table) {
       this.widths.push(GHOST_WIDTH);
       this.chipColors.push(null);
+      this.repeatRank.push(-1);
     }
     this.frozen = Math.min(this.table?.frozenColumns ?? 0, columns.length);
     this.updateOffsets();
@@ -724,10 +744,12 @@ export class GridView {
     ctx.textAlign = right ? "right" : "left";
     const textX = right ? x + w - pad : x + pad;
     const chips = this.chipColors[col];
+    const hidesRepeats = (this.repeatRank[col] ?? -1) >= 0;
     for (let r = rows.first; r < rows.last; r++) {
       const value = this.cache.getCell(r, col);
       const y = this.rowTop(r);
       const mid = y + rowH / 2;
+      if (hidesRepeats && value !== undefined && this.isRepeatHidden(r, col)) continue;
       if (value === undefined) {
         missing++;
         ctx.fillStyle = c.placeholder;

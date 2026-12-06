@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { RowCache, type FetchRows } from "./rowCache";
+import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 
 /** row 行目の値が "r{row}" になる、1列のテーブル */
 function fakeFetch(): FetchRows & { calls: number[] } {
   const calls: number[] = [];
   const fn = (async (start: number, count: number) => {
     calls.push(start);
-    return [Array.from({ length: count }, (_, i) => `r${start + i}`)];
+    return { columns: [Array.from({ length: count }, (_, i) => `r${start + i}`)] };
   }) as FetchRows & { calls: number[] };
   fn.calls = calls;
   return fn;
@@ -61,7 +61,7 @@ describe("RowCache", () => {
     const fetch = fakeFetch();
     const cache = new RowCache(fetch, () => {}, 10);
     cache.prefetch(0, 1, 1000);
-    const other: FetchRows = async (start, count) => [Array.from({ length: count }, () => "別")];
+    const other: FetchRows = async (start, count) => ({ columns: [Array.from({ length: count }, () => "別")] });
     cache.reset(other);
     await flush();
     expect(cache.getCell(0, 0)).toBeUndefined();
@@ -76,7 +76,7 @@ describe("RowCache", () => {
     const fetch: FetchRows = async (start, count) => {
       calls.push(start);
       if (fail) throw new Error("失敗");
-      return [Array.from({ length: count }, () => "ok")];
+      return { columns: [Array.from({ length: count }, () => "ok")] };
     };
     const cache = new RowCache(fetch, () => {}, 10);
     cache.prefetch(0, 1, 5);
@@ -93,7 +93,7 @@ describe("RowCache", () => {
     const calls: number[] = [];
     const fetch: FetchRows = async (start, count) => {
       calls.push(start);
-      return [Array.from({ length: count }, () => version)];
+      return { columns: [Array.from({ length: count }, () => version)] };
     };
     const cache = new RowCache(fetch, () => {}, 10);
     cache.prefetch(0, 1, 5);
@@ -109,17 +109,33 @@ describe("RowCache", () => {
   });
 
   it("取り直しを頼む前の古い取得の結果は使わない", async () => {
-    const resolvers: ((v: string[][]) => void)[] = [];
+    const resolvers: ((v: RowBlock) => void)[] = [];
     const fetch: FetchRows = () => new Promise((resolve) => resolvers.push(resolve));
     const cache = new RowCache(fetch, () => {}, 10);
     cache.prefetch(0, 1, 5);
     cache.invalidate();
     cache.prefetch(0, 1, 5);
-    resolvers[0]!([["編集前"]]);
+    resolvers[0]!({ columns: [["編集前"]] });
     await flush();
     expect(cache.getCell(0, 0)).toBeUndefined();
-    resolvers[1]!([["編集後"]]);
+    resolvers[1]!({ columns: [["編集後"]] });
     await flush();
     expect(cache.getCell(0, 0)).toBe("編集後");
+  });
+
+  it("上と同じ値を隠せる列の数を、値と一緒に取り置く（届く前と、付いていないときは 0）", async () => {
+    const fetch: FetchRows = async (start, count) => ({
+      columns: [Array.from({ length: count }, () => "x")],
+      repeats: Array.from({ length: count }, (_, i) => (start + i) % 3),
+    });
+    const cache = new RowCache(fetch, () => {}, 10);
+    expect(cache.getRepeat(4)).toBe(0);
+    cache.prefetch(0, 10, 100);
+    await flush();
+    expect([cache.getRepeat(0), cache.getRepeat(4), cache.getRepeat(5)]).toEqual([0, 1, 2]);
+    cache.reset(async (_start, count) => ({ columns: [Array.from({ length: count }, () => "y")] }));
+    cache.prefetch(0, 10, 100);
+    await flush();
+    expect(cache.getRepeat(4)).toBe(0);
   });
 });

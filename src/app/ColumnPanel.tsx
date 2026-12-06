@@ -95,6 +95,20 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0 }:
       <FormatFields column={column} ops={ops} />
       {column.type === "choice" && <ChoiceEditor key={`choices-${column.id}`} column={column} ops={ops} />}
       <section className="panel-section">
+        <h3>同じ値の表示</h3>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!column.hideRepeats}
+            onChange={(e) => void ops.update(column.id, { hideRepeats: e.target.checked })}
+          />
+          上の行と同じ値を隠す
+        </label>
+        <p className="panel-note">
+          見た目だけで、値はそのまま残ります。左にも隠す列があるときは、その列の値が変わった行で改めて表示します。
+        </p>
+      </section>
+      <section className="panel-section">
         <h3>列の固定</h3>
         <p className="panel-note">
           {table.frozenColumns > 0 ? `左から${table.frozenColumns}列を固定しています` : "固定している列はありません"}

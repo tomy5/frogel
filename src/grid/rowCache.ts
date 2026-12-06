@@ -2,10 +2,14 @@
 // スクロールのたびに Worker を待たなくて済むようにする。古いブロックから捨てる。
 // 編集のあとは invalidate で「古い」印を付け、新しい値が届くまでは古い値を見せる（ちらつかせない）。
 
-export type FetchRows = (start: number, count: number) => Promise<string[][]>;
+/** columns[列][行] は表示用の文字列。repeats[行] は「上と同じ値を隠す」列を左から何列目まで隠せるか（protocol の getRows と同じ） */
+export type RowBlock = { columns: string[][]; repeats?: number[] };
+
+export type FetchRows = (start: number, count: number) => Promise<RowBlock>;
 
 type Block = {
   data: string[][] | null;
+  repeats: number[] | undefined;
   /** 取得中 */
   pending: boolean;
   /** 値が古い（取り直す） */
@@ -29,6 +33,12 @@ export class RowCache {
     return block?.data?.[col]?.[row % this.blockSize];
   }
 
+  /** 行 row で、「上と同じ値を隠す」列を左から何列目まで隠せるか。まだ届いていなければ 0（隠さない） */
+  getRepeat(row: number): number {
+    const block = this.blocks.get(Math.floor(row / this.blockSize));
+    return block?.repeats?.[row % this.blockSize] ?? 0;
+  }
+
   /**
    * first 行から last 行の手前までが入ったブロックを用意する。
    * 前後に1ブロックずつ余分に読み、スクロールしても空白が出にくくする。
@@ -39,7 +49,7 @@ export class RowCache {
     const lastBlock = Math.min(Math.floor((rowCount - 1) / this.blockSize), Math.floor((last - 1) / this.blockSize) + 1);
     for (let b = firstBlock; b <= lastBlock; b++) {
       const block = this.blocks.get(b);
-      if (block === undefined) this.request(b, { data: null, pending: true, stale: false });
+      if (block === undefined) this.request(b, { data: null, repeats: undefined, pending: true, stale: false });
       else {
         if (block.stale && !block.pending) this.request(b, block);
         // 使った順に並べ直し、古いものから捨てられるようにする
@@ -84,9 +94,10 @@ export class RowCache {
     block.pending = true;
     this.blocks.set(index, block);
     this.fetchRows(index * this.blockSize, this.blockSize).then(
-      (columns) => {
+      ({ columns, repeats }) => {
         if (generation !== this.generation || this.blocks.get(index) !== block) return;
         block.data = columns;
+        block.repeats = repeats;
         block.pending = false;
         block.stale = false;
         this.onLoaded();
