@@ -50,6 +50,7 @@ import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
+import { TypeMenu } from "./TypeIcon";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -178,6 +179,7 @@ export function App() {
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
+  const typeIconClicked = useRef<(col: number) => void>(() => {});
   /** 見出しのドラッグで列を移す */
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
@@ -201,6 +203,8 @@ export function App() {
   const [findBar, setFindBar] = useState<{ replace: boolean } | null>(null);
   /** 開いている絞り込みの欄（どの列か、どこに出すか） */
   const [filterOpen, setFilterOpen] = useState<{ columnId: string; anchor: { left: number; top: number } } | null>(null);
+  /** 開いている型のメニュー（列の見出しの型のアイコンを押したとき） */
+  const [typeMenu, setTypeMenu] = useState<{ columnId: string; anchor: { left: number; top: number } } | null>(null);
   const findRef = useRef<FindBarHandle>(null);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
@@ -772,6 +776,7 @@ export function App() {
       sortClicked: (col) => sortClicked.current(col),
       hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
       filterClicked: (col) => filterClicked.current(col),
+      typeIconClicked: (col) => typeIconClicked.current(col),
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
@@ -1073,6 +1078,23 @@ export function App() {
       if (problem) setError(problem);
       else setTimeout(() => grid.current?.selectColumns(col));
     });
+  };
+
+  // ---- 型のメニュー ----
+
+  typeIconClicked.current = (col: number) => {
+    const meta = activeTable?.columns[col];
+    if (!meta || busy !== null) return;
+    if (typeMenu) {
+      setTypeMenu(null);
+      return;
+    }
+    const rect = grid.current?.headerScreenRect(col);
+    setTypeMenu({ columnId: meta.id, anchor: rect ? { left: rect.left, top: rect.bottom + 2 } : { left: 200, top: 160 } });
+  };
+  const closeTypeMenu = () => {
+    setTypeMenu(null);
+    grid.current?.focus();
   };
 
   // ---- 絞り込み ----
@@ -1848,6 +1870,20 @@ export function App() {
                   onClose={closeFind}
                 />
               )}
+              {typeMenu && activeTable && panelOps && (() => {
+                const column = activeTable.columns.find((c) => c.id === typeMenu.columnId);
+                if (!column) return null;
+                return (
+                  <TypeMenu
+                    key={`${activeTable.id}/${column.id}`}
+                    column={column}
+                    undecided={activeTable.undecided.includes(column.id)}
+                    anchor={typeMenu.anchor}
+                    ops={panelOps}
+                    onClose={closeTypeMenu}
+                  />
+                );
+              })()}
               {filterOpen && activeTable && engine && (() => {
                 const column = activeTable.columns.find((c) => c.id === filterOpen.columnId);
                 if (!column) return null;

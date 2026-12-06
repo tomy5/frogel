@@ -1,11 +1,9 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
 import {
   CHOICE_COLORS,
-  CURRENCIES,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
   DEFAULT_FORMAT,
-  TYPE_LABELS,
   isRightAligned,
   type ColumnMeta,
 } from "../shared/schema";
@@ -25,7 +23,8 @@ import {
 } from "./geometry";
 import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
-import { theme } from "./theme";
+import { FONT_FAMILY, theme } from "./theme";
+import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "./typeIcons";
 
 export type FrameInfo = {
   /** 描いた範囲のうち、まだ値が届いていないセルの数 */
@@ -95,6 +94,8 @@ export interface GridActions {
   hideRepeatsClicked?(col: number): void;
   /** 見出しの絞り込みのボタン */
   filterClicked?(col: number): void;
+  /** 見出しの型のアイコン（型を選ぶメニューを出す） */
+  typeIconClicked?(col: number): void;
   /** 見出しのドラッグで列を移す（start 列目から count 列を、ほかの列のあいだの to 番目へ。to は移す列を除いて数える） */
   moveColumns?(tableId: string, start: number, count: number, to: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
@@ -122,6 +123,7 @@ type Hit =
   | { kind: "sortButton"; col: number }
   | { kind: "hideButton"; col: number }
   | { kind: "filterButton"; col: number }
+  | { kind: "typeIcon"; col: number }
   | { kind: "resize"; col: number }
   | { kind: "corner" }
   | { kind: "none" };
@@ -133,7 +135,10 @@ const SORT_MARGIN = 4;
 const HIDE_MIN_WIDTH = 96;
 
 /** 見出しのボタンの種類（filter は列番号の帯の右端に置き、列名の幅を減らさない） */
-type HeaderButton = "sort" | "hide" | "filter";
+type HeaderButton = "sort" | "hide" | "filter" | "type";
+/** 型のアイコンの枠の大きさと、列名をアイコンの右へずらす幅 */
+const TYPE_ICON = 22;
+const TYPE_ICON_SPACE = 24;
 /** 絞り込みのボタンの大きさ */
 const FILTER_BUTTON = 16;
 /** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
@@ -497,10 +502,17 @@ export class GridView {
     if (x < left - 1 || x + w > right + 1) return null;
     const box = this.canvas.getBoundingClientRect();
     const z = this.zoom;
-    // 列名は見出しの列番号の帯の下、bandH + 16 を中心に描いている。下の型の文字にかからない高さにする
-    const top = theme.columnNumberHeight + 3;
+    // 列名は列番号の帯の下の段の真ん中に、型のアイコンの右から描いている。入力欄もアイコンの右に重ねる
+    const top = theme.columnNumberHeight + (theme.headerHeight - theme.columnNumberHeight - 22) / 2;
     const align = isRightAligned(this.table.columns[col]!.type) ? "right" : "left";
-    return { left: box.left + x * z, top: box.top + top * z, width: w * z, height: 22 * z, zoom: z, align };
+    return {
+      left: box.left + (x + TYPE_ICON_SPACE) * z,
+      top: box.top + top * z,
+      width: (w - TYPE_ICON_SPACE) * z,
+      height: 22 * z,
+      zoom: z,
+      align,
+    };
   }
 
   /** 列が見えるように横にスクロールする */
@@ -1096,27 +1108,25 @@ export class GridView {
       if (filterButton && this.headerButtonShown(col, "filter")) this.drawFilterButton(col, filterButton);
       const sortButton = this.headerButtonRect(col, "sort");
       const hideButton = this.headerButtonRect(col, "hide");
-      // ボタンの分は、見せていないときもあけておく（マウスを乗せるたびに列名が動かないように）
-      const buttons = (sortButton ? 1 : 0) + (hideButton ? 1 : 0);
+      // 列名は左揃えなので、ボタンが出ても位置は動かない。今見えているボタンの分だけ列名を短く切る
+      // （見えていないときは列名を長く見せる。型のアイコンの分だけ列名の幅が減ったので）
+      const sortShown = !!sortButton && this.headerButtonShown(col, "sort");
+      const hideShown = !!hideButton && this.headerButtonShown(col, "hide");
+      const buttons = hideShown ? 2 : sortShown ? 1 : 0;
       const reserve = buttons > 0 ? (SORT_BUTTON + SORT_MARGIN) * buttons + SORT_MARGIN : 0;
       // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
+      // 列名の左に型のアイコン（Power Query と同じ。言葉を使わず型を見せる）
       ctx.textAlign = "left";
-      const textX = x + theme.cellPaddingX;
+      const textX = x + theme.cellPaddingX + TYPE_ICON_SPACE;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, 0, w - 1 - reserve, headerH);
       ctx.clip();
+      this.drawTypeIcon(col, this.typeIconRect(col)!);
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
-      ctx.fillText(meta.name, textX, bandH + 16);
-      ctx.font = theme.typeFont;
-      ctx.fillStyle = c.muted;
-      const typeLabel = table.undecided.includes(meta.id)
-        ? "自動"
-        : meta.type === "currency"
-          ? `${TYPE_LABELS.currency}（${CURRENCIES[meta.format.currency].symbol}）`
-          : TYPE_LABELS[meta.type];
-      ctx.fillText(typeLabel, textX, bandH + 32);
+      ctx.textBaseline = "middle";
+      ctx.fillText(meta.name, textX, bandH + (headerH - bandH) / 2);
       ctx.restore();
       if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
       if (hideButton && this.headerButtonShown(col, "hide")) this.drawHideButton(col, hideButton);
@@ -1163,6 +1173,74 @@ export class GridView {
     };
     triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
     triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
+  }
+
+  /** 列の型のアイコンの種類（型がまだ決まっていない列は auto） */
+  private typeIconKind(col: number): TypeIconKind {
+    const meta = this.table!.columns[col]!;
+    return this.table!.undecided.includes(meta.id) ? "auto" : meta.type;
+  }
+
+  /** 型のアイコンの場所（列名の左）。押すと型を選ぶメニューを出す */
+  private typeIconRect(col: number): { x: number; y: number; size: number } | null {
+    const table = this.table;
+    if (!table || col >= table.columns.length || this.widths[col] === undefined) return null;
+    const bandH = theme.columnNumberHeight;
+    return {
+      x: this.columnX(col) + theme.cellPaddingX - 3,
+      y: bandH + (theme.headerHeight - bandH - TYPE_ICON) / 2,
+      size: TYPE_ICON,
+    };
+  }
+
+  /** 型のアイコン（形は typeIcons.ts）。マウスを乗せると背景を付け、押せることを見せる */
+  private drawTypeIcon(col: number, rect: { x: number; y: number; size: number }): void {
+    const { ctx } = this;
+    const c = theme.colors;
+    if (this.hoverButton === "type" && this.hoverCol === col) {
+      ctx.fillStyle = c.sortButtonHover;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
+      ctx.fill();
+    }
+    const meta = this.table!.columns[col]!;
+    const spec = typeIconSpec(this.typeIconKind(col), meta.format.currency);
+    // 24×24 の枠で決めた形を、16px にして真ん中に置く
+    const inner = 16;
+    const scale = inner / 24;
+    ctx.save();
+    ctx.translate(rect.x + (rect.size - inner) / 2, rect.y + (rect.size - inner) / 2);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = c.muted;
+    ctx.fillStyle = c.muted;
+    if (spec.kind === "path") {
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const d of spec.paths) ctx.stroke(new Path2D(d));
+    } else {
+      const size = textIconSize(spec.lines);
+      ctx.font = `700 ${size}px ${FONT_FAMILY}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const gap = size * 1.05;
+      spec.lines.forEach((line, i) => ctx.fillText(line, 12, 12 + (i - (spec.lines.length - 1) / 2) * gap));
+    }
+    ctx.restore();
+  }
+
+  /** 型のアイコンの位置（キャンバスの左上からの CSS px）。テスト用 */
+  typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null {
+    const rect = this.typeIconRect(col);
+    if (!rect) return null;
+    const z = this.zoom;
+    return { x: rect.x * z, y: rect.y * z, width: rect.size * z, height: rect.size * z };
+  }
+
+  /** 見出しに描いている型のアイコンの名前。テスト用 */
+  typeIconName(col: number): string | null {
+    const meta = this.table?.columns[col];
+    return meta ? typeIconLabel(this.typeIconKind(col), meta.format.currency) : null;
   }
 
   /** 絞り込みのボタン：じょうご。条件のある列は押した見た目（青い背景と青い線） */
@@ -1274,6 +1352,8 @@ export class GridView {
       if (resize >= 0) return { kind: "resize", col: resize };
       const col = this.columnAtX(x);
       if (col < 0) return { kind: "none" };
+      const icon = this.typeIconRect(col);
+      if (icon && x >= icon.x && x < icon.x + icon.size && y >= icon.y && y < icon.y + icon.size) return { kind: "typeIcon", col };
       // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、見えているボタンだけ）
       for (const button of ["sort", "hide", "filter"] as const) {
         const rect = this.headerButtonRect(col, button);
@@ -1375,7 +1455,7 @@ export class GridView {
     ctx.textAlign = "left";
     ctx.fillStyle = c.text;
     const names = table.columns.slice(drag.start, drag.start + drag.count).map((m) => m.name);
-    ctx.fillText(names.join("、"), x + theme.cellPaddingX, theme.columnNumberHeight + 16);
+    ctx.fillText(names.join("、"), x + theme.cellPaddingX, theme.columnNumberHeight + (headerH - theme.columnNumberHeight) / 2);
     ctx.restore();
   }
 
@@ -1467,6 +1547,10 @@ export class GridView {
     }
     if (hit.kind === "filterButton") {
       this.actions.filterClicked?.(hit.col);
+      return;
+    }
+    if (hit.kind === "typeIcon") {
+      this.actions.typeIconClicked?.(hit.col);
       return;
     }
     // 選んである列の見出しをつかんだら、列を移すドラッグを始める
@@ -1619,7 +1703,7 @@ export class GridView {
       this.canvas.style.cursor =
         hit.kind === "resize"
           ? "col-resize"
-          : hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton"
+          : hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton" || hit.kind === "typeIcon"
             ? "pointer"
             : hit.kind === "header" && this.movableSelection(hit.col)
               ? "grab"
@@ -1720,11 +1804,24 @@ export class GridView {
   /** マウスを乗せている見出しの列を覚え、変わったら描き直す。ボタンの上なら、押すと何が起きるかを出す */
   private setHover(hit: Hit): void {
     const col =
-      hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton" || hit.kind === "resize"
+      hit.kind === "header" ||
+      hit.kind === "sortButton" ||
+      hit.kind === "hideButton" ||
+      hit.kind === "filterButton" ||
+      hit.kind === "typeIcon" ||
+      hit.kind === "resize"
         ? hit.col
         : -1;
     const button: HeaderButton | null =
-      hit.kind === "sortButton" ? "sort" : hit.kind === "hideButton" ? "hide" : hit.kind === "filterButton" ? "filter" : null;
+      hit.kind === "sortButton"
+        ? "sort"
+        : hit.kind === "hideButton"
+          ? "hide"
+          : hit.kind === "filterButton"
+            ? "filter"
+            : hit.kind === "typeIcon"
+              ? "type"
+              : null;
     if (col === this.hoverCol && button === this.hoverButton) return;
     this.hoverCol = col;
     this.hoverButton = button;
@@ -1733,6 +1830,8 @@ export class GridView {
       const sorted = this.table!.sorted;
       const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
       this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
+    } else if (meta && button === "type") {
+      this.canvas.title = `型：${typeIconLabel(this.typeIconKind(col), meta.format.currency)}（押すと型を変えられます）`;
     } else if (meta && button === "filter") {
       this.canvas.title = this.isFiltered(col) ? `「${meta.name}」の絞り込みの条件を変える` : `「${meta.name}」で絞り込む`;
     } else if (meta && button === "hide") {

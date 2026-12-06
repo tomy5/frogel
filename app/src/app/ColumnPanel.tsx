@@ -3,13 +3,11 @@ import type { ColumnChanges, TableInfo, TypeChangePreview } from "../shared/prot
 import {
   CHOICE_COLOR_ORDER,
   CHOICE_COLORS,
-  COLUMN_TYPES,
   CURRENCIES,
   DATE_PATTERN_GROUPS,
   DATETIME_PATTERN_GROUPS,
   DEFAULT_FORMAT,
   MAX_CHOICES,
-  TYPE_LABELS,
   type ChoiceColor,
   type ChoiceOption,
   type ColumnFormat,
@@ -20,6 +18,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
+import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
@@ -190,52 +189,13 @@ function NameField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   );
 }
 
-/** 型を決めていない列のときに、型の選択に出す値 */
-const AUTO = "auto";
-
 function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: boolean; ops: PanelOps }) {
   const [checking, setChecking] = useState(false);
 
   const change = async (type: ColumnType) => {
     setChecking(true);
     try {
-      const preview = await ops.previewTypeChange(column.id, type);
-      if (preview.failures === 0 && preview.timesDropped === 0) {
-        ops.changeType(column.id, type);
-        return;
-      }
-      if (preview.failures === 0) {
-        // 日時を日付にする：時刻は消えるが、日付は残る
-        ops.confirm({
-          title: "型の変更",
-          message: (
-            <p>
-              {nf.format(preview.timesDropped)}行の値の時刻が消え、日付だけが残ります。「元に戻す」で取り消せます。
-            </p>
-          ),
-          confirmLabel: `${TYPE_LABELS[type]}に変更する`,
-          danger: true,
-          onConfirm: () => ops.changeType(column.id, type),
-        });
-        return;
-      }
-      ops.confirm({
-        title: "型の変更",
-        message: (
-          <>
-            <p>
-              {nf.format(preview.failures)}行の値が{TYPE_LABELS[type]}として読めないため、空値になります。
-              「元に戻す」で取り消せます。
-            </p>
-            <p className="examples">
-              例：{preview.examples.map((e) => `${nf.format(e.row)}行目「${e.value}」`).join("、")}
-            </p>
-          </>
-        ),
-        confirmLabel: `${TYPE_LABELS[type]}に変更する`,
-        danger: true,
-        onConfirm: () => ops.changeType(column.id, type),
-      });
+      await requestTypeChange(column, type, ops);
     } finally {
       setChecking(false);
     }
@@ -243,21 +203,10 @@ function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: 
 
   return (
     <section className="panel-section">
-      <label className="field">
+      <div className="field">
         <span>型</span>
-        <select
-          value={undecided ? AUTO : column.type}
-          disabled={checking}
-          onChange={(e) => e.target.value !== AUTO && void change(e.target.value as ColumnType)}
-        >
-          {undecided && <option value={AUTO}>自動（最初の値で決める）</option>}
-          {COLUMN_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
-      </label>
+        <TypeChoices column={column} undecided={undecided} disabled={checking} onChoose={(type) => void change(type)} />
+      </div>
       {column.autoType && (
         <p className="panel-note">
           {undecided

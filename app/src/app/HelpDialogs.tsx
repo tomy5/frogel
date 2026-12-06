@@ -1,5 +1,7 @@
 import { TYPE_LABELS, COLUMN_TYPES } from "../shared/schema";
 import { Modal } from "./Modal";
+import { TypeIcon } from "./TypeIcon";
+import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
 
 function CloseFooter({ onClose }: { onClose: () => void }) {
@@ -44,6 +46,20 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               データを壊す使い方はできないようにし、その代わりに、同じ手間以下でできる正しいやり方を用意します。止めるときは、理由と代わりの方法を示します。
             </span>
           </li>
+        </ul>
+
+        <h3>型のアイコン</h3>
+        <p>列の見出しでは、列名の左のアイコンで型を表します。アイコンにマウスを乗せると型の名前が出て、押すと型を変えられます。</p>
+        <ul className="type-legend" data-testid="type-legend">
+          {(["text", "number", "currency", "date", "datetime", "boolean", "choice", "auto"] as TypeIconKind[]).map((kind) => (
+            <li key={kind}>
+              <TypeIcon kind={kind} />
+              <span>
+                {typeIconLabel(kind)}
+                {kind === "currency" && "。列の通貨の記号（¥ $ €）"}
+              </span>
+            </li>
+          ))}
         </ul>
 
         <h3>できないようにしていることと、代わりの方法</h3>
