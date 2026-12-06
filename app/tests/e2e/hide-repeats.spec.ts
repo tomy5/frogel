@@ -27,6 +27,10 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   // 値は消えていない
   expect(await cellText(page, 1, 0)).toBe("東京");
+  // 隠している行の上の横線は引かない（結合したセルのように見せる）。値が変わる境目と、ほかの列の線は残す
+  const merged = (col: number) => Promise.all([0, 1, 2, 3, 4].map((r) => page.evaluate(([r, c]) => window.__sheetless!.grid!.isRowLineMerged(r!, c!), [r, col])));
+  expect(await merged(0)).toEqual([false, true, true, false, true]);
+  expect(await merged(1)).toEqual([false, false, false, false, false]);
 
   // 右クリックのメニューから、担当者の列も隠す。4行目の「鈴木」は上と同じでも、支店が変わったので見せる
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;

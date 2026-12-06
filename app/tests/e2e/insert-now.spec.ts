@@ -35,6 +35,8 @@ test("入力中に押すと、カーソルの位置に差し込む。範囲を�
   // 日付の列で入力を始め、続けて打つ。日付の列なので確定すると日付になる
   await clickCell(page, 0, 1, W);
   await page.keyboard.press("F2");
+  // 入力欄に今の値が入る（入力が始まる）のを待ってから押す
+  await expect(page.getByTestId("cell-editor")).toHaveValue("2026-01-01");
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("ControlOrMeta+Alt+Semicolon");
   await expect(page.getByTestId("cell-editor")).toHaveValue("2026-12-06");
