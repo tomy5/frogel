@@ -85,3 +85,38 @@ test("スクロールしても、画面の一番上に見えている行は値�
   await expect.poll(() => cellHidden(page, 201, 0)).toBe(false);
   expect(await cellHidden(page, 202, 0)).toBe(true);
 });
+
+test("列の見出しのボタンで、その列だけを切り替える。オンの列はボタンが出たままになる", async ({ page }) => {
+  await importCsv(page, csv("支店別.csv", BRANCHES));
+  await waitForGridDrawn(page);
+  const state = (col: number) => page.evaluate((c) => window.__sheetless!.grid!.hideButtonState(c), col);
+  await clickCell(page, 0, 2, W);
+  // ボタンが見えるのは、選んでいるセルの列と、マウスを乗せた列
+  expect(await state(2)).toBe("off");
+  expect(await state(0)).toBe("hidden");
+  const grid = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await page.mouse.move(grid.x + 48 + 30, grid.y + 36);
+  await expect.poll(() => state(0)).toBe("off");
+
+  const box = (await page.evaluate(() => window.__sheetless!.grid!.headerButtonBox(0, "hide")))!;
+  const canvas = (await page.locator("canvas").first().boundingBox())!;
+  const at = { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」の上と同じ値を隠す");
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
+  // 選んでいるセルは動かさず、列の設定も開かない
+  await expect.poll(() => page.evaluate(() => window.__sheetless!.grid!.selection.anchor)).toEqual({ row: 0, col: 2 });
+  await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
+
+  // マウスを離しても、オンの列のボタンは押した見た目で残る
+  await page.mouse.move(grid.x + 10, grid.y + 200);
+  await expect.poll(() => state(0)).toBe("on");
+  expect(await state(1)).toBe("hidden");
+
+  // もう一度押すとやめる
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」の上と同じ値を隠すのをやめる");
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
+});

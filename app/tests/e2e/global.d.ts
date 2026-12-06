@@ -15,6 +15,8 @@ declare global {
         isRepeatHidden(row: number, col: number): boolean;
         sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
         sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc";
+        headerButtonBox(col: number, button: "sort" | "hide"): { x: number; y: number; width: number; height: number } | null;
+        hideButtonState(col: number): "hidden" | "off" | "on";
         scrollTo(x: number, y: number): void;
         focus(): void;
       } | null;
