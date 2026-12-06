@@ -11,8 +11,9 @@ import {
   CHOICE_COLORS,
   COLUMN_TYPES,
   CURRENCIES,
-  DATE_PATTERNS,
-  DATETIME_PATTERNS,
+  isKnownDatePattern,
+  isKnownDatetimePattern,
+  upgradeFormat,
   DEFAULT_FORMAT,
   MAX_CHOICES,
   MAX_COLUMNS,
@@ -150,18 +151,18 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
     format.currency = f.currency as ColumnFormat["currency"];
   }
   if ("datePattern" in f) {
-    if (!DATE_PATTERNS.includes(f.datePattern as ColumnFormat["datePattern"])) {
+    if (!isKnownDatePattern(f.datePattern)) {
       throw new FileFormatError(`${where}の日付の形式が正しくありません`);
     }
     format.datePattern = f.datePattern as ColumnFormat["datePattern"];
   }
   if ("datetimePattern" in f) {
-    if (!DATETIME_PATTERNS.includes(f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>)) {
+    if (!isKnownDatetimePattern(f.datetimePattern)) {
       throw new FileFormatError(`${where}の日時の形式が正しくありません`);
     }
     format.datetimePattern = f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>;
   }
-  return format;
+  return upgradeFormat(format);
 }
 
 function checkOptions(raw: unknown, where: string): ChoiceOption[] {

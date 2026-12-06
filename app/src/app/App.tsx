@@ -168,6 +168,8 @@ export function App() {
   const [renamingColumn, setRenamingColumn] = useState<string | null>(null);
   /** 列名の変更を始める（グリッドの操作から呼ぶので、いつも最新の関数を指す） */
   const startColumnRename = useRef<(col: number) => void>(() => {});
+  /** 見出しの並べ替えのボタン（最初は昇順、昇順に並んでいる列でもう一度押すと降順） */
+  const sortClicked = useRef<(col: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
@@ -750,6 +752,7 @@ export function App() {
       selectionChanged: (s) => setSelection(s),
       headerClicked: () => setPanelOpen(true),
       headerDoubleClicked: (col) => startColumnRename.current(col),
+      sortClicked: (col) => sortClicked.current(col),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
     };
@@ -810,11 +813,18 @@ export function App() {
   };
 
   /** 今の列の値で、テーブル全体の行を並べ替える（その時の1回だけ）。選んでいたセルの位置はそのまま */
-  const sortRows = async (direction: "asc" | "desc") => {
-    const meta = activeTable?.columns[activeCol];
+  const sortRows = async (direction: "asc" | "desc", col = activeCol) => {
+    const meta = activeTable?.columns[col];
     if (!engine || !activeTable || !meta || switching.current) return;
     const r = await tableOp(engine.request({ type: "sortRows", tableId: activeTable.id, columnId: meta.id, direction }));
     if (r) setNotice(`「${meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替えました`);
+  };
+
+  sortClicked.current = (col: number) => {
+    const meta = activeTable?.columns[col];
+    if (!meta || busy !== null) return;
+    const sorted = activeTable!.sorted;
+    void sortRows(sorted?.columnId === meta.id && sorted.direction === "asc" ? "desc" : "asc", col);
   };
 
   /** 選んだ列の数だけ、左（left）か右に列を足し、足した列を選ぶ。型は最初に入力した値で決まる */

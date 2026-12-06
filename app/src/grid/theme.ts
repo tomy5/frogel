@@ -44,5 +44,8 @@ export const theme = {
     scrollTrack: "#F6F8FA",
     scrollThumb: "#BFC6CE",
     scrollThumbActive: "#8C959F",
+    /** 並べ替えのボタンにマウスを乗せたときの背景と、並べ替えた向きでない方の三角 */
+    sortButtonHover: "#E1E6EC",
+    sortInactive: "#C4CBD3",
   },
 } as const;

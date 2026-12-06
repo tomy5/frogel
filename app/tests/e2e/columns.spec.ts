@@ -249,8 +249,8 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
   await importCsv(page, csv("受付.csv", "受付日時,件名\n2026/12/5 9:05,問い合わせ\n2026-12-06 18:30:15,見積\n"));
   await waitForGridDrawn(page);
   const widths = [160, 160];
-  await expect.poll(() => cellText(page, 0, 0)).toBe("2026/12/05 09:05");
-  expect(await cellText(page, 1, 0)).toBe("2026/12/06 18:30");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-05 09:05");
+  expect(await cellText(page, 1, 0)).toBe("2026-12-06 18:30");
 
   await clickHeader(page, 0, widths);
   const panel = page.getByRole("complementary", { name: "列の設定" });
@@ -277,5 +277,5 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("2行の値の時刻が消え、日付だけが残ります");
   await dialog.getByRole("button", { name: "日付に変更する" }).click();
-  await expect.poll(() => cellText(page, 1, 0)).toBe("2026/12/06");
+  await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06");
 });

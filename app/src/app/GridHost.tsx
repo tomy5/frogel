@@ -36,6 +36,7 @@ export function GridHost({ table, actions, onFrame, onReady }: Props) {
       selectionChanged: (s) => latest().selectionChanged?.(s),
       headerClicked: (c) => latest().headerClicked?.(c),
       headerDoubleClicked: (c) => latest().headerDoubleClicked?.(c),
+      sortClicked: (c) => latest().sortClicked?.(c),
       contextMenu: (kind, x, y) => latest().contextMenu?.(kind, x, y),
       zoomChanged: (z) => latest().zoomChanged?.(z),
     };

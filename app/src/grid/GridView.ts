@@ -82,6 +82,8 @@ export interface GridActions {
   headerClicked?(col: number): void;
   /** 列の見出しのダブルクリック（列名をその場で変える） */
   headerDoubleClicked?(col: number): void;
+  /** 見出しの並べ替えのボタン */
+  sortClicked?(col: number): void;
   /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
   /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
@@ -99,9 +101,16 @@ type Hit =
   | { kind: "cell"; row: number; col: number }
   | { kind: "rowHeader"; row: number }
   | { kind: "header"; col: number }
+  | { kind: "sortButton"; col: number }
   | { kind: "resize"; col: number }
   | { kind: "corner" }
   | { kind: "none" };
+
+/** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
+const SORT_BUTTON = 20;
+const SORT_MARGIN = 4;
+/** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
+const SORT_MIN_WIDTH = 72;
 
 const noRows: FetchRows = async () => ({ columns: [] });
 
@@ -127,6 +136,9 @@ export class GridView {
   private rows = 0;
   private cols = 0;
   private widths: number[] = [];
+  /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
+  private hoverCol = -1;
+  private hoverSort = false;
   private offsets: Float64Array = new Float64Array(1);
   /** 横にスクロールする列だけの位置（先頭を 0 にしたもの） */
   private scrollOffsets: Float64Array = new Float64Array(1);
@@ -172,6 +184,7 @@ export class GridView {
     this.canvas.addEventListener("mousedown", (e) => e.preventDefault());
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointermove", this.onPointerMove);
+    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.canvas.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("pointercancel", this.onPointerUp);
     this.canvas.addEventListener("dblclick", this.onDoubleClick);
@@ -267,6 +280,44 @@ export class GridView {
   /** 取り置いた表示用の値（テスト用） */
   cellText(row: number, col: number): string | undefined {
     return this.cache.getCell(row, col);
+  }
+
+  /**
+   * 見出しの並べ替えのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。
+   * 見せるかどうかは sortButtonShown で決める（見せないときも、列名はこの分をあけて描く）
+   */
+  private sortButtonRect(col: number): { x: number; y: number; size: number } | null {
+    const table = this.table;
+    const w = this.widths[col];
+    if (!table || col >= table.columns.length || w === undefined || w < SORT_MIN_WIDTH) return null;
+    const bandH = theme.columnNumberHeight;
+    return {
+      x: this.columnX(col) + w - SORT_MARGIN - SORT_BUTTON,
+      y: bandH + (theme.headerHeight - bandH - SORT_BUTTON) / 2,
+      size: SORT_BUTTON,
+    };
+  }
+
+  /** 並べ替えのボタンを見せるか：マウスを乗せた列、選んでいるセルの列、最後に並べ替えた列 */
+  private sortButtonShown(col: number): boolean {
+    const meta = this.table?.columns[col];
+    if (!meta) return false;
+    return col === this.hoverCol || col === this.sel.anchor.col || this.table!.sorted?.columnId === meta.id;
+  }
+
+  /** 並べ替えのボタンの位置（キャンバスの左上からの CSS px）。見えていなければ null。テスト用 */
+  sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null {
+    const rect = this.sortButtonRect(col);
+    if (!rect || !this.sortButtonShown(col)) return null;
+    const z = this.zoom;
+    return { x: rect.x * z, y: rect.y * z, width: rect.size * z, height: rect.size * z };
+  }
+
+  /** 並べ替えのボタンの表示：hidden（見せない）・idle（並べ替えていない）・asc・desc。テスト用 */
+  sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc" {
+    if (!this.sortButtonRect(col) || !this.sortButtonShown(col)) return "hidden";
+    const sorted = this.table!.sorted;
+    return sorted?.columnId === this.table!.columns[col]!.id ? sorted.direction : "idle";
   }
 
   /**
@@ -845,11 +896,14 @@ export class GridView {
       ctx.textAlign = "center";
       ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
       const right = isRightAligned(meta.type);
+      const button = this.sortButtonRect(col);
+      // ボタンの分は、見せていないときもあけておく（マウスを乗せるたびに列名が動かないように）
+      const reserve = button ? SORT_BUTTON + SORT_MARGIN * 2 : 0;
       ctx.textAlign = right ? "right" : "left";
-      const textX = right ? x + w - theme.cellPaddingX : x + theme.cellPaddingX;
+      const textX = right ? x + w - Math.max(theme.cellPaddingX, reserve) : x + theme.cellPaddingX;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x, 0, w - 1, headerH);
+      ctx.rect(x, 0, w - 1 - reserve, headerH);
       ctx.clip();
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
@@ -863,6 +917,7 @@ export class GridView {
           : TYPE_LABELS[meta.type];
       ctx.fillText(typeLabel, textX, bandH + 32);
       ctx.restore();
+      if (button && this.sortButtonShown(col)) this.drawSortButton(col, button);
     }
     ctx.strokeStyle = c.headerLine;
     ctx.beginPath();
@@ -877,6 +932,35 @@ export class GridView {
     ctx.stroke();
     ctx.restore();
     ctx.font = theme.font;
+  }
+
+  /** 並べ替えのボタン：上下の三角。並べ替えた列は、その向きの三角だけを濃く描く */
+  private drawSortButton(col: number, rect: { x: number; y: number; size: number }): void {
+    const { ctx } = this;
+    const c = theme.colors;
+    if (this.hoverSort && this.hoverCol === col) {
+      ctx.fillStyle = c.sortButtonHover;
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
+      ctx.fill();
+    }
+    const sorted = this.table!.sorted;
+    const direction = sorted?.columnId === this.table!.columns[col]!.id ? sorted.direction : null;
+    const cx = rect.x + rect.size / 2;
+    const cy = rect.y + rect.size / 2;
+    const triangle = (up: boolean, color: string) => {
+      const tip = up ? cy - 6.5 : cy + 6.5;
+      const base = up ? cy - 1.5 : cy + 1.5;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, base);
+      ctx.lineTo(cx + 4, base);
+      ctx.lineTo(cx, tip);
+      ctx.closePath();
+      ctx.fill();
+    };
+    triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
+    triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
   }
 
   private drawScrollbars(): void {
@@ -917,7 +1001,12 @@ export class GridView {
       const resize = this.resizeHandleAt(x);
       if (resize >= 0) return { kind: "resize", col: resize };
       const col = this.columnAtX(x);
-      return col < 0 ? { kind: "none" } : { kind: "header", col };
+      if (col < 0) return { kind: "none" };
+      const button = this.sortButtonRect(col);
+      // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、選んだ列か並べ替えた列だけ）
+      if (button && (col === this.hoverCol || this.sortButtonShown(col)) && x >= button.x && x < button.x + button.size && y >= button.y && y < button.y + button.size)
+        return { kind: "sortButton", col };
+      return { kind: "header", col };
     }
     const row = Math.floor((y - headerH + this.scrollY) / theme.rowHeight);
     if (row < 0 || row >= this.rows) return { kind: "none" };
@@ -1004,6 +1093,10 @@ export class GridView {
       return;
     }
     this.editor.focus();
+    if (hit.kind === "sortButton") {
+      this.actions.sortClicked?.(hit.col);
+      return;
+    }
     this.selectHit(hit, event.shiftKey);
     switch (hit.kind) {
       case "resize":
@@ -1134,7 +1227,8 @@ export class GridView {
     const drag = this.drag;
     if (!drag) {
       const hit = this.hitTest(x, y);
-      this.canvas.style.cursor = hit.kind === "resize" ? "col-resize" : "default";
+      this.canvas.style.cursor = hit.kind === "resize" ? "col-resize" : hit.kind === "sortButton" ? "pointer" : "default";
+      if (event.pointerType === "mouse") this.setHover(hit);
       return;
     }
     const table = this.table;
@@ -1201,6 +1295,26 @@ export class GridView {
     }
     this.invalidate();
   };
+
+  private readonly onPointerLeave = (): void => {
+    this.setHover({ kind: "none" });
+  };
+
+  /** マウスを乗せている見出しの列を覚え、変わったら描き直す。ボタンの上なら、押すと何が起きるかを出す */
+  private setHover(hit: Hit): void {
+    const col = hit.kind === "header" || hit.kind === "sortButton" || hit.kind === "resize" ? hit.col : -1;
+    const onSort = hit.kind === "sortButton";
+    if (col === this.hoverCol && onSort === this.hoverSort) return;
+    this.hoverCol = col;
+    this.hoverSort = onSort;
+    if (onSort) {
+      const sorted = this.table!.sorted;
+      const meta = this.table!.columns[col]!;
+      const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
+      this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
+    } else this.canvas.removeAttribute("title");
+    this.invalidate();
+  }
 
   private readonly onDoubleClick = (event: MouseEvent): void => {
     const { x, y } = this.localPoint(event);

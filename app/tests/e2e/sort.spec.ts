@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { cellText, clickCell, csv, importCsv, openApp, openBook, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
 
-const W = [120, 120, 120];
+// 列幅（商品はテキストなので広い）
+const W = [160, 120, 120];
 
 // 商品（文字）・金額（数値）・日付。金額の5行目は空
 const SALES = "商品,金額,日付\n品10,300,2026/03/01\nりんご,100,2026/01/15\n品2,500,2025/12/31\nみかん,100,2026/02/01\nぶどう,,2026/04/01\n";
@@ -65,4 +66,58 @@ test("右端の空の列では並べ替えられず、理由を出す。並べ�
   await openBook(page, "並べ替え");
   await waitForGridDrawn(page);
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
+});
+
+/** 見出しの並べ替えのボタンの中心（画面上の位置）。見えていなければ null */
+async function sortButton(page: Page, col: number): Promise<{ x: number; y: number } | null> {
+  const box = await page.evaluate((c) => window.__sheetless!.grid!.sortButtonBox(c), col);
+  if (!box) return null;
+  const canvas = (await page.locator("canvas").first().boundingBox())!;
+  return { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
+}
+const buttonState = (page: Page, col: number) => page.evaluate((c) => window.__sheetless!.grid!.sortButtonState(c), col);
+
+test("見出しの並べ替えのボタン：最初は昇順、もう一度押すと降順、また押すと昇順。値を直すと印が消える", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  // ボタンが見えるのは、選んでいるセルの列と、マウスを乗せた列だけ
+  expect(await buttonState(page, 0)).toBe("idle");
+  expect(await buttonState(page, 1)).toBe("hidden");
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await page.mouse.move(box.x + 48 + 160 + 30, box.y + 36);
+  await expect.poll(() => buttonState(page, 1)).toBe("idle");
+
+  // 金額の列のボタンを押す。選んでいるセルは動かさない
+  const amount = (await sortButton(page, 1))!;
+  await page.mouse.move(amount.x, amount.y);
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「金額」で昇順に並べ替え");
+  await page.mouse.click(amount.x, amount.y);
+  await expect(page.getByTestId("notice")).toHaveText("「金額」で昇順に並べ替えました");
+  await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
+  await expect.poll(() => buttonState(page, 1)).toBe("asc");
+  // 列の設定は開かない
+  await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
+
+  await page.mouse.click(amount.x, amount.y);
+  await expect.poll(() => column(page, 0)).toEqual(["品2", "品10", "りんご", "みかん", "ぶどう"]);
+  await expect.poll(() => buttonState(page, 1)).toBe("desc");
+  await page.mouse.click(amount.x, amount.y);
+  await expect.poll(() => buttonState(page, 1)).toBe("asc");
+
+  // マウスを離しても、並べ替えた列の印は残る
+  await page.mouse.move(box.x + 10, box.y + 200);
+  await expect.poll(() => buttonState(page, 1)).toBe("asc");
+
+  // 元に戻すと前の向きの印に戻る
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => buttonState(page, 1)).toBe("desc");
+
+  // 値を直すと、もう並んでいるとは言えないので印を消す。次に押すとまた昇順から
+  await clickCell(page, 0, 2, W);
+  await page.keyboard.type("2026/05/05");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => buttonState(page, 1)).toBe("hidden");
+  await page.mouse.move(box.x + 48 + 160 + 30, box.y + 36);
+  const again = (await sortButton(page, 1))!;
+  await page.mouse.click(again.x, again.y);
+  await expect(page.getByTestId("notice")).toHaveText("「金額」で昇順に並べ替えました");
 });

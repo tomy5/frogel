@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 12;
+export const ENGINE_PROTOCOL_VERSION = 13;
 
 export type TableInfo = {
   id: string;
@@ -16,6 +16,8 @@ export type TableInfo = {
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
+  /** 最後に並べ替えた列と向き。そのあと値・行・列が変わって、並んでいると言えなくなったらない */
+  sorted?: { columnId: string; direction: "asc" | "desc" };
   /**
    * この情報を作った順の番号（あとで作ったものほど大きい）。画面には、編集の返事と React の再描画の
    * 2つの道で届くので、古い情報があとから届いても新しい情報を上書きしないよう見分けるのに使う

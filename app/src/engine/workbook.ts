@@ -502,12 +502,21 @@ export class Workbook {
     const { index, column } = this.column(table, columnId);
     if (direction !== "asc" && direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
     const before = table.order.slice(0, table.rowCount);
+    const markBefore = table.sorted();
     const after = table.sortedOrder(index, direction);
-    table.setOrder(after);
+    const markAfter = { columnId, direction };
+    const apply = () => {
+      table.setOrder(after);
+      table.markSorted(markAfter);
+    };
+    apply();
     this.commit({
       label: `「${column.meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替え`,
-      undo: () => table.setOrder(before),
-      redo: () => table.setOrder(after),
+      undo: () => {
+        table.setOrder(before);
+        table.markSorted(markBefore);
+      },
+      redo: apply,
     });
   }
 

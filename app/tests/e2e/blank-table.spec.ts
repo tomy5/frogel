@@ -89,7 +89,7 @@ test("右端の空の列に入力すると列が増え、元に戻すと消え�
   await page.keyboard.type("2026/12/06");
   await page.keyboard.press("Tab");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
-  await expect.poll(() => cellText(page, 0, 1)).toBe("2026/12/06");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("2026-12-06");
   await expect(page.getByTestId("notice")).toContainText("「列2」を日付の列にしました");
   expect((await selection(page)).anchor).toEqual({ row: 0, col: 2 });
 

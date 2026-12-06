@@ -13,6 +13,8 @@ declare global {
         select(selection: { anchor: Cell; focus: Cell }): void;
         cellText(row: number, col: number): string | undefined;
         isRepeatHidden(row: number, col: number): boolean;
+        sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
+        sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc";
         scrollTo(x: number, y: number): void;
         focus(): void;
       } | null;

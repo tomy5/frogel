@@ -4,7 +4,7 @@ import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/s
 import { CHUNK_ROWS, createColumn, TextColumn } from "../store/column";
 import { Table } from "../store/table";
 import { Workbook } from "../workbook";
-import { MemoryStore, hasUnsaved, restoreInto, takeSaveBatch, type KeyValueStore } from "./snapshot";
+import { MANIFEST_KEY, MemoryStore, hasUnsaved, restoreInto, takeSaveBatch, type KeyValueStore, type Manifest } from "./snapshot";
 
 /** 比べるときは、情報を作った順の番号（revision）を除く */
 const withoutRevision = (tables: TableInfo[]) => tables.map(({ revision: _revision, ...rest }) => rest);
@@ -72,6 +72,25 @@ describe("保存と復元", () => {
     restored.setCell("t1", n - 1, "c2", "中央");
     restored.addRows("t1", 0, 1);
     expect(all(restored)[1]![n]).toBe("中央");
+  });
+
+  it("前の版の「年月日」の形で保存した日付・日時の列は、ハイフン区切りにして戻す", async () => {
+    const wb = new Workbook(ctx);
+    const t = new Table("t1", "日付");
+    const date = createColumn("date");
+    date.push(20_427);
+    t.columns.push({ meta: meta("c1", "日付", "date"), data: date });
+    t.resetOrder(1);
+    wb.addTable(t);
+    const store = new MemoryStore();
+    const batch = takeSaveBatch(wb)!;
+    await store.write(batch.deletes, batch.puts);
+    const manifest = store.data.get(MANIFEST_KEY) as Manifest;
+    (manifest.tables[0]!.columns[0]!.meta.format as { datePattern: string }).datePattern = "yyyy年M月d日";
+    const restored = new Workbook(ctx);
+    await restoreInto(restored, store);
+    expect(restored.table("t1").columns[0]!.meta.format.datePattern).toBe("yyyy-MM-dd");
+    expect(all(restored)).toEqual([["2025-12-05"]]);
   });
 
   it("変わったチャンクだけを書く", async () => {

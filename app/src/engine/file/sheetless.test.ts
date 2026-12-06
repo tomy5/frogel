@@ -81,6 +81,21 @@ describe("専用ファイル（.sheetless）", () => {
     await expect(readSheetlessInto(new Workbook(defaultContext), await writeZip(entries))).rejects.toThrow("日時の形式が正しくありません");
   });
 
+  it("前の版の「年月日」の形の列は、ハイフン区切りにして開く（値はそのまま）", async () => {
+    const { wb, tableId } = sample();
+    const zip = await ZipReader.open(await writeSheetless(wb));
+    const manifest = JSON.parse(new TextDecoder().decode(await zip.read("manifest.json")));
+    // 3列目が日付の列
+    expect(manifest.tables[0].columns[2].type).toBe("date");
+    manifest.tables[0].columns[2].format.datePattern = "yyyy年M月d日";
+    const entries: { name: string; data: Uint8Array }[] = [{ name: "manifest.json", data: text(JSON.stringify(manifest)) }];
+    for (const name of zip.names()) if (name !== "manifest.json") entries.push({ name, data: await zip.read(name) });
+    const back = new Workbook(defaultContext);
+    await readSheetlessInto(back, await writeZip(entries));
+    expect(back.table(tableId).columns[2]!.meta.format.datePattern).toBe("yyyy-MM-dd");
+    expect(rowsOf(back, tableId)[2]).toEqual(["2026-12-01", "2026-12-02", "", "2026-12-04"]);
+  });
+
   it("行は表示順に並べ直して書き、消した行や使わなくなった値は残さない", async () => {
     const { wb, tableId } = sample();
     wb.deleteRows(tableId, 0, 1);

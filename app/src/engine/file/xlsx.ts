@@ -140,22 +140,17 @@ export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefi
       switch (f.datePattern) {
         case "yyyy/MM/dd":
           return "yyyy/mm/dd";
-        case "yyyy-MM-dd":
+        default:
           return "yyyy-mm-dd";
-        case "yyyy年M月d日":
-          return 'yyyy"年"m"月"d"日"';
       }
-      break;
     case "datetime":
       switch (f.datetimePattern ?? DEFAULT_FORMAT.datetimePattern) {
         case "yyyy/MM/dd HH:mm:ss":
           return "yyyy/mm/dd hh:mm:ss";
-        case "yyyy-MM-dd HH:mm":
-          return "yyyy-mm-dd hh:mm";
-        case "yyyy年M月d日 H:mm":
-          return 'yyyy"年"m"月"d"日" h:mm';
-        default:
+        case "yyyy/MM/dd HH:mm":
           return "yyyy/mm/dd hh:mm";
+        default:
+          return "yyyy-mm-dd hh:mm";
       }
   }
   return null;

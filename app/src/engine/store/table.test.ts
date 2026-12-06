@@ -39,7 +39,7 @@ describe("Table.readRows", () => {
     t.resetOrder(2);
     expect(t.readRows(0, 2)).toEqual([
       ["¥1,200", ""],
-      ["2026/12/05", ""],
+      ["2026-12-05", ""],
       ["TRUE", "FALSE"],
       ["完了", ""],
       ["急ぎ", ""],

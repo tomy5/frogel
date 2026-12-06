@@ -11,7 +11,7 @@ test("「開く」で CSV を選ぶと、型を値から推測して、確かめ
     "「sales-small.csv」を開きました",
   );
   // 推測した型は見出しに出る（日付・テキスト・テキスト・数値）
-  await expect.poll(() => cellText(page, 0, 0)).toBe("2026/12/01");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-01");
   expect(await cellText(page, 0, 3)).toBe("9,600");
   await expect(page.getByTestId("load-time")).toBeVisible();
   await waitForGridDrawn(page);
