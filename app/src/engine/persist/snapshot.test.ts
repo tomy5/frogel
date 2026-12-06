@@ -146,6 +146,18 @@ describe("保存と復元", () => {
     expect([...store.data.keys()].some((k) => k.startsWith("t2/") || k.startsWith("t1/c4/"))).toBe(false);
   });
 
+  it("列の順を変えたら保存し、同じ順で戻す", async () => {
+    const wb = new Workbook(ctx);
+    wb.addTable(bigTable(10));
+    const store = new MemoryStore();
+    await saveAndRestore(wb, store);
+    wb.moveColumns("t1", 3, 1, 0);
+    expect(hasUnsaved(wb)).toBe(true);
+    const restored = await saveAndRestore(wb, store);
+    expect(restored.tableInfo("t1").columns.map((c) => c.id)).toEqual(["c4", "c1", "c2", "c3"]);
+    expect(all(restored)).toEqual(all(wb));
+  });
+
   it("型を変えた列は、新しい型で保存し直す", async () => {
     const wb = new Workbook(ctx);
     wb.addTable(bigTable(20));

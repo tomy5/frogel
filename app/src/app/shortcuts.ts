@@ -5,6 +5,7 @@
 // - ブラウザが使っていてページから止められないキー（⌘N・⌘T・⌘W・⇧⌘N、⌥⌘←→（タブの切り替え）、
 //   ⌥⌘I・⌥⌘J・⌥⌘C（開発者ツール）など）は使わない
 // - 行（ぎょう）は G、列（れつ）は R。Shift を足すと削除
+// - 列を左右へ移すのは ⇧⌥⌘←→（⌥⌘←→ はブラウザのタブの切り替えなので、Shift を足す）
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
 // - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
@@ -39,6 +40,8 @@ export const SHORTCUTS = {
   addColumns: { keys: ["KeyR"], mod: true, alt: true },
   deleteColumns: { keys: ["KeyR"], mod: true, alt: true, shift: true },
   columnSettings: { keys: ["KeyE"], mod: true, alt: true },
+  moveColumnsLeft: { keys: ["ArrowLeft"], mod: true, alt: true, shift: true },
+  moveColumnsRight: { keys: ["ArrowRight"], mod: true, alt: true, shift: true },
   sortAscending: { keys: ["KeyO"], mod: true, alt: true },
   sortDescending: { keys: ["KeyO"], mod: true, alt: true, shift: true },
   insertToday: { keys: ["Semicolon"], mod: true, alt: true },

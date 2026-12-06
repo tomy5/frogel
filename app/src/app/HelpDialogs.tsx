@@ -118,6 +118,8 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["addColumns", "右に列を追加"],
   ["deleteColumns", "列を削除"],
   ["columnSettings", "列の設定"],
+  ["moveColumnsLeft", "列を左へ移動"],
+  ["moveColumnsRight", "列を右へ移動"],
   ["sortAscending", "昇順で並べ替え"],
   ["sortDescending", "降順で並べ替え"],
   ["insertToday", "今日の日付を入れる"],

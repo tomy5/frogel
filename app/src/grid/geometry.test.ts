@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnAt, columnOffsets, maxScroll, scrollbarThumb, scrollFromThumb, visibleColumns, visibleRows } from "./geometry";
+import { columnAt, columnOffsets, maxScroll, moveTarget, scrollbarThumb, scrollFromThumb, visibleColumns, visibleRows } from "./geometry";
 
 describe("visibleRows", () => {
   it("スクロール位置から、一部でも見える行の範囲を求める", () => {
@@ -70,5 +70,18 @@ describe("columnAt", () => {
     expect(columnAt(offsets, 229)).toBe(2);
     expect(columnAt(offsets, 230)).toBe(-1);
     expect(columnAt(offsets, -1)).toBe(-1);
+  });
+});
+
+describe("moveTarget", () => {
+  it("落とす境目から、移す列を除いて数えた移す先を求める。今と同じ位置なら null", () => {
+    // 5列のうち 1〜2 列目（2列）を移す
+    expect(moveTarget(1, 2, 0)).toBe(0);
+    expect(moveTarget(1, 2, 1)).toBeNull();
+    expect(moveTarget(1, 2, 2)).toBeNull();
+    expect(moveTarget(1, 2, 3)).toBeNull();
+    expect(moveTarget(1, 2, 4)).toBe(2);
+    expect(moveTarget(1, 2, 5)).toBe(3);
+    expect(moveTarget(1, 2, -1)).toBeNull();
   });
 });

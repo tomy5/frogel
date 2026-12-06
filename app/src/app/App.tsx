@@ -172,6 +172,8 @@ export function App() {
   const sortClicked = useRef<(col: number) => void>(() => {});
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
+  /** 見出しのドラッグで列を移す */
+  const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** ヘルプの画面（「Sheetless について」「ショートカットキー」） */
@@ -758,6 +760,7 @@ export function App() {
       headerDoubleClicked: (col) => startColumnRename.current(col),
       sortClicked: (col) => sortClicked.current(col),
       hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
+      moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
     };
@@ -846,6 +849,36 @@ export function App() {
     const row = selection.anchor.row;
     setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at + count - 1 } }));
   };
+
+  /**
+   * start 列目から count 列を、ほかの列のあいだの to 番目へ移し、移した列を選ぶ（to は移す列を除いて数える）。
+   * 固定する列の数は変えない
+   */
+  const moveColumns = async (start: number, count: number, to: number) => {
+    if (!engine || !activeTable || switching.current) return;
+    const r = await tableOp(engine.request({ type: "moveColumns", tableId: activeTable.id, start, count, to }));
+    if (!r) return;
+    setTimeout(() => {
+      grid.current?.selectColumns(to, to + count);
+      grid.current?.revealColumn(to > start ? to + count - 1 : to);
+    });
+  };
+
+  columnsDropped.current = (start, count, to) => {
+    if (busy !== null) return;
+    void moveColumns(start, count, to);
+  };
+
+  /** 選んだ列を1列ずつ左（-1）か右（1）へ移す */
+  const moveSelectedColumns = (direction: -1 | 1) => {
+    if (!activeTable || !dataRange) return;
+    void moveColumns(dataRange.colStart, dataRange.colEnd - dataRange.colStart, dataRange.colStart + direction);
+  };
+  const columnCount = activeTable?.columns.length ?? 0;
+  const moveLeftReason =
+    selectedCols === 0 ? "移す列を選んでください（右端の空の列は移せません）" : dataRange!.colStart === 0 ? "左端の列です" : null;
+  const moveRightReason =
+    selectedCols === 0 ? "移す列を選んでください（右端の空の列は移せません）" : dataRange!.colEnd >= columnCount ? "右端の列です" : null;
 
   const deleteColumns = (columnIds: string[]) => {
     if (!engine || !activeTable || columnIds.length === 0) return;
@@ -937,6 +970,9 @@ export function App() {
             onSelect: () => void toggleHideRepeats(),
           },
           { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
+          { kind: "separator" },
+          { kind: "item", label: "列を左へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsLeft), disabled: moveLeftReason !== null, onSelect: () => moveSelectedColumns(-1) },
+          { kind: "item", label: "列を右へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsRight), disabled: moveRightReason !== null, onSelect: () => moveSelectedColumns(1) },
           { kind: "separator" },
           { kind: "item", label: "昇順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
           { kind: "item", label: "降順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
@@ -1235,6 +1271,24 @@ export function App() {
       shortcut: "deleteColumns",
       disabledReason: noTable ?? (selectedCols === 0 ? "削除する列を選んでください（右端の空の列は消せません）" : null),
       run: () => deleteColumns(selectedColumnIds()),
+    },
+    {
+      id: "moveColumnsLeft",
+      group: "列",
+      label: `${counted(Math.max(1, selectedCols), "列")}を左へ移動`,
+      keywords: "列を移動 入れ替え 並べ替え 順番",
+      shortcut: "moveColumnsLeft",
+      disabledReason: noTable ?? moveLeftReason,
+      run: () => moveSelectedColumns(-1),
+    },
+    {
+      id: "moveColumnsRight",
+      group: "列",
+      label: `${counted(Math.max(1, selectedCols), "列")}を右へ移動`,
+      keywords: "列を移動 入れ替え 並べ替え 順番",
+      shortcut: "moveColumnsRight",
+      disabledReason: noTable ?? moveRightReason,
+      run: () => moveSelectedColumns(1),
     },
     {
       id: "renameColumn",

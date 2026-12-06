@@ -282,6 +282,44 @@ describe("列", () => {
     expect(wb.tableInfo("t1").frozenColumns).toBe(2);
   });
 
+  it("列を移すと順が変わり、元に戻すと元の順に戻る", () => {
+    const names = () => wb.tableInfo("t1").columns.map((c) => c.name);
+    const before = changes;
+    wb.moveColumns("t1", 0, 1, 2);
+    expect(names()).toEqual(["金額", "状態", "商品"]);
+    expect(cells(wb).map((c) => c[0])).toEqual(["¥100", "未着手", "りんご"]);
+    expect(wb.info().undoLabel).toBe("列の移動");
+    expect(changes).toBe(before + 1);
+    wb.undo();
+    expect(names()).toEqual(["商品", "金額", "状態"]);
+    wb.redo();
+    expect(names()).toEqual(["金額", "状態", "商品"]);
+  });
+
+  it("続いた列をまとめて移す。位置は移す列を除いて数える", () => {
+    const names = () => wb.tableInfo("t1").columns.map((c) => c.name);
+    wb.moveColumns("t1", 1, 2, 0);
+    expect(names()).toEqual(["金額", "状態", "商品"]);
+    expect(wb.info().undoLabel).toBe("2列の移動");
+    wb.undo();
+    expect(names()).toEqual(["商品", "金額", "状態"]);
+  });
+
+  it("同じ位置へは移さず、記録も残さない。範囲の外は止める", () => {
+    wb.moveColumns("t1", 1, 1, 1);
+    expect(wb.info().undoLabel).toBeNull();
+    expect(() => wb.moveColumns("t1", 2, 2, 0)).toThrow();
+    expect(() => wb.moveColumns("t1", 0, 1, 3)).toThrow();
+    expect(() => wb.moveColumns("t1", 0, 0, 1)).toThrow();
+  });
+
+  it("固定する列の数は変えない（固定の範囲へ入れた列は固定され、外へ出した列は外れる）", () => {
+    wb.setFrozen("t1", 1);
+    wb.moveColumns("t1", 2, 1, 0);
+    expect(wb.tableInfo("t1").columns.map((c) => c.name)).toEqual(["状態", "商品", "金額"]);
+    expect(wb.tableInfo("t1").frozenColumns).toBe(1);
+  });
+
   it("列名は空や重複にできない", () => {
     expect(() => wb.updateColumn("t1", "c1", { name: " " })).toThrow("列名を入力してください");
     expect(() => wb.updateColumn("t1", "c1", { name: "金額" })).toThrow("同じ名前の列がすでにあります");

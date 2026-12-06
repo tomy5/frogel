@@ -386,6 +386,9 @@ export function createEngine(options: EngineOptions = {}) {
       }
       case "deleteColumns":
         return tryEdit(() => wb.deleteColumns(request.tableId, request.columnIds));
+      case "moveColumns":
+        wb.moveColumns(request.tableId, request.start, request.count, request.to);
+        return { workbook: wb.info() };
       case "updateColumn":
         return tryEdit(() => wb.updateColumn(request.tableId, request.columnId, request.changes));
       case "countChoiceUse":
