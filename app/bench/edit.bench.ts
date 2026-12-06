@@ -6,7 +6,7 @@ import { defaultContext } from "../src/engine/types/values";
 import { Workbook } from "../src/engine/workbook";
 
 // 100万行×20列での編集・保存・復元（エンジン側だけの時間。IndexedDB を含む時間は bench:browser で測る）
-const FILE = "samples/large/売上_100万行.csv";
+const FILE = "../samples/large/売上_100万行.csv";
 const once = { time: 0, warmup: true, warmupTime: 0 };
 
 test.skipIf(!existsSync(FILE))("編集と保存（100万行×20列）", async ({ bench }) => {

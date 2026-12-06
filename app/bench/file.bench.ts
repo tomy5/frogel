@@ -8,7 +8,7 @@ import { defaultContext } from "../src/engine/types/values";
 import { Workbook } from "../src/engine/workbook";
 
 // 100万行×20列の専用ファイル（.sheetless）の書き出しと読み込み、CSV・Excel 形式の書き出し（エンジン側だけ。画面を含む時間は bench:browser）
-const FILE = "samples/large/売上_100万行.csv";
+const FILE = "../samples/large/売上_100万行.csv";
 const once = { time: 0, warmup: true, warmupTime: 0 };
 
 test.skipIf(!existsSync(FILE))("専用ファイル（100万行×20列）", async ({ bench }) => {

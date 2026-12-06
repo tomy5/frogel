@@ -1,26 +1,32 @@
 # Sheetless（仮称）
 
-型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。設計は [docs/design.md](docs/design.md)、開発の約束は [CLAUDE.md](CLAUDE.md) を参照。
+型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。
 
 **アプリ：https://tomy5.github.io/sheetless/**
 
-main に push すると GitHub Actions でビルドし、このURLに公開する。ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。
+ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
+
+## フォルダの案内
+
+| 場所 | 中身 | 見る人 |
+| --- | --- | --- |
+| [README.md](README.md) | この案内 | 人 |
+| [CLAUDE.md](CLAUDE.md) | Claude Code への指示（方針・構成・開発の約束） | 人が書き、Claude Code が読む |
+| [docs/](docs/design.md) | 設計書 | 人 |
+| [samples/](samples/README.md) | 手で動きを確かめるためのデータ（CSV）と、その開き方・期待される結果 | 人 |
+| [app/](app/README.md) | アプリのコード・テスト・設定（開発用） | 主に Claude Code |
 
 ## コマンド
 
+この一番上の場所でも、`app/` の中でも、同じコマンドが使える（一番上の `package.json` は `app/` へ中継するだけのもの）。
+
 | コマンド | 内容 |
 | --- | --- |
-| `npm run dev` | 開発サーバーを起動 |
-| `npm test` | 型チェック（画面側・Worker側・設定ファイル）と単体テスト |
-| `npm run test:e2e` | 本番ビルドに対して Playwright の E2E テスト |
-| `npm run bench` | 性能計測（`bench/*.bench.ts`） |
-| `npm run build` | 型チェックして本番ビルド |
+| `npm run setup` | 初めに一度だけ。必要なライブラリを入れる（`app/` の中では `npm install`） |
+| `npm run dev` | 開発サーバーを起動して、手元のブラウザで開く |
+| `npm test` | 型チェックと単体テスト |
+| `npm run test:e2e` | 画面のテスト（E2E） |
+| `npm run bench` / `npm run bench:browser` | 性能の計測 |
+| `npm run build` | 公開用にビルド |
 
-初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
-
-手で動きを確かめるためのデータ（CSV）は [samples/](samples/README.md) にまとめている。100万行の計測用データもここ（`samples/large/`、git には入れない）。
-
-## 構成の要点
-
-- `src/engine` は Web Worker で動く。`tsconfig.worker.json` は DOM の型を含めないので、DOM を使うと型チェックで失敗する。React や画面側のコードを import すると `tests/unit/engine-boundary.test.ts` が失敗する
-- 画面側と Worker のメッセージの型は `src/shared/protocol.ts` に置く
+くわしくは [app/README.md](app/README.md)。

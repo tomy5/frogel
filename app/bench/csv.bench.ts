@@ -5,7 +5,7 @@ import { defaultContext } from "../src/engine/types/values";
 
 // 100万行×20列の CSV（scripts/gen-csv.ts で作る）を読み込んで列ストアを作る時間。
 // 1回に2秒ほどかかるので、回数を絞って測る。
-const FILE = "samples/large/売上_100万行.csv";
+const FILE = "../samples/large/売上_100万行.csv";
 
 test.skipIf(!existsSync(FILE))("CSV読み込み（100万行×20列）", async ({ bench }) => {
   const blob = await openAsBlob(FILE);
