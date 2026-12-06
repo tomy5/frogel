@@ -8,12 +8,13 @@
 - 性能目標：100万行×20列でスクロール60fps、再計算200ms、ソート500ms
 
 ## 構成
+- フォルダは人間用と開発用に分ける。一番上には人が見るもの（README.md・CLAUDE.md・docs/・samples/）だけを置き、コード・テスト・設定・スクリプトはすべて app/ に置く。新しく作る開発用のファイルも app/ に入れ、一番上に増やさない。コマンドは app/ の中で打つ（一番上の package.json は app/ へ中継するだけ）
 - TypeScript（strict）、Vite、ReactはUIの外枠だけ。グリッドはCanvasで自前描画
-- src/engine はWeb Workerで動く。DOMやReactをimportしない
+- app/src/engine はWeb Workerで動く。DOMやReactをimportしない
 - 列データは型付き配列。行オブジェクトの配列を作らない
 - 保存はIndexedDB。列単位で差分保存
-- CSV解析とWorkerとのやり取りは自作（Papa Parse・Comlink は使わない）。メッセージの型は src/shared/protocol.ts
-- 画面は「左にテーブル一覧、右に表」。フォントはシステム標準（src/grid/theme.ts と src/app/app.css で揃える）
+- CSV解析とWorkerとのやり取りは自作（Papa Parse・Comlink は使わない）。メッセージの型は app/src/shared/protocol.ts
+- 画面は「左にテーブル一覧、右に表」。フォントはシステム標準（app/src/grid/theme.ts と app/src/app/app.css で揃える）
 
 ## 開発の約束
 - テストの範囲は変更の大きさで決める。小さな修正（ラベル名・文言・見た目の調整など）は型チェックと該当するテストだけを流す。大きな変更（エンジン・保存・構成の変更など）とコミットの前は npm test と E2E（npm run test:e2e）の全件を流す。報告ではどの範囲を流したかを書く

@@ -1,18 +1,20 @@
 // 性能計測用の大きな CSV を作る。乱数の種を固定しているので、毎回同じ内容になる。
 //
 //   node scripts/gen-csv.ts [行数] [出力先] [--if-missing]
-//   既定：1,000,000行、samples/large/売上_100万行.csv（20列、約184MB）
+//   既定：1,000,000行、samples/large/売上_100万行.csv（20列、約184MB。どこで実行してもこの場所に作る）
+//   出力先を指定したときは、実行した場所から見たパス
 //   --if-missing：出力先がすでにあれば何もしない
 
 import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
 const args = process.argv.slice(2);
 const ifMissing = args.includes("--if-missing");
 const positional = args.filter((a) => !a.startsWith("--"));
 const rows = Number(positional[0] ?? 1_000_000);
-const out = positional[1] ?? "samples/large/売上_100万行.csv";
+const out = positional[1] ?? fileURLToPath(new URL("../../samples/large/売上_100万行.csv", import.meta.url));
 
 if (!Number.isInteger(rows) || rows < 1) {
   console.error(`行数が正しくありません：${positional[0]}`);

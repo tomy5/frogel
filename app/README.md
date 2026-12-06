@@ -1,0 +1,37 @@
+# app（開発用）
+
+Sheetless のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](../docs/design.md)。
+
+コマンドはこのフォルダの中で打つ（一番上で打っても、`../package.json` がここへ中継する）。
+
+| コマンド | 内容 |
+| --- | --- |
+| `npm install` | 必要なライブラリを入れる（一番上では `npm run setup`） |
+| `npm run dev` | 開発サーバーを起動 |
+| `npm test` | 型チェック（画面側・Worker側・設定ファイル）と単体テスト |
+| `npm run test:e2e` | 本番ビルドに対して Playwright の E2E テスト |
+| `npm run bench` | 性能計測（`bench/*.bench.ts`） |
+| `npm run bench:browser` | ブラウザでの読み込み・スクロールの計測（`tests/perf/`） |
+| `npm run build` | 型チェックして本番ビルド（`dist/` に出す） |
+
+初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
+
+計測に使う100万行の CSV は `../samples/large/売上_100万行.csv`（git には入れない。`npm run bench` と `npm run bench:browser` は、なければ `scripts/gen-csv.ts` で作る）。
+
+## 中身
+
+| 場所 | 内容 |
+| --- | --- |
+| `src/` | アプリのコード（`app/` 画面の外枠、`grid/` 表の描画、`engine/` Worker で動く計算、`shared/` 両方で使う型、`pwa/` オフライン用） |
+| `tests/` | `e2e/` 画面のテスト、`perf/` ブラウザでの計測、`unit/` 構成のテスト、`fixtures/` テストで使うデータ |
+| `bench/` | Node での性能計測 |
+| `scripts/` | 計測用の大きな CSV を作るスクリプト |
+| `public/` | アイコンなど、そのまま公開するファイル |
+| `index.html`、`*.config.ts`、`tsconfig*.json` | 入口のページと、ビルド・テスト・型チェックの設定 |
+
+`node_modules/`・`dist/`・`test-results/` は自動でできるもの（git には入れない）。
+
+## 構成の要点
+
+- `src/engine` は Web Worker で動く。`tsconfig.worker.json` は DOM の型を含めないので、DOM を使うと型チェックで失敗する。React や画面側のコードを import すると `tests/unit/engine-boundary.test.ts` が失敗する
+- 画面側と Worker のメッセージの型は `src/shared/protocol.ts` に置く

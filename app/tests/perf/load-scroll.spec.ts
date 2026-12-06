@@ -4,7 +4,7 @@ import { activeTable, downloadAs, ribbonButton } from "../e2e/helpers";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
-const FILE = "samples/large/売上_100万行.csv";
+const FILE = "../samples/large/売上_100万行.csv";
 const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
 const EDIT_TARGET_MS = 50;
