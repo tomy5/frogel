@@ -1,0 +1,412 @@
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import type { GridView } from "../grid/GridView";
+import { single } from "../grid/selection";
+import type { FindQuery, ReplaceResult, TableInfo } from "../shared/protocol";
+import type { EngineClient } from "./engineClient";
+import { indexOfCell, stepFrom } from "./findNav";
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from "./icons";
+import type { ConfirmRequest } from "./Modal";
+import { IS_MAC, matchesShortcut, SHORTCUTS, withShortcut } from "./shortcuts";
+
+const nf = new Intl.NumberFormat("ja-JP");
+
+/** 打つのが止まってから探し始めるまで（ms） */
+const SEARCH_DELAY = 120;
+/** 探すのにこれより長くかかったら「探しています…」を出す（ms） */
+const SHOW_BUSY_AFTER = 300;
+/** すべて置換で、これ以上のセルを書き換えるときは先に確かめる */
+export const CONFIRM_REPLACE_CELLS = 10_000;
+
+const HINT = "数値は 1200、日付は 2026-12-06 のように、セルを直すときの形（区切りや記号のない形）で探します";
+
+export type FindBarHandle = {
+  /** 検索欄にフォーカスし、文字を選ぶ。replace なら置換の欄も開いて、そちらにフォーカスする */
+  focus(replace: boolean): void;
+  /** 次・前の見つけたセルへ */
+  step(dir: 1 | -1): void;
+};
+
+type Found = { rows: Uint32Array; cols: Uint32Array; total: number; capped: boolean };
+
+type Props = {
+  engine: EngineClient;
+  table: TableInfo;
+  grid: () => GridView | null;
+  /** 初めに置換の欄も開くか */
+  initialReplace: boolean;
+  handleRef: Ref<FindBarHandle>;
+  /** 入力中のセルを確定する（型に合わなければ false） */
+  commitEdit: () => Promise<boolean>;
+  onReplaced: (result: Extract<ReplaceResult, { ok: true }>, all: boolean) => void;
+  onError: (message: string) => void;
+  confirm: (request: ConfirmRequest) => void;
+  onClose: () => void;
+};
+
+/** 開いている間だけ覚えておく、前回の探す文字（閉じて開き直したときに残す） */
+let lastQuery: FindQuery = { query: "", regex: false };
+let lastReplacement = "";
+
+/**
+ * 表の右上に出す、検索と置換の欄（VSCode と同じ形）。
+ * 探すのはエンジンが少しずつ行い、見つけたセルは表に塗る。打つたびに探し直し、表が変わったときも探し直す
+ */
+export function FindBar({ engine, table, grid, initialReplace, handleRef, commitEdit, onReplaced, onError, confirm, onClose }: Props) {
+  const [query, setQuery] = useState(lastQuery.query);
+  const [regex, setRegex] = useState(lastQuery.regex);
+  const [replacement, setReplacement] = useState(lastReplacement);
+  const [showReplace, setShowReplace] = useState(initialReplace);
+  const [found, setFound] = useState<Found | null>(null);
+  const [current, setCurrent] = useState(-1);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [replacing, setReplacing] = useState<number | null>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
+  /**
+   * 次の結果が届いたときに、選ぶセルをどう動かすか。
+   * "query"：探す文字が変わった（今のセルから先のいちばん近いセルへ）、after：置換したセルの次へ、null：動かさない（表が変わっただけ）
+   */
+  const moveOnResult = useRef<"query" | { after: { row: number; col: number } } | null>("query");
+  const seq = useRef(0);
+  const foundRef = useRef(found);
+  foundRef.current = found;
+  const currentRef = useRef(current);
+  currentRef.current = current;
+
+  lastQuery = { query, regex };
+  lastReplacement = replacement;
+
+  /** i 番目の見つけたセルを選んで、見えるところまでスクロールする */
+  const goTo = useCallback(
+    (list: Found, i: number) => {
+      setCurrent(i);
+      if (i >= 0) grid()?.select(single(list.rows[i]!, list.cols[i]!));
+    },
+    [grid],
+  );
+
+  // 探す文字・探し方・表が変わったら探し直す
+  const tableId = table.id;
+  const prevTableId = useRef(tableId);
+  useEffect(() => {
+    if (prevTableId.current !== tableId) {
+      prevTableId.current = tableId;
+      moveOnResult.current = "query";
+    }
+    const id = ++seq.current;
+    if (query === "") {
+      setFound(null);
+      setCurrent(-1);
+      setProblem(null);
+      setSearching(false);
+      void engine.request({ type: "cancelFind" });
+      return;
+    }
+    let busyTimer: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => {
+      busyTimer = setTimeout(() => id === seq.current && setSearching(true), SHOW_BUSY_AFTER);
+      engine
+        .request({ type: "find", tableId, query: { query, regex } })
+        .then((r) => {
+          if (id !== seq.current || r.status === "stopped") return;
+          clearTimeout(busyTimer);
+          setSearching(false);
+          if (r.status === "error") {
+            setProblem(r.message);
+            setFound(null);
+            setCurrent(-1);
+            return;
+          }
+          setProblem(null);
+          const list: Found = { rows: r.rows, cols: r.cols, total: r.total, capped: r.capped };
+          setFound(list);
+          const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
+          const move = moveOnResult.current;
+          moveOnResult.current = null;
+          if (move === "query") goTo(list, stepFrom(list, anchor, 1, true));
+          else if (move) goTo(list, stepFrom(list, move.after, 1));
+          else setCurrent(indexOfCell(list, anchor));
+        })
+        .catch((e: unknown) => {
+          if (id !== seq.current) return;
+          setSearching(false);
+          setProblem(e instanceof Error ? e.message : String(e));
+        });
+    }, SEARCH_DELAY);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(busyTimer);
+    };
+    // 表の中身が変わったら（revision）探し直す
+  }, [engine, tableId, table.revision, query, regex, grid, goTo]);
+
+  // 見つけたセルを表に塗る。閉じたら消し、探している途中の検索もやめる
+  useEffect(() => {
+    grid()?.setFindMarks(found ? { rows: found.rows, cols: found.cols, current } : null);
+  }, [found, current, grid]);
+  useEffect(
+    () => () => {
+      seq.current++;
+      grid()?.setFindMarks(null);
+      void engine.request({ type: "cancelFind" }).catch(() => undefined);
+    },
+    [engine, grid],
+  );
+
+  /** 次・前の見つけたセルへ（今選んでいるセルから数える） */
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const list = foundRef.current;
+      if (!list || list.total === 0) return;
+      const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
+      goTo(list, stepFrom(list, anchor, dir));
+    },
+    [grid, goTo],
+  );
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      focus(replace) {
+        if (replace) {
+          setShowReplace(true);
+          // 開いたあとの欄にフォーカスする
+          setTimeout(() => replaceInput.current?.select(), 0);
+        } else {
+          findInput.current?.select();
+        }
+      },
+      step,
+    }),
+    [step],
+  );
+
+  useEffect(() => {
+    if (initialReplace) replaceInput.current?.select();
+    else findInput.current?.select();
+    // 開いたときだけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const searchQuery = (): FindQuery => ({ query, regex });
+
+  /** 今選んでいるセルが当たっていれば置き換え、次の見つけたセルへ。当たっていなければ次の見つけたセルへ移るだけ */
+  const replaceOne = async () => {
+    const list = foundRef.current;
+    if (!list || replacing !== null) return;
+    if (!(await commitEdit())) return;
+    const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
+    if (indexOfCell(list, anchor) < 0) {
+      step(1);
+      return;
+    }
+    try {
+      const r = await engine.request({ type: "replaceCell", tableId, row: anchor.row, col: anchor.col, query: searchQuery(), replacement });
+      if (!r.ok) return onError(r.message);
+      moveOnResult.current = { after: anchor };
+      onReplaced(r, false);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const replaceAll = async () => {
+    if (replacing !== null || query === "") return;
+    if (!(await commitEdit())) return;
+    const run = async () => {
+      setReplacing(0);
+      try {
+        const r = await engine.request({ type: "replaceAll", tableId, query: searchQuery(), replacement }, (done, total) =>
+          setReplacing(total > 0 ? Math.floor((done / total) * 100) : 0),
+        );
+        if (!r.ok) return onError(r.message);
+        onReplaced(r, true);
+      } catch (e) {
+        onError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setReplacing(null);
+      }
+    };
+    const list = foundRef.current;
+    if (list && (list.capped || list.total >= CONFIRM_REPLACE_CELLS)) {
+      const cells = list.capped ? `${nf.format(list.total)}セル以上` : `${nf.format(list.total)}セル`;
+      confirm({
+        title: "すべて置換",
+        message: `${cells}を置換します。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます。置換しますか？`,
+        confirmLabel: "置換する",
+        onConfirm: () => void run(),
+      });
+      return;
+    }
+    await run();
+  };
+
+  /** 検索欄・置換の欄で共通のキー */
+  const commonKeys = (e: KeyboardEvent<HTMLInputElement>): boolean => {
+    const native = e.nativeEvent;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return true;
+    }
+    if (matchesShortcut(native, SHORTCUTS.replace)) {
+      e.preventDefault();
+      setShowReplace(true);
+      setTimeout(() => replaceInput.current?.select(), 0);
+      return true;
+    }
+    if (matchesShortcut(native, SHORTCUTS.find)) {
+      e.preventDefault();
+      findInput.current?.select();
+      return true;
+    }
+    if (matchesShortcut(native, SHORTCUTS.findNext) || matchesShortcut(native, SHORTCUTS.findPrevious)) {
+      e.preventDefault();
+      step(matchesShortcut(native, SHORTCUTS.findPrevious) ? -1 : 1);
+      return true;
+    }
+    return false;
+  };
+
+  let count: string;
+  if (searching) count = "探しています…";
+  else if (!found) count = "";
+  else if (found.total === 0) count = "見つかりません";
+  else count = `${current >= 0 ? `${nf.format(current + 1)} / ` : ""}${nf.format(found.total)}${found.capped ? "+" : ""}件`;
+
+  return (
+    <div className="find-bar" role="search" aria-label="検索と置換" data-testid="find-bar">
+      <button
+        type="button"
+        className="find-toggle-replace"
+        aria-label={showReplace ? "置換の欄を閉じる" : "置換の欄を開く"}
+        title={showReplace ? "置換の欄を閉じる" : withShortcut("置換の欄を開く", "replace")}
+        aria-expanded={showReplace}
+        onClick={() => setShowReplace((v) => !v)}
+      >
+        {showReplace ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+      </button>
+      <div className="find-rows">
+        <div className="find-row">
+          <div className={`find-field${problem ? " invalid" : ""}`}>
+            <input
+              ref={findInput}
+              type="text"
+              value={query}
+              placeholder="検索"
+              aria-label="探す文字"
+              title={HINT}
+              spellCheck={false}
+              data-testid="find-input"
+              onChange={(e) => {
+                moveOnResult.current = "query";
+                setQuery(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (commonKeys(e)) return;
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  step(e.shiftKey ? -1 : 1);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className={`find-option${regex ? " on" : ""}`}
+              aria-pressed={regex}
+              aria-label="正規表現を使う"
+              title="正規表現を使う"
+              data-testid="find-regex"
+              onClick={() => {
+                moveOnResult.current = "query";
+                setRegex((v) => !v);
+                findInput.current?.focus();
+              }}
+            >
+              .*
+            </button>
+          </div>
+          <span className="find-count" data-testid="find-count" aria-live="polite">
+            {count}
+          </span>
+          <button
+            type="button"
+            className="find-button"
+            aria-label="前を検索"
+            title={withShortcut("前を検索（Shift+Enter）", "findPrevious")}
+            disabled={!found || found.total === 0}
+            onClick={() => step(-1)}
+          >
+            <ArrowUpIcon size={14} />
+          </button>
+          <button
+            type="button"
+            className="find-button"
+            aria-label="次を検索"
+            title={withShortcut("次を検索（Enter）", "findNext")}
+            disabled={!found || found.total === 0}
+            onClick={() => step(1)}
+          >
+            <ArrowDownIcon size={14} />
+          </button>
+          <button type="button" className="find-button" aria-label="検索を閉じる" title="閉じる（Esc）" onClick={onClose}>
+            <CloseIcon size={14} />
+          </button>
+        </div>
+        {showReplace && (
+          <div className="find-row">
+            <div className="find-field">
+              <input
+                ref={replaceInput}
+                type="text"
+                value={replacement}
+                placeholder="置換"
+                aria-label="置き換える文字"
+                title={regex ? "$1 で括弧の中の文字、\\n で改行を入れられます" : undefined}
+                spellCheck={false}
+                data-testid="replace-input"
+                onChange={(e) => setReplacement(e.target.value)}
+                onKeyDown={(e) => {
+                  if (commonKeys(e)) return;
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (IS_MAC ? e.metaKey : e.ctrlKey) void replaceAll();
+                    else void replaceOne();
+                  }
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              className="find-text-button"
+              title="今のセルを置換して、次へ（Enter）"
+              disabled={!found || found.total === 0 || replacing !== null}
+              data-testid="replace-one"
+              onClick={() => void replaceOne()}
+            >
+              置換
+            </button>
+            <button
+              type="button"
+              className="find-text-button"
+              title={`すべて置換（${IS_MAC ? "⌘Enter" : "Ctrl+Enter"}）。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます`}
+              disabled={query === "" || problem !== null || replacing !== null}
+              data-testid="replace-all"
+              onClick={() => void replaceAll()}
+            >
+              {replacing !== null ? `置換しています… ${replacing}%` : "すべて置換"}
+            </button>
+          </div>
+        )}
+        {problem && (
+          <p className="find-problem" role="alert" data-testid="find-problem">
+            {problem}
+          </p>
+        )}
+        {!problem && found && found.total === 0 && !searching && <p className="find-hint">{HINT}</p>}
+      </div>
+    </div>
+  );
+}

@@ -103,6 +103,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 /** ショートカットキーの一覧に出す名前（並べる順） */
 const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["commandPalette", "操作を探す"],
+  ["find", "検索"],
+  ["replace", "置換"],
+  ["findNext", "次を検索"],
+  ["findPrevious", "前を検索"],
   ["newBook", "新規"],
   ["open", "開く"],
   ["save", "保存"],

@@ -9,7 +9,10 @@ import {
   type EngineMessage,
   type EngineRequest,
   type EngineResult,
+  type FindQuery,
+  type FindResult,
   type ImportColumnSpec,
+  type ReplaceResult,
   type SavedBook,
 } from "../shared/protocol";
 import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
@@ -30,6 +33,9 @@ import { ZipError } from "./file/zip";
 import { saveWorkbook } from "./persist/save";
 import { markAllUnsaved, RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import { defaultContext } from "./types/values";
+import { cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tableStamp, type MatchRunner } from "./search/find";
+import { compileSearch } from "./search/matcher";
+import { LocalRunner } from "./search/runner";
 import { EditError, Workbook } from "./workbook";
 
 export type Emit = (message: EngineMessage) => void;
@@ -39,7 +45,24 @@ export type EngineOptions = {
   openStore?: () => Promise<KeyValueStore>;
   /** リクエストと関係なく画面へ知らせる */
   onEvent?: (event: EngineEvent) => void;
+  /**
+   * 正規表現の照らし合わせの受け持ちを作る。Worker では検索用の Worker に任せ、時間がかかりすぎたら止める。
+   * ないとき（単体テスト）は同じスレッドで照らし合わせる
+   */
+  createRegexRunner?: () => MatchRunner;
 };
+
+/** ほかのメッセージに順番を譲る（setTimeout より待ちが短い） */
+function yieldToEvents(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
 
 
 /**
@@ -294,6 +317,78 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
+  // ---- 検索と置換 ----
+
+  const localRunner = new LocalRunner();
+  let regexRunner: MatchRunner | null = null;
+  /** 正規表現は（あれば）検索用の Worker で、ふつうの検索は同じスレッドで照らし合わせる（爆発しないため） */
+  const runnerFor = (query: FindQuery): MatchRunner =>
+    query.regex ? (regexRunner ??= options.createRegexRunner?.() ?? localRunner) : localRunner;
+  /** 検索の番号。新しい検索が来たら増やし、前の検索はそれを見てやめる */
+  let findGeneration = 0;
+
+  /**
+   * テーブルを探す。順番待ちの外で呼ばれ、少しずつ進めてほかのメッセージに順番を譲る。
+   * 新しい検索が来た・ブックが替わった・表が変わったときはやめて "stopped" を返す（画面は新しい表で探し直す）
+   */
+  async function find(tableId: string, query: FindQuery, onProgress: (done: number, total: number) => void): Promise<FindResult> {
+    const generation = ++findGeneration;
+    const compiled = compileSearch(query);
+    if (!compiled.ok) return { status: "error", message: compiled.message };
+    const current = wb;
+    const table = current.tables.find((t) => t.id === tableId);
+    if (!table) return { status: "stopped" };
+    const unchanged = tableStamp(table);
+    const control = {
+      shouldStop: () => generation !== findGeneration || wb !== current || !current.tables.includes(table) || !unchanged(),
+      pause: yieldToEvents,
+      onProgress,
+    };
+    try {
+      const found = await findInTable(table, query, runnerFor(query), control);
+      if (!found || control.shouldStop()) return { status: "stopped" };
+      return { status: "done", ...found };
+    } catch (e) {
+      if (generation !== findGeneration) return { status: "stopped" };
+      if (e instanceof SearchTimeoutError) return { status: "error", message: e.message };
+      throw e;
+    }
+  }
+
+  /** 1つのセルの当たる所を置き換える */
+  async function replaceCell(tableId: string, row: number, col: number, query: FindQuery, replacement: string): Promise<ReplaceResult> {
+    const compiled = compileSearch(query);
+    if (!compiled.ok) return { ok: false, message: compiled.message };
+    const table = wb.table(tableId);
+    const text = cellEditText(table, row, col);
+    if (text === null) return { ok: false, message: "このセルには探す文字が見つかりません" };
+    try {
+      const [next] = await runnerFor(query).replace(query, replacement, [text]);
+      if (next === null || next === undefined) return { ok: false, message: "このセルには探す文字が見つかりません" };
+      const applied = next === text ? { applied: 0, rejected: 0, firstError: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], "置換");
+      return { ok: true, workbook: wb.info(), ...applied };
+    } catch (e) {
+      if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
+      throw e;
+    }
+  }
+
+  /** テーブル全体の当たる所を置き換える。先に全部の新しい文字を作ってから、1回の「元に戻す」にまとめて書く */
+  async function replaceAll(tableId: string, query: FindQuery, replacement: string, onProgress: (done: number, total: number) => void): Promise<ReplaceResult> {
+    const compiled = compileSearch(query);
+    if (!compiled.ok) return { ok: false, message: compiled.message };
+    const table = wb.table(tableId);
+    try {
+      // 順番待ちの中で行うので、作っているあいだに表は変わらない
+      const edits = await replacementsInTable(table, query, replacement, runnerFor(query), { shouldStop: () => false, pause: yieldToEvents, onProgress });
+      const applied = wb.applyReplacements(tableId, edits ?? [], "すべて置換");
+      return { ok: true, workbook: wb.info(), ...applied };
+    } catch (e) {
+      if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
+      throw e;
+    }
+  }
+
   /** 保存してあるブックを消す。開いているブックは消せない */
   async function deleteBook(bookId: string): Promise<EngineResult> {
     const entry = index?.books.find((b) => b.id === bookId);
@@ -413,6 +508,15 @@ export function createEngine(options: EngineOptions = {}) {
         return { workbook: wb.info() };
       case "save":
         return save(request.name, request.asNew);
+      case "find":
+        return find(request.tableId, request.query, onProgress);
+      case "cancelFind":
+        findGeneration++;
+        return {};
+      case "replaceCell":
+        return replaceCell(request.tableId, request.row, request.col, request.query, request.replacement);
+      case "replaceAll":
+        return replaceAll(request.tableId, request.query, request.replacement, onProgress);
       case "undo": {
         const label = wb.undo();
         return { workbook: wb.info(), label };

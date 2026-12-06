@@ -427,6 +427,31 @@ export class Workbook {
   }
 
   /**
+   * 置換で作った文字を、その列の型の値として読み込んで書く（1回の「元に戻す」にまとめる）。
+   * 型に合わない文字と、選択肢にない文字は書かずに数える（選択肢は勝手に増やさない）。置き換えて空になったセルは空にする
+   */
+  applyReplacements(tableId: string, edits: readonly { col: number; row: number; text: string }[], label: string): { applied: number; rejected: number; firstError: string | null } {
+    const table = this.table(tableId);
+    const ctx = this.context();
+    const changes = new CellChanges();
+    let rejected = 0;
+    let firstError: string | null = null;
+    for (const { col, row, text } of edits) {
+      const column = table.columns[col];
+      if (!column || row < 0 || row >= table.rowCount) continue;
+      const parsed = parseInput(column.meta, text, ctx);
+      if (!parsed.ok) {
+        rejected++;
+        firstError ??= `${(row + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」：${parsed.message}`;
+        continue;
+      }
+      changes.record(column.data, table.slot(row), parsed.value);
+    }
+    if (changes.size > 0) this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() });
+    return { applied: changes.size, rejected, firstError };
+  }
+
+  /**
    * 範囲のセルすべてに、今日の日付（kind = "date"）か今の日時（"datetime"）を入れる。値は画面側の時計で作って渡す
    * （now.date は 2026-12-06、now.datetime は 2026-12-06 14:30:05）。
    * 日付の列には日付だけ、日時の列には今日の日付なら 0:00 を入れる。型の決まっていない列は、入れた値で日付か日時の列になる。

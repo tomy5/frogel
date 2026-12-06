@@ -279,3 +279,42 @@ export const KeyboardIcon = (p: Props) => (
     <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
   </Icon>
 );
+
+/** 置換：虫めがねと、右下へ回る矢印 */
+export const ReplaceIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="9" cy="9" r="5" />
+    <path d="M16.5 16.5L13 13" />
+    <path d="M14 20h5a2 2 0 0 0 2-2v-4" />
+    <path d="M19 12l2 2 2-2" />
+  </Icon>
+);
+
+/** 右向きの山形（開く前）。開いたら下向きにして使う */
+export const ChevronRightIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
+
+export const ChevronDownIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </Icon>
+);
+
+/** 上向きの矢印（前を検索） */
+export const ArrowUpIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 19V5" />
+    <path d="M6 11l6-6 6 6" />
+  </Icon>
+);
+
+/** 下向きの矢印（次を検索） */
+export const ArrowDownIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M12 5v14" />
+    <path d="M6 13l6 6 6-6" />
+  </Icon>
+);

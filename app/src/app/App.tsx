@@ -30,6 +30,7 @@ import {
   HideRepeatsIcon,
   SortAscendingIcon,
   SortDescendingIcon,
+  ReplaceIcon,
 } from "./icons";
 import type { BookInfo, CellRange, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
@@ -45,6 +46,7 @@ import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from
 import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
+import { FindBar, type FindBarHandle } from "./FindBar";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -191,6 +193,9 @@ export function App() {
   const [downloadOpen, setDownloadOpen] = useState(false);
   /** 操作を探す画面（コマンドパレット） */
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** 検索の欄（開いていなければ null）。replace は開いたときに置換の欄も開くか */
+  const [findBar, setFindBar] = useState<{ replace: boolean } | null>(null);
+  const findRef = useRef<FindBarHandle>(null);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
   /** 保存していない変更があるときの確認 */
@@ -1132,6 +1137,8 @@ export function App() {
     grid.current = g;
     if (debug) window.__inoshika = { grid: g };
   }, []);
+  /** 検索の欄が使う表（いつも同じ関数にして、検索欄の effect を余計に動かさない） */
+  const getGrid = useCallback(() => grid.current, []);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -1163,6 +1170,17 @@ export function App() {
       setPanelOpen(true);
       if (focusPanel) setPanelFocus((n) => n + 1);
     }
+  };
+  /** 検索の欄を開く（開いていれば、その欄にフォーカスする） */
+  const openFind = (replace: boolean) => {
+    if (findBar) {
+      if (replace && !findBar.replace) setFindBar({ replace: true });
+      findRef.current?.focus(replace);
+    } else setFindBar({ replace });
+  };
+  const closeFind = () => {
+    setFindBar(null);
+    grid.current?.focus();
   };
   const noBook = !ready || busy !== null ? "読み込み中は使えません" : null;
   const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
@@ -1320,6 +1338,40 @@ export function App() {
       run: () => void sortRows(direction),
     })),
     {
+      id: "find",
+      group: "検索",
+      label: "検索",
+      keywords: "探す さがす 見つける find 正規表現",
+      shortcut: "find",
+      disabledReason: noTable,
+      run: () => openFind(false),
+    },
+    {
+      id: "replace",
+      group: "検索",
+      label: "置換",
+      keywords: "置き換え 書き換え replace 正規表現",
+      shortcut: "replace",
+      disabledReason: noTable,
+      run: () => openFind(true),
+    },
+    {
+      id: "findNext",
+      group: "検索",
+      label: "次を検索",
+      shortcut: "findNext",
+      disabledReason: noTable,
+      run: () => (findBar ? findRef.current?.step(1) : openFind(false)),
+    },
+    {
+      id: "findPrevious",
+      group: "検索",
+      label: "前を検索",
+      shortcut: "findPrevious",
+      disabledReason: noTable,
+      run: () => (findBar ? findRef.current?.step(-1) : openFind(false)),
+    },
+    {
       id: "columnSettings",
       group: "列",
       label: panelOpen ? "列の設定を閉じる" : "列の設定",
@@ -1459,6 +1511,10 @@ export function App() {
                 <RibbonCommand command={cmd("paste")} icon={<PasteIcon size={22} />} />
                 <RibbonCommand command={cmd("cut")} icon={<CutIcon size={22} />} />
                 <RibbonCommand command={cmd("copy")} icon={<CopyIcon size={22} />} />
+              </RibbonGroup>
+              <RibbonGroup label="検索">
+                <RibbonCommand command={cmd("find")} icon={<SearchIcon size={22} />} title="テーブルの中の値を探す（正規表現も使えます）" />
+                <RibbonCommand command={cmd("replace")} icon={<ReplaceIcon size={22} />} title="見つけた文字を置き換える" />
               </RibbonGroup>
               <RibbonGroup label="並べ替え">
                 <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="今の列の値で、小さい順（古い順・あいうえお順）に並べ替える" />
@@ -1609,6 +1665,28 @@ export function App() {
           <div className="table-body">
             <div className="grid-area">
               <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
+              {findBar && activeTable && engine && (
+                <FindBar
+                  key="find"
+                  engine={engine}
+                  table={activeTable}
+                  grid={getGrid}
+                  initialReplace={findBar.replace}
+                  handleRef={findRef}
+                  commitEdit={() => grid.current?.commitEdit() ?? Promise.resolve(true)}
+                  onReplaced={(r, all) => {
+                    apply(r.workbook);
+                    if (r.rejected > 0) {
+                      setError(`${nf.format(r.rejected)}セルは型に合わないため置換しませんでした（${r.firstError ?? ""}）`);
+                    }
+                    if (all) setNotice(r.applied > 0 ? `${nf.format(r.applied)}セルを置換しました` : "置換したセルはありません");
+                    else if (r.applied > 0) setNotice("1セルを置換しました");
+                  }}
+                  onError={setError}
+                  confirm={setConfirm}
+                  onClose={closeFind}
+                />
+              )}
               {!activeTable && !busy && status.kind !== "connecting" && (
                 <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
