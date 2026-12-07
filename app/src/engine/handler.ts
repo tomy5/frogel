@@ -546,7 +546,7 @@ export function createEngine(options: EngineOptions = {}) {
       case "getRows": {
         const table = wb.table(request.tableId);
         const count = Math.min(request.count, MAX_ROWS_PER_REQUEST);
-        const repeats = table.repeatDepths(request.start, count);
+        const repeats = table.repeatFlags(request.start, count);
         const rowNumbers = table.rowNumbers(request.start, count);
         return {
           start: request.start,

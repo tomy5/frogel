@@ -39,12 +39,16 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   const clickCell = (row: number, col: number) => page.mouse.click(box.x + 48 + col * 120 + 60, box.y + 48 + row * 28 + 14);
   await clickCell(0, 5);
   await shootGrid(page, `${OUT}/hide-repeats-off.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
-  for (const col of [0, 1]) {
-    await clickCell(0, col);
-    await (await ribbonButton(page, "同じ値を隠す")).click();
-  }
+  // 支店と担当者の2列を選んで、まとめてオンにする
+  await clickCell(0, 0);
+  await page.keyboard.down("Shift");
+  await clickCell(0, 1);
+  await page.keyboard.up("Shift");
+  await (await ribbonButton(page, "同じ値を隠す")).click();
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.table?.columns.slice(0, 2).map((c) => !!c.hideRepeats))).toEqual([true, true]);
   await clickCell(0, 5);
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isRepeatHidden(1, 0))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection.anchor)).toEqual({ row: 0, col: 5 });
+  await expect.poll(() => page.evaluate(() => [window.__inoshika!.grid!.isRepeatHidden(1, 0), window.__inoshika!.grid!.isRepeatHidden(1, 1)])).toEqual([true, true]);
   await page.mouse.move(0, 0);
   await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
 });

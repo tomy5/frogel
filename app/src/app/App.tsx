@@ -28,6 +28,7 @@ import {
   ZoomOutIcon,
   ZoomResetIcon,
   HideRepeatsIcon,
+  HideRepeatsAllIcon,
   SortAscendingIcon,
   SortDescendingIcon,
   FilterIcon,
@@ -1174,6 +1175,23 @@ export function App() {
     setTimeout(() => (many ? grid.current?.selectColumns(dataRange.colStart, dataRange.colEnd) : grid.current?.selectColumns(activeCol)));
   };
 
+  /** テーブルのすべての列の「上と同じ値を隠す」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
+  const allHideRepeats = !!activeTable && activeTable.columns.length > 0 && activeTable.columns.every((c) => c.hideRepeats);
+  const toggleHideRepeatsAll = async () => {
+    if (!panelOps || !activeTable || busy !== null) return;
+    const next = !allHideRepeats;
+    for (const column of activeTable.columns) {
+      if (!!column.hideRepeats === next) continue;
+      const problem = await panelOps.update(column.id, { hideRepeats: next });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    setNotice(next ? "すべての列で、上と同じ値を隠しました" : "すべての列で、上と同じ値を見せました");
+    grid.current?.focus();
+  };
+
   hideRepeatsClicked.current = (col: number) => {
     const meta = activeTable?.columns[col];
     if (!panelOps || !meta || busy !== null) return;
@@ -1624,6 +1642,14 @@ export function App() {
         noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "値を隠す列を選んでください（右端の空の列には値がありません）" : null),
       run: () => void toggleHideRepeats(),
     },
+    {
+      id: "hideRepeatsAll",
+      group: "列",
+      label: allHideRepeats ? "すべての列で、上と同じ値を隠すのをやめる" : "すべての列で、上と同じ値を隠す",
+      keywords: "同じ値 重複 繰り返し 結合 まとめる 非表示 グループ 全部 全列 一括",
+      disabledReason: noTable,
+      run: () => void toggleHideRepeatsAll(),
+    },
     ...(["asc", "desc"] as const).map((direction) => ({
       id: direction === "asc" ? "sortAscending" : "sortDescending",
       group: "並べ替え",
@@ -1915,6 +1941,13 @@ export function App() {
                   label="同じ値を隠す"
                   title="選んだ列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
                   pressed={!!activeTable?.columns[activeCol]?.hideRepeats}
+                />
+                <RibbonCommand
+                  command={cmd("hideRepeatsAll")}
+                  icon={<HideRepeatsAllIcon size={22} />}
+                  label="すべての列で隠す"
+                  title="すべての列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
+                  pressed={allHideRepeats}
                 />
               </RibbonGroup>
             </>

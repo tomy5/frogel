@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await openApp(page);
 });
 
-test("「同じ値を隠す」で上の行と同じ値を見えなくする。値は残り、左の列が変わった行と選んだセルは見せる", async ({ page }) => {
+test("「同じ値を隠す」で上の行と同じ値を見えなくする。値は残り、選んだセルは見せる。列ごとに別々に決め、左の列には左右されない", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
 
@@ -32,18 +32,18 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   expect(await merged(0)).toEqual([false, true, true, false, true]);
   expect(await merged(1)).toEqual([false, false, false, false, false]);
 
-  // 右クリックのメニューから、担当者の列も隠す。4行目の「鈴木」は上と同じでも、支店が変わったので見せる
+  // 右クリックのメニューから、担当者の列も隠す。4行目の「鈴木」は支店が変わっても、担当者が上と同じなので隠す
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   await page.mouse.click(box.x + 48 + 120 + 60, box.y + 36, { button: "right" });
   await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "上と同じ値を隠す" }).click();
-  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, false, true]);
+  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
 
   // 選んだセルは、上書きする前に値が分かるように見せる
   await clickCell(page, 1, 0, W);
   expect(await cellHidden(page, 1, 0)).toBe(false);
   expect(await cellHidden(page, 2, 0)).toBe(true);
 
-  // 列の設定のチェックで、支店の列をやめる。担当者は自分だけで判定し直す
+  // 「操作を探す」で、支店の列をやめる。担当者はそのまま
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("上と同じ値を隠すのをやめる");
@@ -66,7 +66,35 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   await openBook(page, "支店別");
   await waitForGridDrawn(page);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
-  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, false, true]);
+  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
+});
+
+test("「すべての列で隠す」で、すべての列を一度に切り替える。一部の列だけオンなら、まずすべてをオンにする", async ({ page }) => {
+  await importCsv(page, csv("支店別.csv", BRANCHES));
+  await waitForGridDrawn(page);
+  await clickCell(page, 0, 0, W);
+  // 支店の列だけオンにしておく
+  await (await ribbonButton(page, "同じ値を隠す")).click();
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
+
+  const all = await ribbonButton(page, "すべての列で隠す");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await all.click();
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("notice")).toHaveText("すべての列で、上と同じ値を隠しました");
+  // 金額は値がすべて違うので、何も隠さない
+  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
+  expect(await hiddenRows(page, 2)).toEqual([false, false, false, false, false]);
+  // 表にフォーカスが戻り、続けて打てる
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
+
+  // もう一度押すと、すべての列でやめる
+  await (await ribbonButton(page, "すべての列で隠す")).click();
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
+  await expect.poll(() => hiddenRows(page, 1)).toEqual([false, false, false, false, false]);
+  await expect(await ribbonButton(page, "同じ値を隠す")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("スクロールすると、まとまりの値は上の端に貼り付き、まとまりの終わりで次のまとまりに押し上げられる", async ({ page }) => {

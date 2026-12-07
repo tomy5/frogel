@@ -132,7 +132,10 @@ describe("Table の行の追加・削除", () => {
   });
 });
 
-describe("Table.repeatDepths（上と同じ値を隠す）", () => {
+describe("Table.repeatFlags（上と同じ値を隠す）", () => {
+  /** 隠す列ごとの 0・1 を、ふつうの配列にして比べる */
+  const flags = (t: Table, start: number, count: number) => t.repeatFlags(start, count)?.map((a) => [...a]);
+
   /** 支店・担当者・金額の表。支店と担当者を隠す列にする */
   function sales(): Table {
     const t = new Table("t1", "売上");
@@ -150,20 +153,29 @@ describe("Table.repeatDepths（上と同じ値を隠す）", () => {
     return t;
   }
 
-  it("隠す列を左から見て、何列目まで上の行と同じかを返す（左の列で変わったら、右の列も隠さない）", () => {
-    // 1行目は上がないので 0。4行目は担当者が上と同じ「佐藤」でも、支店が変わったので 0
-    expect(sales().repeatDepths(0, 7)).toEqual([0, 2, 1, 0, 2, 0, 2]);
+  it("隠す列ごとに別々に、上の行と同じなら 1 を返す（左の列で値が変わっても、右の列は右の列だけで決める）", () => {
+    // 1行目は上がないので 0。6行目は支店が変わっても、担当者は上と同じ「佐藤」なので 1
+    expect(flags(sales(), 0, 7)).toEqual([
+      [0, 1, 1, 0, 1, 0, 1],
+      [0, 1, 0, 0, 1, 1, 1],
+    ]);
   });
 
   it("隠さない列（金額）は判定に使わない。範囲の先頭の行も、その上の行と比べる", () => {
-    expect(sales().repeatDepths(4, 10)).toEqual([2, 0, 2]);
+    expect(flags(sales(), 4, 10)).toEqual([
+      [1, 0, 1],
+      [1, 1, 1],
+    ]);
   });
 
   it("表示順（並べ替えたあとの順）で上の行と比べる", () => {
     const t = sales();
     // 大阪・佐藤、大阪・佐藤、東京・佐藤、東京・佐藤、東京・鈴木、空・佐藤、空・佐藤 の順
     t.order.set([3, 4, 0, 1, 2, 5, 6]);
-    expect(t.repeatDepths(0, 7)).toEqual([0, 2, 0, 2, 1, 0, 2]);
+    expect(flags(t, 0, 7)).toEqual([
+      [0, 1, 0, 1, 1, 0, 1],
+      [0, 1, 1, 1, 0, 0, 1],
+    ]);
   });
 
   it("元の値で比べる（表示が同じ「1.00」でも、値が違えば隠さない）", () => {
@@ -173,11 +185,11 @@ describe("Table.repeatDepths（上と同じ値を隠す）", () => {
     t.columns.push({ meta: meta("c1", "値", "number", { hideRepeats: true, format: { ...DEFAULT_FORMAT, decimals: 2 } }), data });
     t.resetOrder(3);
     expect(t.readRows(0, 3)[0]).toEqual(["1.00", "1.00", "1.00"]);
-    expect(t.repeatDepths(0, 3)).toEqual([0, 0, 1]);
+    expect(flags(t, 0, 3)).toEqual([[0, 0, 1]]);
   });
 
   it("隠す列がなければ undefined", () => {
-    expect(numbered(3).repeatDepths(0, 3)).toBeUndefined();
+    expect(numbered(3).repeatFlags(0, 3)).toBeUndefined();
   });
 });
 

@@ -248,6 +248,15 @@ export const HideRepeatsIcon = (p: Props) => (
   </Icon>
 );
 
+/** すべての列で同じ値を隠す：横に並んだ2列の、どちらも一番上にだけ文字があり、下は「〃」 */
+export const HideRepeatsAllIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M3 9h18M3 15h18M12 3v18M5.5 6h4M14.5 6h4" />
+    <path d="M7 11v1.5M8.5 11v1.5M7 17v1.5M8.5 17v1.5M16 11v1.5M17.5 11v1.5M16 17v1.5M17.5 17v1.5" strokeWidth={1.5} />
+  </Icon>
+);
+
 /** 昇順で並べ替え：下向きの矢印と、上から短い→長い線 */
 export const SortAscendingIcon = (p: Props) => (
   <Icon {...p}>
