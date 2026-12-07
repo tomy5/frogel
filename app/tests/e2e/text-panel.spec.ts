@@ -26,18 +26,16 @@ test("表の中では改行を「↵」にして1行で見せ、「全文」の�
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await expect(panelInput(page)).toHaveValue("1行目\n2行目");
-  await expect(page.getByTestId("text-panel-place")).toHaveText("1行目・メモ");
   await clickCell(page, 1, 1, W);
   await page.keyboard.press("ArrowDown");
   await expect(panelInput(page)).toHaveValue("上\n中\n下");
-  await expect(page.getByTestId("text-panel-place")).toHaveText("3行目・メモ");
 
   // パネルで書き換えて ⌘Enter（Ctrl+Enter）で確定。表に戻る
   await panelInput(page).click();
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("追記");
-  await expect(page.getByTestId("text-panel-place")).toContainText("書きかけ");
+  await expect(panel(page)).toHaveAttribute("data-dirty", "true");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 2, 1)).toBe("上\n中\n下\n追記");
   await expect(page.getByTestId("cell-editor")).toBeFocused();
@@ -127,4 +125,37 @@ test("右のパネルは一度に1つ。列の設定を開くと全文のパネ�
   await (await ribbonButton(page, "全文")).click();
   await expect(panel(page)).toBeVisible();
   await expect(page.getByRole("complementary", { name: "列の設定" })).toBeHidden();
+});
+
+test("左の境界線を引っ張ると、全文のパネルの幅が変わる", async ({ page }) => {
+  await clickCell(page, 0, 1, W);
+  await (await ribbonButton(page, "全文")).click();
+  // 見出しに「全文」や「1行目・メモ」の文字は出さない（閉じるボタンだけ）
+  await expect(panel(page).getByRole("heading")).toHaveCount(0);
+  const before = (await panel(page).boundingBox())!;
+  expect(Math.round(before.width)).toBe(360);
+  const handle = (await page.getByTestId("text-panel-resizer").boundingBox())!;
+  const y = handle.y + handle.height / 2;
+  // 左へ200px引くと、200px広がる
+  await page.mouse.move(handle.x + handle.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 - 200, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(560);
+  // 右へ大きく引いても、240px より狭くはならない
+  const h2 = (await page.getByTestId("text-panel-resizer").boundingBox())!;
+  await page.mouse.move(h2.x + h2.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(h2.x + 1000, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(240);
+  // ← → でも変えられる
+  await page.getByTestId("text-panel-resizer").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(256);
+  // 閉じて開き直しても、幅は覚えている
+  await page.keyboard.press("ControlOrMeta+Alt+p");
+  await expect(panel(page)).toBeHidden();
+  await (await ribbonButton(page, "全文")).click();
+  await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(256);
 });

@@ -33,6 +33,7 @@ import {
   RowStripesIcon,
   ColumnStripesIcon,
   TextPanelIcon,
+  CodeIcon,
   SortAscendingIcon,
   SortDescendingIcon,
   FilterIcon,
@@ -44,7 +45,7 @@ import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
-import { TextPanel, type TextPanelHandle } from "./TextPanel";
+import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
@@ -170,6 +171,8 @@ const tooLongMessage = (count: number, first: string | null, what: "貼り付け
 
 const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
 
+/** ソースコードを公開している GitHub のページ */
+const GITHUB_URL = "https://github.com/tomy5/inoshika";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
@@ -188,6 +191,8 @@ export function App() {
   /** 入力中の Alt+Enter で、全文のパネルで書き続ける文字 */
   const [textDraft, setTextDraft] = useState<{ text: string; caret: number; n: number } | null>(null);
   const [textPanelFocus, setTextPanelFocus] = useState(0);
+  /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
+  const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
   const [busy, setBusy] = useState<Busy | null>(null);
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
@@ -954,7 +959,6 @@ export function App() {
         : { ok: false as const, message: "表がまだ用意できていません" },
     [],
   );
-  const rowLabel = useCallback((row: number) => grid.current?.rowLabel(row) ?? "", []);
 
   const range: CellRange | null = activeTable
     ? {
@@ -1864,6 +1868,13 @@ export function App() {
       }),
     ),
     { id: "about", group: "ヘルプ", label: "INOSHIKA について", keywords: "趣旨 目的 使い方 説明 ヘルプ", run: () => setHelp("about") },
+    {
+      id: "github",
+      group: "ヘルプ",
+      label: "GitHub のページを開く",
+      keywords: "ソース コード 公開 リポジトリ 不具合 報告 要望 更新",
+      run: () => void window.open(GITHUB_URL, "_blank", "noopener"),
+    },
     { id: "shortcutList", group: "ヘルプ", label: "ショートカットキーの一覧", keywords: "キー 一覧 ヘルプ", run: () => setHelp("shortcuts") },
     { id: "commandPalette", group: "ヘルプ", label: "操作を探す", shortcut: "commandPalette", run: () => setPaletteOpen(true) },
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
@@ -1902,7 +1913,10 @@ export function App() {
     <div className="app">
       <header className="app-header">
         <div className="topbar">
-          <h1 className="app-title">INOSHIKA</h1>
+          <h1 className="app-title">
+            <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
+            INOSHIKA
+          </h1>
           {book.name &&
             (renamingBook ? (
               <BookNameEditor
@@ -2094,6 +2108,7 @@ export function App() {
               <RibbonCommand command={cmd("about")} icon={<InfoIcon size={22} />} title="このアプリの趣旨・目的と考え方" />
               <RibbonCommand command={cmd("shortcutList")} icon={<KeyboardIcon size={22} />} label="ショートカットキー" />
               <RibbonCommand command={cmd("commandPalette")} icon={<SearchIcon size={22} />} title="すべての操作を名前で探して実行します" />
+              <RibbonCommand command={cmd("github")} icon={<CodeIcon size={22} />} label="GitHub" title="ソースコードと更新の記録がある GitHub のページを、新しいタブで開く" />
             </RibbonGroup>
           )}
         </Ribbon>
@@ -2268,13 +2283,14 @@ export function App() {
                 table={activeTable}
                 row={Math.min(selection.anchor.row, activeTable.rowCount)}
                 col={activeCol}
-                rowLabel={rowLabel}
                 loadText={loadCellText}
                 save={saveCellText}
                 draft={textDraft}
                 focusRequest={textPanelFocus}
                 onDone={() => grid.current?.focus()}
                 onClose={() => void toggleTextPanel()}
+                width={textPanelWidth}
+                onResize={setTextPanelWidth}
               />
             )}
             {panelOpen && activeTable && panelOps && (
