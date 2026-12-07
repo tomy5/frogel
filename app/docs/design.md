@@ -205,6 +205,7 @@ NOTICE        著作権の表示（INOSHIKA、Copyright 2026 tomy5）
 INOSHIKA.code-workspace  VSCode でこのフォルダを開くためのファイル
 docs/         人向けの説明（HTML。ブラウザで index.html を開く。images/ に画面の写真）
 samples/      手で動きを確かめるためのデータ（large/ に計測用の大きな CSV。git には入れない）
+memo/         利用者が Claude Code への次の指示や議事録を書いておくメモ（git には入れない。実装したら Claude Code が消す）
 package.json  app/ のコマンドを一番上から打つための中継
 app/          開発用
   docs/         この設計書（Markdown）
