@@ -170,6 +170,12 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["zoomReset", "100%に戻す"],
 ];
 
+/** 左のテーブルの一覧でのキー操作 */
+const LIST_KEYS: [string, string][] = [
+  [IS_MAC ? "⌘C" : "Ctrl+C", "テーブルをまるごとコピー（Excel などにはタブ区切りの文字で貼れる）"],
+  [IS_MAC ? "⌘V" : "Ctrl+V", "コピーしたテーブル・表をテーブルとして貼り付け（別のブックにも）"],
+];
+
 /** 表の上でのキー操作（ショートカットキーの定義とは別に、表が受け持つもの） */
 const GRID_KEYS: [string, string][] = [
   ["矢印キー", "選ぶセルを動かす（Shift を押しながらで範囲を広げる）"],
@@ -210,6 +216,19 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             <caption>表の上</caption>
             <tbody>
               {GRID_KEYS.map(([keys, what]) => (
+                <tr key={keys}>
+                  <td>
+                    <kbd>{keys}</kbd>
+                  </td>
+                  <td>{what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <table className="help-table">
+            <caption>左のテーブルの一覧</caption>
+            <tbody>
+              {LIST_KEYS.map(([keys, what]) => (
                 <tr key={keys}>
                   <td>
                     <kbd>{keys}</kbd>

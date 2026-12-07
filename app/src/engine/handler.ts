@@ -17,7 +17,7 @@ import {
   type ReplaceResult,
   type SavedBook,
 } from "../shared/protocol";
-import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile } from "./io/csvLoader";
+import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile, type DelimiterChoice } from "./io/csvLoader";
 import {
   BOOKS_KEY,
   MAX_BOOK_NAME,
@@ -32,6 +32,8 @@ import {
 import { XlsxError, writeXlsx } from "./file/xlsx";
 import { FILE_EXTENSION, FileFormatError, readIshkInto, writeIshk } from "./file/ishk";
 import { ZipError } from "./file/zip";
+import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
+import type { Table } from "./store/table";
 import { saveWorkbook } from "./persist/save";
 import { markAllUnsaved, RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import { defaultContext } from "./types/values";
@@ -263,13 +265,37 @@ export function createEngine(options: EngineOptions = {}) {
    * 推測した型に合わない値が後ろの行にあれば、値を消さないよう、その列をテキストの列にして読み直し、知らせる
    */
   async function openCsv(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
-    const ctx = defaultContext();
     // .tsv はタブ区切り、.csv はカンマ区切り、.txt などは1行目から決める
     const delimiter = delimiterFromFileName(fileName);
     try {
+      const { table, notice } = await loadDelimited(file, tableNameFromFile(fileName), delimiter, onProgress);
+      const next = new Workbook(defaultContext);
+      next.addTable(table);
+      // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
+      next.history.clear();
+      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+      return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
+    } catch (e) {
+      if (!(e instanceof CsvLoadError)) throw e;
+      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
+    }
+  }
+
+  /**
+   * 区切り文字のテキストを、1行目を列名にしてテーブルにする。型は先頭の行から推測する。
+   * 推測した型に合わない値が後ろの行にあれば、値を消さないよう、その列をテキストの列にして読み直し、知らせる（notice）
+   */
+  async function loadDelimited(
+    file: Blob,
+    name: string,
+    delimiter: DelimiterChoice,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<{ table: Table; notice: string | null }> {
+    const ctx = defaultContext();
+    {
       const preview = await previewCsv(file, ctx, delimiter);
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
-      const options = { id: "t1", name: tableNameFromFile(fileName), ctx, onProgress, delimiter };
+      const options = { id: "t1", name, ctx, delimiter, ...(onProgress && { onProgress }) };
       let { table, failures, rounded } = await importCsv(file, specs, options);
       const notices: string[] = [];
       if (failures.length > 0) {
@@ -283,16 +309,44 @@ export function createEngine(options: EngineOptions = {}) {
         notices.push(`${list.join("、")}は桁が多いため、小数${MAX_FRACTION_DIGITS}桁に丸めて読みました（整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁まで持てます）`);
       }
       const notice = notices.length > 0 ? notices.join("。") : null;
-      const next = new Workbook(defaultContext);
-      next.addTable(table);
-      // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
-      next.history.clear();
-      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
-      return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
-    } catch (e) {
-      if (!(e instanceof CsvLoadError)) throw e;
-      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
+      return { table, notice };
     }
+  }
+
+  /** テーブルをまるごとクリップボードの形にする */
+  async function copyTable(tableId: string): Promise<EngineResult> {
+    const table = wb.tables.find((t) => t.id === tableId);
+    if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
+    try {
+      const { text, html } = await tableToClipboard(table);
+      return { ok: true, text, html, rows: table.rowCount };
+    } catch (e) {
+      if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
+      return { ok: false, message: e.message };
+    }
+  }
+
+  /** クリップボードの中身をテーブルとして貼る（INOSHIKA のテーブルならそのまま、ほかはタブ区切りの表として読む） */
+  async function pasteTable(afterTableId: string | null, html: string, text: string): Promise<EngineResult> {
+    let notice: string | null = null;
+    let source: Table | null;
+    try {
+      source = await tableFromClipboardHtml(html);
+    } catch (e) {
+      if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
+      return { ok: false, message: `貼り付けられませんでした。${e.message}` };
+    }
+    if (!source) {
+      if (text.trim() === "") return { ok: false, message: "クリップボードに貼り付けられる表がありません" };
+      try {
+        ({ table: source, notice } = await loadDelimited(new Blob([text]), wb.newTableName(), "\t"));
+      } catch (e) {
+        if (!(e instanceof CsvLoadError)) throw e;
+        return { ok: false, message: `貼り付けられませんでした。${e.message}` };
+      }
+    }
+    const tableId = wb.pasteTable(source, afterTableId);
+    return { ok: true, tableId, workbook: wb.info(), notice };
   }
 
   /** 専用ファイルを新しいブックとして開く。開けなければ今のブックのまま、理由を返す */
@@ -563,6 +617,10 @@ export function createEngine(options: EngineOptions = {}) {
 
       case "renameTable":
         return tryEdit(() => wb.renameTable(request.tableId, request.name));
+      case "copyTable":
+        return copyTable(request.tableId);
+      case "pasteTable":
+        return pasteTable(request.afterTableId, request.html, request.text);
       case "duplicateTable": {
         const tableId = wb.duplicateTable(request.tableId);
         return { tableId, workbook: wb.info() };

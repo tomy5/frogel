@@ -311,7 +311,7 @@
             <tr><td>元に戻す・やり直す</td><td>100回分まで</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>名前の変更</td><td>列名・テーブル名・ブック名を、その場の入力欄で変える</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>長い文章の読み書き</td><td>テキストのセルを選ぶと、右のパネルに全文が出て、改行を含めて読み書きできる。表の中では1行で見せ、改行は「↵」の印にする</td><td><span class="badge todo">まだ</span></td></tr>
-            <tr><td>テーブルのコピー・貼り付け</td><td>左の一覧でテーブルを選んで <kbd>⌘C</kbd>・<kbd>⌘V</kbd>。別のブックにも貼れ、Excel などにはタブ区切りの文字で貼り付く</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>テーブルのコピー・貼り付け</td><td>左の一覧でテーブルを選んで <kbd>⌘C</kbd>・<kbd>⌘V</kbd>。型ごと別のブックにも貼れ、Excel などにはタブ区切りの文字で貼り付く。Excel からコピーした表も、一覧で <kbd>⌘V</kbd> すると新しいテーブルになる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>同時に何人かで編集</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
@@ -536,6 +536,7 @@
             <tr><td>拡大・縮小</td><td><kbd>⌘+</kbd> <kbd>⌘-</kbd></td><td>100%に戻す</td><td><kbd>⌘0</kbd></td></tr>
           </tbody>
         </table></div>
+        <p>左のテーブルの一覧でテーブルを選んで <kbd>⌘C</kbd> を押すと、テーブルをまるごとコピーします。一覧で <kbd>⌘V</kbd> を押すと、選んでいるテーブルのすぐ下に貼り付けます（表の中の <kbd>⌘C</kbd>・<kbd>⌘V</kbd> は、今までどおりセルの値）。アプリを開くと、すぐ1つ目のセルに文字を打てます。</p>
         <p>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd>、<kbd>⌥</kbd> を <kbd>Alt</kbd> に読みかえてください。アプリの「ヘルプ」→「ショートカットキー」にも同じ一覧があります。</p>
 
         <h3 id="screens-files">保存とファイル</h3>
@@ -855,6 +856,7 @@
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.15〜0.72秒</td><td>計算の側だけの時間。数値約0.25秒、日付約0.22秒、選択肢約0.15秒、テキスト約0.22〜0.72秒。<span class="badge todo">未達</span> 担当者の列（テキスト）は約0.72秒で、目標を超えています。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
             <tr><td>検索（表全体を探し終えるまで）</td><td class="num">200ms</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字・まれな文字で約1.4秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。<span class="badge todo">未達</span> まずは動くものを優先し、速くする工夫はまだ入れていません。少しずつ進めるので、探しているあいだも画面は止まりません</td></tr>
             <tr><td>絞り込み</td><td class="num">200ms</td><td class="num">約10〜54ms</td><td>計算の側だけの時間。数値・日付の範囲で約10ms、値を選ぶ（支店）で約18ms、テキストを含むで約15〜54ms、3列の組み合わせで約25ms。目標の内です</td></tr>
+            <tr><td>テーブルのコピー・貼り付け（20列）</td><td class="num">—</td><td class="num">約2.0秒・約0.3秒</td><td>10万行のとき。100万行ではコピー約31秒・貼り付け約22秒かかりますが、止まらずに終わります（10万行を超えると、先に重くなることを知らせます）</td></tr>
             <tr><td>保存の前に、空のテーブル・行・列を探す</td><td class="num">—</td><td class="num">約4〜7ms</td><td>計算の側だけの時間</td></tr>
             <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>
           </tbody>

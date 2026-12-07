@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 19;
+export const ENGINE_PROTOCOL_VERSION = 20;
 
 // ---- 絞り込み ----
 
@@ -76,6 +76,9 @@ export type WorkbookInfo = {
   /** ブックのすべてが空（値がなく、テーブル名・列名・型も作ったときのまま）。保存するものがない */
   blank: boolean;
 };
+
+/** これより行の多いテーブルは、テーブルごとコピーする前に、重くなることを知らせる */
+export const TABLE_COPY_WARN_ROWS = 100_000;
 
 /** ブックのすべてが空のとき、保存・ダウンロードしない理由 */
 export const NOTHING_TO_SAVE = "値が何もないので、保存するものがありません";
@@ -216,6 +219,13 @@ export type EngineRequestBody =
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
+  /** テーブルをまるごとクリップボードの形（タブ区切りのテキストと HTML）にする */
+  | { type: "copyTable"; tableId: string }
+  /**
+   * クリップボードの中身をテーブルとして、afterTableId のすぐ下に貼る。
+   * html に INOSHIKA のテーブルが入っていればそれを、なければ text を表（1行目は列名、型は値から決める）として読む
+   */
+  | { type: "pasteTable"; afterTableId: string | null; html: string; text: string }
   /** name は新しいブックを初めて保存するときの名前 */
   /** asNew：名前を付けて保存（保存してあるブックでも、name の名前で新しいブックとして保存し、以後はそちらを開いている） */
   /** removeBlanks：空のテーブル・行・列を消してから保存する（利用者が確かめたあと） */
@@ -298,6 +308,8 @@ export type EngineResultMap = {
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
+  copyTable: { ok: true; text: string; html: string; rows: number } | { ok: false; message: string };
+  pasteTable: { ok: true; tableId: string; workbook: WorkbookInfo; notice: string | null } | { ok: false; message: string };
   /**
    * needName：新しいブックなので名前が要る（名前が使えないときも）。
    * needRemoveBlanks：空のテーブル・行・列があるので、消してよいか利用者に確かめてから removeBlanks で頼み直す。
