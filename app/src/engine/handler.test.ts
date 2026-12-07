@@ -572,3 +572,47 @@ describe("空のテーブル・行・列と保存", () => {
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount, t.columns.length])).toEqual([["売上", 2, 2]]);
   });
 });
+
+describe("テーブルのコピーと貼り付け", () => {
+  it("copyTable でクリップボードの形にし、pasteTable で別のブックに貼る", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { tableId } = await importSales(send);
+    const copied = await send({ type: "copyTable", tableId });
+    if (!copied.ok) throw new Error(copied.message);
+    expect(copied.rows).toBe(2);
+    expect(copied.text).toBe("支店\t金額\n東京\t1200\n大阪\t300");
+    const fresh = await send({ type: "newBook" });
+    const pasted = await send({ type: "pasteTable", afterTableId: fresh.activeTableId, html: copied.html, text: copied.text });
+    if (!pasted.ok) throw new Error(pasted.message);
+    expect(pasted.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["テーブル1", 1], ["売上", 2]]);
+    expect(pasted.workbook.tables[1]!.columns.map((c) => c.type)).toEqual(["text", "number"]);
+    expect(pasted.notice).toBeNull();
+    expect(await send({ type: "getRows", tableId: pasted.tableId, start: 0, count: 2 })).toEqual({
+      start: 0,
+      columns: [
+        ["東京", "大阪"],
+        ["1,200", "300"],
+      ],
+    });
+  });
+
+  it("INOSHIKA のテーブルでないときは、テキストを表として読む（1行目は列名、型は値から）。空なら理由を返す", async () => {
+    const { send } = setup();
+    const opened = await send({ type: "open" });
+    const pasted = await send({ type: "pasteTable", afterTableId: null, html: "<table><tr><td>x</td></tr></table>", text: "日付\t金額\n2026/12/07\t100\n" });
+    if (!pasted.ok) throw new Error(pasted.message);
+    const table = pasted.workbook.tables.find((t) => t.id === pasted.tableId)!;
+    expect(table.name).toBe("テーブル2");
+    expect(table.columns.map((c) => [c.name, c.type])).toEqual([
+      ["日付", "date"],
+      ["金額", "number"],
+    ]);
+    expect(await send({ type: "pasteTable", afterTableId: opened.activeTableId, html: "", text: " " })).toEqual({
+      ok: false,
+      message: "クリップボードに貼り付けられる表がありません",
+    });
+    expect(await send({ type: "pasteTable", afterTableId: null, html: '<table data-inoshika="AAAA">', text: "" })).toMatchObject({ ok: false });
+    expect(await send({ type: "copyTable", tableId: "t99" })).toMatchObject({ ok: false });
+  });
+});

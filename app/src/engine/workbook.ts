@@ -307,11 +307,13 @@ export class Workbook {
 
   // ---- テーブル ----
 
-  /** テーブルを足す（元に戻すと消える） */
-  addTable(table: Table, label = "テーブルの追加"): void {
+  /** テーブルを足す（元に戻すと消える）。after を渡せば、そのテーブルのすぐ下に置く（なければ最後） */
+  addTable(table: Table, label = "テーブルの追加", after: Table | null = null): void {
     table.name = this.uniqueTableName(table.name);
     const add = () => {
-      this.tables.push(table);
+      const index = after ? this.tables.indexOf(after) : -1;
+      if (index >= 0) this.tables.splice(index + 1, 0, table);
+      else this.tables.push(table);
       this.markTableDirty(table);
     };
     const remove = () => {
@@ -322,11 +324,33 @@ export class Workbook {
     this.commit({ label, undo: remove, redo: add, neutral: this.isBlankTable(table) });
   }
 
-  /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
-  createTable(record = true): string {
+  /** 新しいテーブルの名前（ほかと重ならない「テーブルN」） */
+  newTableName(): string {
     let n = 1;
     while (this.tables.some((t) => t.name === defaultTableName(n))) n++;
-    const table = new Table(this.newTableId(), defaultTableName(n));
+    return defaultTableName(n);
+  }
+
+  /**
+   * クリップボードから読んだテーブルを、afterTableId のテーブルのすぐ下に貼る（なければ最後）。
+   * id はこのブックで新しく付け、名前が重なれば「売上 (2)」にする。貼ったテーブルの id を返す
+   */
+  pasteTable(source: Table, afterTableId: string | null): string {
+    const table = new Table(this.newTableId(), source.name);
+    table.columns = source.columns;
+    table.nextColumnId = source.nextColumnId;
+    table.frozenColumns = source.frozenColumns;
+    const order = source.order.slice(0, source.rowCount);
+    table.loadOrder(order, source.slotCount);
+    for (const c of table.columns) c.data.ensureLength(table.slotCount);
+    const after = afterTableId === null ? null : (this.tables.find((t) => t.id === afterTableId) ?? null);
+    this.addTable(table, "テーブルの貼り付け", after);
+    return table.id;
+  }
+
+  /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
+  createTable(record = true): string {
+    const table = new Table(this.newTableId(), this.newTableName());
     this.insertColumnsStep(table, 0, 1);
     this.insertRowsStep(table, 0, 1);
     if (record) {

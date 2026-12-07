@@ -35,7 +35,7 @@ import {
   FilterOffIcon,
 } from "./icons";
 import type { BookInfo, CellRange, FilterCondition, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
-import { NOTHING_TO_SAVE } from "../shared/protocol";
+import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -121,6 +121,20 @@ async function writeClipboard(text: Promise<string>): Promise<void> {
     }
   }
   await navigator.clipboard.writeText(await text);
+}
+
+/** テーブルをまるごとクリップボードに書く（タブ区切りのテキストと、INOSHIKA のテーブルを埋めた HTML） */
+async function writeClipboardTable(data: Promise<{ text: string; html: string }>): Promise<void> {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+    await navigator.clipboard.writeText((await data).text);
+    return;
+  }
+  await navigator.clipboard.write([
+    new ClipboardItem({
+      "text/plain": data.then((d) => new Blob([d.text], { type: "text/plain" })),
+      "text/html": data.then((d) => new Blob([d.html], { type: "text/html" })),
+    }),
+  ]);
 }
 
 declare global {
@@ -244,6 +258,11 @@ export function App() {
       setBook(opened.book);
       if (opened.warning) setError(opened.warning);
       setStatus({ kind: "ready" });
+      // 起動したら、すぐ1つ目のセルに打てるようにする（ほかを押していなければ）
+      requestAnimationFrame(() => {
+        const idle = document.activeElement === document.body || document.activeElement === null;
+        if (idle && !document.querySelector("[role=dialog]")) grid.current?.focus();
+      });
     })().catch((e: unknown) => {
       if (active) setStatus({ kind: "failed", message: message(e) });
     });
@@ -490,6 +509,11 @@ export function App() {
       setNotice(null);
       apply(next.workbook, next.activeTableId ?? undefined);
       setBook(next.book);
+      // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
+      // そのあいだに別のダイアログ（操作を探すなど）を開いていたら、そちらの入力を奪わない
+      requestAnimationFrame(() => {
+        if (!document.querySelector("[role=dialog]")) grid.current?.focus();
+      });
     },
     [apply],
   );
@@ -1301,6 +1325,60 @@ export function App() {
   };
 
   /** 確かめてからテーブルを消す（ツールバーと、一覧の右クリックから） */
+  /** テーブルをまるごとクリップボードにコピーする（左の一覧で ⌘C）。行が多ければ先に確かめる */
+  const copyTableToClipboard = (table: TableInfo) => {
+    if (!engine) return;
+    const rows = table.filter?.totalRows ?? table.rowCount;
+    const run = () => {
+      const label = `「${table.name}」をコピーしています…`;
+      setBusy({ label, loaded: 0, total: 0 });
+      const data = engine.request({ type: "copyTable", tableId: table.id }).then((r) => {
+        if (!r.ok) throw new Error(r.message);
+        return r;
+      });
+      writeClipboardTable(data)
+        .then(async () => setNotice(`「${table.name}」をコピーしました（${(await data).rows.toLocaleString("ja-JP")}行）。左の一覧で ⌘V を押すとテーブルとして貼り付けます`))
+        .catch((e: unknown) => setError(`コピーできませんでした：${message(e)}`))
+        .finally(() => setBusy(null));
+    };
+    if (rows <= TABLE_COPY_WARN_ROWS) {
+      run();
+      return;
+    }
+    setConfirm({
+      title: "テーブルのコピー",
+      message: (
+        <p>
+          「{table.name}」は{rows.toLocaleString("ja-JP")}行あります。行が多いと、コピーに時間がかかったり、ブラウザが重くなったりすることがあります。
+          ほかのアプリに渡すときは、「ダウンロード」の CSV もお使いください。
+        </p>
+      ),
+      confirmLabel: "コピーする",
+      onConfirm: run,
+    });
+  };
+
+  /** クリップボードの中身をテーブルとして貼る（左の一覧で ⌘V）。after のテーブルのすぐ下に置く */
+  const pasteTableFromClipboard = (after: string | null, html: string, text: string) => {
+    if (!engine) return;
+    setBusy({ label: "貼り付けています…", loaded: 0, total: 0 });
+    engine
+      .request({ type: "pasteTable", afterTableId: after, html, text })
+      .then((r) => {
+        if (!r.ok) {
+          setError(r.message);
+          return;
+        }
+        apply(r.workbook, r.tableId);
+        const name = r.workbook.tables.find((t) => t.id === r.tableId)?.name ?? "";
+        setNotice(`「${name}」を貼り付けました${r.notice ? `。${r.notice}` : ""}`);
+        // 続けて貼り付け・コピーできるよう、一覧の貼ったテーブルにフォーカスを置く
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`.table-item[data-table-id="${r.tableId}"]`)?.focus());
+      })
+      .catch(fail)
+      .finally(() => setBusy(null));
+  };
+
   const deleteTable = (table: TableInfo | null) => {
     if (!engine || !table) return;
     setConfirm({
@@ -1849,7 +1927,17 @@ export function App() {
               if (file) void openFromFile(file);
             }}
           />
-          <nav className="table-list" aria-label="テーブル">
+          <nav
+            className="table-list"
+            aria-label="テーブル"
+            onPaste={(e) => {
+              // 一覧のテーブルにフォーカスがあるときの ⌘V：テーブルとして貼る（表の中の ⌘V はセルに貼る）
+              const item = (e.target as HTMLElement).closest<HTMLElement>(".table-item");
+              if (!item) return;
+              e.preventDefault();
+              pasteTableFromClipboard(item.dataset.tableId ?? activeId, e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
+            }}
+          >
             {tables.length === 0 ? (
               <p className="sidebar-empty">まだありません</p>
             ) : (
@@ -1868,6 +1956,7 @@ export function App() {
                   <button
                     key={t.id}
                     type="button"
+                    data-table-id={t.id}
                     className={`table-item${t.id === activeId ? " active" : ""}`}
                     aria-current={t.id === activeId ? "page" : undefined}
                     onClick={() => {
@@ -1881,6 +1970,12 @@ export function App() {
                       setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
                     }}
                     onKeyDown={(e) => {
+                      // ⌘C：テーブルをまるごとコピーする
+                      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
+                        e.preventDefault();
+                        copyTableToClipboard(t);
+                        return;
+                      }
                       // キーボードでも開ける（メニューキー、Shift+F10）
                       if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
                       e.preventDefault();
