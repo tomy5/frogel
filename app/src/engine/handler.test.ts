@@ -443,7 +443,7 @@ describe("絞り込み", () => {
     if (!set.ok) throw new Error(set.message);
     expect([set.workbook.tables[0]!.rowCount, set.workbook.tables[0]!.filter?.stale]).toEqual([4, 1]);
     // 見えている 1 行目の前に足すと、表全体でもその行の前に入る
-    await send({ type: "addRows", tableId, at: 1, count: 1 });
+    await send({ type: "addRows", tableId, at: 1 });
     // 値を直して条件に合わなくなった行も、見せたまま数える
     const edited = await send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
     if (!edited.ok) throw new Error(edited.message);
@@ -497,8 +497,8 @@ describe("空のテーブル・行・列と保存", () => {
     await send({ type: "open" });
     const { tableId } = await importSales(send);
     events.length = 0;
-    await send({ type: "addRows", tableId, at: 1, count: 3 });
-    await send({ type: "addColumns", tableId, at: 0, count: 1 });
+    await send({ type: "addRows", tableId, at: 1 });
+    await send({ type: "addColumns", tableId, at: 0 });
     await send({ type: "createTable" });
     expect(events).toEqual([]);
     await send({ type: "setCell", tableId, row: 0, columnId: "c2", input: "5" });
@@ -514,7 +514,7 @@ describe("空のテーブル・行・列と保存", () => {
     const { send } = setup({ openStore: async () => store });
     await send({ type: "open" });
     const { tableId } = await importSales(send);
-    await send({ type: "addRows", tableId, at: 1, count: 2 });
+    await send({ type: "addRows", tableId, at: 1 });
     await send({ type: "createTable" });
     expect(await send({ type: "save", name: "売上" })).toEqual({ ok: false, message: "空のテーブル・行・列があります", needRemoveBlanks: true });
     const saved = await send({ type: "save", name: "売上", removeBlanks: true });
@@ -558,8 +558,8 @@ describe("空のテーブル・行・列と保存", () => {
     const { send } = setup({ openStore: async () => new MemoryStore() });
     await send({ type: "open" });
     const { tableId } = await importSales(send);
-    await send({ type: "addRows", tableId, at: 1, count: 2 });
-    await send({ type: "addColumns", tableId, at: 1, count: 1 });
+    await send({ type: "addRows", tableId, at: 1 });
+    await send({ type: "addColumns", tableId, at: 1 });
     const blankId = (await send({ type: "createTable" })).tableId;
     const csvFile = await send({ type: "exportCsv", tableId });
     if (!csvFile.ok) throw new Error(csvFile.message);

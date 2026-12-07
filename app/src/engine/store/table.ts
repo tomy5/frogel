@@ -15,6 +15,9 @@ const textCollator = new Intl.Collator("ja", { numeric: true });
 
 const INITIAL_ORDER = 1024;
 
+/** 作ったときのままの列名（列1、列2…） */
+export const isDefaultColumnName = (name: string) => /^列\d+$/.test(name);
+
 /** 条件の種類が、列の型に使えるか */
 export function filterFitsType(kind: ColumnFilter["condition"]["kind"], type: ColumnMeta["type"]): boolean {
   switch (kind) {
@@ -94,10 +97,38 @@ export class Table {
       frozenColumns: this.frozenColumns,
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
+      dataRows: this.dataRows(),
+      dataColumns: this.dataColumns(),
       ...(this.sorted() && { sorted: this.sorted()! }),
       ...(filter && { filter }),
       revision: ++infoRevision,
     };
+  }
+
+  /** 値がなく、名前も型も作ったときのままの列（選択肢を作った列も残す） */
+  isBlankColumn(column: TableColumn): boolean {
+    const { meta } = column;
+    return meta.autoType === true && meta.options.length === 0 && isDefaultColumnName(meta.name) && this.isEmpty(column.data);
+  }
+
+  /** 表示順の position 行目のすべてのセルが空か */
+  isBlankRow(position: number): boolean {
+    const slot = this.order[position]!;
+    return this.columns.every((c) => c.data.isNull(slot));
+  }
+
+  /** 見えている行のうち、値の入っている最後の行まで（その下は空の行だけ）。下から探し、値が見つかれば止める */
+  dataRows(): number {
+    let n = this.viewCount();
+    while (n > 0 && this.isBlankRow(this.viewPosition(n - 1))) n--;
+    return n;
+  }
+
+  /** 空の列（isBlankColumn）でない、最後の列まで。右から探し、そうでない列が見つかれば止める */
+  dataColumns(): number {
+    let n = this.columns.length;
+    while (n > 0 && this.isBlankColumn(this.columns[n - 1]!)) n--;
+    return n;
   }
 
   /** 列のどの行にも値がない（消した行は見ない）。値が見つかったところで止める */

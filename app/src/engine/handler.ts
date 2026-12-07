@@ -584,7 +584,7 @@ export function createEngine(options: EngineOptions = {}) {
       case "copyCells":
         return { text: wb.copyCells(request.tableId, request.range) };
       case "addRows":
-        wb.addRows(request.tableId, request.at, request.count);
+        wb.addRows(request.tableId, request.at, 1);
         return { workbook: wb.info() };
       case "deleteRows":
         wb.deleteRows(request.tableId, request.start, request.end);
@@ -594,7 +594,7 @@ export function createEngine(options: EngineOptions = {}) {
         return { workbook: wb.info() };
 
       case "addColumns": {
-        const columnIds = wb.addColumns(request.tableId, request.at, request.count);
+        const columnIds = wb.addColumns(request.tableId, request.at, 1);
         return { columnIds, workbook: wb.info() };
       }
       case "deleteColumns":

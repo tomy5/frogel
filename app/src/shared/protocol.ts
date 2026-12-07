@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 20;
+export const ENGINE_PROTOCOL_VERSION = 21;
 
 // ---- 絞り込み ----
 
@@ -57,6 +57,13 @@ export type TableInfo = {
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
+  /**
+   * 見えている行のうち、値の入っている最後の行まで（その下は空の行だけ）。これより下の行は、
+   * 表の下の空の行と同じに見えるので消せない
+   */
+  dataRows: number;
+  /** 空の列（値がなく名前も型も作ったときのまま）でない最後の列まで。これより右の列は消せない */
+  dataColumns: number;
   /** 最後に並べ替えた列と向き。そのあと値・行・列が変わって、並んでいると言えなくなったらない */
   sorted?: { columnId: string; direction: "asc" | "desc" };
   /** 絞り込み中なら、その条件と行数。絞り込んでいなければない */
@@ -203,11 +210,13 @@ export type EngineRequestBody =
   | { type: "insertNow"; tableId: string; range: CellRange; kind: "date" | "datetime"; now: { date: string; datetime: string } }
   | { type: "clearCells"; tableId: string; range: CellRange }
   | { type: "copyCells"; tableId: string; range: CellRange }
-  | { type: "addRows"; tableId: string; at: number; count: number }
+  /** 見えている at 行目の前に空の行を1行だけ足す（何行もまとめて足す道は作らない。空の行に値はないので） */
+  | { type: "addRows"; tableId: string; at: number }
   | { type: "deleteRows"; tableId: string; start: number; end: number }
   /** 1列の値でテーブル全体の行を並べ替える（その時の1回だけ） */
   | { type: "sortRows"; tableId: string; columnId: string; direction: "asc" | "desc" }
-  | { type: "addColumns"; tableId: string; at: number; count: number }
+  /** at 列目の前に空の列を1列だけ足す */
+  | { type: "addColumns"; tableId: string; at: number }
   | { type: "deleteColumns"; tableId: string; columnIds: string[] }
   /** 左から start 番目から count 列を、ほかの列のあいだの to 番目へ移す（移す列を除いて数えた位置） */
   | { type: "moveColumns"; tableId: string; start: number; count: number; to: number }

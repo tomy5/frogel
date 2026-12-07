@@ -30,7 +30,6 @@ import {
   HideRepeatsIcon,
   SortAscendingIcon,
   SortDescendingIcon,
-  ReplaceIcon,
   FilterIcon,
   FilterOffIcon,
 } from "./icons";
@@ -156,6 +155,9 @@ function stepZoom(zoom: number, dir: 1 | -1): number {
 }
 
 /** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
+/** 表の入力欄のほかの入力欄（検索の欄・列の設定など）にフォーカスがある */
+const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
+
 const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
 
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
@@ -169,6 +171,15 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
   const [busy, setBusy] = useState<Busy | null>(null);
+  /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
+  const [focusTableItem, setFocusTableItem] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusTableItem === null) return;
+    const item = document.querySelector<HTMLElement>(`.table-item[data-table-id="${focusTableItem}"]`);
+    if (!item) return;
+    item.focus();
+    setFocusTableItem(null);
+  });
   /**
    * ブックを切り替えている途中（確認から新しいブックを表示するまで）。テーブルの id（t1 など）は
    * ブックをまたいで重なるので、この間の表への入力が切り替え先のブックに入らないよう受け付けない
@@ -510,9 +521,9 @@ export function App() {
       apply(next.workbook, next.activeTableId ?? undefined);
       setBook(next.book);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
-      // そのあいだに別のダイアログ（操作を探すなど）を開いていたら、そちらの入力を奪わない
+      // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
       requestAnimationFrame(() => {
-        if (!document.querySelector("[role=dialog]")) grid.current?.focus();
+        if (!document.querySelector("[role=dialog]") && !typingElsewhere()) grid.current?.focus();
       });
     },
     [apply],
@@ -717,7 +728,10 @@ export function App() {
       // ダイアログや、名前などの入力欄（セルの入力は除く）を使っているあいだは行わない
       if (document.querySelector("[role=dialog]")) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, select, textarea:not(.cell-editor), [contenteditable]")) return;
+      // 検索の欄の中では、検索・置換のショートカット（置換の段の開け閉めなど）だけを行う
+      if (target?.closest(".find-bar")) {
+        if (command.group !== "検索") return;
+      } else if (target?.closest("input, select, textarea:not(.cell-editor), [contenteditable]")) return;
       if (command.disabledReason) {
         setNotice(`${command.label}：${command.disabledReason}`);
         return;
@@ -894,6 +908,12 @@ export function App() {
       : null;
   const selectedRows = dataRange ? dataRange.rowEnd - dataRange.rowStart : 0;
   const selectedCols = dataRange ? dataRange.colEnd - dataRange.colStart : 0;
+  /**
+   * 選んだ範囲のうち、消せる行・列があるか。値の入っている最後の行（列）より下（右）の空の行・列は、
+   * 表の下の空の行（右端の空の列）と同じに見え、消しても何も変わらないので消せない
+   */
+  const canDeleteRows = !!activeTable && !!dataRange && selectedRows > 0 && dataRange.rowStart < activeTable.dataRows;
+  const canDeleteColumns = !!activeTable && !!dataRange && selectedCols > 0 && dataRange.colStart < activeTable.dataColumns;
 
   const tableOp = async <T extends { workbook: WorkbookInfo }>(request: Promise<T>): Promise<T | null> => {
     try {
@@ -908,19 +928,18 @@ export function App() {
     }
   };
 
-  /** 選んだ行の数だけ、上（above）か下に行を足し、足した行を選ぶ */
+  /** 選んだ範囲の上（above）か下に1行だけ足し、足した行を選ぶ（何行選んでいても1行） */
   const insertRows = async (above: boolean) => {
     if (!engine || !activeTable || !range || !dataRange || switching.current) return;
-    const count = Math.max(1, selectedRows);
     const at = above ? dataRange.rowStart : Math.min(range.rowEnd, activeTable.rowCount);
-    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at, count }));
+    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at }));
     // 新しい表の情報がグリッドに届いてから選ぶ
     const col = selection.anchor.col;
-    if (r) setTimeout(() => grid.current?.select({ anchor: { row: at, col }, focus: { row: at + count - 1, col } }));
+    if (r) setTimeout(() => grid.current?.select({ anchor: { row: at, col }, focus: { row: at, col } }));
   };
 
   const deleteRows = () => {
-    if (!engine || !activeTable || !dataRange || selectedRows === 0 || switching.current) return;
+    if (!engine || !activeTable || !dataRange || !canDeleteRows || switching.current) return;
     void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: dataRange.rowStart, end: dataRange.rowEnd }));
   };
 
@@ -942,16 +961,15 @@ export function App() {
     void sortRows(sorted?.columnId === meta.id && sorted.direction === "asc" ? "desc" : "asc", col);
   };
 
-  /** 選んだ列の数だけ、左（left）か右に列を足し、足した列を選ぶ。型は最初に入力した値で決まる */
+  /** 選んだ範囲の左（left）か右に1列だけ足し、足した列を選ぶ（何列選んでいても1列）。型は最初に入力した値で決まる */
   const insertColumns = async (left: boolean, openPanel = false) => {
     if (!engine || !activeTable || !range || !dataRange || switching.current) return;
-    const count = Math.max(1, selectedCols);
     const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
-    const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at, count }));
+    const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at }));
     if (!r) return;
     if (openPanel) setPanelOpen(true);
     const row = selection.anchor.row;
-    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at + count - 1 } }));
+    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } }));
   };
 
   /**
@@ -1028,8 +1046,6 @@ export function App() {
   };
 
   const menuItems = (kind: ContextMenuKind): MenuItem[] => {
-    const rows = Math.max(1, selectedRows);
-    const cols = Math.max(1, selectedCols);
     const clipboard: MenuItem[] = [
       { kind: "item", label: "切り取り", shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
       { kind: "item", label: "コピー", shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
@@ -1037,26 +1053,26 @@ export function App() {
       { kind: "separator" },
     ];
     const rowItems: MenuItem[] = [
-      { kind: "item", label: `上に${counted(rows, "行")}を挿入`, onSelect: () => void insertRows(true) },
-      { kind: "item", label: `下に${counted(rows, "行")}を挿入`, onSelect: () => void insertRows(false) },
+      { kind: "item", label: "上に行を挿入", onSelect: () => void insertRows(true) },
+      { kind: "item", label: "下に行を挿入", onSelect: () => void insertRows(false) },
     ];
     const columnItems: MenuItem[] = [
-      { kind: "item", label: `左に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(true) },
-      { kind: "item", label: `右に${counted(cols, "列")}を挿入`, onSelect: () => void insertColumns(false) },
+      { kind: "item", label: "左に列を挿入", onSelect: () => void insertColumns(true) },
+      { kind: "item", label: "右に列を挿入", onSelect: () => void insertColumns(false) },
     ];
     const noSortColumn = activeCol >= (activeTable?.columns.length ?? 0);
     const deleteRowItem: MenuItem = {
       kind: "item",
       label: `${counted(selectedRows, "行")}を削除`,
       danger: true,
-      disabled: selectedRows === 0,
+      disabled: !canDeleteRows,
       onSelect: deleteRows,
     };
     const deleteColumnItem: MenuItem = {
       kind: "item",
       label: `${counted(selectedCols, "列")}を削除`,
       danger: true,
-      disabled: selectedCols === 0,
+      disabled: !canDeleteColumns,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
     const filterOffItems: MenuItem[] = activeTable?.filter
@@ -1372,8 +1388,8 @@ export function App() {
         apply(r.workbook, r.tableId);
         const name = r.workbook.tables.find((t) => t.id === r.tableId)?.name ?? "";
         setNotice(`「${name}」を貼り付けました${r.notice ? `。${r.notice}` : ""}`);
-        // 続けて貼り付け・コピーできるよう、一覧の貼ったテーブルにフォーカスを置く
-        requestAnimationFrame(() => document.querySelector<HTMLElement>(`.table-item[data-table-id="${r.tableId}"]`)?.focus());
+        // 続けて貼り付け・コピーできるよう、一覧の貼ったテーブルにフォーカスを置く（一覧に描かれてから）
+        setFocusTableItem(r.tableId);
       })
       .catch(fail)
       .finally(() => setBusy(null));
@@ -1449,11 +1465,11 @@ export function App() {
     }
   };
   /** 検索の欄を開く（開いていれば、その欄にフォーカスする） */
+  /** 検索の欄を開く。replace（置換のショートカット）なら、開いている欄の置換の段を開け閉めする */
   const openFind = (replace: boolean) => {
-    if (findBar) {
-      if (replace && !findBar.replace) setFindBar({ replace: true });
-      findRef.current?.focus(replace);
-    } else setFindBar({ replace });
+    if (!findBar) setFindBar({ replace });
+    else if (replace) findRef.current?.toggleReplace();
+    else findRef.current?.focus(false);
   };
   const closeFind = () => {
     setFindBar(null);
@@ -1551,26 +1567,26 @@ export function App() {
       disabledReason: noTable,
       run: () => void insertNow("datetime"),
     },
-    { id: "addRows", group: "行", label: `下に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
-    { id: "addRowsAbove", group: "行", label: `上に${counted(Math.max(1, selectedRows), "行")}を追加`, keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
+    { id: "addRows", group: "行", label: "下に行を追加", keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
+    { id: "addRowsAbove", group: "行", label: "上に行を追加", keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
     {
       id: "deleteRows",
       group: "行",
       label: `${counted(selectedRows, "行")}を削除`,
       keywords: "行を削除 けす",
       shortcut: "deleteRows",
-      disabledReason: noTable ?? (selectedRows === 0 ? "削除する行を選んでください（一番下の空の行は消せません）" : null),
+      disabledReason: noTable ?? (canDeleteRows ? null : "削除する行を選んでください（一番下の空の行は消せません）"),
       run: deleteRows,
     },
-    { id: "addColumns", group: "列", label: `右に${counted(Math.max(1, selectedCols), "列")}を追加`, keywords: "列を追加 挿入", shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
-    { id: "addColumnsLeft", group: "列", label: `左に${counted(Math.max(1, selectedCols), "列")}を追加`, keywords: "列を追加 挿入", disabledReason: noTable, run: () => void insertColumns(true) },
+    { id: "addColumns", group: "列", label: "右に列を追加", keywords: "列を追加 挿入", shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
+    { id: "addColumnsLeft", group: "列", label: "左に列を追加", keywords: "列を追加 挿入", disabledReason: noTable, run: () => void insertColumns(true) },
     {
       id: "deleteColumns",
       group: "列",
       label: `${counted(selectedCols, "列")}を削除`,
       keywords: "列を削除 けす",
       shortcut: "deleteColumns",
-      disabledReason: noTable ?? (selectedCols === 0 ? "削除する列を選んでください（右端の空の列は消せません）" : null),
+      disabledReason: noTable ?? (canDeleteColumns ? null : "削除する列を選んでください（右端の空の列は消せません）"),
       run: () => deleteColumns(selectedColumnIds()),
     },
     {
@@ -1834,7 +1850,6 @@ export function App() {
               </RibbonGroup>
               <RibbonGroup label="検索">
                 <RibbonCommand command={cmd("find")} icon={<SearchIcon size={22} />} title="テーブルの中の値を探す（正規表現も使えます）" />
-                <RibbonCommand command={cmd("replace")} icon={<ReplaceIcon size={22} />} title="見つけた文字を置き換える" />
               </RibbonGroup>
               <RibbonGroup label="並べ替え">
                 <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="今の列の値で、小さい順（古い順・あいうえお順）に並べ替える" />

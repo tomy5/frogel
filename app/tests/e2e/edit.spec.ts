@@ -142,12 +142,13 @@ test("コピーして貼り付けると、型に合う値だけが入り、は�
   expect(await cellText(page, 1, 3)).toBe("13,200");
 });
 
-test("行の追加と削除", async ({ page }) => {
-  await clickCell(page, 1, 0, W);
+test("行の追加と削除。何行選んでいても、足すのは1行だけ", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.press("Shift+ArrowDown");
   await (await ribbonButton(page, "下に行を追加")).click();
   await expect(page.getByTestId("table-size")).toHaveText("6行 × 4列");
   await expect.poll(() => cellText(page, 2, 1)).toBe("");
-  expect((await selection(page)).anchor.row).toBe(2);
+  expect(await selection(page)).toEqual({ anchor: { row: 2, col: 0 }, focus: { row: 2, col: 0 } });
 
   // 行番号を押して2行を選び、削除
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;

@@ -106,7 +106,6 @@ const defaultTableName = (n: number) => `テーブル${n}`;
 const defaultColumnName = (n: number) => `列${n}`;
 /** 作ったときの名前のままか。空のテーブルをコピーしたときの名前（「テーブル2のコピー」「テーブル2のコピー (2)」）も含める */
 const isDefaultTableName = (name: string) => /^テーブル\d+(のコピー| \(\d+\))*$/.test(name);
-const isDefaultColumnName = (name: string) => /^列\d+$/.test(name);
 
 /** 保存するときに消す、空のテーブル・行・列 */
 export type Blanks = {
@@ -189,8 +188,7 @@ export class Workbook {
 
   /** 値がなく、名前も型も作ったときのままの列（選択肢を作った列も残す） */
   isBlankColumn(table: Table, column: TableColumn): boolean {
-    const { meta } = column;
-    return meta.autoType === true && meta.options.length === 0 && isDefaultColumnName(meta.name) && table.isEmpty(column.data);
+    return table.isBlankColumn(column);
   }
 
   /** 値がなく、名前も作ったときのままで、列もすべて作ったときのままのテーブル */
@@ -200,8 +198,7 @@ export class Workbook {
 
   /** 表示順の position 行目のすべてのセルが空か */
   private isBlankRow(table: Table, position: number): boolean {
-    const slot = table.slot(position);
-    return table.columns.every((c) => c.data.isNull(slot));
+    return table.isBlankRow(position);
   }
 
   /** ブックのすべてが空（保存するものがない） */

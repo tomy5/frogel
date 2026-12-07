@@ -151,20 +151,54 @@ test("右クリックのメニューで行や列を足したり消したりす�
   await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
   await expect.poll(() => cellText(page, 0, 1)).toBe("B");
 
-  // 行番号の上で：行を削除
-  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 28 + 14);
-  await page.getByRole("menu", { name: "行のメニュー" }).getByRole("menuitem", { name: "行を削除" }).click();
-  await expect(page.getByTestId("table-size")).toHaveText("1行 × 2列");
-
-  // 一番下の空の行には消す行がない。Esc で閉じる
-  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 28 + 14);
+  // 足した空の行は表の一番下にあり、その下にも値がないので、一番下の空の行と同じく消せない。Esc で閉じる
   const rowMenu = page.getByRole("menu", { name: "行のメニュー" });
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 28 + 14);
   await expect(rowMenu.getByRole("menuitem", { name: "行を削除" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(rowMenu).toBeHidden();
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 2 * 28 + 14);
+  await expect(rowMenu.getByRole("menuitem", { name: "行を削除" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  // 行番号の上で：値のある行の上に空の行を入れると、あいだの空の行なので消せる
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 14);
+  await rowMenu.getByRole("menuitem", { name: "上に行を挿入" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("3行 × 2列");
+  await rightClick(page, box.x + 20, box.y + HEADER_HEIGHT + 14);
+  await rowMenu.getByRole("menuitem", { name: "行を削除" }).click();
+  await expect(page.getByTestId("table-size")).toHaveText("2行 × 2列");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("A");
+});
+
+test("作ったばかりのテーブル（空の1行1列）には消せる行も列もないので、削除はオフ", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await expect(await ribbonButton(page, "行を削除")).toBeDisabled();
+  await expect(await ribbonButton(page, "列を削除")).toBeDisabled();
+  const cell = await cellCenter(page, 0, 0, W);
+  await rightClick(page, cell.x, cell.y);
+  const menu = page.getByRole("menu", { name: "セルのメニュー" });
+  await expect(menu.getByRole("menuitem", { name: "行を削除" })).toBeDisabled();
+  await expect(menu.getByRole("menuitem", { name: "列を削除" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  // 値を入れると消せる
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("A");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("A");
+  await clickCell(page, 0, 0, W);
+  await expect(await ribbonButton(page, "行を削除")).toBeEnabled();
+  await expect(await ribbonButton(page, "列を削除")).toBeEnabled();
 });
 
 test("すべての列は消せず、理由と代わりの方法を出す", async ({ page }) => {
+  // 空の列はもともと消せないので、値を入れておく
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.type("A");
+  await page.keyboard.press("Enter");
+  // 入力が表に届いてから（届く前に開いたメニューは、表の描き直しで閉じる）
+  await expect.poll(() => cellText(page, 0, 0)).toBe("A");
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   await rightClick(page, box.x + 48 + 60, box.y + HEADER_HEIGHT / 2);
   await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "列を削除" }).click();
