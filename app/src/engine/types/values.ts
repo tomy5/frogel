@@ -6,13 +6,14 @@
 //   日時：1970-01-01 00:00 からの秒数（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
 
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
+import { textOverLimit, textTooLongMessage } from "../../shared/textLimit";
 import { MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, MAX_SIGNIFICANT_DIGITS, parseNumber, plainNumber } from "../io/parseNumber";
 
 export type CellRaw = number | string;
 
 export type ParseResult =
   | { ok: true; value: CellRaw | null }
-  | { ok: false; message: string; notInChoices?: boolean };
+  | { ok: false; message: string; notInChoices?: boolean; /** テキストが上限の文字数を超えた（そのときの文字数） */ tooLong?: number };
 
 export type ParseContext = { currentYear: number };
 
@@ -272,8 +273,11 @@ function quote(input: string): string {
 export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): ParseResult {
   if (input.trim() === "") return { ok: true, value: null };
   switch (meta.type) {
-    case "text":
-      return { ok: true, value: input };
+    case "text": {
+      // 1セル10万字まで（入力・貼り付け・置換のどれもここを通る）
+      const over = textOverLimit(input);
+      return over === null ? { ok: true, value: input } : { ok: false, message: textTooLongMessage(over), tooLong: over };
+    }
     case "number": {
       const n = parseNumberInput(input);
       if (n !== null) return { ok: true, value: n };

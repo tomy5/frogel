@@ -4,8 +4,9 @@
 
 import { CHOICE_COLOR_ORDER, DEFAULT_FORMAT, MAX_CHOICES, defaultWidth, type ColumnMeta } from "../../shared/schema";
 import type { ImportColumnSpec, ImportFailure } from "../../shared/protocol";
+import { MAX_TEXT_LENGTH, textOverLimit, truncateText } from "../../shared/textLimit";
 
-/** 桁が多いため丸めて読んだ値の数（列ごと） */
+/** 桁が多いため丸めて読んだ値の数・10万字を超えた値の数（列ごと） */
 export type ImportRounded = { columnName: string; count: number };
 import { createColumn, TypedColumn, type Column } from "../store/column";
 import { Table } from "../store/table";
@@ -124,14 +125,18 @@ export class CsvImportSink implements CsvSink {
   private readonly failures: ImportFailure[] = [];
   /** 列ごとの、桁が多いため丸めて読んだ値の数 */
   private rounded: number[] = [];
+  /** 列ごとの、10万字を超えた値の数 */
+  private tooLong: number[] = [];
 
   private stagedState = new Uint8Array(0);
   private stagedNumber = new Float64Array(0);
   private stagedText: string[] = [];
 
+  /** truncateLongText：10万字を超えた値を切り詰めて読む（しなければ数えるだけ。呼ぶ側が読み込みをやめる） */
   constructor(
     private readonly specs: readonly ImportColumnSpec[],
     private readonly ctx: ParseContext,
+    private readonly truncateLongText = false,
   ) {}
 
   field(col: number, text: string, start: number, end: number): void {
@@ -148,7 +153,13 @@ export class CsvImportSink implements CsvSink {
       if (start === end) this.stagedState[col] = NULL;
       else {
         this.stagedState[col] = VALUE;
-        this.stagedText[col] = text.slice(start, end);
+        let value = text.slice(start, end);
+        // 1セル10万字まで。長さが上限以下なら数えない（ふつうの値では何もしない）
+        if (end - start > MAX_TEXT_LENGTH && textOverLimit(value) !== null) {
+          this.tooLong[col]!++;
+          if (this.truncateLongText) value = truncateText(value);
+        }
+        this.stagedText[col] = value;
       }
       return;
     }
@@ -221,7 +232,7 @@ export class CsvImportSink implements CsvSink {
   }
 
   /** 読み込んだテーブルと、型に合わなかった値の一覧と、桁が多いため丸めた値の数（列ごと。0 の列は除く） */
-  finish(id: string, name: string): { table: Table; failures: ImportFailure[]; rounded: ImportRounded[] } {
+  finish(id: string, name: string): { table: Table; failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[] } {
     if (!this.headerDone) throw new CsvSyntaxError("CSVファイルが空です", 0);
     const table = new Table(id, name);
     table.columns = this.columns.map((data, i) => ({ meta: this.metas[i]!, data }));
@@ -229,7 +240,8 @@ export class CsvImportSink implements CsvSink {
     table.resetOrder(this.rowCount);
     for (const c of table.columns) c.data.markAllDirty();
     const rounded = this.metas.map((m, i) => ({ columnName: m.name, count: this.rounded[i] ?? 0 })).filter((r) => r.count > 0);
-    return { table, failures: this.failures.filter((f) => f.count > 0), rounded };
+    const tooLong = this.metas.map((m, i) => ({ columnName: m.name, count: this.tooLong[i] ?? 0 })).filter((r) => r.count > 0);
+    return { table, failures: this.failures.filter((f) => f.count > 0), rounded, tooLong };
   }
 
   private startColumns(): void {
@@ -252,6 +264,7 @@ export class CsvImportSink implements CsvSink {
     this.choiceLookup = this.metas.map((m) => (m.type === "choice" ? new Map(m.options.map((o) => [o.label, o.id])) : null));
     this.stagedState = new Uint8Array(n);
     this.rounded = new Array<number>(n).fill(0);
+    this.tooLong = new Array<number>(n).fill(0);
     this.stagedNumber = new Float64Array(n);
     this.stagedText = new Array<string>(n).fill("");
     for (const m of this.metas) this.failures.push({ columnName: m.name, type: m.type, count: 0, examples: [] });

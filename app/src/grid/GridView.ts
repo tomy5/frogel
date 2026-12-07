@@ -493,7 +493,7 @@ export class GridView {
    * 列名を描いている場所の、画面（ビューポート）上の位置。列名をその場で変える入力欄を重ねるのに使う。
    * 列が見えていなければ（横にスクロールして外れた、固定した列の下に隠れたなど）null
    */
-  columnNameRect(col: number): { left: number; top: number; width: number; height: number; zoom: number; align: "left" | "right" } | null {
+  columnNameRect(col: number): { left: number; top: number; width: number; height: number; zoom: number } | null {
     if (!this.table || col >= this.table.columns.length) return null;
     const x = this.columnX(col);
     const w = this.widths[col]!;
@@ -504,14 +504,12 @@ export class GridView {
     const z = this.zoom;
     // 列名は列番号の帯の下の段の真ん中に、型のアイコンの右から描いている。入力欄もアイコンの右に重ねる
     const top = theme.columnNumberHeight + (theme.headerHeight - theme.columnNumberHeight - 22) / 2;
-    const align = isRightAligned(this.table.columns[col]!.type) ? "right" : "left";
     return {
       left: box.left + (x + TYPE_ICON_SPACE) * z,
       top: box.top + top * z,
       width: (w - TYPE_ICON_SPACE) * z,
       height: 22 * z,
       zoom: z,
-      align,
     };
   }
 

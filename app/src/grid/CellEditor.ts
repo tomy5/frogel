@@ -2,6 +2,7 @@
 // こうすると日本語入力（IME）の変換中の文字が最初からセルの位置に出る。
 // 文字を打ち始めたら見える入力欄に切り替え、Enter で確定、Esc で取り消す。
 
+import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
 import { CHOICE_COLORS } from "../shared/schema";
 
@@ -31,9 +32,16 @@ function isPrintable(e: KeyboardEvent): boolean {
 const MAX_EDITOR_WIDTH = 480;
 const CHOICE_LIST_MAX = 50;
 
+/** この長さ（UTF-16 の単位）を超えたら、文字数は打つのが止まってから数える */
+const COUNT_LATER_FROM = 20_000;
+const COUNT_DELAY_MS = 150;
+
 export class CellEditor {
   readonly textarea: HTMLTextAreaElement;
   private readonly errorTip: HTMLDivElement;
+  /** 長いテキストを打っているときの文字数（「12,340 / 100,000」）。1,000字から出す */
+  private readonly counter: HTMLDivElement;
+  private countTimer = 0;
   private readonly choiceList: HTMLDivElement;
   private editing = false;
   private busy = false;
@@ -61,6 +69,13 @@ export class CellEditor {
     this.errorTip.setAttribute("role", "alert");
     this.errorTip.hidden = true;
 
+    this.counter = document.createElement("div");
+    this.counter.className = "edit-count";
+    this.counter.setAttribute("data-testid", "edit-count");
+    this.counter.setAttribute("aria-live", "polite");
+    this.counter.hidden = true;
+    this.counter.append(document.createElement("span"));
+
     this.choiceList = document.createElement("div");
     this.choiceList.className = "choice-list";
     this.choiceList.setAttribute("role", "listbox");
@@ -70,7 +85,7 @@ export class CellEditor {
     this.choiceList.addEventListener("mousedown", (e) => e.preventDefault());
     this.errorTip.addEventListener("mousedown", (e) => e.preventDefault());
 
-    container.append(ta, this.errorTip, this.choiceList);
+    container.append(ta, this.counter, this.errorTip, this.choiceList);
     ta.addEventListener("keydown", this.onKeyDown);
     ta.addEventListener("input", this.onInput);
     ta.addEventListener("compositionstart", this.onCompositionStart);
@@ -103,6 +118,7 @@ export class CellEditor {
       ta.style.transform = "translate(-10000px, 0)";
       this.errorTip.hidden = true;
       this.choiceList.hidden = true;
+      this.counter.hidden = true;
       return;
     }
     ta.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
@@ -110,7 +126,11 @@ export class CellEditor {
     ta.style.height = `${rect.h}px`;
     if (this.editing) this.autosize(rect);
     else ta.style.width = `${rect.w}px`;
-    const below = `translate(${rect.x}px, ${rect.y + Math.max(rect.h, ta.offsetHeight)}px)`;
+    const bottom = rect.y + Math.max(rect.h, ta.offsetHeight);
+    // 文字数は入力欄のすぐ下の右端に、理由や選択肢はその下に出す
+    this.counter.style.transform = `translate(${rect.x}px, ${bottom}px)`;
+    this.counter.style.width = `${ta.offsetWidth}px`;
+    const below = `translate(${rect.x}px, ${bottom + (this.counter.hidden ? 0 : this.counter.offsetHeight)}px)`;
     this.errorTip.style.transform = below;
     this.choiceList.style.transform = below;
     this.choiceList.style.minWidth = `${rect.w}px`;
@@ -131,6 +151,7 @@ export class CellEditor {
     const end = this.textarea.value.length;
     this.textarea.setSelectionRange(end, end);
     this.updateChoices();
+    this.updateCounter();
     this.reposition();
   }
 
@@ -144,6 +165,7 @@ export class CellEditor {
     this.textarea.style.width = "";
     this.errorTip.hidden = true;
     this.choiceList.hidden = true;
+    this.counter.hidden = true;
     this.reposition();
   }
 
@@ -201,6 +223,7 @@ export class CellEditor {
 
   destroy(): void {
     this.textarea.remove();
+    this.counter.remove();
     this.errorTip.remove();
     this.choiceList.remove();
   }
@@ -223,6 +246,34 @@ export class CellEditor {
     }
     tip.hidden = false;
     this.choiceList.hidden = true;
+    this.reposition();
+  }
+
+  /**
+   * 1,000字を超えたら文字数を出す（短い値では出さない）。1万字を超えたら橙、10万字を超えたら赤にする。
+   * length が 1,000 以下なら見た目の文字数も 1,000 以下なので数えない
+   */
+  private updateCounter(): void {
+    clearTimeout(this.countTimer);
+    const value = this.textarea.value;
+    // 長い値を1文字ごとに数え直すと打つのが重くなる（長い絵文字ばかり10万字で約200ms）ので、
+    // 2万単位を超えたら、打つのが止まってから数える
+    if (this.editing && value.length > COUNT_LATER_FROM) {
+      this.countTimer = window.setTimeout(() => this.showCount(value), COUNT_DELAY_MS);
+      return;
+    }
+    this.showCount(value);
+  }
+
+  private showCount(value: string): void {
+    if (value !== this.textarea.value) return;
+    const count = this.editing && value.length > TEXT_COUNT_SHOWN_FROM ? graphemeCount(value) : 0;
+    const show = count > TEXT_COUNT_SHOWN_FROM;
+    this.counter.hidden = !show;
+    if (!show) return;
+    this.counter.firstElementChild!.textContent = `${count.toLocaleString("ja-JP")} / ${MAX_TEXT_LENGTH.toLocaleString("ja-JP")}`;
+    this.counter.classList.toggle("warn", count > TEXT_COUNT_WARN_FROM && count <= MAX_TEXT_LENGTH);
+    this.counter.classList.toggle("over", count > MAX_TEXT_LENGTH);
     this.reposition();
   }
 
@@ -336,6 +387,7 @@ export class CellEditor {
     }
     this.errorTip.hidden = true;
     this.updateChoices();
+    this.updateCounter();
     this.reposition();
   };
 

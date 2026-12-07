@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 22;
+export const ENGINE_PROTOCOL_VERSION = 23;
 
 // ---- 絞り込み ----
 
@@ -133,6 +133,9 @@ export type PasteResult = {
   /** 型に合わず入力しなかったセルの数 */
   rejected: number;
   firstError: string | null;
+  /** テキストが10万字を超えるため入力しなかったセルの数と、最初のセルの場所と文字数（「3行目の「メモ」：123,456字」） */
+  tooLong: number;
+  firstTooLong: string | null;
   rowsAdded: number;
   columnsAdded: number;
   /** 型を値から決めた列の知らせ（なければ null） */
@@ -192,14 +195,15 @@ export type FindResult =
   | { status: "stopped" };
 
 export type ReplaceResult =
-  | { ok: true; workbook: WorkbookInfo; applied: number; rejected: number; firstError: string | null }
+  | { ok: true; workbook: WorkbookInfo; applied: number; rejected: number; firstError: string | null; tooLong: number; firstTooLong: string | null }
   | { ok: false; message: string };
 
 export type EngineRequestBody =
   | { type: "ping" }
   | { type: "open" }
   /** CSV を新しいブックとして開く（型は値から推測する） */
-  | { type: "openCsv"; file: Blob; fileName: string }
+  /** truncateLongText：10万字を超えるセルを切り詰めて開く（needTruncate が返ってきて、利用者が選んだとき） */
+  | { type: "openCsv"; file: Blob; fileName: string; truncateLongText?: boolean }
   | { type: "getRows"; tableId: string; start: number; count: number }
   | { type: "getEditText"; tableId: string; row: number; columnId: string }
   | { type: "createTable" }
@@ -234,7 +238,7 @@ export type EngineRequestBody =
    * クリップボードの中身をテーブルとして、afterTableId のすぐ下に貼る。
    * html に INOSHIKA のテーブルが入っていればそれを、なければ text を表（1行目は列名、型は値から決める）として読む
    */
-  | { type: "pasteTable"; afterTableId: string | null; html: string; text: string }
+  | { type: "pasteTable"; afterTableId: string | null; html: string; text: string; truncateLongText?: boolean }
   /** name は新しいブックを初めて保存するときの名前 */
   /** asNew：名前を付けて保存（保存してあるブックでも、name の名前で新しいブックとして保存し、以後はそちらを開いている） */
   /** removeBlanks：空のテーブル・行・列を消してから保存する（利用者が確かめたあと） */
@@ -287,9 +291,13 @@ export type EngineResultMap = {
   ping: { protocolVersion: number };
   /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
   open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null };
+  /**
+   * needTruncate：10万字を超えるセルがあるので開いていない。message にどの列の何件かを書く。
+   * 利用者が「切り詰めて開く」を選んだら truncateLongText を付けて頼み直す
+   */
   openCsv:
     | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
-    | { ok: false; message: string };
+    | { ok: false; message: string; needTruncate?: boolean };
   /**
    * columns[列][行]。表示用の文字列で、空値は空文字。
    * repeats[隠す列][行]は、「上と同じ値を隠す」列ごと（左からの順）に、上の行と同じ値なら 1（そういう列がなければ付けない）。
@@ -318,7 +326,8 @@ export type EngineResultMap = {
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
   copyTable: { ok: true; text: string; html: string; rows: number } | { ok: false; message: string };
-  pasteTable: { ok: true; tableId: string; workbook: WorkbookInfo; notice: string | null } | { ok: false; message: string };
+  /** needTruncate は openCsv と同じ */
+  pasteTable: { ok: true; tableId: string; workbook: WorkbookInfo; notice: string | null } | { ok: false; message: string; needTruncate?: boolean };
   /**
    * needName：新しいブックなので名前が要る（名前が使えないときも）。
    * needRemoveBlanks：空のテーブル・行・列があるので、消してよいか利用者に確かめてから removeBlanks で頼み直す。

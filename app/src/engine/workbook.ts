@@ -35,6 +35,29 @@ export class EditError extends Error {
 
 type PasteSummary = Omit<PasteResult, "workbook">;
 
+/** 貼り付け・置換で入れなかったセルを、理由（型に合わない・10万字を超える）ごとに数える */
+class Skipped {
+  private rejected = 0;
+  private firstError: string | null = null;
+  private tooLong = 0;
+  private firstTooLong: string | null = null;
+
+  /** where：「3行目の「メモ」」 */
+  add(parsed: { message: string; tooLong?: number }, where: string): void {
+    if (parsed.tooLong !== undefined) {
+      this.tooLong++;
+      this.firstTooLong ??= `${where}：${parsed.tooLong.toLocaleString("ja-JP")}字`;
+    } else {
+      this.rejected++;
+      this.firstError ??= `${where}：${parsed.message}`;
+    }
+  }
+
+  summary(): { rejected: number; firstError: string | null; tooLong: number; firstTooLong: string | null } {
+    return { rejected: this.rejected, firstError: this.firstError, tooLong: this.tooLong, firstTooLong: this.firstTooLong };
+  }
+}
+
 /** 書き換えたセルの記録（元に戻す用）。行オブジェクトを作らないよう、配列を並べて持つ */
 class CellChanges {
   /** table：絞り込み中なら、直した行を覚えさせる（条件に合わなくなっても見せたままにする） */
@@ -577,8 +600,7 @@ export class Workbook {
       decided.push(d.decided);
     }
     const changes = new CellChanges(table);
-    let rejected = 0;
-    let firstError: string | null = null;
+    const skipped = new Skipped();
     for (let i = 0; i < values.length; i++) {
       const slot = table.viewSlot(row + i);
       const line = values[i]!;
@@ -586,8 +608,7 @@ export class Workbook {
         const { meta, data } = table.columns[col + j]!;
         const parsed = parseInput(meta, line[j] ?? "", ctx);
         if (!parsed.ok) {
-          rejected++;
-          firstError ??= `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」：${parsed.message}`;
+          skipped.add(parsed, `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`);
           continue;
         }
         changes.record(data, slot, parsed.value);
@@ -595,32 +616,34 @@ export class Workbook {
     }
     steps.push(changes);
     if (changes.size > 0 || steps.length > 1) this.commit({ label, ...combine(steps) });
-    return { applied: changes.size, rejected, firstError, rowsAdded, columnsAdded, typeNotice: typeNotice(decided) };
+    return { applied: changes.size, ...skipped.summary(), rowsAdded, columnsAdded, typeNotice: typeNotice(decided) };
   }
 
   /**
    * 置換で作った文字を、その列の型の値として読み込んで書く（1回の「元に戻す」にまとめる）。
    * 型に合わない文字と、選択肢にない文字は書かずに数える（選択肢は勝手に増やさない）。置き換えて空になったセルは空にする
    */
-  applyReplacements(tableId: string, edits: readonly { col: number; row: number; text: string }[], label: string): { applied: number; rejected: number; firstError: string | null } {
+  applyReplacements(
+    tableId: string,
+    edits: readonly { col: number; row: number; text: string }[],
+    label: string,
+  ): { applied: number; rejected: number; firstError: string | null; tooLong: number; firstTooLong: string | null } {
     const table = this.table(tableId);
     const ctx = this.context();
     const changes = new CellChanges(table);
-    let rejected = 0;
-    let firstError: string | null = null;
+    const skipped = new Skipped();
     for (const { col, row, text } of edits) {
       const column = table.columns[col];
       if (!column || row < 0 || row >= table.viewCount()) continue;
       const parsed = parseInput(column.meta, text, ctx);
       if (!parsed.ok) {
-        rejected++;
-        firstError ??= `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」：${parsed.message}`;
+        skipped.add(parsed, `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」`);
         continue;
       }
       changes.record(column.data, table.viewSlot(row), parsed.value);
     }
     if (changes.size > 0) this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() });
-    return { applied: changes.size, rejected, firstError };
+    return { applied: changes.size, ...skipped.summary() };
   }
 
   /**

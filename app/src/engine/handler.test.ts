@@ -101,6 +101,26 @@ describe("createEngine", () => {
     expect((await send({ type: "undo" })).label).toBe("セルの編集");
   });
 
+  it("CSV に10万字を超えるセルがあれば開かずに件数を返し、頼まれたら10万字に切り詰めて開いて知らせる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const long = "あ".repeat(100_003);
+    // 金額の列は先頭の行から数値と推測し、後ろの長い値でテキストの列に読み直す（そのときも数える）
+    const text = `メモ,金額\n${long},100\n短い,200\n${long},${long}\n`;
+    const first = await send({ type: "openCsv", file: csv(text), fileName: "長文.csv" });
+    expect(first).toEqual({ ok: false, needTruncate: true, message: "「メモ」の2件、「金額」の1件が、1セルに入る100,000字を超えています" });
+    const opened = await send({ type: "openCsv", file: csv(text), fileName: "長文.csv", truncateLongText: true });
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.notice).toContain("「メモ」の2件、「金額」の1件は100,000字を超えていたため、100,000字に切り詰めて読みました");
+    const rows = await send({ type: "getRows", tableId: opened.activeTableId!, start: 0, count: 3 });
+    expect(rows.columns[0]!.map((v) => v.length)).toEqual([100_000, 2, 100_000]);
+
+    // 一覧への貼り付け（テキスト）も同じ
+    const paste = { type: "pasteTable", afterTableId: null, html: "", text: `メモ\t金額\n${long}\t1\n` } as const;
+    expect(await send(paste)).toMatchObject({ ok: false, needTruncate: true, message: "「メモ」の1件が、1セルに入る100,000字を超えています" });
+    expect(await send({ ...paste, truncateLongText: true })).toMatchObject({ ok: true });
+  });
+
   it("読み込みのエラーや、ないテーブルは日本語のメッセージで返す", async () => {
     const { send, raw } = setup();
     await send({ type: "open" });
