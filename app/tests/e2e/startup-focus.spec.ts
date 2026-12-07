@@ -21,3 +21,16 @@ test("新しいブックにしたあとも、すぐ1つ目のセルに打てる"
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 0)).toBe("2");
 });
+
+test("キーを長押しすると、同じ文字が続けて入る（くり返しのキーをアプリが文字にする。二重には入らない）", async ({ page }) => {
+  await openApp(page);
+  const editor = page.getByTestId("cell-editor");
+  // keyboard.down を続けると、2回目からは長押しのくり返し（repeat）として届く
+  for (let i = 0; i < 5; i++) await page.keyboard.down("a");
+  await page.keyboard.up("a");
+  for (let i = 0; i < 3; i++) await page.keyboard.down("1");
+  await page.keyboard.up("1");
+  await expect(editor).toHaveValue("aaaaa111");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("aaaaa111");
+});

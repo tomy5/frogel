@@ -23,6 +23,11 @@ export interface EditorHost {
   paste(text: string): void;
 }
 
+/** 文字を1つ入れるキーか（⌘・Ctrl・⌥ を押していない、1文字の key） */
+function isPrintable(e: KeyboardEvent): boolean {
+  return !e.metaKey && !e.ctrlKey && !e.altKey && [...e.key].length === 1;
+}
+
 const MAX_EDITOR_WIDTH = 480;
 const CHOICE_LIST_MAX = 50;
 
@@ -273,6 +278,13 @@ export class CellEditor {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.isComposing || this.composing || e.keyCode === 229) return;
+    // キーの長押し：macOS では長押しで同じ文字が続けて入らず、アクセント付きの文字を選ぶ窓が出る（数字も続けて入らない）。
+    // ブラウザから届くくり返しの keydown を受けて、同じ文字を自分で入れる（入力中だけ。日本語入力中は上で除いている）
+    if (this.editing && e.repeat && isPrintable(e)) {
+      e.preventDefault();
+      this.insertText(e.key);
+      return;
+    }
     if (!this.editing) {
       if (this.host.idleKey(e)) {
         e.preventDefault();
