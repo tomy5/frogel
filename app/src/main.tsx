@@ -2,6 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import "./app/app.css";
+import { applyColorSchemeToPage, loadColorSchemeSetting, prefersDarkQuery, resolveColorScheme } from "./app/colorScheme";
+
+// 画面の色を、表を描く前に決める（表の色は src/grid/theme.ts が持つ）
+applyColorSchemeToPage(resolveColorScheme(loadColorSchemeSetting(), !!prefersDarkQuery()?.matches));
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root が見つかりません");

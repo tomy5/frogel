@@ -2,8 +2,131 @@
 :root {
   font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   font-size: 13px;
-  color: #1f2328;
-  background: #ffffff;
+  color: var(--text);
+  background: var(--surface);
+}
+
+/*
+ * 色。明るい画面（:root）と暗い画面（data-theme="dark"）の2組で、同じ名前を使う。
+ * 表（Canvas）の色は src/grid/theme.ts の LIGHT_COLORS・DARK_COLORS、選択肢の色は src/shared/schema.ts の CHOICE_COLORS と合わせる
+ */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  /** 青・赤のボタンの上の文字 */
+  --on-accent: #ffffff;
+  --text: #1f2328;
+  --muted: #57606a;
+  --muted-2: #656d76;
+  --text-2: #424a53;
+  --strong-line: #8c959f;
+  --border: #d0d7de;
+  --border-soft: #d8dee4;
+  --line: #e5e7eb;
+  --subtle: #f6f8fa;
+  --hover: #eaeef2;
+  --hover-2: #e7ecf2;
+  --placeholder: #eef1f4;
+  --subtle-2: #f3f4f6;
+  --accent: #1d4ed8;
+  --accent-2: #0969da;
+  --accent-strong: #1e40af;
+  --selected: #dde5f7;
+  --accent-soft: #dbeafe;
+  --info-bg: #ddf4ff;
+  --selected-border: #9fb3e6;
+  --danger: #cf222e;
+  --danger-text: #a40e26;
+  --danger-strong: #b91c1c;
+  --danger-text-2: #991b1b;
+  --danger-bg: #fef2f2;
+  --danger-bg-2: #fff1f2;
+  --danger-soft: #fde2e4;
+  --danger-border: #f1aeb5;
+  --warn: #9a6700;
+  --warn-orange: #9a3412;
+  --shadow: rgba(31, 35, 40, 0.18);
+  --shadow-soft: rgba(31, 35, 40, 0.15);
+  --shadow-strong: rgba(31, 35, 40, 0.25);
+  --backdrop: rgba(31, 35, 40, 0.4);
+  --focus-ring: rgba(29, 78, 216, 0.2);
+  --surface-veil: rgba(255, 255, 255, 0.92);
+  --danger-ring: rgba(207, 34, 46, 0.2);
+  --choice-gray-bg: #eaeef2;
+  --choice-gray-text: #24292f;
+  --choice-blue-bg: #dbeafe;
+  --choice-blue-text: #1e3a8a;
+  --choice-green-bg: #dcfce7;
+  --choice-green-text: #14532d;
+  --choice-orange-bg: #ffedd5;
+  --choice-orange-text: #7c2d12;
+  --choice-red-bg: #fee2e2;
+  --choice-red-text: #7f1d1d;
+  --choice-purple-bg: #ede9fe;
+  --choice-purple-text: #4c1d95;
+  --choice-teal-bg: #ccfbf1;
+  --choice-teal-text: #134e4a;
+  --choice-pink-bg: #fce7f3;
+  --choice-pink-text: #831843;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #22272e;
+  --on-accent: #ffffff;
+  --text: #dce3ea;
+  --muted: #9198a1;
+  --muted-2: #8b949e;
+  --text-2: #adbac7;
+  --strong-line: #768390;
+  --border: #444c56;
+  --border-soft: #3d444d;
+  --line: #373e47;
+  --subtle: #1c2128;
+  --hover: #2d333b;
+  --hover-2: #2d333b;
+  --placeholder: #2d333b;
+  --subtle-2: #2d333b;
+  --accent: #539bf5;
+  --accent-2: #539bf5;
+  --accent-strong: #6cb6ff;
+  --selected: #2c3a55;
+  --accent-soft: #213a5e;
+  --info-bg: #1c3048;
+  --selected-border: #4a6aa8;
+  --danger: #e5534b;
+  --danger-text: #ff938a;
+  --danger-strong: #c93c37;
+  --danger-text-2: #ff938a;
+  --danger-bg: #3b1f22;
+  --danger-bg-2: #3b1f22;
+  --danger-soft: #4a2427;
+  --danger-border: #8b3a40;
+  --warn: #d4a72c;
+  --warn-orange: #f0883e;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --shadow-soft: rgba(0, 0, 0, 0.45);
+  --shadow-strong: rgba(0, 0, 0, 0.55);
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --focus-ring: rgba(83, 155, 245, 0.35);
+  --surface-veil: rgba(34, 39, 46, 0.92);
+  --danger-ring: rgba(229, 83, 75, 0.35);
+  --choice-gray-bg: #373e47;
+  --choice-gray-text: #cdd9e5;
+  --choice-blue-bg: #1e3a5f;
+  --choice-blue-text: #a5c8ff;
+  --choice-green-bg: #1f3d2b;
+  --choice-green-text: #9be9a8;
+  --choice-orange-bg: #4a2c17;
+  --choice-orange-text: #ffc28a;
+  --choice-red-bg: #4c1d1d;
+  --choice-red-text: #ffb3ad;
+  --choice-purple-bg: #352a54;
+  --choice-purple-text: #d2c2ff;
+  --choice-teal-bg: #12403d;
+  --choice-teal-text: #8ee6da;
+  --choice-pink-bg: #4a1f37;
+  --choice-pink-text: #ffb3d9;
 }
 
 * {
@@ -27,7 +150,7 @@ body,
 
 /* 上の帯（アプリ名・ブック名・保存の状態）とリボンをまとめた欄 */
 .app-header {
-  border-bottom: 1px solid #d0d7de;
+  border-bottom: 1px solid var(--border);
 }
 
 .topbar {
@@ -55,35 +178,35 @@ body,
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
   background: none;
-  color: #57606a;
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 
 .ribbon-tab:hover {
-  color: #1f2328;
-  background: #eaeef2;
+  color: var(--text);
+  background: var(--hover);
 }
 
 .ribbon-tab.active {
   /* 下の欄の上の線を隠して、欄とつなげる */
   z-index: 1;
   margin-bottom: -1px;
-  border-color: #d8dee4;
-  background: #f6f8fa;
-  color: #1d4ed8;
+  border-color: var(--border-soft);
+  background: var(--subtle);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .ribbon-tab:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .ribbon {
   padding: 4px 8px 2px;
-  background: #f6f8fa;
-  border-top: 1px solid #d8dee4;
+  background: var(--subtle);
+  border-top: 1px solid var(--border-soft);
   /* 画面が狭いときは、ボタンを折り返さず横にスクロールする */
   overflow-x: auto;
 }
@@ -101,7 +224,7 @@ body,
   flex-direction: column;
   align-items: center;
   padding: 0 8px;
-  border-right: 1px solid #d0d7de;
+  border-right: 1px solid var(--border);
 }
 
 .ribbon-group:last-child {
@@ -116,7 +239,7 @@ body,
 .ribbon-group-label {
   padding: 2px 0 0;
   font-size: 11px;
-  color: #656d76;
+  color: var(--muted-2);
 }
 
 .ribbon-button {
@@ -133,23 +256,23 @@ body,
   background: none;
   font: inherit;
   font-size: 12px;
-  color: #1f2328;
+  color: var(--text);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .ribbon-button:hover:not(:disabled) {
-  background: #e7ecf2;
+  background: var(--hover-2);
 }
 
 .ribbon-button:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
 .ribbon-button.pressed {
-  background: #dde5f7;
-  border-color: #9fb3e6;
+  background: var(--selected);
+  border-color: var(--selected-border);
 }
 
 .ribbon-button:disabled {
@@ -181,7 +304,7 @@ body,
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
-  color: #1f2328;
+  color: var(--text);
   font: inherit;
   font-size: 14px;
   line-height: 20px;
@@ -192,7 +315,7 @@ body,
 }
 
 .book-title:hover:not(:disabled) {
-  border-color: #d0d7de;
+  border-color: var(--border);
 }
 
 .book-title:disabled {
@@ -215,17 +338,17 @@ body,
   margin: 0;
   padding: 3px 8px;
   line-height: 20px;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--accent);
   border-radius: 6px;
-  color: #1f2328;
+  color: var(--text);
   font: inherit;
   font-size: 14px;
-  outline: 2px solid rgba(29, 78, 216, 0.2);
+  outline: 2px solid var(--focus-ring);
 }
 
 .book-title-input[aria-invalid="true"] {
-  border-color: #cf222e;
-  outline-color: rgba(207, 34, 46, 0.2);
+  border-color: var(--danger);
+  outline-color: var(--danger-ring);
 }
 
 /* 使えない名前の理由。入力欄のすぐ下に出す */
@@ -238,8 +361,8 @@ body,
   max-width: 420px;
   padding: 6px 10px;
   border-radius: 6px;
-  background: #cf222e;
-  color: #ffffff;
+  background: var(--danger);
+  color: var(--on-accent);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -255,8 +378,8 @@ body,
   flex-direction: column;
   gap: 20px;
   padding: 16px 12px;
-  background: #f6f8fa;
-  border-right: 1px solid #d0d7de;
+  background: var(--subtle);
+  border-right: 1px solid var(--border);
   overflow-y: auto;
 }
 
@@ -269,7 +392,7 @@ body,
 .sidebar-empty {
   margin: 0;
   padding: 0 8px;
-  color: #57606a;
+  color: var(--muted);
 }
 
 /* 名前を変える入力欄（.table-item-input）と高さ・文字の位置を揃える。変えるときに一覧が動かないように */
@@ -285,17 +408,17 @@ body,
   border-radius: 6px;
   background: none;
   font: inherit;
-  color: #1f2328;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
 }
 
 .table-item:hover {
-  background: #eaeef2;
+  background: var(--hover);
 }
 
 .table-item.active {
-  background: #dde5f7;
+  background: var(--selected);
   font-weight: 600;
 }
 
@@ -316,7 +439,7 @@ body,
   right: 4px;
   height: 2px;
   border-radius: 1px;
-  background: #0969da;
+  background: var(--accent-2);
   pointer-events: none;
 }
 
@@ -341,27 +464,27 @@ body,
   gap: 6px;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
   font: inherit;
-  color: #1f2328;
+  color: var(--text);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .btn:hover:not(:disabled) {
-  background: #f6f8fa;
+  background: var(--subtle);
 }
 
 .btn.primary {
-  border-color: #1d4ed8;
-  background: #1d4ed8;
-  color: #ffffff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #1e40af;
+  background: var(--accent-strong);
 }
 
 /* ボタンの中のアイコン。文字と並べたときに縦の位置がそろうようにする */
@@ -382,7 +505,7 @@ body,
 }
 
 .main.dragging .grid-area {
-  outline: 2px dashed #1d4ed8;
+  outline: 2px dashed var(--accent);
   outline-offset: -6px;
 }
 
@@ -390,7 +513,7 @@ body,
   width: 1px;
   height: 24px;
   margin: 0 4px;
-  background: #d0d7de;
+  background: var(--border);
 }
 
 .table-body {
@@ -417,7 +540,7 @@ body,
   align-items: center;
   justify-content: center;
   margin: 0;
-  color: #57606a;
+  color: var(--muted);
   pointer-events: none;
 }
 
@@ -429,7 +552,7 @@ body,
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface-veil);
 }
 
 .loading progress {
@@ -441,9 +564,9 @@ body,
   align-items: center;
   gap: 20px;
   padding: 6px 16px;
-  border-top: 1px solid #d0d7de;
+  border-top: 1px solid var(--border);
   font-size: 12px;
-  color: #57606a;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -468,27 +591,27 @@ body,
 }
 
 .btn.pressed {
-  background: #dde5f7;
-  border-color: #9fb3e6;
+  background: var(--selected);
+  border-color: var(--selected-border);
 }
 
 .btn.primary.danger {
-  border-color: #b91c1c;
-  background: #b91c1c;
+  border-color: var(--danger-strong);
+  background: var(--danger-strong);
 }
 
 .btn.primary.danger:hover:not(:disabled) {
-  background: #991b1b;
+  background: var(--danger-text-2);
 }
 
 .btn.danger-outline {
-  color: #b91c1c;
+  color: var(--danger-strong);
 }
 
 .btn:focus-visible,
 select:focus-visible,
 input:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -499,13 +622,13 @@ input:focus-visible {
   flex: none;
   margin-left: -8px;
   font-size: 12px;
-  color: #57606a;
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .save-status.error,
 .save-status.unavailable {
-  color: #a40e26;
+  color: var(--danger-text);
 }
 
 .statusbar > * {
@@ -519,7 +642,7 @@ input:focus-visible {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #1f2328;
+  color: var(--text);
 }
 
 /* エラー：知らせと同じく、狭いときは省略して縮める（全文はマウスを当てると出る）。高さはフッターの行に収める */
@@ -529,7 +652,7 @@ input:focus-visible {
   gap: 4px;
   flex-shrink: 1;
   min-width: 0;
-  color: #a40e26;
+  color: var(--danger-text);
 }
 
 .statusbar-error-text {
@@ -556,7 +679,7 @@ input:focus-visible {
 }
 
 .statusbar-error-close:hover {
-  background: #fde2e4;
+  background: var(--danger-soft);
 }
 
 /* ---- セルの入力 ---- */
@@ -568,18 +691,18 @@ input:focus-visible {
   z-index: 2;
   margin: 0;
   padding: 4px 9px;
-  border: 2px solid #1d4ed8;
+  border: 2px solid var(--accent);
   border-radius: 0;
-  background: #ffffff;
+  background: var(--surface);
   /* セルと同じ等幅（src/grid/theme.ts の MONO_FAMILY） */
   font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
   line-height: 18px;
-  color: #1f2328;
+  color: var(--text);
   resize: none;
   overflow: hidden;
   white-space: pre;
   outline: none;
-  box-shadow: 0 4px 12px rgba(31, 35, 40, 0.15);
+  box-shadow: 0 4px 12px var(--shadow-soft);
 }
 
 /* 入力していないあいだも、キーボードの入力先としてセルの上に置いておく（見えない） */
@@ -599,7 +722,7 @@ input:focus-visible {
   max-width: 420px;
   margin-top: 4px;
   border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(31, 35, 40, 0.15);
+  box-shadow: 0 4px 12px var(--shadow-soft);
 }
 
 .edit-error {
@@ -608,9 +731,9 @@ input:focus-visible {
   align-items: flex-start;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid #f1aeb5;
-  background: #fff1f2;
-  color: #a40e26;
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg-2);
+  color: var(--danger-text);
 }
 
 /* 長いテキストを打っているときの文字数（入力欄のすぐ下の右端） */
@@ -623,27 +746,27 @@ input:focus-visible {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: #57606a;
+  color: var(--muted);
   pointer-events: none;
 }
 
 /* 下の表の文字と重ならないよう、数字のところだけ白く敷く */
 .edit-count span {
   padding: 1px 6px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #ffffff;
+  background: var(--surface);
 }
 
 /* 1万字を超えたら控えめに知らせる（止めはしない） */
 .edit-count.warn {
-  color: #9a3412;
+  color: var(--warn-orange);
   font-weight: 600;
 }
 
 /* 10万字を超えたら確定できない */
 .edit-count.over {
-  color: #a40e26;
+  color: var(--danger-text);
   font-weight: 600;
 }
 
@@ -657,8 +780,8 @@ input:focus-visible {
   max-height: 240px;
   overflow-y: auto;
   padding: 4px;
-  border: 1px solid #d0d7de;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .choice-item {
@@ -669,7 +792,7 @@ input:focus-visible {
 
 .choice-item:hover,
 .choice-item[aria-selected="true"] {
-  background: #eaeef2;
+  background: var(--hover);
 }
 
 .chip {
@@ -687,8 +810,8 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-left: 1px solid #d0d7de;
-  background: #ffffff;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .text-panel-header {
@@ -713,7 +836,7 @@ input:focus-visible {
 .panel-resizer:focus-visible,
 body.resizing-panel .panel-resizer {
   outline: none;
-  background: linear-gradient(to right, transparent 3px, #0969da 3px, #0969da 5px, transparent 5px);
+  background: linear-gradient(to right, transparent 3px, var(--accent-2) 3px, var(--accent-2) 5px, transparent 5px);
 }
 
 /* 引っ張っているあいだは、表の上でも同じカーソルにし、文字を選ばない */
@@ -727,7 +850,7 @@ body.resizing-panel {
   min-height: 0;
   margin: 0 16px;
   padding: 8px 10px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
   font: inherit;
   line-height: 1.6;
@@ -737,17 +860,17 @@ body.resizing-panel {
 }
 
 .text-panel-input:focus {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent-2);
   outline-offset: -1px;
 }
 
 .text-panel-input[readonly] {
-  background: #f6f8fa;
+  background: var(--subtle);
 }
 
 .text-panel-error {
   margin: 8px 16px 0;
-  color: #a40e26;
+  color: var(--danger-text);
 }
 
 .text-panel-footer {
@@ -762,16 +885,16 @@ body.resizing-panel {
 .text-panel-count {
   flex: none;
   font-variant-numeric: tabular-nums;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .text-panel-count.warn {
-  color: #9a3412;
+  color: var(--warn-orange);
   font-weight: 600;
 }
 
 .text-panel-count.over {
-  color: #a40e26;
+  color: var(--danger-text);
   font-weight: 600;
 }
 
@@ -782,8 +905,8 @@ body.resizing-panel {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border-left: 1px solid #d0d7de;
-  background: #ffffff;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
   overflow-y: auto;
 }
 
@@ -804,19 +927,19 @@ body.resizing-panel {
   flex-direction: column;
   gap: 8px;
   padding: 10px 16px;
-  border-bottom: 1px solid #eaeef2;
+  border-bottom: 1px solid var(--hover);
 }
 
 .panel-section h3 {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .panel-note {
   margin: 0;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .panel-row {
@@ -834,7 +957,7 @@ body.resizing-panel {
 .field > span {
   font-size: 12px;
   font-weight: 600;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .field input,
@@ -842,9 +965,9 @@ body.resizing-panel {
 .choice-row input {
   height: 32px;
   padding: 0 8px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--surface);
   font: inherit;
   color: inherit;
 }
@@ -857,7 +980,7 @@ body.resizing-panel {
 
 .field-error {
   margin: 0;
-  color: #a40e26;
+  color: var(--danger-text);
 }
 
 .choice-editor {
@@ -894,7 +1017,7 @@ body.resizing-panel {
 
 .color-swatch-button:focus-visible,
 .color-swatch:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -903,10 +1026,10 @@ body.resizing-panel {
   position: fixed;
   z-index: 30;
   padding: 8px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .color-picker-grid {
@@ -936,7 +1059,7 @@ body.resizing-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(31, 35, 40, 0.4);
+  background: var(--backdrop);
 }
 
 .modal {
@@ -945,8 +1068,8 @@ body.resizing-panel {
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
   border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 12px 32px rgba(31, 35, 40, 0.25);
+  background: var(--surface);
+  box-shadow: 0 12px 32px var(--shadow-strong);
 }
 
 .modal.wide {
@@ -980,15 +1103,15 @@ body.resizing-panel {
 .modal-note {
   flex: 1;
   font-size: 12px;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .modal-lead {
-  color: #57606a;
+  color: var(--muted);
 }
 
 .examples {
-  color: #57606a;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -998,10 +1121,10 @@ body.resizing-panel {
   z-index: 20;
   min-width: 200px;
   padding: 4px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .menu-item {
@@ -1019,28 +1142,41 @@ body.resizing-panel {
   cursor: default;
 }
 
+/* 3つから1つを選ぶメニューの、選んでいる印 */
+.menu-check {
+  flex: none;
+  width: 12px;
+  margin-right: -12px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.menu-label {
+  flex: 1;
+}
+
 .menu-item:hover:not(:disabled),
 .menu-item:focus-visible {
   outline: none;
-  background: #ddf4ff;
+  background: var(--info-bg);
 }
 
 .menu-item:disabled {
-  color: #8c959f;
+  color: var(--strong-line);
 }
 
 .menu-item.danger:not(:disabled) {
-  color: #cf222e;
+  color: var(--danger);
 }
 
 .menu-shortcut {
-  color: #656d76;
+  color: var(--muted-2);
 }
 
 .menu-separator {
   height: 1px;
   margin: 4px 6px;
-  background: #d8dee4;
+  background: var(--border-soft);
 }
 
 /* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、ふだんは枠も背景もなく＋だけを見せる */
@@ -1052,14 +1188,14 @@ body.resizing-panel {
   margin-top: -16px;
   border-color: transparent;
   background: transparent;
-  color: #57606a;
+  color: var(--muted);
 }
 
 /* 乗せたときは白い背景と青い＋だけ（枠線は出さない） */
 .btn.add-table:hover:not(:disabled) {
   border-color: transparent;
-  background: #ffffff;
-  color: #1d4ed8;
+  background: var(--surface);
+  color: var(--accent);
 }
 
 /* 左の一覧で名前を変える入力欄（.table-item と同じ大きさ） */
@@ -1071,11 +1207,11 @@ body.resizing-panel {
   margin: 0;
   padding: 7px;
   line-height: 20px;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--accent);
   border-radius: 6px;
   font: inherit;
-  color: #1f2328;
-  outline: 2px solid rgba(29, 78, 216, 0.2);
+  color: var(--text);
+  outline: 2px solid var(--focus-ring);
 }
 
 /* 列の見出しの上に重ねる、列名の入力欄。位置・大きさ・文字の大きさは表示倍率に合わせて App が決める */
@@ -1084,11 +1220,11 @@ body.resizing-panel {
   z-index: 20;
   box-sizing: border-box;
   margin: 0;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  outline: 2px solid rgba(29, 78, 216, 0.2);
-  background: #ffffff;
-  color: #1f2328;
+  outline: 2px solid var(--focus-ring);
+  background: var(--surface);
+  color: var(--text);
   font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   font-weight: 600;
 }
@@ -1125,7 +1261,7 @@ body.resizing-panel {
 
 .zoom-control input[type="range"] {
   width: 120px;
-  accent-color: #1d4ed8;
+  accent-color: var(--accent);
 }
 
 .zoom-control .zoom-value {
@@ -1136,7 +1272,7 @@ body.resizing-panel {
 }
 
 .save-status.unsaved {
-  color: #9a6700;
+  color: var(--warn);
 }
 
 /* ---- ブック ---- */
@@ -1177,17 +1313,17 @@ body.resizing-panel {
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
-  color: #57606a;
+  color: var(--muted);
   cursor: pointer;
 }
 
 .book-delete-button:hover {
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--danger-bg);
+  color: var(--danger-strong);
 }
 
 .book-delete-button:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -1202,17 +1338,17 @@ body.resizing-panel {
   border-radius: 6px;
   background: none;
   font: inherit;
-  color: #1f2328;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
 }
 
 .book-item:hover {
-  background: #eaeef2;
+  background: var(--hover);
 }
 
 .book-item:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -1227,13 +1363,13 @@ body.resizing-panel {
 .book-current {
   margin-left: 4px;
   font-weight: 400;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .book-saved {
   flex: none;
   font-size: 12px;
-  color: #57606a;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1243,7 +1379,7 @@ body.resizing-panel {
   gap: 8px;
   padding: 6px 12px;
   border-radius: 6px;
-  background: #fef2f2;
+  background: var(--danger-bg);
 }
 
 .book-delete > span {
@@ -1253,7 +1389,7 @@ body.resizing-panel {
 .book-name-input {
   width: 100%;
   padding: 9px 11px;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--accent);
   border-radius: 6px;
   font: inherit;
 }
@@ -1267,25 +1403,25 @@ body.resizing-panel {
   gap: 6px;
   height: 28px;
   padding: 0 6px 0 10px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #f6f8fa;
-  color: #57606a;
+  background: var(--subtle);
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 
 .palette-button:hover {
-  background: #eaeef2;
+  background: var(--hover);
 }
 
 .palette-button kbd,
 .palette-shortcut {
   padding: 1px 6px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #ffffff;
-  color: #57606a;
+  background: var(--surface);
+  color: var(--muted);
   font: inherit;
   font-size: 11px;
 }
@@ -1306,14 +1442,14 @@ body.resizing-panel {
   flex: none;
   margin: 12px;
   padding: 8px 10px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
   font: inherit;
   font-size: 14px;
 }
 
 .palette-input:focus {
-  outline: 2px solid #0969da;
+  outline: 2px solid var(--accent-2);
   outline-offset: -1px;
 }
 
@@ -1335,17 +1471,17 @@ body.resizing-panel {
 }
 
 .palette-item.active {
-  background: #ddf4ff;
+  background: var(--info-bg);
 }
 
 .palette-item.disabled {
-  color: #8c959f;
+  color: var(--strong-line);
 }
 
 .palette-group {
   flex: none;
   width: 4em;
-  color: #656d76;
+  color: var(--muted-2);
   font-size: 12px;
 }
 
@@ -1358,15 +1494,15 @@ body.resizing-panel {
 
 .palette-empty {
   padding: 12px 8px;
-  color: #656d76;
+  color: var(--muted-2);
 }
 
 .palette-hint {
   flex: none;
   margin: 0;
   padding: 8px 20px;
-  border-top: 1px solid #d8dee4;
-  color: #656d76;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted-2);
   font-size: 12px;
 }
 
@@ -1398,10 +1534,10 @@ body.resizing-panel {
   flex-direction: column;
   min-width: 280px;
   padding: 4px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .dropdown-item {
@@ -1422,11 +1558,11 @@ body.resizing-panel {
 .dropdown-item:hover:not(:disabled),
 .dropdown-item:focus-visible {
   outline: none;
-  background: #ddf4ff;
+  background: var(--info-bg);
 }
 
 .dropdown-item:disabled {
-  color: #8c959f;
+  color: var(--strong-line);
   cursor: default;
 }
 
@@ -1436,12 +1572,12 @@ body.resizing-panel {
 
 .dropdown-detail {
   max-width: 340px;
-  color: #656d76;
+  color: var(--muted-2);
   font-size: 12px;
 }
 
 .dropdown-item:disabled .dropdown-detail {
-  color: #8c959f;
+  color: var(--strong-line);
 }
 
 /* ---- ヘルプ（「INOSHIKA について」「ショートカットキー」） ---- */
@@ -1477,12 +1613,12 @@ body.resizing-panel {
   display: flex;
   flex-direction: column;
   padding: 8px 12px;
-  border-left: 3px solid #9fb3e6;
-  background: #f6f8fa;
+  border-left: 3px solid var(--selected-border);
+  background: var(--subtle);
 }
 
 .help-points span {
-  color: #424a53;
+  color: var(--text-2);
 }
 
 .help-table {
@@ -1500,13 +1636,13 @@ body.resizing-panel {
 .help-table th,
 .help-table td {
   padding: 6px 8px;
-  border-bottom: 1px solid #d8dee4;
+  border-bottom: 1px solid var(--border-soft);
   text-align: left;
   vertical-align: top;
 }
 
 .help-table th {
-  background: #f6f8fa;
+  background: var(--subtle);
   font-weight: 600;
 }
 
@@ -1519,9 +1655,9 @@ body.resizing-panel {
 
 .help kbd {
   padding: 1px 6px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #f6f8fa;
+  background: var(--subtle);
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
@@ -1530,7 +1666,7 @@ body.resizing-panel {
 .help code {
   padding: 1px 4px;
   border-radius: 4px;
-  background: #eaeef2;
+  background: var(--hover);
   font-family: ui-monospace, "SF Mono", Consolas, monospace;
   font-size: 12px;
 }
@@ -1547,10 +1683,10 @@ body.resizing-panel {
   align-items: flex-start;
   gap: 2px;
   padding: 4px 6px 4px 2px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(31, 35, 40, 0.15);
+  box-shadow: 0 4px 12px var(--shadow-soft);
 }
 
 .find-rows {
@@ -1569,19 +1705,19 @@ body.resizing-panel {
   display: flex;
   align-items: center;
   width: 260px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #ffffff;
+  background: var(--surface);
 }
 
 .find-field:focus-within {
-  border-color: #1d4ed8;
-  outline: 1px solid #1d4ed8;
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
 }
 
 .find-field.invalid {
-  border-color: #cf222e;
-  outline-color: #cf222e;
+  border-color: var(--danger);
+  outline-color: var(--danger);
 }
 
 .find-field input {
@@ -1608,7 +1744,7 @@ body.resizing-panel {
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
-  color: #57606a;
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
@@ -1628,13 +1764,13 @@ body.resizing-panel {
 .find-option:hover,
 .find-button:hover:not(:disabled),
 .find-toggle-replace:hover {
-  background: #eef1f4;
+  background: var(--placeholder);
 }
 
 .find-option.on {
-  border-color: #1d4ed8;
-  background: #dbeafe;
-  color: #1d4ed8;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .find-button:disabled {
@@ -1645,7 +1781,7 @@ body.resizing-panel {
 .find-count {
   min-width: 88px;
   padding: 0 6px;
-  color: #57606a;
+  color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -1653,10 +1789,10 @@ body.resizing-panel {
 .find-text-button {
   height: 24px;
   padding: 0 8px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #f6f8fa;
-  color: #1f2328;
+  background: var(--subtle);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
@@ -1672,11 +1808,11 @@ body.resizing-panel {
 }
 
 .find-text-button:hover:not(:disabled) {
-  background: #eef1f4;
+  background: var(--placeholder);
 }
 
 .find-text-button:disabled {
-  color: #8c959f;
+  color: var(--strong-line);
   cursor: default;
 }
 
@@ -1690,11 +1826,11 @@ body.resizing-panel {
 }
 
 .find-problem {
-  color: #cf222e;
+  color: var(--danger);
 }
 
 .find-hint {
-  color: #57606a;
+  color: var(--muted);
 }
 
 /* ---- 絞り込み ---- */
@@ -1708,26 +1844,26 @@ body.resizing-panel {
 }
 
 .statusbar .statusbar-filter {
-  color: #1d4ed8;
+  color: var(--accent);
 }
 
 .statusbar .statusbar-filter-stale {
-  color: #9a6700;
+  color: var(--warn);
 }
 
 .statusbar-link {
   margin: -3px 0;
   padding: 1px 6px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: #ffffff;
-  color: #1f2328;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   cursor: pointer;
 }
 
 .statusbar-link:hover {
-  background: #f3f4f6;
+  background: var(--subtle-2);
 }
 
 /* 列の見出しの下に出す、条件の欄 */
@@ -1739,12 +1875,12 @@ body.resizing-panel {
   gap: 8px;
   width: 320px;
   padding: 12px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  box-shadow: 0 8px 24px var(--shadow);
   font-size: 13px;
-  color: #1f2328;
+  color: var(--text);
 }
 
 .filter-title {
@@ -1768,7 +1904,7 @@ body.resizing-panel {
 
 .filter-label {
   flex-shrink: 0;
-  color: #57606a;
+  color: var(--muted);
 }
 
 .filter-input,
@@ -1777,14 +1913,14 @@ body.resizing-panel {
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid #d0d7de;
+  border: 1px solid var(--border);
   border-radius: 6px;
   font: inherit;
 }
 
 .filter-input:focus,
 .filter-search:focus {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
@@ -1803,7 +1939,7 @@ body.resizing-panel {
   padding: 0;
   border: none;
   background: none;
-  color: #1d4ed8;
+  color: var(--accent);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -1815,7 +1951,7 @@ body.resizing-panel {
   padding: 4px 0;
   overflow-y: auto;
   list-style: none;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--line);
   border-radius: 6px;
 }
 
@@ -1828,7 +1964,7 @@ body.resizing-panel {
 }
 
 .filter-list label:hover {
-  background: #f6f8fa;
+  background: var(--subtle);
 }
 
 .filter-value {
@@ -1841,7 +1977,7 @@ body.resizing-panel {
 
 .filter-value.muted,
 .filter-none {
-  color: #57606a;
+  color: var(--muted);
 }
 
 .filter-none {
@@ -1850,7 +1986,7 @@ body.resizing-panel {
 
 .filter-count {
   flex-shrink: 0;
-  color: #57606a;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1862,11 +1998,11 @@ body.resizing-panel {
 }
 
 .filter-note {
-  color: #57606a;
+  color: var(--muted);
 }
 
 .filter-error {
-  color: #cf222e;
+  color: var(--danger);
 }
 
 .filter-actions {
@@ -1883,14 +2019,14 @@ body.resizing-panel {
   margin: 0;
   padding: 0 2px;
   font-size: 12px;
-  color: #1d4ed8;
+  color: var(--accent);
 }
 
 /* ---- 型のアイコン（Power Query にならう。形は src/grid/typeIcons.ts） ---- */
 
 .type-icon {
   flex-shrink: 0;
-  color: #57606a;
+  color: var(--muted);
 }
 
 /* 型を選ぶ一覧（見出しのメニューと「列の設定」で同じもの） */
@@ -1909,7 +2045,7 @@ body.resizing-panel {
   border: none;
   border-radius: 6px;
   background: none;
-  color: #1f2328;
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -1917,22 +2053,22 @@ body.resizing-panel {
 }
 
 .type-choice:hover:not(:disabled) {
-  background: #f3f4f6;
+  background: var(--subtle-2);
 }
 
 .type-choice:focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .type-choice.current {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .type-choice.current .type-icon {
-  color: #1d4ed8;
+  color: var(--accent);
 }
 
 .type-choice:disabled {
@@ -1949,16 +2085,16 @@ body.resizing-panel {
   gap: 6px;
   width: 200px;
   padding: 8px;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .type-menu-title {
   padding: 2px 8px;
   font-size: 12px;
-  color: #57606a;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

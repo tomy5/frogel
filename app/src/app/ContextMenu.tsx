@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export type MenuItem =
-  | { kind: "item"; label: string; shortcut?: string; disabled?: boolean; danger?: boolean; onSelect: () => void }
+  /** checked を渡すと、選んでいるものに印が付く（3つから1つを選ぶメニューなど） */
+  | { kind: "item"; label: string; shortcut?: string; disabled?: boolean; danger?: boolean; checked?: boolean; onSelect: () => void }
   | { kind: "separator" };
 
 type Props = {
@@ -31,7 +32,7 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
   }, [x, y]);
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
+    ref.current?.querySelector<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")?.focus();
     const onPointerDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
@@ -47,7 +48,7 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
   }, [onClose]);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]:not(:disabled)") ?? [])];
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const focusAt = (n: number) => buttons[(n + buttons.length) % buttons.length]?.focus();
     switch (e.key) {
@@ -91,7 +92,8 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
           <button
             key={i}
             type="button"
-            role="menuitem"
+            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={item.checked}
             className={`menu-item${item.danger ? " danger" : ""}`}
             disabled={item.disabled}
             onClick={() => {
@@ -99,7 +101,12 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
               item.onSelect();
             }}
           >
-            <span>{item.label}</span>
+            {item.checked !== undefined && (
+              <span className="menu-check" aria-hidden="true">
+                {item.checked ? "✓" : ""}
+              </span>
+            )}
+            <span className="menu-label">{item.label}</span>
             {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
           </button>
         ),
