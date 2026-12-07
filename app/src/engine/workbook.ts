@@ -293,6 +293,8 @@ export class Workbook {
         const removedColumns = new Set(blank.columns);
         copy.columns = table.columns.filter((c) => !removedColumns.has(c));
         copy.frozenColumns = table.columns.slice(0, table.frozenColumns).filter((c) => !removedColumns.has(c)).length;
+        copy.rowStripes = table.rowStripes;
+        copy.columnStripes = table.columnStripes;
         copy.nextColumnId = table.nextColumnId;
         const removedRows = new Set(blank.rows);
         const order = new Uint32Array(table.rowCount - blank.rows.length);
@@ -360,6 +362,8 @@ export class Workbook {
     table.columns = source.columns;
     table.nextColumnId = source.nextColumnId;
     table.frozenColumns = source.frozenColumns;
+    table.rowStripes = source.rowStripes;
+    table.columnStripes = source.columnStripes;
     const order = source.order.slice(0, source.rowCount);
     table.loadOrder(order, source.slotCount);
     for (const c of table.columns) c.data.ensureLength(table.slotCount);
@@ -397,6 +401,8 @@ export class Workbook {
     }
     copy.nextColumnId = source.nextColumnId;
     copy.frozenColumns = source.frozenColumns;
+    copy.rowStripes = source.rowStripes;
+    copy.columnStripes = source.columnStripes;
     copy.resetOrder(source.rowCount);
     const add = () => {
       this.tables.splice(this.tables.indexOf(source) + 1, 0, copy);
@@ -1037,6 +1043,14 @@ export class Workbook {
   setFrozen(tableId: string, count: number): void {
     const table = this.table(tableId);
     table.frozenColumns = Math.max(0, Math.min(Math.floor(count), table.columns.length));
+    this.viewChanged();
+  }
+
+  /** 行・列の縞模様を切り替える（列の固定と同じく、元に戻す記録にも保存していない変更にもしない） */
+  setStripes(tableId: string, stripes: { rows?: boolean; columns?: boolean }): void {
+    const table = this.table(tableId);
+    if (stripes.rows !== undefined) table.rowStripes = stripes.rows;
+    if (stripes.columns !== undefined) table.columnStripes = stripes.columns;
     this.viewChanged();
   }
 

@@ -859,6 +859,7 @@ export class GridView {
     ctx.rect(clipLeft, headerH, clipRight - clipLeft, bodyH);
     ctx.clip();
 
+    this.drawStripes(cols, rows);
     this.drawFindMarks(cols, rows);
 
     // セルの値
@@ -960,6 +961,53 @@ export class GridView {
     }
     ctx.restore();
     return missing;
+  }
+
+  /**
+   * 行の縞（見えている並びで2行目・4行目…）と列の縞（2列目・4列目…）を塗る。両方オンなら重なったところが少し濃くなる。
+   * 表の下の空の行と右端の空の列には付けない。「上と同じ値を隠す」列には行の縞を付けない（結合したような見た目を保つ）。
+   * 検索で見つけたセル・選んだ範囲・選択肢の札は、この上に描く
+   */
+  private drawStripes(cols: { first: number; last: number }, rows: { first: number; last: number }): void {
+    const table = this.table!;
+    if (!table.rowStripes && !table.columnStripes) return;
+    const { ctx } = this;
+    const rowH = theme.rowHeight;
+    const lastCol = Math.min(cols.last, table.columns.length);
+    const lastRow = Math.min(rows.last, table.rowCount);
+    if (lastCol <= cols.first || lastRow <= rows.first) return;
+    ctx.fillStyle = theme.colors.stripe;
+    if (table.columnStripes) {
+      const top = this.rowTop(rows.first);
+      const bottom = this.rowTop(lastRow);
+      for (let col = cols.first; col < lastCol; col++) {
+        if (col % 2 === 1) ctx.fillRect(this.columnX(col), top, this.widths[col]!, bottom - top);
+      }
+    }
+    if (table.rowStripes) {
+      // 隠す列を飛ばした、続いた列の範囲ごとに1つの四角で塗る
+      const spans: [number, number][] = [];
+      for (let col = cols.first; col < lastCol; col++) {
+        if ((this.repeatRank[col] ?? -1) >= 0) continue;
+        const x0 = this.columnX(col);
+        const x1 = x0 + this.widths[col]!;
+        const last = spans.at(-1);
+        if (last && Math.abs(last[1] - x0) < 0.5) last[1] = x1;
+        else spans.push([x0, x1]);
+      }
+      for (let r = rows.first + (rows.first % 2 === 0 ? 1 : 0); r < lastRow; r += 2) {
+        const y = this.rowTop(r);
+        for (const [x0, x1] of spans) ctx.fillRect(x0, y, x1 - x0, rowH);
+      }
+    }
+  }
+
+  /** 縞を塗っているか（テスト用）。kind が "row" なら行の縞、"column" なら列の縞 */
+  isStriped(row: number, col: number, kind: "row" | "column"): boolean {
+    const table = this.table;
+    if (!table || row >= table.rowCount || col >= table.columns.length) return false;
+    if (kind === "column") return table.columnStripes && col % 2 === 1;
+    return table.rowStripes && row % 2 === 1 && (this.repeatRank[col] ?? -1) < 0;
   }
 
   /** 検索で見つけたセルの背景を塗る（見えている行だけ。行の順に並んでいるので、始まりは二分探索で探す） */

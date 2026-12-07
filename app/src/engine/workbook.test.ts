@@ -123,6 +123,22 @@ describe("テキストは1セル10万字まで", () => {
   });
 });
 
+describe("縞模様", () => {
+  it("行・列の縞は見た目だけの設定で、元に戻す記録にも保存していない変更にもしない。テーブルのコピーは設定を引き継ぐ", () => {
+    wb.markSaved();
+    wb.setStripes("t1", { rows: true });
+    expect(wb.tableInfo("t1")).toMatchObject({ rowStripes: true, columnStripes: false });
+    wb.setStripes("t1", { columns: true });
+    expect(wb.tableInfo("t1")).toMatchObject({ rowStripes: true, columnStripes: true });
+    expect(wb.info().undoLabel).toBeNull();
+    expect(wb.contentChanged()).toBe(false);
+    const copy = wb.duplicateTable("t1");
+    expect(wb.tableInfo(copy)).toMatchObject({ rowStripes: true, columnStripes: true });
+    wb.setStripes("t1", { rows: false });
+    expect(wb.tableInfo("t1")).toMatchObject({ rowStripes: false, columnStripes: true });
+  });
+});
+
 describe("貼り付け", () => {
   it("合わない値は入れずに数え、はみ出した行と列は足す", () => {
     const r = wb.pasteCells("t1", 2, 0, [

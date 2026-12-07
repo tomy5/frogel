@@ -53,6 +53,14 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
 });
 
+test("縞模様", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await (await ribbonButton(page, "行の縞")).click();
+  await expect(await ribbonButton(page, "行の縞")).toHaveAttribute("aria-pressed", "true");
+  await page.mouse.move(0, 0);
+  await shootGrid(page, `${OUT}/stripes.png`, 48 + 120 * 5 + 2, 48 + 28 * 10);
+});
+
 test("操作を探す", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   await page.keyboard.press("ControlOrMeta+k");

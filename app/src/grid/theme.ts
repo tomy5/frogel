@@ -48,6 +48,8 @@ export const theme = {
     sortInactive: "#C4CBD3",
     /** 見出しの「同じ値を隠す」をオンにしている列のボタンの背景 */
     toggleOnBackground: "#DBEAFE",
+    /** 行・列の縞模様（半透明なので、行と列の縞が重なったところは少し濃くなる。選んだ範囲や検索の色より目立たない） */
+    stripe: "rgba(31, 35, 40, 0.055)",
     /** 検索で見つけたセル（今の1件はもっと濃く） */
     findMatch: "#FEF3C7",
     findCurrent: "#FCD34D",

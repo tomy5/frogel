@@ -366,10 +366,11 @@ function tableXml(plan: SheetPlan, id: number): string {
   const last = Math.max(1, table.rowCount) + 1;
   const ref = `A1:${columnLetters(table.columns.length - 1)}${last}`;
   const name = xmlAttr(plan.tableName);
+  // 縞模様は INOSHIKA の「行の縞」「列の縞」に合わせる
   let xml = `${XML_HEAD}<table xmlns="${NS_MAIN}" id="${id}" name="${name}" displayName="${name}" ref="${ref}" totalsRowShown="0">`;
   xml += `<autoFilter ref="${ref}"/><tableColumns count="${plan.headers.length}">`;
   plan.headers.forEach((h, i) => (xml += `<tableColumn id="${i + 1}" name="${xmlAttr(h)}"/>`));
-  xml += `</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
+  xml += `</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="${table.rowStripes ? 1 : 0}" showColumnStripes="${table.columnStripes ? 1 : 0}"/></table>`;
   return xml;
 }
 

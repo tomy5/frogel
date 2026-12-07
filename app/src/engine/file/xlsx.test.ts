@@ -124,6 +124,8 @@ describe("Excel 形式の書き出し", () => {
     expect(table).toContain('name="sales_small" displayName="sales_small" ref="A1:F4"');
     expect(table).toContain('<tableColumn id="1" name="店舗"/><tableColumn id="2" name="数量"/>');
     expect(table).toContain("TableStyleMedium2");
+    // 縞模様は INOSHIKA の設定に合わせる（どちらもオフ）
+    expect(table).toContain('showRowStripes="0" showColumnStripes="0"');
 
     const sheet = await read("xl/worksheets/sheet1.xml");
     const strings = await read("xl/sharedStrings.xml");
@@ -173,6 +175,15 @@ describe("Excel 形式の書き出し", () => {
     expect(sheet).toContain("<t>a &amp; &lt;b&gt;</t>");
     // 共有の文字は見出しだけ
     expect(await read("xl/sharedStrings.xml")).toContain('count="1" uniqueCount="1"');
+  });
+
+  it("Excel のテーブルの縞模様（行・列）を、INOSHIKA の縞模様の設定に合わせる", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "縞", [["名前"], ["x"]]);
+    wb.setStripes(id, { rows: true, columns: true });
+    wb.tables.splice(0, wb.tables.length - 1);
+    const read = await unzip((await writeXlsx(wb.tables)).file);
+    expect(await read("xl/tables/table1.xml")).toContain('showRowStripes="1" showColumnStripes="1"');
   });
 
   it("行のない表も、見出しと空の1行のテーブルにする", async () => {

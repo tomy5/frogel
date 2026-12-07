@@ -103,6 +103,7 @@ describe("保存と復元", () => {
 
     wb.updateColumn("t1", "c2", { hideRepeats: true, width: 222 });
     wb.setFrozen("t1", 2);
+    wb.setStripes("t1", { rows: true, columns: true });
     expect(hasUnsaved(wb)).toBe(false);
     const batch = takeSaveBatch(wb)!;
     // 一覧（列の定義）だけを書く。値のチャンクは書かない
@@ -114,6 +115,7 @@ describe("保存と復元", () => {
     await restoreInto(restored, store);
     expect(restored.table("t1").columns[1]!.meta).toMatchObject({ hideRepeats: true, width: 222 });
     expect(restored.table("t1").frozenColumns).toBe(2);
+    expect([restored.table("t1").rowStripes, restored.table("t1").columnStripes]).toEqual([true, true]);
   });
 
   it("変わったチャンクだけを書く", async () => {

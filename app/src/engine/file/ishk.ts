@@ -42,6 +42,9 @@ export type FileTable = {
   name: string;
   rowCount: number;
   frozenColumns: number;
+  /** 縞模様（オンのときだけ書く） */
+  rowStripes?: boolean;
+  columnStripes?: boolean;
   nextColumnId: number;
   columns: FileColumn[];
 };
@@ -121,6 +124,8 @@ export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: D
     name: t.name,
     rowCount: t.rowCount,
     frozenColumns: t.frozenColumns,
+    ...(t.rowStripes && { rowStripes: true }),
+    ...(t.columnStripes && { columnStripes: true }),
     nextColumnId: t.nextColumnId,
     columns: t.columns.map(({ meta, data: column }) => ({ ...meta, encoding: encodeColumn(t, meta, column, data) })),
   }));
@@ -246,6 +251,8 @@ function checkManifest(raw: unknown): FileManifest {
       name,
       rowCount: t.rowCount,
       frozenColumns: isInt(t.frozenColumns, 0, columns.length) ? t.frozenColumns : 0,
+      ...(t.rowStripes === true && { rowStripes: true }),
+      ...(t.columnStripes === true && { columnStripes: true }),
       nextColumnId: isInt(t.nextColumnId, 1, 0x7fffffff) ? t.nextColumnId : columns.length + 1,
       columns,
     };
@@ -358,6 +365,8 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
     for (const t of manifest.tables) {
       const table = new Table(t.id, t.name);
       table.frozenColumns = t.frozenColumns;
+      table.rowStripes = t.rowStripes === true;
+      table.columnStripes = t.columnStripes === true;
       table.nextColumnId = t.nextColumnId;
       for (const meta of t.columns) {
         const { encoding: _, ...columnMeta } = meta;

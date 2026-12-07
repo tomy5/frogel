@@ -30,6 +30,8 @@ import {
   ZoomResetIcon,
   HideRepeatsIcon,
   HideRepeatsAllIcon,
+  RowStripesIcon,
+  ColumnStripesIcon,
   SortAscendingIcon,
   SortDescendingIcon,
   FilterIcon,
@@ -1823,6 +1825,20 @@ export function App() {
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
     { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
     { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
+    ...(["rows", "columns"] as const).map((kind) => {
+      const on = kind === "rows" ? !!activeTable?.rowStripes : !!activeTable?.columnStripes;
+      const what = kind === "rows" ? "行" : "列";
+      return {
+        id: kind === "rows" ? "rowStripes" : "columnStripes",
+        group: "表示",
+        label: on ? `${what}の縞模様をやめる` : `${what}の縞模様を付ける`,
+        keywords: `縞 しま ストライプ 交互 1${what}おき 色 見やすく`,
+        disabledReason: noTable,
+        run: () => {
+          if (engine && activeTable) void tableOp(engine.request({ type: "setStripes", tableId: activeTable.id, [kind]: !on }));
+        },
+      };
+    }),
   ];
   const commandById = new Map(commands.map((c) => [c.id, c]));
   const cmd = (id: string): Command => commandById.get(id)!;
@@ -1991,6 +2007,22 @@ export function App() {
                   label="すべての列で隠す"
                   title="すべての列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
                   pressed={allHideRepeats}
+                />
+              </RibbonGroup>
+              <RibbonGroup label="縞模様">
+                <RibbonCommand
+                  command={cmd("rowStripes")}
+                  icon={<RowStripesIcon size={22} />}
+                  label="行の縞"
+                  title="1行おきに薄い色を付ける（もう一度押すとやめる）"
+                  pressed={!!activeTable?.rowStripes}
+                />
+                <RibbonCommand
+                  command={cmd("columnStripes")}
+                  icon={<ColumnStripesIcon size={22} />}
+                  label="列の縞"
+                  title="1列おきに薄い色を付ける（もう一度押すとやめる）"
+                  pressed={!!activeTable?.columnStripes}
                 />
               </RibbonGroup>
             </>

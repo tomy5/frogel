@@ -51,6 +51,9 @@ export class Table {
   /** 使ったスロットの数（消した行のスロットも含む） */
   slotCount = 0;
   frozenColumns = 0;
+  /** 1行おき・1列おきの縞模様（見た目だけの設定） */
+  rowStripes = false;
+  columnStripes = false;
   nextColumnId = 1;
   /** 表示順が変わり、まだ保存していない */
   orderDirty = true;
@@ -95,6 +98,8 @@ export class Table {
       name: this.name,
       rowCount: this.viewCount(),
       frozenColumns: this.frozenColumns,
+      rowStripes: this.rowStripes,
+      columnStripes: this.columnStripes,
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
       dataRows: this.dataRows(),

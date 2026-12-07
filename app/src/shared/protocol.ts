@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 23;
+export const ENGINE_PROTOCOL_VERSION = 24;
 
 // ---- 絞り込み ----
 
@@ -54,6 +54,9 @@ export type TableInfo = {
   rowCount: number;
   /** 左から何列を固定するか */
   frozenColumns: number;
+  /** 1行おき（見えている並びで）・1列おきに薄い色を付けるか */
+  rowStripes: boolean;
+  columnStripes: boolean;
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
@@ -229,6 +232,8 @@ export type EngineRequestBody =
   | { type: "previewTypeChange"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "changeType"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "setFrozen"; tableId: string; count: number }
+  /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
+  | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
@@ -322,6 +327,7 @@ export type EngineResultMap = {
   previewTypeChange: TypeChangePreview;
   changeType: { workbook: WorkbookInfo };
   setFrozen: { workbook: WorkbookInfo };
+  setStripes: { workbook: WorkbookInfo };
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
