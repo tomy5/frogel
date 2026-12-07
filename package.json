@@ -1,6 +1,7 @@
 {
   "name": "inoshika-root",
   "private": true,
+  "license": "Apache-2.0",
   "description": "一番上から app/ のコマンドを打つための中継。中身は app/package.json にある",
   "scripts": {
     "setup": "npm --prefix app install",

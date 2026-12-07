@@ -200,6 +200,7 @@
         <h2 id="about">INOSHIKA とは</h2>
         <p class="lead">型の付いた列を持つ「テーブル」を中心にした、ブラウザで動く表計算ソフトです。Excel との互換はあえて捨て、セル番地（A1）ではなく列の名前で考えます。100万行でも引っかからずに動くことを、いちばん大事にしています。</p>
         <p>名前は花札の役「猪鹿蝶（いのしかちょう）」から取り、日本語では「猪鹿」と書きます。アイコンの蝶と合わせて「猪鹿蝶」になります。保存するファイルの拡張子は <code>.ishk</code>（INOSHIKA から）です。</p>
+        <p>オープンソースとして、無料で公開しています。ライセンスは <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> です（全文は一番上のフォルダの <code>LICENSE</code>）。</p>
 
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/inoshika/" target="_blank" rel="noopener">https://tomy5.github.io/inoshika/</a> で開けます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
 
@@ -226,7 +227,9 @@
             <tr><td>表の途中に小計の行を入れる</td><td>テーブルの下の集計行。グループごとの小計はグループ化で</td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>税率などを1つのセルに置いて参照する</td><td>名前付きの定数（<code>{税率}</code>）</td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>前の行を参照する（累計、前月比）</td><td>前の行を参照する関数 <code>PREV</code>、累計の関数 <code>CUMSUM</code></td><td><span class="badge todo">準備中</span></td></tr>
-            <tr><td>見積書・請求書を作る</td><td>別のツールとして作る</td><td><span class="badge other">別のツール</span></td></tr>
+            <tr><td>行ごとに高さを変える（自動調整・1行だけ広げる）</td><td>行の高さはすべての行で同じ。長い文章や改行を含む値は、右のパネルで読み書きする</td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>セルごとに色・太字・文字の大きさなどを付ける</td><td>表示の形は「列の設定」で列ごとに決める。意味のある色分けは、選択肢の列の色で表す</td><td><span class="badge done">使える</span></td></tr>
+            <tr><td>見積書・請求書を作る</td><td>右のサイドパネルの帳票で作る（表のデータを使い、レイアウトは帳票の側で作る）</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
 
@@ -234,7 +237,8 @@
         <ul>
           <li><strong>Excel ファイルの完全な読み書き</strong>：Excel を使う人に渡すための書き出し（.xlsx）だけを行います。読み込みはしません。VBA や Excel の関数との互換もありません。</li>
           <li><strong>方眼紙のような使い方</strong>：セルごとに自由な型や数式を置くことはできません。</li>
-          <li><strong>帳票</strong>：見積書・請求書のような自由なレイアウトの書類は、別のツールとして作ります。</li>
+          <li><strong>行ごとの高さの調整</strong>：行の高さは、すべての行でいつも同じです。長い文章は、右のパネルで全文を読み書きできるようにします。</li>
+          <li><strong>セルごとの自由な書式</strong>：1つのセルだけに色・太字・文字の大きさなどを付けることはできません。見た目は列ごとに決めます。</li>
           <li><strong>共同編集・クラウドへの保存</strong>：最初は1人で、手元のブラウザに保存する形です。</li>
         </ul>
 
@@ -247,7 +251,7 @@
         <h2 id="features">機能と進み具合</h2>
         <p class="lead">最初の版（v0.1）は「CSV を開き、型を付け、計算列を足し、並べ替え・絞り込みをして、保存・書き出しできる」ところまでです。5つの段階（フェーズ）に分けて作っています。</p>
 
-        <p>印の意味：<span class="badge done">できた</span> <span class="badge doing">一部できた</span> <span class="badge todo">まだ</span></p>
+        <p>印の意味：<span class="badge done">できた</span> <span class="badge doing">一部できた</span> <span class="badge todo">まだ</span> <span class="badge todo">未定</span>（作るかどうか・いつ作るかを、まだ決めていない）</p>
 
         <h3 id="features-phases">段階ごとの進み具合</h3>
         <p>期間は決めず、それぞれの段階の完了条件（テストと性能の計測）を満たしてから次へ進みます。</p>
@@ -270,6 +274,7 @@
             <tr><td>上と同じ値を隠す</td><td>上の行と同じ値を見えなくして、まとめたように見せる（値は残る）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>表示倍率</td><td>50%〜200%で表を拡大・縮小する</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>行の固定</td><td>上から何行かを固定する</td><td><span class="badge todo">あとで</span></td></tr>
+            <tr><td>ダークモード</td><td>画面全体を暗い色にする。OS の設定に合わせるか、自分で切り替えるか</td><td><span class="badge todo">未定</span></td></tr>
           </tbody>
         </table></div>
 
@@ -333,6 +338,7 @@
             <tr><td>絞り込み</td><td>列ごとの条件で、条件に合う行だけを見せる（複数の列の条件は、すべて満たす行）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>絞り込み（どれかを満たす）</td><td>複数の条件の「どれかを満たす」行を見せる</td><td><span class="badge todo">あとで</span></td></tr>
             <tr><td>グループ化・ピボット</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
+            <tr><td>重複の削除</td><td>同じ値の行を見つけて消す（どの列が同じなら重複か、どの行を残すかは、作る前に決める）</td><td><span class="badge todo">未定</span></td></tr>
           </tbody>
         </table></div>
 
@@ -350,7 +356,7 @@
         <div class="cards">
           <div class="card"><p class="card-title">自作の関数と、操作の自動化</p><p>Excel の LAMBDA・VBA にあたるもの。TypeScript だけで書き、型を確かめてから動かします。</p></div>
           <div class="card"><p class="card-title">デスクトップ版</p><p>まずブラウザの「インストール」で使えるようにしました。本格的な版は Tauri が第一候補です。</p></div>
-          <div class="card"><p class="card-title">グラフ</p><p>棒グラフ・折れ線グラフ。</p></div>
+          <div class="card"><p class="card-title">帳票とグラフ</p><p>画面の右のサイドパネルで、見積書のような帳票のレイアウトや、棒・折れ線・円グラフを作る。表のデータはそのまま、見た目はパネルの側で作ります。</p></div>
           <div class="card"><p class="card-title">AI</p><p>ふつうの言葉で、数式や絞り込みの条件を作る。</p></div>
         </div>
 
@@ -537,7 +543,9 @@
         <div class="table-wrap"><table>
           <thead><tr><th>こと</th><th>今の状態</th></tr></thead>
           <tbody>
-            <tr><td>公開の範囲</td><td>自分専用にするか、社内や GitHub で公開するか。今はリポジトリが公開されていて、アプリも URL を知っていれば誰でも開けます</td></tr>
+            <tr><td>数式の関数名の書き方</td><td>大文字・小文字の扱い、名前のそろえ方、入力中の候補の出し方（案はあります）</td></tr>
+            <tr><td>数式で優先すること</td><td>読みやすさ・途中の計算に名前を付ける・型のチェック・エラーの分かりやすさのうち、どれを先にするか</td></tr>
+            <tr><td>表全体の行の高さの切り替え</td><td>1行・2行・4行のように、表全体の行の高さを一度に切り替えるか（右のパネルで足りるなら作らない）</td></tr>
           </tbody>
         </table></div>
 
@@ -553,9 +561,34 @@
           <p>止めるものには、必ず同じ手間以下でできる正しいやり方を用意し、止めるときは理由と代わりの方法を日本語で示します。たとえば、セルの縦の結合の代わりに「同じ値を隠す」を作りました。</p>
         </div>
         <div class="decision">
-          <p class="decision-title">帳票（見積書・請求書）は作らない</p>
-          <p class="decision-why">理由：記録なし</p>
-          <p>自由なレイアウトの書類は INOSHIKA の中では作らず、別のツールとして作ります。</p>
+          <p class="decision-title">古いしきたりにとらわれない</p>
+          <p class="decision-why">理由：64ビット時代の表計算ソフトとして、Excel の古い制限（16ビットの名残など）を持ち込まないため</p>
+          <p>行数や文字数などの上限は、「互換性」ではなく「誤操作を防ぐこと」と「性能を守ること」で決めます。Excel との互換は、.xlsx への書き出しという出口でだけ扱います。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">行ごとの高さの調整と、セルごとの自由な書式は作らない</p>
+          <p class="decision-why">理由：どちらも、Excel で表やデータを崩す原因になりやすいため</p>
+          <p>行の高さはすべての行で同じにし、長い文章や改行を含む値は右のパネルで読み書きするようにします。見た目は「列の設定」で列ごとに決め、意味のある色分けは選択肢の列の色で表します。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">帳票（見積書・請求書）とグラフは、将来、右のサイドパネルで作る</p>
+          <p class="decision-why">理由：表（データ）と見た目（レイアウト）を分ければ、表を崩さずに書類やグラフを作れるため</p>
+          <p>前は「帳票は作らず、別のツールとして作る」と決めていましたが、2026-12-06 に変えました。表はこれまでどおり型の付いた列で正しく持ち、自由なレイアウトや見た目は、画面の右のサイドパネルの帳票・グラフの側で作ります。表の中でセルを結合したり、セルごとに書式を付けたりする使い方は、これまでどおり作りません。v0.1 では作りません。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">オープンソースとして無料で公開する（Apache License 2.0）</p>
+          <p class="decision-why">理由：MIT と同じくらい緩く、そのうえ特許の扱いが書いてあり、企業にも安心して使ってもらいやすいため</p>
+          <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">名前は INOSHIKA、拡張子は .ishk のまま</p>
+          <p class="decision-why">理由：ほかの案と比べたうえで、今の名前に決めた</p>
+          <p>「アプリは猪、アイコンは鹿、拡張子は蝶（.chou）」や「GOBAN（碁盤）と .ishi（石）」なども考えましたが、今のままにしました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">定数は表の外の一覧で持ち、数式では <code>{定数名}</code> と書く</p>
+          <p class="decision-why">理由：列の <code>[列名]</code> と同じ「囲む」書き方で覚えやすく、名前に空白があってもどこまでが名前か迷わないため</p>
+          <p>税率などの定数は、表の中ではなく、ブックに1つの一覧で持ちます。どのテーブルの数式からも使えます（例：<code>[金額] * (1 + {消費税率})</code>）。<code>@</code>（メンションや Excel の <code>[@列名]</code> と紛らわしい）、<code>$</code>（Excel の絶対参照に見える）、<code>#</code>（<code>#VALUE!</code> などのエラーに見える）は選びませんでした。波括弧は定数だけに使い、将来の配列は <code>LIST(1, 2, 3)</code> のように関数で書きます。数式の段階で作ります。</p>
         </div>
         <div class="decision">
           <p class="decision-title">ゆくゆくは、日本語を使わない人にも使えるようにする</p>
@@ -638,6 +671,11 @@
         </div>
 
         <h3 id="decisions-data">データと保存</h3>
+        <div class="decision">
+          <p class="decision-title">正式リリースまでは、前の形式との互換性を考えない</p>
+          <p class="decision-why">理由：まだ開発の段階で、形式の改善を気軽に入れられるようにするため</p>
+          <p>前に作ったファイル（.ishk）やブラウザに保存したデータを、新しい版で開けるようにする処理は作りません。形式のバージョン番号の仕組みは残しておき、正式リリースのあとに形式を変えるときから、互換性を管理し始めます。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">自動では保存せず、「保存」を押したときだけ保存する</p>
           <p class="decision-why">理由：はじめは自動保存だったのを、途中で変えた（記録なし）</p>
@@ -737,7 +775,7 @@
         <div class="decision">
           <p class="decision-title">フォルダは、人が見るものと開発用に分ける</p>
           <p class="decision-why">理由：フォルダを開いたときに、人が見るものがすぐ見つかるように</p>
-          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示と、VSCode で開くためのファイル（<code>INOSHIKA.code-workspace</code>）だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/design.md</code>（Markdown）に分けています。</p>
+          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示、VSCode で開くためのファイル（<code>INOSHIKA.code-workspace</code>）、ライセンス（<code>LICENSE</code>・<code>NOTICE</code>。GitHub は一番上のファイルしかライセンスと見なさないため）だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/design.md</code>（Markdown）に分けています。</p>
         </div>
 
         <hr>
