@@ -27,10 +27,11 @@ test("一度開けば、ネットにつながっていなくても開いて使�
           page: names.includes("/"),
           app: names.some((n) => /\/assets\/index-.*\.js$/.test(n)),
           engine: names.some((n) => /\/assets\/worker-.*\.js$/.test(n)),
+          licenses: names.includes("/licenses.txt"),
         };
       }),
     )
-    .toEqual({ controlled: true, page: true, app: true, engine: true });
+    .toEqual({ controlled: true, page: true, app: true, engine: true, licenses: true });
 
   await context.setOffline(true);
   await page.reload();

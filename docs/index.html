@@ -335,8 +335,7 @@
           <tbody>
             <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>INOSHIKA 形式を速く開く</td><td>.ishk の圧縮を、展開の速い zstd に替える</td><td><span class="badge todo">まだ</span></td></tr>
-            <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
+                        <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>Excel ファイルを開く（値だけ）</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
@@ -374,7 +373,7 @@
           <tbody>
             <tr><td>キーボードだけで使う</td><td>すべての操作を「操作を探す」（<kbd>⌘K</kbd>）から名前で選べる。よく使う操作にはショートカットキー</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>右クリックのメニュー</td><td>セル・行番号・列の見出し・テーブルの一覧で</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>ヘルプ</td><td>アプリの趣旨と、ショートカットキーの一覧</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ヘルプ</td><td>アプリの趣旨、ショートカットキーの一覧、使っているライブラリのライセンスの一覧</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>
 
@@ -605,7 +604,7 @@
         <div class="decision">
           <p class="decision-title">オープンソースとして無料で公開する（Apache License 2.0）</p>
           <p class="decision-why">理由：MIT と同じくらい緩く、そのうえ特許の扱いが書いてあり、企業にも安心して使ってもらいやすいため</p>
-          <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。</p>
+          <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。アプリに入っているライブラリのライセンスの一覧は、ヘルプの「INOSHIKA について」の「ライセンス」から開けます。</p>
         </div>
         <div class="decision">
           <p class="decision-title">定数は表の外の一覧で持ち、数式では <code>{定数名}</code> と書く</p>
@@ -757,7 +756,13 @@
         <div class="decision">
           <p class="decision-title">保存のファイル形式は、専用の形式（.ishk）</p>
           <p class="decision-why">理由：Excel の形式では、型の付いた列や列名で書く数式を表せないため</p>
-          <p>中身は ZIP で、列の値をそのままの形で入れるので、開くのが速く（100万行で約1秒）、型や書式も残ります。圧縮するので保存に数秒かかりますが、100万行の規模なら待てると判断しました。</p>
+          <p>中身は ZIP で、列の値をそのままの形で入れるので、開くのが速く（100万行で約0.8秒）、型や書式も残ります。圧縮するので保存に数秒かかりますが、100万行の規模なら待てると判断しました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">INOSHIKA 形式の圧縮は、ブラウザ標準の deflate のまま（zstd は試して取りやめた）</p>
+          <p class="decision-why">理由：zstd に替えても、開く速さとファイルの大きさがほとんど変わらなかったため</p>
+          <p>展開の速い zstd に替えれば開くのが速くなると考えて試しました（2026-12-07）。100万行で、保存は約3.6秒から約1.0秒になりましたが、開く時間（約0.78秒 → 約0.76秒）と大きさ（33.7MB → 33.9MB）は変わりませんでした。開く時間の大半は、展開ではなく値を確かめる処理のようです。保存が速くなるのは100万行の規模だけなのに、ライブラリ（約250KB）が増え、macOS に入っている道具で中身を取り出せなくなるので、割に合わないと判断しました。</p>
+          <p>ブラウザの中への保存も圧縮した場合を測りました。100万行で 126MB が 37MB になりますが、保存が約0.3秒、復元が約0.2秒遅くなります。今は容量に困っていないので、圧縮しないままにしました。</p>
         </div>
 
         <h3 id="decisions-export">書き出し</h3>
@@ -837,8 +842,8 @@
             <tr><td>アプリを開いて空のブックが出るまで</td><td class="num">1秒</td><td class="num">0.14秒</td><td></td></tr>
             <tr><td>保存した100万行のブックを開いて表が出るまで</td><td class="num">1秒</td><td class="num">約0.4秒</td><td>「開く」で押してから</td></tr>
             <tr><td>開いた直後の保存（全体）</td><td class="num">—</td><td class="num">0.81秒</td><td>ブラウザの中への保存</td></tr>
-            <tr><td>INOSHIKA 形式でダウンロード</td><td class="num">—</td><td class="num">3.9〜4.4秒</td><td>ファイルは34MB</td></tr>
-            <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約1.1秒</td><td></td></tr>
+            <tr><td>INOSHIKA 形式でダウンロード</td><td class="num">—</td><td class="num">3.6〜4.4秒</td><td>ファイルは34MB</td></tr>
+            <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約0.78秒</td><td>ファイルを選んでから</td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.15〜0.72秒</td><td>計算の側だけの時間。数値約0.25秒、日付約0.22秒、選択肢約0.15秒、テキスト約0.22〜0.72秒。<span class="badge todo">未達</span> 担当者の列（テキスト）は約0.72秒で、目標を超えています。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
             <tr><td>検索（表全体を探し終えるまで）</td><td class="num">200ms</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字・まれな文字で約1.4秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。<span class="badge todo">未達</span> まずは動くものを優先し、速くする工夫はまだ入れていません。少しずつ進めるので、探しているあいだも画面は止まりません</td></tr>

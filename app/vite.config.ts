@@ -27,11 +27,55 @@ function serviceWorker(): Plugin {
   };
 }
 
+/**
+ * 配るアプリに入るライブラリ（package-lock.json で開発用でないもの）のライセンスの全文を、licenses.txt にまとめる。
+ * MIT・BSD などは、配るものに著作権の表示とライセンスの文を付ける決まりなので。ヘルプの「INOSHIKA について」から開く
+ */
+function licensesText(): string {
+  const lock = JSON.parse(readFileSync("package-lock.json", "utf-8")) as {
+    packages: Record<string, { version?: string; license?: string; dev?: boolean }>;
+  };
+  const sections = Object.entries(lock.packages)
+    .filter(([path, info]) => path.startsWith("node_modules/") && !info.dev)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, info]) => {
+      const files = readdirSync(path)
+        .filter((file) => /^(licen[sc]e|notice|third-party-notices)/i.test(file))
+        .sort();
+      const texts = files.map((file) => readFileSync(`${path}/${file}`, "utf-8").trim());
+      return [`${path.slice("node_modules/".length)} ${info.version}（${info.license}）`, "=".repeat(60), ...texts].join("\n\n");
+    });
+  const head = [
+    "INOSHIKA",
+    "Copyright 2026 tomy5",
+    "Apache License 2.0 で公開しています（https://www.apache.org/licenses/LICENSE-2.0）。",
+    "",
+    "INOSHIKA には、次のライブラリが入っています。それぞれのライセンスの全文を載せます。",
+  ].join("\n");
+  return [head, ...sections].join("\n\n\n") + "\n";
+}
+
+function licenses(): Plugin {
+  return {
+    name: "inoshika-licenses",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "licenses.txt", source: licensesText() });
+    },
+    configureServer(server) {
+      server.middlewares.use("/licenses.txt", (_req, res) => {
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end(licensesText());
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // 公開する場所のパス。GitHub Pages（https://tomy5.github.io/inoshika/）へ載せるときは BASE_PATH=/inoshika/ でビルドする。
   // 開発・テストでは "/"
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), serviceWorker()],
+  // licenses は serviceWorker より先に置く（licenses.txt も取り置く一覧に入れるため）
+  plugins: [react(), licenses(), serviceWorker()],
   worker: {
     format: "es",
   },
