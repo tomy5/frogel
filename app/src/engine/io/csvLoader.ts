@@ -138,9 +138,9 @@ export async function previewCsv(
 export async function importCsv(
   blob: Blob,
   specs: readonly ImportColumnSpec[],
-  options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress; delimiter?: DelimiterChoice },
-): Promise<{ table: Table; failures: ImportFailure[]; rounded: ImportRounded[] }> {
-  const sink = new CsvImportSink(specs, options.ctx);
+  options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress; delimiter?: DelimiterChoice; truncateLongText?: boolean },
+): Promise<{ table: Table; failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[] }> {
+  const sink = new CsvImportSink(specs, options.ctx, options.truncateLongText);
   await readCsv(blob, sink, { onProgress: options.onProgress, delimiter: options.delimiter });
   try {
     return sink.finish(options.id, options.name);

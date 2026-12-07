@@ -581,6 +581,41 @@ input:focus-visible {
   color: #a40e26;
 }
 
+/* 長いテキストを打っているときの文字数（入力欄のすぐ下の右端） */
+.edit-count {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  padding: 2px 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: #57606a;
+  pointer-events: none;
+}
+
+/* 下の表の文字と重ならないよう、数字のところだけ白く敷く */
+.edit-count span {
+  padding: 1px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+/* 1万字を超えたら控えめに知らせる（止めはしない） */
+.edit-count.warn {
+  color: #9a3412;
+  font-weight: 600;
+}
+
+/* 10万字を超えたら確定できない */
+.edit-count.over {
+  color: #a40e26;
+  font-weight: 600;
+}
+
+.edit-count[hidden],
 .edit-error[hidden],
 .choice-list[hidden] {
   display: none;

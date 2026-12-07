@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import {
   AddColumnIcon,
   AddColumnLeftIcon,
@@ -158,6 +159,10 @@ function stepZoom(zoom: number, dir: 1 | -1): number {
 /** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
 /** 表の入力欄のほかの入力欄（検索の欄・列の設定など）にフォーカスがある */
 const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
+
+/** 10万字を超えるため入れなかったセルの知らせ（「2セルは100,000字を超えるため貼り付けませんでした（3行目の「メモ」：123,456字）」） */
+const tooLongMessage = (count: number, first: string | null, what: "貼り付け" | "置換") =>
+  `${nf.format(count)}セルは1セルに入る${nf.format(MAX_TEXT_LENGTH)}字を超えるため${what === "貼り付け" ? "貼り付けませんでした" : "置換しませんでした"}（${first ?? ""}）`;
 
 const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
 
@@ -323,6 +328,26 @@ export function App() {
           title: "保存",
           message: <p>空のテーブル・行・列は自動で削除されます。「元に戻す」で取り消せます。</p>,
           confirmLabel: "削除して保存",
+          onConfirm: () => resolve(true),
+          onCancel: () => resolve(false),
+        }),
+      ),
+    [],
+  );
+
+  /** 10万字を超えるセルがあるとき、切り詰めて開く（貼り付ける）か聞く。message はどの列の何件か */
+  const askTruncate = useCallback(
+    (title: string, message: string, confirmLabel: string) =>
+      new Promise<boolean>((resolve) =>
+        setConfirm({
+          title,
+          message: (
+            <>
+              <p>{message}。</p>
+              <p>超えた分は切り捨てて、{MAX_TEXT_LENGTH.toLocaleString("ja-JP")}字にします。切り捨てたくないときは、元のファイルで長い値を分けてから開き直してください。</p>
+            </>
+          ),
+          confirmLabel,
           onConfirm: () => resolve(true),
           onCancel: () => resolve(false),
         }),
@@ -778,9 +803,16 @@ export function App() {
     try {
       const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
       const request = { file, fileName: file.name };
-      const r = csv
+      let r = csv
         ? await engine.request({ type: "openCsv", ...request }, onProgress)
         : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
+      // 10万字を超えるセルがあれば、切り詰めて開くか聞いてから開き直す（黙って削らない）
+      if (csv && !r.ok && "needTruncate" in r && r.needTruncate) {
+        setBusy(null);
+        if (!(await askTruncate(`「${file.name}」を開く`, r.message, "切り詰めて開く"))) return;
+        setBusy({ label, loaded: 0, total: 0 });
+        r = await engine.request({ type: "openCsv", ...request, truncateLongText: true }, onProgress);
+      }
       if (!r.ok) {
         setError(r.message);
         return;
@@ -858,9 +890,10 @@ export function App() {
             if (r.rowsAdded > 0) notes.push(`${nf.format(r.rowsAdded)}行を追加しました`);
             if (r.columnsAdded > 0) notes.push(`${nf.format(r.columnsAdded)}列を追加しました`);
             if (r.typeNotice) notes.push(r.typeNotice);
-            if (r.rejected > 0) {
-              setError(`${nf.format(r.rejected)}セルは型に合わないため貼り付けませんでした（${r.firstError ?? ""}）`);
-            }
+            const errors: string[] = [];
+            if (r.rejected > 0) errors.push(`${nf.format(r.rejected)}セルは型に合わないため貼り付けませんでした（${r.firstError ?? ""}）`);
+            if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "貼り付け"));
+            if (errors.length > 0) setError(errors.join("。"));
             setNotice(`${nf.format(r.applied)}セルを貼り付けました${notes.length ? `。${notes.join("。")}` : ""}`);
           }, fail);
       },
@@ -1395,10 +1428,20 @@ export function App() {
   /** クリップボードの中身をテーブルとして貼る（左の一覧で ⌘V）。after のテーブルのすぐ下に置く */
   const pasteTableFromClipboard = (after: string | null, html: string, text: string) => {
     if (!engine) return;
-    setBusy({ label: "貼り付けています…", loaded: 0, total: 0 });
+    const label = "貼り付けています…";
+    setBusy({ label, loaded: 0, total: 0 });
+    const request = { type: "pasteTable", afterTableId: after, html, text } as const;
     engine
-      .request({ type: "pasteTable", afterTableId: after, html, text })
-      .then((r) => {
+      .request(request)
+      .then(async (first) => {
+        let r = first;
+        // 10万字を超えるセルがあれば、切り詰めて貼るか聞いてから頼み直す
+        if (!r.ok && r.needTruncate) {
+          setBusy(null);
+          if (!(await askTruncate("テーブルの貼り付け", r.message, "切り詰めて貼り付ける"))) return;
+          setBusy({ label, loaded: 0, total: 0 });
+          r = await engine.request({ ...request, truncateLongText: true });
+        }
         if (!r.ok) {
           setError(r.message);
           return;
@@ -2071,9 +2114,10 @@ export function App() {
                   commitEdit={() => grid.current?.commitEdit() ?? Promise.resolve(true)}
                   onReplaced={(r, all) => {
                     apply(r.workbook);
-                    if (r.rejected > 0) {
-                      setError(`${nf.format(r.rejected)}セルは型に合わないため置換しませんでした（${r.firstError ?? ""}）`);
-                    }
+                    const errors: string[] = [];
+                    if (r.rejected > 0) errors.push(`${nf.format(r.rejected)}セルは型に合わないため置換しませんでした（${r.firstError ?? ""}）`);
+                    if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "置換"));
+                    if (errors.length > 0) setError(errors.join("。"));
                     if (all) setNotice(r.applied > 0 ? `${nf.format(r.applied)}セルを置換しました` : "置換したセルはありません");
                     else if (r.applied > 0) setNotice("1セルを置換しました");
                   }}
@@ -2471,7 +2515,7 @@ function BookNameEditor({
   );
 }
 
-type NameRect = { left: number; top: number; width: number; height: number; zoom: number; align: "left" | "right" };
+type NameRect = { left: number; top: number; width: number; height: number; zoom: number };
 
 /**
  * 列の見出しの上に重ねて出す、列名の入力欄。Enter で決め、Esc でやめる。ほかを押すと（フォーカスが外れると）決める。
@@ -2526,7 +2570,8 @@ function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () =
         height: rect.height,
         fontSize: 13 * rect.zoom,
         paddingInline: 9 * rect.zoom,
-        textAlign: rect.align,
+        // 列の型によらず、いつも左揃え（見出しの列名も左揃えで描いている。数値の列で右揃えだと打ちにくかった）
+        textAlign: "left",
       }}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value, false)}

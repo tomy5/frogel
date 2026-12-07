@@ -34,6 +34,16 @@ test("見出しを押すと列の設定が開き、列名を変えられる", as
   await expect(panel).toBeHidden();
 });
 
+test("数値の列でも、列名を変える入力欄は左揃え", async ({ page }) => {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  // 4列目（金額）は数値の列で、値は右揃え
+  await page.mouse.dblclick(box.x + 48 + 120 + 160 + 160 + 60, box.y + 36);
+  const input = page.getByRole("textbox", { name: "列名の変更" });
+  await expect(input).toHaveValue("金額");
+  await expect(input).toHaveCSS("text-align", "left");
+  await page.keyboard.press("Escape");
+});
+
 test("列の見出しをダブルクリックすると、その場で列名を変えられる。Esc でやめ、同じ名前なら理由を出す", async ({ page }) => {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   const headerAt = (col: number) => ({ x: box.x + 48 + W.slice(0, col).reduce((a, b) => a + b, 0) + W[col]! / 2, y: box.y + 36 });

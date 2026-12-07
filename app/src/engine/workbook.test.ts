@@ -95,6 +95,34 @@ describe("セルの入力", () => {
   });
 });
 
+describe("テキストは1セル10万字まで", () => {
+  const long = "あ".repeat(100_001);
+  const exact = "あ".repeat(100_000);
+
+  it("入力は確定せず、上限と今の文字数を理由にする。ちょうど10万字なら入る", () => {
+    expect(() => wb.setCell("t1", 0, "c1", long)).toThrow("1セルに入るのは100,000字までです（今は100,001字）");
+    expect(cells(wb)[0]![0]).toBe("りんご");
+    wb.setCell("t1", 0, "c1", exact);
+    expect(cells(wb)[0]![0]).toBe(exact);
+  });
+
+  it("貼り付けは、超えたセルだけ入れずに、型に合わないセルとは分けて数える", () => {
+    const r = wb.pasteCells("t1", 0, 0, [
+      [long, "高い"],
+      ["メロン", "300"],
+      [long, "400"],
+    ]);
+    expect(r).toMatchObject({ applied: 3, rejected: 1, tooLong: 2, firstTooLong: "1行目の「商品」：100,001字" });
+    expect(cells(wb)[0]).toEqual(["りんご", "メロン", "ぶどう"]);
+  });
+
+  it("置換で10万字を超えるセルは置き換えずに数える", () => {
+    wb.setCell("t1", 0, "c1", "あ".repeat(50_000));
+    const r = wb.applyReplacements("t1", [{ col: 0, row: 0, text: long }, { col: 0, row: 1, text: "もも" }], "すべて置換");
+    expect(r).toEqual({ applied: 1, rejected: 0, firstError: null, tooLong: 1, firstTooLong: "1行目の「商品」：100,001字" });
+  });
+});
+
 describe("貼り付け", () => {
   it("合わない値は入れずに数え、はみ出した行と列は足す", () => {
     const r = wb.pasteCells("t1", 2, 0, [
@@ -105,6 +133,8 @@ describe("貼り付け", () => {
       applied: 7,
       rejected: 1,
       firstError: "4行目の「金額」：金額として読めません：「高い」",
+      tooLong: 0,
+      firstTooLong: null,
       rowsAdded: 1,
       columnsAdded: 1,
       typeNotice: "「列4」を数値の列にしました（型は「列の設定」で変えられます）",

@@ -1,4 +1,5 @@
 import { writeCsv } from "./io/csvWriter";
+import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { MAX_FRACTION_DIGITS, MAX_SIGNIFICANT_DIGITS } from "./io/parseNumber";
 import type { Delimiter } from "./io/csvTokenizer";
 import { TYPE_LABELS } from "../shared/schema";
@@ -264,11 +265,18 @@ export function createEngine(options: EngineOptions = {}) {
    * CSV・TSV を新しいブックとして開く。型は先頭の行から推測し、確かめる画面は出さない。
    * 推測した型に合わない値が後ろの行にあれば、値を消さないよう、その列をテキストの列にして読み直し、知らせる
    */
-  async function openCsv(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+  async function openCsv(
+    file: Blob,
+    fileName: string,
+    onProgress: (done: number, total: number) => void,
+    truncateLongText = false,
+  ): Promise<EngineResult> {
     // .tsv はタブ区切り、.csv はカンマ区切り、.txt などは1行目から決める
     const delimiter = delimiterFromFileName(fileName);
     try {
-      const { table, notice } = await loadDelimited(file, tableNameFromFile(fileName), delimiter, onProgress);
+      const loaded = await loadDelimited(file, tableNameFromFile(fileName), delimiter, onProgress, truncateLongText);
+      if ("needTruncate" in loaded) return { ok: false, message: loaded.needTruncate, needTruncate: true };
+      const { table, notice } = loaded;
       const next = new Workbook(defaultContext);
       next.addTable(table);
       // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
@@ -290,19 +298,27 @@ export function createEngine(options: EngineOptions = {}) {
     name: string,
     delimiter: DelimiterChoice,
     onProgress?: (done: number, total: number) => void,
-  ): Promise<{ table: Table; notice: string | null }> {
+    truncateLongText = false,
+  ): Promise<{ table: Table; notice: string | null } | { needTruncate: string }> {
     const ctx = defaultContext();
     {
       const preview = await previewCsv(file, ctx, delimiter);
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
-      const options = { id: "t1", name, ctx, delimiter, ...(onProgress && { onProgress }) };
-      let { table, failures, rounded } = await importCsv(file, specs, options);
+      const options = { id: "t1", name, ctx, delimiter, truncateLongText, ...(onProgress && { onProgress }) };
+      let { table, failures, rounded, tooLong } = await importCsv(file, specs, options);
       const notices: string[] = [];
       if (failures.length > 0) {
         const failed = new Set(failures.map((f) => f.columnName));
-        ({ table, rounded } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
+        ({ table, rounded, tooLong } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
         const list = failures.map((f) => `「${f.columnName}」（${TYPE_LABELS[f.type]}として読めない値が${f.count.toLocaleString("ja-JP")}件）`);
         notices.push(`${list.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`);
+      }
+      // 1セル10万字まで。超えたセルがあれば、切り詰めてよいかを利用者に聞く（黙って削らない）
+      if (tooLong.length > 0) {
+        const list = tooLong.map((r) => `「${r.columnName}」の${r.count.toLocaleString("ja-JP")}件`).join("、");
+        const limit = MAX_TEXT_LENGTH.toLocaleString("ja-JP");
+        if (!truncateLongText) return { needTruncate: `${list}が、1セルに入る${limit}字を超えています` };
+        notices.push(`${list}は${limit}字を超えていたため、${limit}字に切り詰めて読みました`);
       }
       if (rounded.length > 0) {
         const list = rounded.map((r) => `「${r.columnName}」の${r.count.toLocaleString("ja-JP")}件`);
@@ -327,7 +343,7 @@ export function createEngine(options: EngineOptions = {}) {
   }
 
   /** クリップボードの中身をテーブルとして貼る（INOSHIKA のテーブルならそのまま、ほかはタブ区切りの表として読む） */
-  async function pasteTable(afterTableId: string | null, html: string, text: string): Promise<EngineResult> {
+  async function pasteTable(afterTableId: string | null, html: string, text: string, truncateLongText = false): Promise<EngineResult> {
     let notice: string | null = null;
     let source: Table | null;
     try {
@@ -339,7 +355,9 @@ export function createEngine(options: EngineOptions = {}) {
     if (!source) {
       if (text.trim() === "") return { ok: false, message: "クリップボードに貼り付けられる表がありません" };
       try {
-        ({ table: source, notice } = await loadDelimited(new Blob([text]), wb.newTableName(), "\t"));
+        const loaded = await loadDelimited(new Blob([text]), wb.newTableName(), "\t", undefined, truncateLongText);
+        if ("needTruncate" in loaded) return { ok: false, message: loaded.needTruncate, needTruncate: true };
+        ({ table: source, notice } = loaded);
       } catch (e) {
         if (!(e instanceof CsvLoadError)) throw e;
         return { ok: false, message: `貼り付けられませんでした。${e.message}` };
@@ -445,7 +463,7 @@ export function createEngine(options: EngineOptions = {}) {
     try {
       const [next] = await runnerFor(query).replace(query, replacement, [text]);
       if (next === null || next === undefined) return { ok: false, message: "このセルには探す文字が見つかりません" };
-      const applied = next === text ? { applied: 0, rejected: 0, firstError: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], "置換");
+      const applied = next === text ? { applied: 0, rejected: 0, firstError: null, tooLong: 0, firstTooLong: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], "置換");
       return { ok: true, workbook: wb.info(), ...applied };
     } catch (e) {
       if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
@@ -541,7 +559,7 @@ export function createEngine(options: EngineOptions = {}) {
         return openFile(request.file, request.fileName, onProgress);
 
       case "openCsv":
-        return openCsv(request.file, request.fileName, onProgress);
+        return openCsv(request.file, request.fileName, onProgress, request.truncateLongText);
 
       case "getRows": {
         const table = wb.table(request.tableId);
@@ -620,7 +638,7 @@ export function createEngine(options: EngineOptions = {}) {
       case "copyTable":
         return copyTable(request.tableId);
       case "pasteTable":
-        return pasteTable(request.afterTableId, request.html, request.text);
+        return pasteTable(request.afterTableId, request.html, request.text, request.truncateLongText);
       case "duplicateTable": {
         const tableId = wb.duplicateTable(request.tableId);
         return { tableId, workbook: wb.info() };

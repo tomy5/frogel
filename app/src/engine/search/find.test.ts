@@ -120,7 +120,7 @@ describe("replacementsInTable と Workbook.applyReplacements", () => {
       { col: 1, row: 2, text: "1500.5" },
     ]);
     const r = wb.applyReplacements("t1", edits!, "すべて置換");
-    expect(r).toEqual({ applied: 2, rejected: 0, firstError: null });
+    expect(r).toEqual({ applied: 2, rejected: 0, firstError: null, tooLong: 0, firstTooLong: null });
     expect(t.readRows(0, 4)[1]).toEqual(["¥1,500", "¥300", "¥1,501", ""]);
     expect(wb.history.undoLabel).toBe("すべて置換");
     wb.undo();
