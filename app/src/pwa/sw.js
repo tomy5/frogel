@@ -13,6 +13,9 @@ const PRECACHE = __PRECACHE__;
 const CACHE = `inoshika-${__VERSION__}`;
 const scope = self.registration.scope;
 const assetsPath = new URL("assets/", scope).pathname;
+const appPath = new URL(scope).pathname;
+/** 紹介ページ（about/）と、その写真（images/）、サンプル（samples/）。アプリではないので扱わない */
+const sitePaths = ["about/", "images/", "samples/"].map((path) => new URL(path, scope).pathname);
 /**
  * 取り置きを探すときは Vary を見ない。画面は crossorigin 付きで読み込む（Origin の見出しが付く）ので、
  * サーバーが「Vary: Origin」を返すと、同じファイルなのに取り置きが見つからなくなるため
@@ -46,6 +49,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
+    // アプリの画面のときだけ。紹介ページなどを開いたときに、その中身をアプリの画面として取り置かないように
+    if (url.pathname !== appPath && url.pathname !== `${appPath}index.html`) return;
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -83,7 +88,12 @@ self.addEventListener("fetch", (event) => {
 
 /** このアプリのファイルだけを取り置く（Service Worker 自身は除く） */
 function isCacheable(url) {
-  return url.origin === self.location.origin && url.href.startsWith(scope) && !url.pathname.endsWith("/sw.js");
+  return (
+    url.origin === self.location.origin &&
+    url.href.startsWith(scope) &&
+    !url.pathname.endsWith("/sw.js") &&
+    !sitePaths.some((path) => url.pathname.startsWith(path))
+  );
 }
 
 function keep(key, response) {

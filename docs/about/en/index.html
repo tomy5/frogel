@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>INOSHIKA — Spreadsheets that don't break, even at a million rows.</title>
+  <meta name="description" content="INOSHIKA is a browser-based spreadsheet built on tables with typed columns. Smooth with a million rows. Your data stays in your browser. Free and open source.">
+  <meta property="og:title" content="INOSHIKA — Spreadsheets that don't break, even at a million rows.">
+  <meta property="og:description" content="A spreadsheet with typed columns that keeps your data clean. Smooth at a million rows, data stays on your device. Free and open source.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="../icon.svg">
+  <link rel="alternate" hreflang="ja" href="../">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="../icon.svg" alt="" width="32" height="32">INOSHIKA</a>
+      <nav class="site-nav" aria-label="On this page">
+        <a href="#features">Features</a>
+        <a href="#speed">Speed</a>
+        <a href="#start">Get started</a>
+        <a href="https://github.com/tomy5/inoshika">GitHub</a>
+        <a class="lang" href="../" hreflang="ja" lang="ja">日本語</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="hero">
+      <div class="wrap">
+        <p class="eyebrow">A new kind of spreadsheet in your browser · Free · Open source</p>
+        <h1>Spreadsheets that don't break,<br>even at <em>a million rows</em>.</h1>
+        <p class="lead">INOSHIKA is a spreadsheet built around tables whose columns have types. Text sneaking into number columns, tables falling apart when you sort, freezing on a big CSV — it is designed so these problems can't happen in the first place.</p>
+        <div class="actions">
+          <a class="button primary" href="../../">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            Open the app
+          </a>
+          <a class="button" href="https://github.com/tomy5/inoshika">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+            View the source
+          </a>
+        </div>
+        <p class="note">No install, no account. Just open it in your browser. The app's interface is currently in Japanese; an English interface is on the roadmap.</p>
+        <div class="shot">
+          <img src="../../images/overview.png" alt="The INOSHIKA window: a ribbon of buttons at the top, a list of tables on the left, and a table with date, branch, staff and amount columns on the right" width="1280" height="760">
+        </div>
+      </div>
+    </div>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Why</p>
+          <h2>Sound familiar?</h2>
+        </div>
+        <ul class="pains">
+          <li><strong>Totals that don't add up</strong><span>Values like "$1,200" or "TBD" were typed into the amount column and silently left out of the sum.</span></li>
+          <li><strong>Sorting broke the table</strong><span>Subtotal rows in the middle and merged cells scattered everything as soon as you sorted or filtered.</span></li>
+          <li><strong>Leading zeros vanished</strong><span>Zip codes and IDs like "007" became "7", and long numbers had their last digits turned into zeros.</span></li>
+          <li><strong>Colors nobody understands</strong><span>"Red means urgent" was a rule in someone's head — new people couldn't tell, and you couldn't filter by it.</span></li>
+          <li><strong>Big files freeze</strong><span>You opened a CSV with a few hundred thousand rows and the screen locked up.</span></li>
+        </ul>
+        <p class="answer">INOSHIKA is built so that <em>none of this can happen</em>.</p>
+      </div>
+    </section>
+
+    <section class="tint" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Features</p>
+          <h2>Six things INOSHIKA does well</h2>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+            <h3>Your data stays clean</h3>
+            <p>Every column has a type — number, date, choice and more. Values that don't fit are refused, with a reason. No merged cells, no subtotal rows in the middle, so sorting never breaks anything.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+            <h3>Smooth at a million rows</h3>
+            <p>Opens a 1,000,000-row × 20-column CSV (184 MB) in about 1.7 seconds and scrolls at 60 fps. The grid is drawn by its own renderer, painting only what's on screen.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+            <h3>Your data never leaves your browser</h3>
+            <p>Files you open and values you type are stored only inside your own browser and never sent anywhere. No account needed. Install it and it works offline, too.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M3 13h9M9 10l3 3-3 3"/></svg></div>
+            <h3>Works with Excel and CSV</h3>
+            <p>Opens CSV and TSV files, including Japanese Shift_JIS files saved from Excel, without garbled text. Export to Excel, CSV, TSV or INOSHIKA's own format, and keep using the tools you already have.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
+            <h3>Fast from the keyboard</h3>
+            <p>Everything can be done with the keyboard. Press ⌘K (Ctrl+K) to search for any command by name — no more hunting through menus.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg></div>
+            <h3>Free and open source</h3>
+            <p>Licensed under Apache License 2.0. Anyone can use it for free, read how it works, and change it.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="split">
+          <div>
+            <h3>When it says no, it tells you why — and what to do instead</h3>
+            <p>Try to put something that isn't a number into a number column, and INOSHIKA stops right there and explains why. It never quietly accepts it as text, only for your totals to be wrong later.</p>
+            <ul class="checks">
+              <li>Zip codes and employee IDs go in text columns, leading zeros intact</li>
+              <li>Numbers longer than 15 digits are kept out of number columns, so digits never get lost</li>
+              <li>When opening a CSV, column types are inferred from the values; mixed columns become text, with a notice, instead of losing data</li>
+            </ul>
+          </div>
+          <div class="mock" role="img" aria-label="An example screen: typing TBD into the Amount column is refused with the message “Not a number: TBD”">
+            <div class="mock-grid" aria-hidden="true">
+              <div class="head">Item</div><div class="head num">Amount</div>
+              <div>Ballpoint pen</div><div class="num">1,200</div>
+              <div>Sticky notes</div><div class="num editing">TBD</div>
+              <div>Clear folder</div><div class="num">4,935</div>
+            </div>
+            <div class="mock-error" aria-hidden="true">Not a number: “TBD”</div>
+            <p class="mock-caption" aria-hidden="true">Values you don't know yet can simply stay empty (empty and 0 are different things).</p>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="instead">
+            <thead><tr><th scope="col">What people often do in other spreadsheets</th><th scope="col">The INOSHIKA way</th></tr></thead>
+            <tbody>
+              <tr><td>Type numbers as text</td><td>Use a number or currency column. Anything that isn't a number is refused</td></tr>
+              <tr><td>Merge cells to make headings</td><td>Use column names as headings. Printable documents will be made in upcoming "report" layouts</td></tr>
+              <tr><td>Insert subtotal rows in the middle of a table</td><td>Show totals in a summary row below the table (coming soon). Keep data rows pure</td></tr>
+              <tr><td>Give meaning with color alone</td><td>Add a choice column such as "Status". Choices can have colors, and you can filter by them</td></tr>
+              <tr><td>Type the same values again and again, spelled differently each time</td><td>Pick from fixed values in a choice column</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="speed">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Speed</p>
+          <h2>A million rows × 20 columns, no waiting</h2>
+          <p>Measured with a generated sales dataset: 1,000,000 rows × 20 columns, 184 MB.</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>1.7<small>s</small></b><span>to open the CSV and show the table</span></div>
+          <div class="stat"><b>60<small>fps</small></b><span>scrolling, even fast or zoomed out</span></div>
+          <div class="stat"><b>41<small>ms</small></b><span>to edit a cell and redraw</span></div>
+          <div class="stat"><b>0.4<small>s</small></b><span>to reopen a saved million-row workbook</span></div>
+        </div>
+        <p class="stats-note">Measured on macOS with Chromium (December 2026). Calculations run in a separate Web Worker, and the grid is drawn on a Canvas by INOSHIKA's own renderer.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Tour</p>
+          <h2>Everyday work, made pleasant</h2>
+        </div>
+        <div class="split">
+          <div>
+            <h3>Long text without wrecking the layout</h3>
+            <p>Inside the table every row has the same height and shows one line (line breaks appear as “↵”). The full text opens in a side panel, where you can read and edit it, line breaks included. Support logs and meeting notes stay easy to scan.</p>
+          </div>
+          <figure class="figure"><img src="../../images/text-panel.png" alt="The full text of the selected address cell shown on two lines in the side panel" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="split reverse">
+          <div>
+            <h3>Find any command by name</h3>
+            <p>Press ⌘K (Ctrl+K on Windows) and type what you want to do. The command appears instantly, along with its shortcut, so you learn the keys as you go.</p>
+          </div>
+          <figure class="figure"><img src="../../images/command-palette.png" alt="The command search box listing commands related to columns" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="split">
+          <div>
+            <h3>Filter, find and replace</h3>
+            <p>Filter each column by picking values. Find and replace work across the whole table, and however many cells you replace, a single ⌘Z puts them all back.</p>
+          </div>
+          <figure class="figure"><img src="../../images/filter.png" alt="The filter popup for the branch column with one value unchecked" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="gallery" style="margin-top: 88px">
+          <figure>
+            <img src="../../images/hide-repeats-on.png" alt="A table where values repeated from the row above are hidden in the branch and staff columns" width="410" height="384" loading="lazy">
+            <figcaption><strong>Hide repeated values</strong>Hide values that repeat the row above so groups stand out. The values themselves stay.</figcaption>
+          </figure>
+          <figure>
+            <img src="../../images/stripes.png" alt="A table with every other row shaded light gray" width="650" height="328" loading="lazy">
+            <figcaption><strong>Stripes</strong>Shade every other row or column so wide tables are easier to follow.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="start">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Get started</p>
+          <h2>Three steps to get going</h2>
+        </div>
+        <ol class="steps">
+          <li><strong>Open the app</strong><p>Just open it in your browser. In Chrome or Edge you can “Install” it as an app that also works offline.</p></li>
+          <li><strong>Drop in a CSV</strong><p>Drag a CSV or TSV — including one exported from Excel — onto the table. Column types are set from the values automatically.</p></li>
+          <li><strong>Tidy up and export</strong><p>Sort, filter and replace, then download as Excel or CSV. You can also save workbooks inside your browser.</p></li>
+        </ol>
+        <div class="section-head" style="margin: 56px auto 0">
+          <p>Sample data to try (the contents are in Japanese). Download a file and drop it onto the app.</p>
+        </div>
+        <div class="downloads">
+          <a href="../../samples/01_%E5%A3%B2%E4%B8%8A_%E5%9F%BA%E6%9C%AC.csv" download>Sales table<span>30 rows × 9 columns · 3 KB</span></a>
+          <a href="../../samples/14_%E9%95%B7%E3%81%84%E6%96%87%E7%AB%A0.csv" download>Table with long text<span>12 rows × 6 columns · 26 KB</span></a>
+          <a href="../../samples/large/%E5%A3%B2%E4%B8%8A_10%E4%B8%87%E8%A1%8C.csv" download>100,000 sales rows<span>100,000 rows × 20 columns · 18 MB</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Roadmap</p>
+          <h2>Under active development</h2>
+          <p>We are growing it step by step into a tool you can rely on every day.</p>
+        </div>
+        <div class="roadmap">
+          <div>
+            <h3>Available now</h3>
+            <ul>
+              <li>Typed columns: text, number, currency, date, date &amp; time, true/false, choice</li>
+              <li>Open CSV, TSV and INOSHIKA files; export to Excel, CSV and more</li>
+              <li>Sort, filter, find and replace</li>
+              <li>Full-text side panel, hide repeated values, stripes</li>
+              <li>Saving inside your browser, undo and redo</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Coming next</h3>
+            <ul>
+              <li>Formulas written with column names (<code>[Price] * [Quantity]</code>) and summary rows</li>
+              <li>Sorting by multiple columns</li>
+              <li>Report layouts such as quotes and invoices, and charts</li>
+              <li>An English interface</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="cta">
+      <div class="wrap">
+        <h2>Start by opening a CSV you already have.</h2>
+        <p>No install, no account. Your data never leaves your browser.</p>
+        <div class="actions">
+          <a class="button primary" href="../../">Open the app</a>
+          <a class="button" href="https://github.com/tomy5/inoshika">View on GitHub</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>INOSHIKA — Apache License 2.0</span>
+      <span><a href="https://github.com/tomy5/inoshika">GitHub</a> · <a href="../" hreflang="ja" lang="ja">日本語</a></span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="INOSHIKA：花札風の朱の蝶">
+  <!-- 生成りの地と墨の縁、朱の内枠（花札の色） -->
+  <rect id="bg" x="4" y="4" width="120" height="120" rx="24" fill="#F4ECD8" stroke="#1A1A1A" stroke-width="4"/>
+  <rect x="12" y="12" width="104" height="104" rx="16" fill="none" stroke="#C8102E" stroke-width="3"/>
+  <!-- 蝶（64 の大きさで描き、枠いっぱいに広げる） -->
+  <g transform="translate(14 14) scale(1.5625)">
+    <g stroke="#1A1A1A" stroke-width="2.2" stroke-linejoin="round" fill="#C8102E">
+      <path d="M32 30 C27 15 15 7 8 11 C2 15 7 28 30 33 Z"/>
+      <path d="M31 35 C19 35 11 43 15 51 C19 57 28 50 31 39 Z"/>
+      <path d="M32 30 C37 15 49 7 56 11 C62 15 57 28 34 33 Z"/>
+      <path d="M33 35 C45 35 53 43 49 51 C45 57 36 50 33 39 Z"/>
+    </g>
+    <g fill="#1A1A1A">
+      <path d="M10 13 C14 10 20 12 24 17 C18 15 13 16 10 19 Z"/>
+      <path d="M54 13 C50 10 44 12 40 17 C46 15 51 16 54 19 Z"/>
+    </g>
+    <g fill="#E8B931" stroke="#1A1A1A" stroke-width="1.2">
+      <circle cx="17" cy="23" r="3.2"/>
+      <circle cx="47" cy="23" r="3.2"/>
+      <circle cx="20" cy="46" r="2.6"/>
+      <circle cx="44" cy="46" r="2.6"/>
+    </g>
+    <rect x="30.2" y="24" width="3.6" height="24" rx="1.8" fill="#1A1A1A"/>
+    <path d="M31 25 C29 18 26 14 22 12 M33 25 C35 18 38 14 42 12" fill="none" stroke="#1A1A1A" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+</svg>
