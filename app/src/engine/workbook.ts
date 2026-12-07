@@ -101,6 +101,20 @@ function typeNotice(decided: readonly Decided[]): string | null {
 /** 新しく作る列の幅 */
 const NEW_COLUMN_WIDTH = 120;
 
+/** 新しく作るテーブル・列の名前（「テーブル3」「列2」）と、作ったときの名前のままか */
+const defaultTableName = (n: number) => `テーブル${n}`;
+const defaultColumnName = (n: number) => `列${n}`;
+/** 作ったときの名前のままか。空のテーブルをコピーしたときの名前（「テーブル2のコピー」「テーブル2のコピー (2)」）も含める */
+const isDefaultTableName = (name: string) => /^テーブル\d+(のコピー| \(\d+\))*$/.test(name);
+const isDefaultColumnName = (name: string) => /^列\d+$/.test(name);
+
+/** 保存するときに消す、空のテーブル・行・列 */
+export type Blanks = {
+  tables: Table[];
+  /** 残すテーブルの、空の行（表示順の位置。昇順）と空の列 */
+  inTables: { table: Table; rows: number[]; columns: TableColumn[] }[];
+};
+
 function range(start: number, end: number): number[] {
   return Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
 }
@@ -120,6 +134,8 @@ export class Workbook {
   pendingDeletes: string[] = [];
   /** 変更があったときに呼ぶ（自動保存の予約に使う） */
   onChange: (() => void) | null = null;
+  /** 保存したときの、中身を変えた操作の印（History.contentMark） */
+  private savedMark = 0;
 
   constructor(private readonly context: () => ParseContext) {}
 
@@ -131,6 +147,7 @@ export class Workbook {
       tables: this.tables.map((t) => t.info(this.staleCounter)),
       undoLabel: this.history.undoLabel,
       redoLabel: this.history.redoLabel,
+      blank: this.isBlank(),
     };
   }
 
@@ -153,6 +170,117 @@ export class Workbook {
   /** 見た目だけの設定が変わった（保存していない変更には数えない） */
   viewChanged(): void {
     this.viewDirty = true;
+  }
+
+  /** 今の状態を「保存したとき」とする */
+  markSaved(): void {
+    this.savedMark = this.history.contentMark();
+  }
+
+  /**
+   * 保存したときから中身が変わったか。空の行・列・テーブルを足す・消すだけの操作は数えない（保存するときに消すので）。
+   * 元に戻すで保存したときの状態まで戻れば、変わっていないことになる
+   */
+  contentChanged(): boolean {
+    return this.history.contentMark() !== this.savedMark;
+  }
+
+  // ---- 空のテーブル・行・列 ----
+
+  /** 値がなく、名前も型も作ったときのままの列（選択肢を作った列も残す） */
+  isBlankColumn(table: Table, column: TableColumn): boolean {
+    const { meta } = column;
+    return meta.autoType === true && meta.options.length === 0 && isDefaultColumnName(meta.name) && table.isEmpty(column.data);
+  }
+
+  /** 値がなく、名前も作ったときのままで、列もすべて作ったときのままのテーブル */
+  isBlankTable(table: Table): boolean {
+    return isDefaultTableName(table.name) && table.columns.every((c) => this.isBlankColumn(table, c));
+  }
+
+  /** 表示順の position 行目のすべてのセルが空か */
+  private isBlankRow(table: Table, position: number): boolean {
+    const slot = table.slot(position);
+    return table.columns.every((c) => c.data.isNull(slot));
+  }
+
+  /** ブックのすべてが空（保存するものがない） */
+  isBlank(): boolean {
+    return this.tables.every((t) => this.isBlankTable(t));
+  }
+
+  /**
+   * 保存するときに消す、空のテーブル・行・列を探す。ブックのすべてが空なら、何も消さない（保存しないので）。
+   * 残すテーブルの列がすべて空なら、左端の1列は残す（列のないテーブルは作れないので）
+   */
+  findBlanks(): Blanks {
+    if (this.isBlank()) return { tables: [], inTables: [] };
+    const tables: Table[] = [];
+    const inTables: Blanks["inTables"] = [];
+    for (const table of this.tables) {
+      if (this.isBlankTable(table)) {
+        tables.push(table);
+        continue;
+      }
+      const rows: number[] = [];
+      for (let r = 0; r < table.rowCount; r++) if (this.isBlankRow(table, r)) rows.push(r);
+      let columns = table.columns.filter((c) => this.isBlankColumn(table, c));
+      if (columns.length === table.columns.length) columns = columns.slice(1);
+      if (rows.length > 0 || columns.length > 0) inTables.push({ table, rows, columns });
+    }
+    return { tables, inTables };
+  }
+
+  /** 空のテーブル・行・列があるか */
+  hasBlanks(): boolean {
+    const blanks = this.findBlanks();
+    return blanks.tables.length > 0 || blanks.inTables.length > 0;
+  }
+
+  /**
+   * 空のテーブル・行・列を消す（1回の「元に戻す」にまとめる。中身は変えないので、保存していない変更には数えない）。
+   * 消したものがあれば true
+   */
+  removeBlanks(): boolean {
+    const { tables, inTables } = this.findBlanks();
+    if (tables.length === 0 && inTables.length === 0) return false;
+    const steps: Step[] = [];
+    for (const { table, rows, columns } of inTables) {
+      if (rows.length > 0) steps.push(this.removeRowsStep(table, rows));
+      if (columns.length > 0) {
+        const targets = columns.map((column) => ({ column, index: table.columns.indexOf(column) })).sort((a, b) => a.index - b.index);
+        steps.push(this.removeColumnsStep(table, targets));
+      }
+    }
+    for (const table of tables) steps.push(this.removeTableStep(table));
+    this.commit({ label: "空のテーブル・行・列の削除", neutral: true, ...combine(steps) });
+    return true;
+  }
+
+  /**
+   * ファイルに書き出すためのテーブル：空のテーブル・行・列を除いたもの（ブックの中身は変えない）。
+   * 値の列はもとのテーブルのものをそのまま使い、行の並びだけを作り直す
+   */
+  tablesWithoutBlanks(): Table[] {
+    const { tables, inTables } = this.findBlanks();
+    const dropped = new Set(tables);
+    return this.tables
+      .filter((t) => !dropped.has(t))
+      .map((table) => {
+        const blank = inTables.find((b) => b.table === table);
+        if (!blank) return table;
+        const copy = new Table(table.id, table.name);
+        const removedColumns = new Set(blank.columns);
+        copy.columns = table.columns.filter((c) => !removedColumns.has(c));
+        copy.frozenColumns = table.columns.slice(0, table.frozenColumns).filter((c) => !removedColumns.has(c)).length;
+        copy.nextColumnId = table.nextColumnId;
+        const removedRows = new Set(blank.rows);
+        const order = new Uint32Array(table.rowCount - blank.rows.length);
+        let n = 0;
+        for (let r = 0; r < table.rowCount; r++) if (!removedRows.has(r)) order[n++] = table.slot(r);
+        copy.loadOrder(order, table.slotCount);
+        return copy;
+      });
   }
 
   /** 保存されていない変更があることを知らせる */
@@ -191,14 +319,14 @@ export class Workbook {
       this.pendingDeletes.push(`${table.id}/`);
     };
     add();
-    this.commit({ label, undo: remove, redo: add });
+    this.commit({ label, undo: remove, redo: add, neutral: this.isBlankTable(table) });
   }
 
   /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
   createTable(record = true): string {
     let n = 1;
-    while (this.tables.some((t) => t.name === `テーブル${n}`)) n++;
-    const table = new Table(this.newTableId(), `テーブル${n}`);
+    while (this.tables.some((t) => t.name === defaultTableName(n))) n++;
+    const table = new Table(this.newTableId(), defaultTableName(n));
     this.insertColumnsStep(table, 0, 1);
     this.insertRowsStep(table, 0, 1);
     if (record) {
@@ -235,7 +363,7 @@ export class Workbook {
       this.pendingDeletes.push(`${copy.id}/`);
     };
     add();
-    this.commit({ label: "テーブルのコピー", undo: remove, redo: add });
+    this.commit({ label: "テーブルのコピー", undo: remove, redo: add, neutral: this.isBlankTable(copy) });
     return copy.id;
   }
 
@@ -258,20 +386,24 @@ export class Workbook {
 
   deleteTable(tableId: string): void {
     const table = this.table(tableId);
+    const neutral = this.isBlankTable(table);
+    this.commit({ label: "テーブルの削除", neutral, ...this.removeTableStep(table) });
+  }
+
+  private removeTableStep(table: Table): Step {
     const index = this.tables.indexOf(table);
     const remove = () => {
       this.tables.splice(this.tables.indexOf(table), 1);
       this.pendingDeletes.push(`${table.id}/`);
     };
     remove();
-    this.commit({
-      label: "テーブルの削除",
+    return {
       undo: () => {
         this.tables.splice(index, 0, table);
         this.markTableDirty(table);
       },
       redo: remove,
-    });
+    };
   }
 
   /** ignore のテーブル（これから消すもの）の名前とは重なってよい */
@@ -561,7 +693,7 @@ export class Workbook {
     }
     // 見えている at 行目の前（絞り込み中は、その行の表示順の位置の前。いちばん下なら表の最後）
     const step = this.insertRowsStep(table, at < shownRows ? table.viewPosition(at) : table.rowCount, count);
-    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, ...step });
+    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, neutral: true, ...step });
   }
 
   private insertRowsStep(table: Table, at: number, count: number): Step {
@@ -579,12 +711,21 @@ export class Workbook {
     // 絞り込み中は、見えている行だけを消す（隠れた行は消さない）
     const rows = range(Math.max(0, start), Math.min(table.viewCount(), end)).map((r) => table.viewPosition(r));
     if (rows.length === 0) return;
-    const slots = table.removeRows(rows);
+    const neutral = rows.every((r) => this.isBlankRow(table, r));
     this.commit({
       label: rows.length === 1 ? "行の削除" : `${rows.length.toLocaleString("ja-JP")}行の削除`,
+      neutral,
+      ...this.removeRowsStep(table, rows),
+    });
+  }
+
+  /** 表示順の位置 rows（昇順）の行を消す */
+  private removeRowsStep(table: Table, rows: number[]): Step {
+    const slots = table.removeRows(rows);
+    return {
       undo: () => table.restoreRows(rows, slots),
       redo: () => table.removeRows(rows),
-    });
+    };
   }
 
   /** 1列の値で、テーブル全体の行を並べ替える（その時の1回だけ。元に戻すと前の順に戻る） */
@@ -618,7 +759,7 @@ export class Workbook {
     const table = this.table(tableId);
     if (!Number.isInteger(count) || count < 1) throw new EditError("追加する列の数が正しくありません");
     const { columns, step } = this.insertColumnsStep(table, at, count);
-    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, ...step });
+    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, neutral: true, ...step });
     return columns.map((c) => c.meta.id);
   }
 
@@ -631,11 +772,11 @@ export class Workbook {
     const columns: TableColumn[] = [];
     let n = table.columns.length + 1;
     for (let k = 0; k < count; k++) {
-      while (names.has(`列${n}`)) n++;
-      names.add(`列${n}`);
+      while (names.has(defaultColumnName(n))) n++;
+      names.add(defaultColumnName(n));
       const meta: ColumnMeta = {
         id: table.newColumnId(),
-        name: `列${n}`,
+        name: defaultColumnName(n),
         type: "text",
         format: { ...DEFAULT_FORMAT },
         options: [],
@@ -674,6 +815,16 @@ export class Workbook {
     if (targets.length >= table.columns.length) {
       throw new EditError("すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください");
     }
+    const neutral = targets.every((t) => this.isBlankColumn(table, t.column));
+    this.commit({
+      label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
+      neutral,
+      ...this.removeColumnsStep(table, targets),
+    });
+  }
+
+  /** 列を消す。targets は左から順 */
+  private removeColumnsStep(table: Table, targets: readonly { column: TableColumn; index: number }[]): Step {
     const frozenBefore = table.frozenColumns;
     const frozenAfter = frozenBefore - targets.filter((t) => t.index < frozenBefore).length;
     const remove = () => {
@@ -682,8 +833,7 @@ export class Workbook {
       for (const t of targets) this.pendingDeletes.push(`${table.id}/${t.column.meta.id}/`);
     };
     remove();
-    this.commit({
-      label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
+    return {
       undo: () => {
         for (const t of targets) {
           table.columns.splice(t.index, 0, t.column);
@@ -692,7 +842,7 @@ export class Workbook {
         table.frozenColumns = frozenBefore;
       },
       redo: remove,
-    });
+    };
   }
 
   /**
@@ -712,8 +862,10 @@ export class Workbook {
       table.columns.splice(at, 0, ...moved);
     };
     apply(start, to);
+    const neutral = table.columns.slice(to, to + count).every((c) => this.isBlankColumn(table, c));
     this.commit({
       label: count === 1 ? "列の移動" : `${count.toLocaleString("ja-JP")}列の移動`,
+      neutral,
       undo: () => apply(to, start),
       redo: () => apply(start, to),
     });

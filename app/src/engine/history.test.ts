@@ -55,4 +55,28 @@ describe("History", () => {
     expect(h.undo()).toBeNull();
     expect(h.undoLabel).toBeNull();
   });
+
+  it("中身を変えた操作の印：中身を変えない操作は数えず、戻してやり直すと同じ印に戻る", () => {
+    const h = new History();
+    const { add } = counter();
+    expect(h.contentMark()).toBe(0);
+    h.push(add(1));
+    const saved = h.contentMark();
+    expect(saved).not.toBe(0);
+    h.push({ ...add(2), neutral: true });
+    expect(h.contentMark()).toBe(saved);
+    h.push(add(3));
+    expect(h.contentMark()).not.toBe(saved);
+    h.undo();
+    expect(h.contentMark()).toBe(saved);
+    h.redo();
+    expect(h.contentMark()).not.toBe(saved);
+    // 戻したあとに別の操作をすると、同じ数でも別の印になる
+    h.undo();
+    h.undo();
+    h.undo();
+    expect(h.contentMark()).toBe(0);
+    h.push(add(1));
+    expect(h.contentMark()).not.toBe(saved);
+  });
 });

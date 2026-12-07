@@ -620,3 +620,142 @@ describe("日時の列", () => {
     expect([...values].sort((a, b) => a - b)).toEqual([values[2], values[1], values[0]]);
   });
 });
+
+describe("保存していない変更と、空のテーブル・行・列", () => {
+  /** 空のテーブル（1行1列）を足して、その id を返す */
+  const blankTable = () => wb.createTable();
+
+  it("空の行・列・テーブルを足すだけなら、中身は変わっていない。値を入れると変わり、元に戻すと変わっていないに戻る", () => {
+    wb.markSaved();
+    changes = 0;
+    wb.addRows("t1", 1, 2);
+    wb.addColumns("t1", 1, 1);
+    const id = blankTable();
+    expect(wb.contentChanged()).toBe(false);
+    // 変更の知らせは出す（自動保存の予約などに使う）
+    expect(changes).toBe(3);
+    wb.setCell(id, 0, wb.table(id).columns[0]!.meta.id, "1");
+    expect(wb.contentChanged()).toBe(true);
+    wb.undo();
+    expect(wb.contentChanged()).toBe(false);
+    wb.redo();
+    expect(wb.contentChanged()).toBe(true);
+    wb.markSaved();
+    expect(wb.contentChanged()).toBe(false);
+  });
+
+  it("空の行・列・テーブルを消すのは中身を変えない。値のある行・列・テーブルを消すと変わる", () => {
+    wb.addRows("t1", 0, 1);
+    wb.addColumns("t1", 0, 1);
+    const id = blankTable();
+    wb.markSaved();
+    wb.deleteRows("t1", 0, 1);
+    wb.deleteColumns("t1", [wb.table("t1").columns[0]!.meta.id]);
+    wb.deleteTable(id);
+    expect(wb.contentChanged()).toBe(false);
+    wb.deleteRows("t1", 0, 1);
+    expect(wb.contentChanged()).toBe(true);
+    wb.undo();
+    expect(wb.contentChanged()).toBe(false);
+    wb.deleteColumns("t1", ["c1"]);
+    expect(wb.contentChanged()).toBe(true);
+    wb.undo();
+    wb.deleteTable("t1");
+    expect(wb.contentChanged()).toBe(true);
+  });
+
+  it("空の列：値がなく、名前・型が作ったときのまま。名前を変えた・型を選んだ・選択肢を作った列は空ではない", () => {
+    const table = wb.table("t1");
+    const [a, b, c, d] = wb.addColumns("t1", 3, 4);
+    wb.updateColumn("t1", b!, { name: "備考" });
+    wb.changeType("t1", c!, "number");
+    wb.updateColumn("t1", d!, { options: [{ id: 1, label: "済", color: "green" }] });
+    const blank = (id: string) => wb.isBlankColumn(table, table.columns[table.columnIndex(id)]!);
+    expect([a, b, c, d].map((id) => blank(id!))).toEqual([true, false, false, false]);
+    // 値を入れて消すと、型は値で決まったままだが、利用者が選んでいないので空に戻る
+    wb.setCell("t1", 0, a!, "100");
+    expect(blank(a!)).toBe(false);
+    wb.clearCells("t1", { rowStart: 0, rowEnd: 1, colStart: 3, colEnd: 4 });
+    expect(blank(a!)).toBe(true);
+  });
+
+  it("空のテーブル：名前が作ったときのままで、列がすべて空。ブックのすべてが空かを info で返す", () => {
+    const fresh = new Workbook(ctx);
+    const id = fresh.createTable(false);
+    expect(fresh.isBlank()).toBe(true);
+    expect(fresh.info().blank).toBe(true);
+    fresh.renameTable(id, "顧客");
+    expect(fresh.isBlank()).toBe(false);
+    expect(fresh.info().blank).toBe(false);
+    // 空のブックからは何も消さない（保存しないので）
+    fresh.undo();
+    expect(fresh.findBlanks()).toEqual({ tables: [], inTables: [] });
+    expect(wb.info().blank).toBe(false);
+  });
+
+  it("空のテーブルのコピーも空。コピーするだけなら中身は変わらない。値のあるテーブルのコピーは空ではない", () => {
+    const id = blankTable();
+    wb.markSaved();
+    const copy = wb.duplicateTable(id);
+    const copy2 = wb.duplicateTable(id);
+    const copyOfCopy = wb.duplicateTable(copy);
+    expect([copy, copy2, copyOfCopy].map((t) => wb.table(t).name)).toEqual(["テーブル1のコピー", "テーブル1のコピー (2)", "テーブル1のコピーのコピー"]);
+    expect([copy, copy2, copyOfCopy].map((t) => wb.isBlankTable(wb.table(t)))).toEqual([true, true, true]);
+    expect(wb.contentChanged()).toBe(false);
+    expect(wb.findBlanks().tables.map((t) => t.id).sort()).toEqual([id, copy, copy2, copyOfCopy].sort());
+    const salesCopy = wb.duplicateTable("t1");
+    expect(wb.isBlankTable(wb.table(salesCopy))).toBe(false);
+    expect(wb.contentChanged()).toBe(true);
+  });
+
+  it("空のテーブル・行・列をまとめて消す。絞り込みで隠れた空の行も消す。1回で元に戻せ、中身は変えない", () => {
+    const id = blankTable();
+    wb.addRows("t1", 1, 2);
+    wb.addColumns("t1", 0, 1);
+    wb.markSaved();
+    expect(wb.hasBlanks()).toBe(true);
+    expect(wb.removeBlanks()).toBe(true);
+    expect(wb.tables.map((t) => t.id)).toEqual(["t1"]);
+    expect(wb.table("t1").columns.map((c) => c.meta.name)).toEqual(["商品", "金額", "状態"]);
+    expect(cells(wb)).toEqual([
+      ["りんご", "みかん", "ぶどう"],
+      ["¥100", "¥200", ""],
+      ["未着手", "完了", "完了"],
+    ]);
+    expect(wb.contentChanged()).toBe(false);
+    expect(wb.hasBlanks()).toBe(false);
+    expect(wb.removeBlanks()).toBe(false);
+    expect(wb.info().undoLabel).toBe("空のテーブル・行・列の削除");
+    wb.undo();
+    expect(wb.tables.map((t) => t.id)).toEqual(["t1", id]);
+    expect(wb.table("t1").rowCount).toBe(5);
+    expect(wb.table("t1").columns).toHaveLength(4);
+  });
+
+  it("残すテーブルの列がすべて空なら、左端の1列は残す。行はすべて消してよい", () => {
+    const id = blankTable();
+    wb.renameTable(id, "顧客");
+    wb.addColumns(id, 1, 2);
+    const blanks = wb.findBlanks();
+    expect(blanks.tables).toEqual([]);
+    expect(blanks.inTables.map((b) => [b.table.id, b.rows, b.columns.map((c) => c.meta.name)])).toEqual([[id, [0], ["列2", "列3"]]]);
+    wb.removeBlanks();
+    expect(wb.table(id).columns.map((c) => c.meta.name)).toEqual(["列1"]);
+    expect(wb.table(id).rowCount).toBe(0);
+  });
+
+  it("書き出し用に、空のテーブル・行・列を除いたテーブルを作る。ブックは変えない", () => {
+    blankTable();
+    wb.addRows("t1", 1, 1);
+    wb.addColumns("t1", 1, 1);
+    wb.setFrozen("t1", 3);
+    const [table] = wb.tablesWithoutBlanks();
+    expect(wb.tablesWithoutBlanks()).toHaveLength(1);
+    expect(table!.columns.map((c) => c.meta.name)).toEqual(["商品", "金額", "状態"]);
+    expect(table!.frozenColumns).toBe(2);
+    expect(table!.readRows(0, table!.rowCount)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+    expect(wb.tables).toHaveLength(2);
+    expect(wb.table("t1").rowCount).toBe(4);
+    expect(wb.table("t1").columns).toHaveLength(4);
+  });
+});

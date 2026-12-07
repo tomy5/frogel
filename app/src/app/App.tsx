@@ -35,6 +35,7 @@ import {
   FilterOffIcon,
 } from "./icons";
 import type { BookInfo, CellRange, FilterCondition, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
+import { NOTHING_TO_SAVE } from "../shared/protocol";
 import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -63,7 +64,7 @@ type UnsavedChoice = "save" | "discard" | "cancel";
 type LoadTiming = { tableId: string; startedAt: number };
 
 const nf = new Intl.NumberFormat("ja-JP");
-const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: null };
+const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: null, blank: true };
 
 const SAVE_LABELS: Record<SaveStatus, string> = {
   saved: "保存済み",
@@ -283,6 +284,43 @@ export function App() {
 
   // ---- 保存（自動では保存しない） ----
 
+  /** 空のテーブル・行・列を消して保存してよいか聞く */
+  const askRemoveBlanks = useCallback(
+    () =>
+      new Promise<boolean>((resolve) =>
+        setConfirm({
+          title: "保存",
+          message: <p>空のテーブル・行・列は自動で削除されます。「元に戻す」で取り消せます。</p>,
+          confirmLabel: "削除して保存",
+          onConfirm: () => resolve(true),
+          onCancel: () => resolve(false),
+        }),
+      ),
+    [],
+  );
+
+  /**
+   * 保存を頼む。空のテーブル・行・列があれば、消してよいか聞いてから、消して頼み直す。
+   * 聞いてやめたら null。空のものを消したら、消したあとのブックを画面に出す
+   */
+  const requestSave = useCallback(
+    async (params: { name?: string; asNew?: boolean }) => {
+      if (!engine) return null;
+      let r = await engine.request({ type: "save", ...params });
+      if (!r.ok && r.needRemoveBlanks) {
+        if (!(await askRemoveBlanks())) return null;
+        r = await engine.request({ type: "save", ...params, removeBlanks: true });
+      }
+      if (r.workbook) apply(r.workbook);
+      return r;
+    },
+    [engine, askRemoveBlanks, apply],
+  );
+
+  /** ブックのすべてが空なら保存しない（保存のボタンも使えなくしてある。⌘S のときに理由を出す） */
+  const blankRef = useRef(workbook.blank);
+  blankRef.current = workbook.blank;
+
   /** 保存する。新しいブックなら名前を聞く。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
@@ -291,8 +329,13 @@ export function App() {
       setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
       return false;
     }
+    if (blankRef.current) {
+      setNotice(`保存：${NOTHING_TO_SAVE}`);
+      return false;
+    }
     try {
-      const r = await engine.request({ type: "save" });
+      const r = await requestSave({});
+      if (!r) return false;
       if (r.ok) {
         setBook(r.book);
         return true;
@@ -307,16 +350,20 @@ export function App() {
       fail(e);
       return false;
     }
-  }, [engine, fail]);
+  }, [engine, fail, requestSave]);
 
   /** 名前を付けて保存する。使えない名前なら理由を返し、入力を続けてもらう */
   const saveWithName = useCallback(
     async (name: string): Promise<string | null> => {
       if (!engine || !saveAs) return null;
       try {
-        const r = await engine.request({ type: "save", name, asNew: saveAs.asNew });
-        if (!r.ok && r.needName) return r.message;
+        const r = await requestSave({ name, asNew: saveAs.asNew });
+        if (r && !r.ok && r.needName) return r.message;
         setSaveAs(null);
+        if (!r) {
+          saveAs.resolve(false);
+          return null;
+        }
         if (r.ok) setBook(r.book);
         else setError(r.message);
         saveAs.resolve(r.ok);
@@ -327,7 +374,7 @@ export function App() {
       }
       return null;
     },
-    [engine, saveAs, fail],
+    [engine, saveAs, fail, requestSave],
   );
 
   /** 「名前を付けて保存」。名前を聞いて、新しいブックとして保存する（以後はそちらを開いている）。保存できたら true */
@@ -337,8 +384,24 @@ export function App() {
       setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
       return false;
     }
+    if (blankRef.current) {
+      setNotice(`名前を付けて保存：${NOTHING_TO_SAVE}`);
+      return false;
+    }
+    // 名前を聞く前に、空のテーブル・行・列を消してよいか聞く（名前がないので、消したあと名前を求められる）
+    try {
+      const r = await requestSave({ asNew: true });
+      if (!r) return false;
+      if (!r.ok && !r.needName) {
+        setError(r.message);
+        return false;
+      }
+    } catch (e) {
+      fail(e);
+      return false;
+    }
     return new Promise<boolean>((resolve) => setSaveAs({ resolve, asNew: true }));
-  }, [engine]);
+  }, [engine, fail, requestSave]);
 
   const cancelSaveAs = useCallback(() => {
     saveAs?.resolve(false);
@@ -1320,6 +1383,8 @@ export function App() {
   };
   const noBook = !ready || busy !== null ? "読み込み中は使えません" : null;
   const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
+  /** ブックのすべてが空なら、保存もダウンロードもしない */
+  const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
   const commands: Command[] = [
     { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く 一覧", shortcut: "open", disabledReason: noBook, run: () => void showBookList() },
     { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv ishk inoshika 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
@@ -1331,7 +1396,11 @@ export function App() {
       keywords: "ブラウザに保存",
       shortcut: "save",
       disabledReason:
-        !ready || save.status === "unavailable" ? (save.message ?? "このブラウザでは保存できません") : save.status === "saving" ? "保存しています" : null,
+        !ready || save.status === "unavailable"
+          ? (save.message ?? "このブラウザでは保存できません")
+          : save.status === "saving"
+            ? "保存しています"
+            : nothingToSave,
       run: () => void saveNow(),
     },
     {
@@ -1345,7 +1414,7 @@ export function App() {
           ? (save.message ?? "このブラウザでは保存できません")
           : save.status === "saving"
             ? "保存しています"
-            : noBook,
+            : (noBook ?? nothingToSave),
       run: () => void saveAsNew(),
     },
     { id: "renameBook", group: "ブック", label: "ブックの名前を変更", keywords: "名前を変更", disabledReason: noBook, run: () => setRenamingBook(true) },
@@ -1355,16 +1424,16 @@ export function App() {
       label: "ダウンロード（形式を選ぶ）",
       keywords: "ファイルに保存 書き出し エクスポート",
       shortcut: "download",
-      disabledReason: noBook,
+      disabledReason: noBook ?? nothingToSave,
       run: () => {
         setRibbonTab("file");
         setDownloadOpen(true);
       },
     },
-    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook, run: () => void saveToFile("ishk") },
-    { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook, run: () => void saveToFile("xlsx") },
-    { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable, run: () => void saveToFile("csv") },
-    { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable, run: () => void saveToFile("tsv") },
+    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("ishk") },
+    { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
+    { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
+    { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
     {
       id: "undo",
       group: "編集",
