@@ -6,3 +6,6 @@ playwright-report/
 *.local
 samples/large/
 *.tsbuildinfo
+
+# 利用者が Claude Code への次の指示などを書いておくメモ（git には入れない。実装したら Claude Code が消す）
+memo/
