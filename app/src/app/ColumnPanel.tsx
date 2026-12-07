@@ -469,7 +469,7 @@ function ColorPicker({
               aria-label={colors.label}
               tabIndex={i === focused ? 0 : -1}
               className="color-swatch"
-              style={{ background: colors.background, borderColor: colors.text, color: colors.text }}
+              style={{ background: `var(--choice-${c}-bg)`, borderColor: `var(--choice-${c}-text)`, color: `var(--choice-${c}-text)` }}
               onClick={() => onChoose(c)}
             >
               {selected && (
@@ -512,7 +512,7 @@ function ChoiceRow({
         aria-label={`「${option.label}」の色：${colors.label}`}
         aria-haspopup="dialog"
         aria-expanded={pickerAt !== null}
-        style={{ background: colors.background, borderColor: colors.text }}
+        style={{ background: `var(--choice-${option.color}-bg)`, borderColor: `var(--choice-${option.color}-text)` }}
         onClick={() => {
           if (pickerAt) return closePicker();
           const box = button.current!.getBoundingClientRect();

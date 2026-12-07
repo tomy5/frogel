@@ -1,10 +1,10 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
 import {
-  CHOICE_COLORS,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
   DEFAULT_FORMAT,
   isRightAligned,
+  type ChoiceColor,
   type ColumnMeta,
 } from "../shared/schema";
 import { parseTsv } from "../shared/tsv";
@@ -23,7 +23,7 @@ import {
 } from "./geometry";
 import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
-import { FONT_FAMILY, theme } from "./theme";
+import { FONT_FAMILY, choiceColor, theme } from "./theme";
 import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "./typeIcons";
 
 export type FrameInfo = {
@@ -186,7 +186,8 @@ export class GridView {
   private scrollOffsets: Float64Array = new Float64Array(1);
   private frozen = 0;
   private frozenWidth = 0;
-  private chipColors: (Map<string, { background: string; text: string }> | null)[] = [];
+  /** 選択肢の列の、選択肢の名前 → 色の名前（実際の色は描くときに今の画面の色から取る） */
+  private chipColors: (Map<string, ChoiceColor> | null)[] = [];
   /** 「上と同じ値を隠す」列が、その設定の列の中で左から何番目か（設定していない列は -1） */
   private repeatRank: number[] = [];
   private rowNumberWidth = 48;
@@ -564,6 +565,11 @@ export class GridView {
     if (this.editor.isEditing) this.editor.insertText(text);
   }
 
+  /** 画面の色（明るい・暗い）を変えたあとに、新しい色で描き直す */
+  redraw(): void {
+    this.invalidate();
+  }
+
   /** キーボードの入力先にフォーカスを移す */
   focus(): void {
     this.editor.focus();
@@ -584,7 +590,7 @@ export class GridView {
     const columns = this.table?.columns ?? [];
     this.widths = columns.map((c) => c.width);
     this.chipColors = columns.map((c) =>
-      c.type === "choice" ? new Map(c.options.map((o) => [o.label, CHOICE_COLORS[o.color]])) : null,
+      c.type === "choice" ? new Map(c.options.map((o) => [o.label, o.color])) : null,
     );
     let rank = 0;
     this.repeatRank = columns.map((c) => (c.hideRepeats ? rank++ : -1));
@@ -1131,16 +1137,17 @@ export class GridView {
     }
   }
 
-  private drawChip(label: string, x: number, mid: number, maxW: number, color: { background: string; text: string } | undefined): void {
+  private drawChip(label: string, x: number, mid: number, maxW: number, key: ChoiceColor | undefined): void {
     const { ctx } = this;
+    const color = choiceColor(key ?? "gray");
     ctx.font = theme.chipFont;
     const h = theme.chipHeight;
     const w = Math.min(maxW, ctx.measureText(label).width + 16);
-    ctx.fillStyle = color?.background ?? CHOICE_COLORS.gray.background;
+    ctx.fillStyle = color.background;
     ctx.beginPath();
     ctx.roundRect(x, mid - h / 2, w, h, h / 2);
     ctx.fill();
-    ctx.fillStyle = color?.text ?? CHOICE_COLORS.gray.text;
+    ctx.fillStyle = color.text;
     ctx.textAlign = "left";
     ctx.fillText(label, x + 8, mid);
     ctx.font = theme.font;

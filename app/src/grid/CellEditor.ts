@@ -4,7 +4,6 @@
 
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
-import { CHOICE_COLORS } from "../shared/schema";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
@@ -311,8 +310,9 @@ export class CellEditor {
       const chip = document.createElement("span");
       chip.className = "chip";
       chip.textContent = o.label;
-      chip.style.background = CHOICE_COLORS[o.color].background;
-      chip.style.color = CHOICE_COLORS[o.color].text;
+      // 色は app.css の変数（明るい画面と暗い画面で入れ替わる）
+      chip.style.background = `var(--choice-${o.color}-bg)`;
+      chip.style.color = `var(--choice-${o.color}-text)`;
       item.append(chip);
       item.addEventListener("click", () => void this.commit("down", false, o.label));
       if (i === this.highlighted) item.setAttribute("aria-selected", "true");

@@ -61,6 +61,14 @@ test("縞模様", async ({ page }) => {
   await shootGrid(page, `${OUT}/stripes.png`, 48 + 120 * 5 + 2, 48 + 28 * 10);
 });
 
+test("暗い画面", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await open(page, "01_売上_基本.csv");
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset["theme"])).toBe("dark");
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/dark.png` });
+});
+
 test("全文のパネル", async ({ page }) => {
   await open(page, "02_引用符と改行.csv");
   // 2行目の住所（改行を含む）を選んで「全文」を開く
