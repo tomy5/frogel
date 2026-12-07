@@ -113,7 +113,7 @@ function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntr
 }
 
 /** ワークブックを .ishk の中身（ZIP）にする */
-export async function writeIshk(wb: Workbook, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
+export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
   if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルに保存できません（バイトの並びが違います）");
   const data: ZipEntryInput[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({

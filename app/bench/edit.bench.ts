@@ -43,6 +43,32 @@ test.skipIf(!existsSync(FILE))("編集と保存（100万行×20列）", async ({
     wb.undo();
   }).run({ ...once, iterations: 20, warmupIterations: 2 });
 
+  await bench("画面に返すブックの情報（info。空のブックかを調べる分を含む）", () => {
+    wb.info();
+  }).run({ ...once, iterations: 200, warmupIterations: 10 });
+
+  await bench("保存の前に空のテーブル・行・列を探す（空のものがないとき）", () => {
+    wb.findBlanks();
+  }).run({ ...once, iterations: 20, warmupIterations: 2 });
+
+  // 空の行と空の列が1つずつあるとき（空の列は100万行すべてを見て、やっと空と分かる）
+  wb.addRows("t1", 500_000, 1);
+  wb.addColumns("t1", 0, 1);
+  await bench("保存の前に空のテーブル・行・列を探す（空の行と列が1つずつあるとき）", () => {
+    wb.findBlanks();
+  }).run({ ...once, iterations: 20, warmupIterations: 2 });
+
+  await bench("書き出し用に空の行・列を除いたテーブルを作る", () => {
+    wb.tablesWithoutBlanks();
+  }).run({ ...once, iterations: 20, warmupIterations: 2 });
+
+  await bench("空の行と列を消して元に戻す", () => {
+    wb.removeBlanks();
+    wb.undo();
+  }).run({ ...once, iterations: 20, warmupIterations: 2 });
+  wb.undo();
+  wb.undo();
+
   await bench("復元（メモリ上の保存先から）", async () => {
     await restoreInto(new Workbook(defaultContext), store);
   }).run({ ...once, iterations: 5, warmupIterations: 1 });

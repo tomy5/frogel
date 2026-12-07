@@ -5,6 +5,7 @@ import { TYPE_LABELS } from "../shared/schema";
 import {
   ENGINE_PROTOCOL_VERSION,
   MAX_ROWS_PER_REQUEST,
+  NOTHING_TO_SAVE,
   type EditResult,
   type EngineEvent,
   type EngineMessage,
@@ -122,12 +123,15 @@ export function createEngine(options: EngineOptions = {}) {
     wb = next;
     book = { entry, name };
     const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
-    // 開いたときの空の表は、変更に数えない。ここから先の変更で「未保存」にする
+    // 開いたときの状態を「保存したとき」とする。ここから中身が変われば「未保存」にする
+    // （空の行・列・テーブルを足す・消すだけなら変わったことにしない。元に戻して保存したときの状態に戻れば「保存済み」に戻す）
+    wb.markSaved();
     unsaved = false;
     wb.onChange = () => {
-      if (unsaved) return;
-      unsaved = true;
-      if (store) notify({ type: "saveStatus", status: "unsaved" });
+      const now = wb.contentChanged();
+      if (now === unsaved) return;
+      unsaved = now;
+      if (store) notify({ type: "saveStatus", status: now ? "unsaved" : "saved" });
     };
     if (store) notify({ type: "saveStatus", status: "saved" });
     return activeTableId;
@@ -187,8 +191,16 @@ export function createEngine(options: EngineOptions = {}) {
    * 「保存」。保存してあるブックなら上書きし、新しいブックなら name の名前で一覧に足す。asNew（名前を付けて保存）なら、保存してあるブックでも name の名前で新しいブックとして足し、以後はそちらを開いている（元のブックは前の保存のまま）。
    * 前の保存から変わったところと、ブックの一覧を1つのトランザクションで書く
    */
-  async function save(name?: string, asNew = false): Promise<EngineResult> {
+  async function save(name?: string, asNew = false, removeBlanks = false): Promise<EngineResult> {
     if (!store || !index) return { ok: false, message: unavailableReason };
+    if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+    // 空のテーブル・行・列は、利用者が確かめてから消して保存する（開いたときに空のものが出てこないように）
+    let removed = false;
+    if (wb.hasBlanks()) {
+      if (!removeBlanks) return { ok: false, message: "空のテーブル・行・列があります", needRemoveBlanks: true };
+      removed = wb.removeBlanks();
+    }
+    const withWorkbook = <T extends object>(result: T) => (removed ? { ...result, workbook: wb.info() } : result);
     const now = Date.now();
     let entry: BookEntry;
     let nextIndex: BookIndex;
@@ -197,9 +209,9 @@ export function createEngine(options: EngineOptions = {}) {
       entry = { ...book.entry, savedAt: now };
       nextIndex = { ...index, books: index.books.map((b) => (b.id === entry.id ? entry : b)) };
     } else {
-      if (name === undefined) return { ok: false, message: "ブックの名前を入力してください", needName: true };
+      if (name === undefined) return withWorkbook({ ok: false, message: "ブックの名前を入力してください", needName: true });
       const problem = checkBookName(index, name, null);
-      if (problem) return { ok: false, message: problem, needName: true };
+      if (problem) return withWorkbook({ ok: false, message: problem, needName: true });
       ({ entry, index: nextIndex } = newBookEntry(index, name, now));
       // 保存してあるブックを別の名前で保存する：新しい場所には何もないので、全部を書く
       if (book.entry) restoreDeletes = markAllUnsaved(wb);
@@ -209,13 +221,14 @@ export function createEngine(options: EngineOptions = {}) {
     if (!result.ok) {
       restoreDeletes?.();
       notify({ type: "saveStatus", status: "error", message: result.message });
-      return result;
+      return withWorkbook(result);
     }
     index = nextIndex;
     book = { entry, name: entry.name };
+    wb.markSaved();
     unsaved = false;
     notify({ type: "saveStatus", status: "saved" });
-    return { ok: true, book: bookInfo() };
+    return withWorkbook({ ok: true, book: bookInfo() });
   }
 
   /** 保存してあるブックの名前を変える（開いているブックでもよい）。bookId が null なら、開いている保存前のブックの名前を変える */
@@ -298,7 +311,9 @@ export function createEngine(options: EngineOptions = {}) {
   /** 今のブックを専用ファイルの中身にする。ファイル名はブックの名前から作る */
   async function saveFile(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
-      const file = await writeIshk(wb, { onProgress });
+      if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+      // 空のテーブル・行・列は、ファイルにだけ入れない（ブックの中身は変えない）
+      const file = await writeIshk({ tables: wb.tablesWithoutBlanks() }, { onProgress });
       return { ok: true, file, fileName: `${safeFileName(book.name)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
@@ -311,13 +326,16 @@ export function createEngine(options: EngineOptions = {}) {
     const table = wb.tables.find((t) => t.id === tableId);
     if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
     const extension = delimiter === "\t" ? "tsv" : "csv";
-    return { ok: true, file: await writeCsv(table, onProgress, delimiter), fileName: `${safeFileName(table.name)}.${extension}` };
+    const kept = wb.isBlankTable(table) ? undefined : wb.tablesWithoutBlanks().find((t) => t.id === tableId);
+    if (!kept) return { ok: false, message: "このテーブルは空なので、書き出すものがありません" };
+    return { ok: true, file: await writeCsv(kept, onProgress, delimiter), fileName: `${safeFileName(table.name)}.${extension}` };
   }
 
   /** ブック全体を Excel 形式にする。ファイル名はブックの名前から作る */
   async function exportXlsx(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
-      const { file, renamed } = await writeXlsx(wb.tables, { onProgress });
+      if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+      const { file, renamed } = await writeXlsx(wb.tablesWithoutBlanks(), { onProgress });
       return { ok: true, file, fileName: `${safeFileName(book.name)}.xlsx`, renamed };
     } catch (e) {
       if (!(e instanceof XlsxError || e instanceof ZipError)) throw e;
@@ -553,7 +571,7 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
       case "save":
-        return save(request.name, request.asNew);
+        return save(request.name, request.asNew, request.removeBlanks);
       case "find":
         return find(request.tableId, request.query, onProgress);
       case "cancelFind":

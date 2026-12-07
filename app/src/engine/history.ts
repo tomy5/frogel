@@ -5,6 +5,11 @@ export type Command = {
   label: string;
   undo(): void;
   redo(): void;
+  /**
+   * 中身を変えない操作（空の行・列・テーブルを足す・消すだけ）。保存するときに空のものは消すので、
+   * こういう操作だけなら「保存していない変更」に数えない
+   */
+  neutral?: boolean;
 };
 
 export const HISTORY_LIMIT = 100;
@@ -12,9 +17,13 @@ export const HISTORY_LIMIT = 100;
 export class History {
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
+  /** 操作ごとに付ける番号（中身を変えた操作を見分けるため） */
+  private ids = new WeakMap<Command, number>();
+  private nextId = 1;
 
   /** 操作をしたあとに呼ぶ。やり直しの記録は消える */
   push(command: Command): void {
+    this.ids.set(command, this.nextId++);
     this.undoStack.push(command);
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
     this.redoStack = [];
@@ -42,6 +51,18 @@ export class History {
 
   get redoLabel(): string | null {
     return this.redoStack.at(-1)?.label ?? null;
+  }
+
+  /**
+   * 今の状態までにした、中身を変えた操作のうち、いちばん新しいものの番号（なければ 0）。
+   * 記録は上から積む・取り出すだけなので、この番号が同じなら、中身を変えた操作の並びも同じ（中身が同じ）と言える
+   */
+  contentMark(): number {
+    for (let i = this.undoStack.length - 1; i >= 0; i--) {
+      const command = this.undoStack[i]!;
+      if (!command.neutral) return this.ids.get(command)!;
+    }
+    return 0;
   }
 
   clear(): void {

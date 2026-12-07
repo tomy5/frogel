@@ -51,16 +51,22 @@ export type ConfirmRequest = {
   confirmLabel: string;
   danger?: boolean;
   onConfirm: () => void;
+  /** 「やめる」・Esc で閉じたとき */
+  onCancel?: () => void;
 };
 
 export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
+  const cancel = () => {
+    onClose();
+    request.onCancel?.();
+  };
   return (
     <Modal
       title={request.title}
-      onClose={onClose}
+      onClose={cancel}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={cancel}>
             やめる
           </button>
           <button

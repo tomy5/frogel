@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 18;
+export const ENGINE_PROTOCOL_VERSION = 19;
 
 // ---- 絞り込み ----
 
@@ -73,7 +73,12 @@ export type WorkbookInfo = {
   tables: TableInfo[];
   undoLabel: string | null;
   redoLabel: string | null;
+  /** ブックのすべてが空（値がなく、テーブル名・列名・型も作ったときのまま）。保存するものがない */
+  blank: boolean;
 };
+
+/** ブックのすべてが空のとき、保存・ダウンロードしない理由 */
+export const NOTHING_TO_SAVE = "値が何もないので、保存するものがありません";
 
 /** 一度に取得できる行数の上限 */
 export const MAX_ROWS_PER_REQUEST = 10_000;
@@ -213,7 +218,8 @@ export type EngineRequestBody =
   | { type: "duplicateTable"; tableId: string }
   /** name は新しいブックを初めて保存するときの名前 */
   /** asNew：名前を付けて保存（保存してあるブックでも、name の名前で新しいブックとして保存し、以後はそちらを開いている） */
-  | { type: "save"; name?: string; asNew?: boolean }
+  /** removeBlanks：空のテーブル・行・列を消してから保存する（利用者が確かめたあと） */
+  | { type: "save"; name?: string; asNew?: boolean; removeBlanks?: boolean }
   | { type: "newBook" }
   | { type: "listBooks" }
   | { type: "openBook"; bookId: string }
@@ -292,8 +298,14 @@ export type EngineResultMap = {
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
-  /** needName：新しいブックなので名前が要る（名前が使えないときも） */
-  save: { ok: true; book: BookInfo } | { ok: false; message: string; needName?: boolean };
+  /**
+   * needName：新しいブックなので名前が要る（名前が使えないときも）。
+   * needRemoveBlanks：空のテーブル・行・列があるので、消してよいか利用者に確かめてから removeBlanks で頼み直す。
+   * workbook：空のものを消したときの、消したあとのブック
+   */
+  save:
+    | { ok: true; book: BookInfo; workbook?: WorkbookInfo }
+    | { ok: false; message: string; needName?: boolean; needRemoveBlanks?: boolean; workbook?: WorkbookInfo };
   newBook: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
   listBooks: { books: SavedBook[] };
   openBook:
