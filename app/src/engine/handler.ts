@@ -642,6 +642,9 @@ export function createEngine(options: EngineOptions = {}) {
         return copyTable(request.tableId);
       case "pasteTable":
         return pasteTable(request.afterTableId, request.html, request.text, request.truncateLongText);
+      case "moveTable":
+        wb.moveTable(request.tableId, request.to);
+        return { workbook: wb.info() };
       case "duplicateTable": {
         const tableId = wb.duplicateTable(request.tableId);
         return { tableId, workbook: wb.info() };

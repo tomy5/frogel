@@ -155,6 +155,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["addColumns", "右に列を追加"],
   ["deleteColumns", "列を削除"],
   ["columnSettings", "列の設定"],
+  ["textPanel", "全文のパネル"],
   ["moveColumnsLeft", "列を左へ移動"],
   ["moveColumnsRight", "列を右へ移動"],
   ["sortAscending", "昇順で並べ替え"],
@@ -165,6 +166,8 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["newTable", "新しいテーブル"],
   ["previousTable", "前のテーブルへ"],
   ["nextTable", "次のテーブルへ"],
+  ["moveTableUp", "テーブルを上へ移動"],
+  ["moveTableDown", "テーブルを下へ移動"],
   ["zoomIn", "拡大"],
   ["zoomOut", "縮小"],
   ["zoomReset", "100%に戻す"],
@@ -174,6 +177,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
 const LIST_KEYS: [string, string][] = [
   [IS_MAC ? "⌘C" : "Ctrl+C", "テーブルをまるごとコピー（Excel などにはタブ区切りの文字で貼れる）"],
   [IS_MAC ? "⌘V" : "Ctrl+V", "コピーしたテーブル・表をテーブルとして貼り付け（別のブックにも）"],
+  ["ドラッグ", "テーブルの並びを変える"],
 ];
 
 /** 表の上でのキー操作（ショートカットキーの定義とは別に、表が受け持つもの） */
