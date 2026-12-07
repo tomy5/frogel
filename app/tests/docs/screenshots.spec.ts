@@ -45,7 +45,7 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   await clickCell(0, 1);
   await page.keyboard.up("Shift");
   await (await ribbonButton(page, "同じ値を隠す")).click();
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.table?.columns.slice(0, 2).map((c) => !!c.hideRepeats))).toEqual([true, true]);
+  await expect(await ribbonButton(page, "同じ値を隠す")).toHaveAttribute("aria-pressed", "true");
   await clickCell(0, 5);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection.anchor)).toEqual({ row: 0, col: 5 });
   await expect.poll(() => page.evaluate(() => [window.__inoshika!.grid!.isRepeatHidden(1, 0), window.__inoshika!.grid!.isRepeatHidden(1, 1)])).toEqual([true, true]);

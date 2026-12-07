@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { ColumnChanges, TableInfo, TypeChangePreview } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -373,6 +373,118 @@ function ChoiceEditor({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   );
 }
 
+/** 色の見本の並び（4列×2段）。矢印キーで動く */
+const PICKER_COLUMNS = 4;
+
+/**
+ * 選択肢の色を、色の見本だけで選ぶ小さな窓。色の名前は画面に出さず、読み上げの名前にだけ持つ。
+ * 押すか Enter・スペースで選び、Esc か外を押すと何も変えずに閉じる
+ */
+function ColorPicker({
+  label,
+  value,
+  anchor,
+  opener,
+  onChoose,
+  onClose,
+}: {
+  label: string;
+  value: ChoiceColor;
+  anchor: { left: number; top: number };
+  opener: RefObject<HTMLButtonElement | null>;
+  onChoose: (color: ChoiceColor) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const swatches = useRef<(HTMLButtonElement | null)[]>([]);
+  const [position, setPosition] = useState(anchor);
+  const [focused, setFocused] = useState(Math.max(0, CHOICE_COLOR_ORDER.indexOf(value)));
+
+  // 画面からはみ出さない位置に置き、今の色にフォーカスを置く
+  useLayoutEffect(() => {
+    const box = ref.current?.getBoundingClientRect();
+    if (box) {
+      setPosition({
+        left: Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8)),
+        top: box.height + anchor.top + 8 > window.innerHeight ? Math.max(8, anchor.top - box.height - 40) : anchor.top,
+      });
+    }
+  }, [anchor]);
+  useEffect(() => swatches.current[focused]?.focus(), [focused]);
+
+  // 外を押したら閉じる（色のボタンを押したときは、ボタンの側で閉じる）
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || opener.current?.contains(target)) return;
+      onClose();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [onClose, opener]);
+
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const last = CHOICE_COLOR_ORDER.length - 1;
+    const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -PICKER_COLUMNS, ArrowDown: PICKER_COLUMNS };
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    } else if (e.key in step) {
+      e.preventDefault();
+      setFocused((i) => Math.max(0, Math.min(last, i + step[e.key]!)));
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      setFocused(e.key === "Home" ? 0 : last);
+    } else if (e.key === "Tab") {
+      // 窓の中は矢印で動くので、Tab では窓を閉じて色のボタンに戻る
+      e.preventDefault();
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      ref={ref}
+      className="color-picker"
+      role="dialog"
+      aria-label={`「${label}」の色`}
+      data-testid="color-picker"
+      style={{ left: position.left, top: position.top }}
+      onKeyDown={move}
+    >
+      <div role="radiogroup" aria-label={`「${label}」の色`} className="color-picker-grid">
+        {CHOICE_COLOR_ORDER.map((c, i) => {
+          const colors = CHOICE_COLORS[c];
+          const selected = c === value;
+          return (
+            <button
+              key={c}
+              ref={(el) => {
+                swatches.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={colors.label}
+              tabIndex={i === focused ? 0 : -1}
+              className="color-swatch"
+              style={{ background: colors.background, borderColor: colors.text, color: colors.text }}
+              onClick={() => onChoose(c)}
+            >
+              {selected && (
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ChoiceRow({
   option,
   onChange,
@@ -385,21 +497,41 @@ function ChoiceRow({
   const [label, setLabel] = useState(option.label);
   useEffect(() => setLabel(option.label), [option.label]);
   const colors = CHOICE_COLORS[option.color];
+  const button = useRef<HTMLButtonElement>(null);
+  const [pickerAt, setPickerAt] = useState<{ left: number; top: number } | null>(null);
+  const closePicker = () => {
+    setPickerAt(null);
+    button.current?.focus();
+  };
   return (
     <li className="choice-row">
-      <select
-        aria-label={`「${option.label}」の色`}
-        className="color-select"
-        value={option.color}
-        style={{ background: colors.background, color: colors.text }}
-        onChange={(e) => onChange({ ...option, color: e.target.value as ChoiceColor })}
-      >
-        {CHOICE_COLOR_ORDER.map((c) => (
-          <option key={c} value={c}>
-            {CHOICE_COLORS[c].label}
-          </option>
-        ))}
-      </select>
+      <button
+        ref={button}
+        type="button"
+        className="color-swatch-button"
+        aria-label={`「${option.label}」の色：${colors.label}`}
+        aria-haspopup="dialog"
+        aria-expanded={pickerAt !== null}
+        style={{ background: colors.background, borderColor: colors.text }}
+        onClick={() => {
+          if (pickerAt) return closePicker();
+          const box = button.current!.getBoundingClientRect();
+          setPickerAt({ left: box.left, top: box.bottom + 4 });
+        }}
+      />
+      {pickerAt && (
+        <ColorPicker
+          label={option.label}
+          value={option.color}
+          anchor={pickerAt}
+          opener={button}
+          onChoose={(color) => {
+            closePicker();
+            if (color !== option.color) onChange({ ...option, color });
+          }}
+          onClose={closePicker}
+        />
+      )}
       <input
         aria-label="選択肢の名前"
         value={label}

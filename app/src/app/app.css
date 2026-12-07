@@ -717,12 +717,51 @@ input:focus-visible {
   min-width: 0;
 }
 
-.color-select {
-  width: 64px;
+/* 選択肢の色のボタン：その色で塗った四角だけ（色の名前は出さない） */
+.color-swatch-button {
+  flex: none;
+  /* 名前の入力欄と同じ高さ */
+  width: 32px;
   height: 32px;
-  border: 1px solid #d0d7de;
+  padding: 0;
+  border: 1px solid;
   border-radius: 6px;
-  font: inherit;
+  cursor: pointer;
+}
+
+.color-swatch-button:focus-visible,
+.color-swatch:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* 押すと開く色の見本の窓（4列×2段） */
+.color-picker {
+  position: fixed;
+  z-index: 30;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+}
+
+.color-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 8px;
+}
+
+.color-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 /* ---- 確認の枠 ---- */

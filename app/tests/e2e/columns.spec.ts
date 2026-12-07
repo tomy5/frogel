@@ -157,6 +157,56 @@ test("選択肢を足し、使われている選択肢は確かめてから消�
   await expect.poll(() => cellText(page, 1, 1)).toBe("大阪");
 });
 
+test("選択肢の色は、色の見本を押して選ぶ。キーボードでも選べ、Esc や外を押すと何も変えずに閉じる", async ({ page }) => {
+  await clickHeader(page, 1);
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("radio", { name: "選択肢" }).click();
+  // 色のボタンには文字を出さず、読み上げの名前だけに色の名前を持つ
+  const tokyo = panel.getByRole("button", { name: /^「東京」の色：/ });
+  await expect(tokyo).toHaveAccessibleName("「東京」の色：青");
+  await expect(tokyo).toHaveText("");
+  await expect(tokyo).not.toHaveAttribute("title");
+
+  // マウス：押すと8色の見本が出て、今の色に印が付く。見本を押すとその色になり、窓を閉じる
+  await tokyo.click();
+  const picker = page.getByRole("dialog", { name: "「東京」の色" });
+  await expect(picker.getByRole("radio")).toHaveCount(8);
+  await expect(picker.getByRole("radio", { name: "青", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(picker.getByRole("radio", { name: "青", exact: true })).toBeFocused();
+  await picker.getByRole("radio", { name: "紫", exact: true }).click();
+  await expect(picker).toBeHidden();
+  await expect(tokyo).toHaveAccessibleName("「東京」の色：紫");
+  await expect(tokyo).toBeFocused();
+
+  // キーボード：Enter で開き、矢印で動いて Enter で選ぶ（紫の右は青緑）
+  await page.keyboard.press("Enter");
+  await expect(picker.getByRole("radio", { name: "紫", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  await expect(tokyo).toHaveAccessibleName("「東京」の色：青緑");
+
+  // Esc と外を押したときは変えない
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(tokyo).toBeFocused();
+  await expect(panel).toBeVisible();
+  await tokyo.click();
+  await panel.getByRole("heading").first().click();
+  await expect(picker).toBeHidden();
+  await expect(tokyo).toHaveAccessibleName("「東京」の色：青緑");
+
+  // 保存して開き直しても残る
+  await saveBook(page, "色");
+  await (await ribbonButton(page, "新規")).click();
+  await openBook(page, "色");
+  await waitForGridDrawn(page);
+  await clickHeader(page, 1);
+  await expect(panel.getByRole("button", { name: /^「東京」の色：/ })).toHaveAccessibleName("「東京」の色：青緑");
+});
+
 test("列の追加・固定・削除", async ({ page }) => {
   await clickCell(page, 0, 0, W);
   await (await ribbonButton(page, "右に列を追加")).click();
