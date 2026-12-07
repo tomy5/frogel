@@ -369,3 +369,10 @@ export const TextPanelIcon = (p: Props) => (
     <path d="M14.5 8h4M14.5 11h4M14.5 14h2.5" />
   </Icon>
 );
+
+/** ソースコード：山かっこと斜線（</>） */
+export const CodeIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />
+  </Icon>
+);

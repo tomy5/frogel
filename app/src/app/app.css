@@ -162,6 +162,9 @@ body,
 }
 
 .app-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   font-size: 16px;
   font-weight: 700;
@@ -650,6 +653,7 @@ input:focus-visible {
 /* ---- 全文のパネル ---- */
 
 .text-panel {
+  position: relative;
   flex: 0 0 360px;
   display: flex;
   flex-direction: column;
@@ -658,18 +662,35 @@ input:focus-visible {
   background: #ffffff;
 }
 
-.text-panel-place {
-  margin: 0;
-  padding: 0 16px 8px;
-  color: #57606a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.text-panel-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px 6px 16px;
 }
 
-.text-panel-dirty {
-  margin-left: 4px;
-  color: #9a3412;
+/* 左の境界線。引っ張るとパネルの幅が変わる */
+.panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 5;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel-resizer:hover,
+.panel-resizer:focus-visible,
+body.resizing-panel .panel-resizer {
+  outline: none;
+  background: linear-gradient(to right, transparent 3px, #0969da 3px, #0969da 5px, transparent 5px);
+}
+
+/* 引っ張っているあいだは、表の上でも同じカーソルにし、文字を選ばない */
+body.resizing-panel {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .text-panel-input {

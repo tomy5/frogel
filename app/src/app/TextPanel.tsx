@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { TableInfo } from "../shared/protocol";
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { CommitResult } from "../grid/CellEditor";
@@ -17,8 +17,6 @@ type Props = {
   /** 選んでいるセル（右端の空の列は columns.length、一番下の空の行は rowCount） */
   row: number;
   col: number;
-  /** 表の行番号（絞り込み中は絞り込む前の番号） */
-  rowLabel: (row: number) => string;
   loadText: (tableId: string, row: number, columnId: string) => Promise<string>;
   save: (target: Target, text: string) => Promise<CommitResult>;
   /** 入力中の Alt+Enter などで、パネルで書き続ける文字。n が変わるたびに、選んでいるセルの編集として始める */
@@ -28,7 +26,18 @@ type Props = {
   /** 確定・取り消しのあと、表にフォーカスを戻す */
   onDone: () => void;
   onClose: () => void;
+  /** パネルの幅（px）。左の境界線を引っ張ると変わる */
+  width: number;
+  onResize: (width: number) => void;
 };
+
+/** パネルの幅の範囲。表は少なくとも TABLE_MIN_WIDTH は残す */
+export const TEXT_PANEL_MIN_WIDTH = 240;
+const TABLE_MIN_WIDTH = 320;
+export const TEXT_PANEL_DEFAULT_WIDTH = 360;
+export function clampPanelWidth(width: number): number {
+  return Math.round(Math.max(TEXT_PANEL_MIN_WIDTH, Math.min(width, window.innerWidth - TABLE_MIN_WIDTH)));
+}
 
 /** 長い値は、打つのが止まってから数える（セルの入力欄と同じ） */
 const COUNT_LATER_FROM = 20_000;
@@ -36,7 +45,7 @@ const COUNT_DELAY_MS = 150;
 
 /** 右のパネル：選んでいるセルの全文を出し、テキストの列なら改行を含めて読み書きする */
 export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
-  { table, row, col, rowLabel, loadText, save, draft, focusRequest, onDone, onClose },
+  { table, row, col, loadText, save, draft, focusRequest, onDone, onClose, width, onResize },
   ref,
 ) {
   const column = table.columns[col];
@@ -54,17 +63,13 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
   const [error, setError] = useState<string | null>(null);
   const [count, setCount] = useState(0);
   /** 今出している値のセル（書きかけのあいだは、ほかのセルを選んでもこのセルのまま） */
-  const [target, setTargetState] = useState<Target | null>(null);
   const targetRef = useRef<Target | null>(null);
   const setTarget = (next: Target) => {
     targetRef.current = next;
-    setTargetState(next);
   };
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const saving = useRef<Promise<boolean> | null>(null);
   const loadSeq = useRef(0);
-
-  const current: Target = { tableId: table.id, row, columnId: ghost ? null : (column?.id ?? null) };
 
   // 選んでいるセルが変わったら（書きかけでなければ）、そのセルの値を読む。表が変わったとき（入力・元に戻すなど）も読み直す
   useEffect(() => {
@@ -153,6 +158,27 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
 
   useImperativeHandle(ref, () => ({ commit }), [commit]);
 
+  /** 左の境界線を引っ張って幅を変える（右端は動かないので、左へ引くほど広がる） */
+  const startResize = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startWidth = width;
+    const move = (ev: globalThis.PointerEvent) => onResize(clampPanelWidth(startWidth + startX - ev.clientX));
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.classList.remove("resizing-panel");
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+    document.body.classList.add("resizing-panel");
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && (IS_MAC ? e.metaKey : e.ctrlKey)) {
@@ -167,24 +193,32 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
     }
   };
 
-  const shown = target ?? current;
-  const shownColumn = shown.columnId === null ? null : table.columns.find((c) => c.id === shown.columnId);
-  const label = shown.row >= table.rowCount ? "新しい行" : rowLabel(shown.row);
-  const place = `${label === "" ? "" : `${label === "新しい行" ? label : `${label}行目`}・`}${shownColumn ? shownColumn.name : "新しい列"}`;
   const over = count > MAX_TEXT_LENGTH;
 
   return (
-    <aside className="side-panel text-panel" aria-label="全文">
-      <div className="panel-header">
-        <h2>全文</h2>
+    <aside className="side-panel text-panel" aria-label="全文" style={{ flexBasis: width }} data-dirty={dirty || undefined}>
+      <div
+        className="panel-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="パネルの幅"
+        aria-valuenow={width}
+        aria-valuemin={TEXT_PANEL_MIN_WIDTH}
+        tabIndex={0}
+        data-testid="text-panel-resizer"
+        onPointerDown={startResize}
+        onKeyDown={(e) => {
+          // ← → でも幅を変えられる（境界線は左にあるので、← で広がる）
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          onResize(clampPanelWidth(width + (e.key === "ArrowLeft" ? 16 : -16)));
+        }}
+      />
+      <div className="text-panel-header">
         <button type="button" className="btn icon" aria-label="全文のパネルを閉じる" onClick={onClose}>
           ×
         </button>
       </div>
-      <p className="text-panel-place" data-testid="text-panel-place">
-        {place}
-        {dirty && <span className="text-panel-dirty">（書きかけ）</span>}
-      </p>
       <textarea
         ref={textareaRef}
         className="text-panel-input"
