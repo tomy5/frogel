@@ -165,6 +165,7 @@
           <li class="toc-sub"><a href="#about-alternatives">できないようにしていることと、代わりの方法</a></li>
           <li class="toc-sub"><a href="#about-non-goals">作らないもの</a></li>
           <li class="toc-sub"><a href="#about-data">データの置き場所</a></li>
+          <li class="toc-sub"><a href="#about-position">ほかの道具との違い</a></li>
           <li class="toc-top"><a href="#features">機能と進み具合</a></li>
           <li class="toc-sub"><a href="#features-phases">段階ごとの進み具合</a></li>
           <li class="toc-sub"><a href="#features-list">機能の一覧</a></li>
@@ -246,6 +247,26 @@
         <p>「保存」を押すと、データはこのパソコンのブラウザの中に保存されます。サーバーには送りません。一度開けば、ネットにつながっていなくても使えます。</p>
         <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
 
+        <h3 id="about-position">ほかの道具との違い</h3>
+        <p>INOSHIKA がいちばん役に立つのは、「行数が多くて、ほかのツールでは重いか入らない。でも Excel に入れると壊れやすい」データを、1人で正しく扱う作業です（2026-12-07 に調べました。上限や価格は変わりやすいので、各社の公式ページで確かめてください）。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>道具</th><th>1つの表に入る量</th><th>型の付いた列</th><th>データの置き場所</th></tr></thead>
+          <tbody>
+            <tr><td><strong>INOSHIKA</strong></td><td>100万行を1.7秒で表示（自分の計測）</td><td>ある</td><td>自分のパソコンのブラウザの中</td></tr>
+            <tr><td>Excel</td><td>1シート 約105万行</td><td>ない</td><td>パソコン、または OneDrive</td></tr>
+            <tr><td>Google スプレッドシート</td><td>1ファイル 2,000万セル（20列なら100万行）</td><td>ない</td><td>Google のクラウド</td></tr>
+            <tr><td>Airtable・Notion・Smartsheet・Grist</td><td>数千〜50万件ほどで上限</td><td>ある</td><td>各社のクラウド（Grist は自分のサーバーにも）</td></tr>
+            <tr><td>Row Zero</td><td>10億行以上</td><td>ない</td><td>Row Zero のクラウド</td></tr>
+            <tr><td>kintone</td><td>上限なし（多いと遅くなることがある）</td><td>ある</td><td>サイボウズのクラウド</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><strong>大きさ</strong>：Airtable・Notion などは、1つの表に入る行数が数千〜数十万行で止まります。INOSHIKA は100万行を軽く扱えます。</li>
+          <li><strong>正しさ</strong>：Excel・Google スプレッドシートは行数は入りますが、型がなく、セルの結合や隠れた行への貼り付けでデータが壊れやすい道具です。</li>
+          <li><strong>手元から出ない</strong>：データをサーバーに送らないので、会社のデータをクラウドに上げにくい職場でも使えます。</li>
+          <li><strong>競わないところ</strong>：大人数での共同編集と、業務アプリ作り（kintone・Airtable の得意分野）。Excel とは対立せず、.xlsx の書き出しで行き来できる関係にします。</li>
+        </ul>
+
         <hr>
 
         <h2 id="features">機能と進み具合</h2>
@@ -274,6 +295,7 @@
             <tr><td>上と同じ値を隠す</td><td>上の行と同じ値を見えなくして、まとめたように見せる（値は残る）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>表示倍率</td><td>50%〜200%で表を拡大・縮小する</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>行の固定</td><td>上から何行かを固定する</td><td><span class="badge todo">あとで</span></td></tr>
+            <tr><td>行・列の縞模様</td><td>「行の縞」「列の縞」のボタンで、1行おき・1列おきに薄い色を付ける。絞り込んでもきれいに交互になる</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>ダークモード</td><td>画面全体を暗い色にする。OS の設定に合わせるか、自分で切り替えるか</td><td><span class="badge todo">未定</span></td></tr>
           </tbody>
         </table></div>
@@ -288,6 +310,8 @@
             <tr><td>コピー・切り取り・貼り付け</td><td>Excel と同じ形（タブ区切り）でやり取りできる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>元に戻す・やり直す</td><td>100回分まで</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>名前の変更</td><td>列名・テーブル名・ブック名を、その場の入力欄で変える</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>長い文章の読み書き</td><td>テキストのセルを選ぶと、右のパネルに全文が出て、改行を含めて読み書きできる。表の中では1行で見せ、改行は「↵」の印にする</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>テーブルのコピー・貼り付け</td><td>左の一覧でテーブルを選んで <kbd>⌘C</kbd>・<kbd>⌘V</kbd>。別のブックにも貼れ、Excel などにはタブ区切りの文字で貼り付く</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>同時に何人かで編集</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
@@ -300,6 +324,7 @@
             <tr><td>型の自動判定</td><td>CSV を開いたとき、新しい列に最初に入力したときに、値から型を決める</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>型の変更</td><td>変換できない値が何件あるかを先に見せてから変える</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>表示の形</td><td>小数の桁・桁区切り・通貨記号・日付・日時の形（ISO の書き方だけ：2026-12-06、2026-12-06 09:30、年だけ・年月だけ・時刻だけも選べる）。小数は列の中でいちばん長い桁にそろえる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>文字数の上限</td><td>テキストは1セル10万字まで（Excel の32,767字より多い）。入力中に文字数を出す</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>複数選択・添付ファイル・ほかのテーブルへのリンク</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
@@ -310,6 +335,7 @@
           <tbody>
             <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>INOSHIKA 形式を速く開く</td><td>.ishk の圧縮を、展開の速い zstd に替える</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>Excel ファイルを開く（値だけ）</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
@@ -545,6 +571,7 @@
           <tbody>
             <tr><td>数式の関数名の書き方</td><td>大文字・小文字の扱い、名前のそろえ方、入力中の候補の出し方（案はあります）</td></tr>
             <tr><td>数式で優先すること</td><td>読みやすさ・途中の計算に名前を付ける・型のチェック・エラーの分かりやすさのうち、どれを先にするか</td></tr>
+            <tr><td>Excel 形式で32,767字を超えるとき</td><td>今は理由を出して書き出しを止め、CSV を勧めています。「件数を知らせて切り詰めて書き出す」案もあります</td></tr>
             <tr><td>表全体の行の高さの切り替え</td><td>1行・2行・4行のように、表全体の行の高さを一度に切り替えるか（右のパネルで足りるなら作らない）</td></tr>
           </tbody>
         </table></div>
@@ -581,11 +608,6 @@
           <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。</p>
         </div>
         <div class="decision">
-          <p class="decision-title">名前は INOSHIKA、拡張子は .ishk のまま</p>
-          <p class="decision-why">理由：ほかの案と比べたうえで、今の名前に決めた</p>
-          <p>「アプリは猪、アイコンは鹿、拡張子は蝶（.chou）」や「GOBAN（碁盤）と .ishi（石）」なども考えましたが、今のままにしました。</p>
-        </div>
-        <div class="decision">
           <p class="decision-title">定数は表の外の一覧で持ち、数式では <code>{定数名}</code> と書く</p>
           <p class="decision-why">理由：列の <code>[列名]</code> と同じ「囲む」書き方で覚えやすく、名前に空白があってもどこまでが名前か迷わないため</p>
           <p>税率などの定数は、表の中ではなく、ブックに1つの一覧で持ちます。どのテーブルの数式からも使えます（例：<code>[金額] * (1 + {消費税率})</code>）。<code>@</code>（メンションや Excel の <code>[@列名]</code> と紛らわしい）、<code>$</code>（Excel の絶対参照に見える）、<code>#</code>（<code>#VALUE!</code> などのエラーに見える）は選びませんでした。波括弧は定数だけに使い、将来の配列は <code>LIST(1, 2, 3)</code> のように関数で書きます。数式の段階で作ります。</p>
@@ -605,7 +627,7 @@
         <div class="decision">
           <p class="decision-title">名前は INOSHIKA（猪鹿）、アイコンは花札風の蝶、拡張子は .ishk</p>
           <p class="decision-why">理由：アイコンの蝶と合わせて、花札の役「猪鹿蝶」を思い出させるため</p>
-          <p>英字は大文字の INOSHIKA、日本語では「猪鹿」と書きます（日本語を読まない人にも読めて発音できるように、英字を正式な表記にしました）。アイコンは、生成りの地に朱の枠、墨の縁取りの朱の蝶です（花札の色）。ブラウザのタブに出る 16px でも蝶と分かるよう、牡丹は入れず蝶を大きく描いています。拡張子は短い <code>.ishk</code> にしました（<code>.ino</code> は Arduino、<code>.isk</code> はディスクイメージなどで使われているため）。前の名前「Sheetless」のときのファイル（.sheetless）は開けません。ブラウザに保存したブックは、そのまま開けます。</p>
+          <p>英字は大文字の INOSHIKA、日本語では「猪鹿」と書きます（日本語を読まない人にも読めて発音できるように、英字を正式な表記にしました）。アイコンは、生成りの地に朱の枠、墨の縁取りの朱の蝶です（花札の色）。ブラウザのタブに出る 16px でも蝶と分かるよう、牡丹は入れず蝶を大きく描いています。拡張子は短い <code>.ishk</code> にしました（<code>.ino</code> は Arduino、<code>.isk</code> はディスクイメージなどで使われているため）。前の名前「Sheetless」のときのファイル（.sheetless）は開けません。ブラウザに保存したブックは、そのまま開けます。「アプリは猪、アイコンは鹿、拡張子は蝶（.chou）」や「GOBAN（碁盤）と .ishi（石）」なども考えましたが、2026-12-06 に今のままと決めました。</p>
         </div>
         <div class="decision">
           <p class="decision-title">ボタンは上の「リボン」にまとめる</p>
