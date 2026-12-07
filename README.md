@@ -2,9 +2,9 @@
 
 型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。
 
-**アプリ：https://tomy5.github.io/inoshika/**
+**アプリ：[https://tomy5.github.io/inoshika/](https://tomy5.github.io/inoshika/)**
 
-**紹介ページ：https://tomy5.github.io/inoshika/about/**（英語版：https://tomy5.github.io/inoshika/about/en/）
+**紹介ページ：[https://tomy5.github.io/inoshika/about/](https://tomy5.github.io/inoshika/about/)**（英語版：[https://tomy5.github.io/inoshika/about/en/](https://tomy5.github.io/inoshika/about/en/)）
 
 ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
 
