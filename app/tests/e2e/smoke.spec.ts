@@ -89,7 +89,14 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
     "できないようにしていることと、代わりの方法",
     "作らないもの",
     "データの置き場所",
+    "ライセンス",
   ]);
+  // 使っているライブラリのライセンスの一覧を開ける
+  const href = await about.getByRole("link", { name: "使っているライブラリのライセンスの一覧" }).getAttribute("href");
+  const licenses = await page.request.get(href!);
+  expect(licenses.ok()).toBe(true);
+  const body = await licenses.text();
+  for (const name of ["react 19", "react-dom 19", "scheduler"]) expect(body).toContain(name);
   // 閉じるボタンにフォーカスがあり、Enter・Esc で閉じる
   await expect(about.getByRole("button", { name: "閉じる" })).toBeFocused();
   await page.keyboard.press("Escape");
