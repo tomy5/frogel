@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>INOSHIKA（猪鹿）— 壊れない表を、100万行でも。</title>
+  <meta name="description" content="INOSHIKA は、型の決まった列を持つテーブルでデータを扱う、ブラウザの表計算ソフトです。100万行でもなめらか。データは手元のブラウザだけに置きます。無料・オープンソース。">
+  <meta property="og:title" content="INOSHIKA（猪鹿）— 壊れない表を、100万行でも。">
+  <meta property="og:description" content="型の決まった列で、データを壊さない表計算。100万行でもなめらか、データは手元だけ。無料・オープンソース。">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="alternate" hreflang="en" href="en/">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="icon.svg" alt="" width="32" height="32">INOSHIKA <small>猪鹿</small></a>
+      <nav class="site-nav" aria-label="ページの中">
+        <a href="#features">特長</a>
+        <a href="#speed">速さ</a>
+        <a href="#start">はじめ方</a>
+        <a href="https://github.com/tomy5/inoshika">GitHub</a>
+        <a class="lang" href="en/" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="hero">
+      <div class="wrap">
+        <p class="eyebrow">ブラウザで動く、新しい表計算 ・ 無料 ・ オープンソース</p>
+        <h1>壊れない表を、<br><em>100万行</em>でも。</h1>
+        <p class="lead">INOSHIKA（猪鹿）は、型の決まった列を持つ「テーブル」でデータを扱う表計算ソフトです。数字の欄に文字が混ざる、並べ替えたら表が崩れる、大きな CSV で固まる——そんな困りごとが、最初から起きないように作りました。</p>
+        <div class="actions">
+          <a class="button primary" href="../">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            アプリを開く
+          </a>
+          <a class="button" href="https://github.com/tomy5/inoshika">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+            ソースコードを見る
+          </a>
+        </div>
+        <p class="note">インストールもアカウントも要りません。ブラウザで開けば、すぐに使えます。</p>
+        <div class="shot">
+          <img src="../images/overview.png" alt="INOSHIKA の画面。上にボタンを並べたリボン、左にテーブルの一覧、右に日付・支店・担当者・金額などの列を持つ表がある" width="1280" height="760">
+        </div>
+      </div>
+    </div>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Why</p>
+          <h2>表計算で、こんなことはありませんか</h2>
+        </div>
+        <ul class="pains">
+          <li><strong>合計が合わない</strong><span>「1,200円」「未定」のような文字が金額の欄に混ざっていて、合計から抜けていた。</span></li>
+          <li><strong>並べ替えたら崩れた</strong><span>表の途中の小計の行や、結合したセルのせいで、並べ替えや絞り込みをすると表がばらばらに。</span></li>
+          <li><strong>先頭の 0 が消えた</strong><span>郵便番号や社員番号の「007」が「7」に、長い番号は下の桁が 0 に化けた。</span></li>
+          <li><strong>色の意味が伝わらない</strong><span>「赤は急ぎ」と色で決めていたけれど、新しい人には分からず、絞り込みもできない。</span></li>
+          <li><strong>大きいと固まる</strong><span>数十万行の CSV を開いたら、画面が止まって何もできなくなった。</span></li>
+        </ul>
+        <p class="answer">INOSHIKA では、こうしたことが<em>そもそも起きないように</em>作っています。</p>
+      </div>
+    </section>
+
+    <section class="tint" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Features</p>
+          <h2>INOSHIKA の6つの強み</h2>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+            <h3>データが壊れない</h3>
+            <p>列ごとに「数値」「日付」「選択肢」などの型を決め、合わない値は理由を示して受け付けません。セル結合や表の途中の小計もなく、並べ替えても崩れません。</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+            <h3>100万行でもなめらか</h3>
+            <p>100万行×20列（184MB）の CSV を約1.7秒で開き、スクロールは 60fps。表は自前で描いていて、見えている所だけを描くので重くなりません。</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+            <h3>データは手元のブラウザだけ</h3>
+            <p>開いたファイルや入力した値は、あなたのブラウザの中だけに保存し、どこにも送りません。アカウントも不要。インストールすればオフラインでも使えます。</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M3 13h9M9 10l3 3-3 3"/></svg></div>
+            <h3>Excel・CSV とそのままやり取り</h3>
+            <p>Excel で保存した Shift_JIS の CSV も文字化けせずに開けます。書き出しは Excel 形式・CSV・TSV・専用形式から選べ、いつもの道具と組み合わせて使えます。</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
+            <h3>キーボードだけで速く</h3>
+            <p>すべての操作をキーボードで行えます。⌘K の「操作を探す」で、どの機能も名前で呼び出せるので、メニューを探し回る必要がありません。</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg></div>
+            <h3>無料で、ソースも公開</h3>
+            <p>Apache License 2.0 のオープンソースです。誰でも無料で使え、中身を確かめたり、手を加えたりできます。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="split">
+          <div>
+            <h3>止めるときは、理由と代わりの方法を示す</h3>
+            <p>数値の列に数として読めない値を入れようとすると、その場で理由を示して止めます。黙って文字として受け入れ、あとで合計が合わなくなる——ということがありません。</p>
+            <ul class="checks">
+              <li>郵便番号や社員番号は「テキスト」の列で、先頭の 0 もそのまま</li>
+              <li>15桁を超える数は数値の列に入れず、下の桁が化けない</li>
+              <li>CSV を開くときは値から型を決め、混ざった列は値を消さずにテキストにして知らせる</li>
+            </ul>
+          </div>
+          <div class="mock" role="img" aria-label="金額の列に「未定」と入れようとして、「数値として読めません：「未定」」と止められている画面の見本">
+            <div class="mock-grid" aria-hidden="true">
+              <div class="head">商品</div><div class="head num">金額</div>
+              <div>ボールペン 黒</div><div class="num">1,200</div>
+              <div>付箋 75mm</div><div class="num editing">未定</div>
+              <div>クリアファイル</div><div class="num">4,935</div>
+            </div>
+            <div class="mock-error" aria-hidden="true">数値として読めません：「未定」</div>
+            <p class="mock-caption" aria-hidden="true">まだ決まっていない値は、空のままにしておけます（空と 0 も区別します）。</p>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="instead">
+            <thead><tr><th scope="col">ほかの表計算でよくある使い方</th><th scope="col">INOSHIKA での方法</th></tr></thead>
+            <tbody>
+              <tr><td>数字を文字として入れる</td><td>数値・通貨の列にする。数として読めない値は受け付けない</td></tr>
+              <tr><td>セルを結合して見出しを作る</td><td>見出しは列の名前で。見た目の書類は、将来の「帳票」で作る</td></tr>
+              <tr><td>表の途中に小計の行を入れる</td><td>小計は表の下の集計で出す（準備中）。データの行には混ぜない</td></tr>
+              <tr><td>色だけで意味を持たせる</td><td>「状態」などの選択肢の列を足す。選択肢には色を付けられ、絞り込みもできる</td></tr>
+              <tr><td>同じ値を何度も入れ、書き方がばらばらになる</td><td>選択肢の列で、決まった値から選ぶ</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="speed">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Speed</p>
+          <h2>100万行×20列でも、待たされない</h2>
+          <p>試験用に作った184MB の売上データ（100万行×20列）で、実際に測った結果です。</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><b>1.7<small>秒</small></b><span>CSV を開いて表が出るまで</span></div>
+          <div class="stat"><b>60<small>fps</small></b><span>スクロール（速く回しても、縮小しても）</span></div>
+          <div class="stat"><b>41<small>ms</small></b><span>セルを1つ直して描き直すまで</span></div>
+          <div class="stat"><b>0.4<small>秒</small></b><span>保存した100万行のブックを開くまで</span></div>
+        </div>
+        <p class="stats-note">macOS・Chromium での計測（2026年12月）。計算はページとは別の Web Worker で行い、表は Canvas に自前で描いています。</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Tour</p>
+          <h2>毎日の作業を、気持ちよく</h2>
+        </div>
+        <div class="split">
+          <div>
+            <h3>長い文章も、表を崩さずに</h3>
+            <p>表の中では、どの行も同じ高さの1行で見せます（改行は「↵」の印）。全文は右のパネルで、改行を含めて読み書きできます。問い合わせの記録や議事録のような長い文章も、表を見やすいまま扱えます。</p>
+          </div>
+          <figure class="figure"><img src="../images/text-panel.png" alt="表で選んだ住所のセルの全文が、右のパネルに2行で表示されている" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="split reverse">
+          <div>
+            <h3>どの操作も、名前で探せる</h3>
+            <p>⌘K（Windows は Ctrl+K）で「操作を探す」を開き、やりたいことを打てば、その操作がすぐに見つかります。ショートカットキーも一緒に出るので、自然と覚えられます。</p>
+          </div>
+          <figure class="figure"><img src="../images/command-palette.png" alt="「操作を探す」の欄に「列」と打ち、列に関する操作の一覧が出ている" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="split">
+          <div>
+            <h3>絞り込み・検索・置換</h3>
+            <p>列ごとに値を選んで絞り込めます。検索・置換はテーブル全体が対象で、何セル置き換えても ⌘Z の1回で元に戻せます。</p>
+          </div>
+          <figure class="figure"><img src="../images/filter.png" alt="支店の列の絞り込みの欄で、東京を外して絞り込んでいる" width="1280" height="760" loading="lazy"></figure>
+        </div>
+        <div class="gallery" style="margin-top: 88px">
+          <figure>
+            <img src="../images/hide-repeats-on.png" alt="支店と担当者の列で、上と同じ値が隠れている表" width="410" height="384" loading="lazy">
+            <figcaption><strong>同じ値を隠す</strong>上の行と同じ値を見えなくして、まとまりを読みやすく。値はそのまま残ります。</figcaption>
+          </figure>
+          <figure>
+            <img src="../images/stripes.png" alt="1行おきに薄い灰色が付いた表" width="650" height="328" loading="lazy">
+            <figcaption><strong>縞模様</strong>1行おき・1列おきに色を付けて、横に長い表も追いやすく。</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="start">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Get started</p>
+          <h2>はじめ方は、3ステップ</h2>
+        </div>
+        <ol class="steps">
+          <li><strong>アプリを開く</strong><p>ブラウザで開くだけ。Chrome・Edge などでは「インストール」でアプリとして入れられ、オフラインでも使えます。</p></li>
+          <li><strong>CSV をドロップ</strong><p>手元の CSV・TSV や Excel で書き出した CSV を、表の上にドラッグ＆ドロップ。型は値から自動で決まります。</p></li>
+          <li><strong>整えて、書き出す</strong><p>並べ替え・絞り込み・置換で整えたら、Excel 形式や CSV でダウンロード。ブラウザの中にも保存できます。</p></li>
+        </ol>
+        <div class="section-head" style="margin: 56px auto 0">
+          <p>試すためのデータもあります（ダウンロードして、アプリにドロップしてください）。</p>
+        </div>
+        <div class="downloads">
+          <a href="../samples/01_%E5%A3%B2%E4%B8%8A_%E5%9F%BA%E6%9C%AC.csv" download>売上の表<span>30行 × 9列・3KB</span></a>
+          <a href="../samples/14_%E9%95%B7%E3%81%84%E6%96%87%E7%AB%A0.csv" download>長い文章を含む表<span>12行 × 6列・26KB</span></a>
+          <a href="../samples/large/%E5%A3%B2%E4%B8%8A_10%E4%B8%87%E8%A1%8C.csv" download>10万行の売上<span>10万行 × 20列・18MB</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">Roadmap</p>
+          <h2>いまは開発中です</h2>
+          <p>毎日使える道具を目指して、少しずつ育てています。</p>
+        </div>
+        <div class="roadmap">
+          <div>
+            <h3>いまできること</h3>
+            <ul>
+              <li>型の決まった列（テキスト・数値・通貨・日付・日時・真偽値・選択肢）</li>
+              <li>CSV・TSV・専用形式を開く、Excel 形式・CSV などで書き出す</li>
+              <li>並べ替え・絞り込み・検索と置換</li>
+              <li>長い文章の全文のパネル、同じ値を隠す、縞模様</li>
+              <li>ブラウザの中への保存、元に戻す・やり直す</li>
+            </ul>
+          </div>
+          <div>
+            <h3>これから</h3>
+            <ul>
+              <li>列の名前で書く計算（<code>[単価] * [数量]</code>）と、表の下の集計</li>
+              <li>複数の列での並べ替え</li>
+              <li>見積書・請求書などの帳票と、グラフ</li>
+              <li>日本語以外の画面</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="cta">
+      <div class="wrap">
+        <h2>まずは、手元の CSV を開いてみてください。</h2>
+        <p>インストールもアカウントも要りません。データはあなたのブラウザから出ません。</p>
+        <div class="actions">
+          <a class="button primary" href="../">アプリを開く</a>
+          <a class="button" href="https://github.com/tomy5/inoshika">GitHub で見る</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>INOSHIKA（猪鹿）— Apache License 2.0</span>
+      <span><a href="https://github.com/tomy5/inoshika">GitHub</a> ・ <a href="en/" hreflang="en" lang="en">English</a></span>
+    </div>
+  </footer>
+</body>
+</html>

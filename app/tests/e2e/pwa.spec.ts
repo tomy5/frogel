@@ -45,3 +45,38 @@ test("一度開けば、ネットにつながっていなくても開いて使�
   await expect(page.getByTestId("save-status")).toHaveText("保存していない変更があります");
   await context.setOffline(false);
 });
+
+test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+  await page.goto("/about/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("壊れない表を");
+  // 写真とアイコンが届く
+  for (const img of await page.locator("img").all()) {
+    const src = await img.evaluate((el: HTMLImageElement) => el.src);
+    expect((await request.get(src)).ok(), src).toBe(true);
+  }
+  // サンプルはダウンロードできる
+  for (const link of await page.locator(".downloads a").all()) {
+    const href = await link.evaluate((el: HTMLAnchorElement) => el.href);
+    expect((await request.get(href)).ok(), href).toBe(true);
+  }
+  // 英語版と行き来できる
+  await page.getByRole("link", { name: "English" }).first().click();
+  await expect(page).toHaveURL(/\/about\/en\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Spreadsheets that don't break");
+
+  // 取り置いたアプリの画面は、アプリのまま（紹介ページで上書きしていない）
+  const cached = await page.evaluate(async () => {
+    const name = (await caches.keys()).find((k) => k.startsWith("inoshika-"));
+    const cache = await caches.open(name!);
+    const keys = (await cache.keys()).map((k) => new URL(k.url).pathname);
+    const top = await cache.match("/", { ignoreVary: true });
+    return { keys, top: top ? await top.text() : "" };
+  });
+  expect(cached.keys.some((k) => k.startsWith("/about/") || k.startsWith("/images/") || k.startsWith("/samples/"))).toBe(false);
+  expect(cached.top).not.toContain("壊れない表を");
+  expect(cached.top).toContain("<title>INOSHIKA</title>");
+});

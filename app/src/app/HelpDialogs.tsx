@@ -4,6 +4,9 @@ import { TypeIcon } from "./TypeIcon";
 import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
 
+/** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る） */
+const INTRO_URL = "https://tomy5.github.io/inoshika/about/";
+
 function CloseFooter({ onClose }: { onClose: () => void }) {
   return (
     <button type="button" className="btn primary" onClick={onClose}>
@@ -20,6 +23,13 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       <div className="help">
         <p className="help-lead">
           INOSHIKA（猪鹿）は、表のデータを<strong>正しく、速く</strong>扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。
+        </p>
+        <p>
+          ほかの人に紹介するときは、
+          <a href={INTRO_URL} target="_blank" rel="noopener">
+            紹介ページ
+          </a>
+          （英語版もあります）をお使いください。
         </p>
 
         <h3>大事にしていること</h3>

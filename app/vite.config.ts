@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
@@ -23,6 +24,31 @@ function serviceWorker(): Plugin {
         .replace("__PRECACHE__", JSON.stringify(files))
         .replace("__VERSION__", JSON.stringify(version));
       this.emitFile({ type: "asset", fileName: "sw.js", source });
+    },
+  };
+}
+
+/**
+ * 紹介ページ（../docs/about/、英語版は about/en/）と、そこで使う画面の写真（../docs/images/）、試すためのサンプルを、
+ * ビルドした場所の about/・images/・samples/ に写す（https://tomy5.github.io/inoshika/about/ で見られるように）。アプリではないので、
+ * Service Worker の取り置きの一覧には入れない（書き出したあとに写すので、一覧を作るときには見えない）
+ */
+/** 紹介ページからダウンロードできるサンプル（../samples/ の中の場所） */
+const INTRO_SAMPLES = ["01_売上_基本.csv", "14_長い文章.csv", "large/売上_10万行.csv"];
+
+function introSite(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "inoshika-intro-site",
+    apply: "build",
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    writeBundle() {
+      cpSync("../docs/about", join(outDir, "about"), { recursive: true });
+      cpSync("../docs/images", join(outDir, "images"), { recursive: true });
+      // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）
+      for (const file of INTRO_SAMPLES) cpSync(join("../samples", file), join(outDir, "samples", file));
     },
   };
 }
@@ -75,7 +101,7 @@ export default defineConfig({
   // 開発・テストでは "/"
   base: process.env.BASE_PATH ?? "/",
   // licenses は serviceWorker より先に置く（licenses.txt も取り置く一覧に入れるため）
-  plugins: [react(), licenses(), serviceWorker()],
+  plugins: [react(), licenses(), serviceWorker(), introSite()],
   worker: {
     format: "es",
   },
