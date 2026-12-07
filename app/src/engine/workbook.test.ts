@@ -679,6 +679,26 @@ describe("保存していない変更と、空のテーブル・行・列", () =
     expect(blank(a!)).toBe(true);
   });
 
+  it("値の入っている最後の行・列までを info で返す。それより下・右の空の行・列は消せないものとして画面が使う", () => {
+    const info = () => wb.tableInfo("t1");
+    expect([info().dataRows, info().dataColumns]).toEqual([3, 3]);
+    // 下に空の行、右に空の列を足しても、値の入っている最後は変わらない
+    wb.addRows("t1", 3, 2);
+    const [blank] = wb.addColumns("t1", 3, 1);
+    expect([info().rowCount, info().dataRows, info().columns.length, info().dataColumns]).toEqual([5, 3, 4, 3]);
+    // あいだの空の行・列は数に入る（消すと詰まって見た目が変わるので、消せる）
+    wb.addRows("t1", 1, 1);
+    wb.addColumns("t1", 0, 1);
+    expect([info().dataRows, info().dataColumns]).toEqual([4, 4]);
+    // 一番下の空の行に値を入れると、そこまでになる。右の空の列は名前を変えるだけで空でなくなる
+    wb.setCell("t1", 5, "c1", "もも");
+    wb.updateColumn("t1", blank!, { name: "備考" });
+    expect([info().dataRows, info().dataColumns]).toEqual([6, 5]);
+    // 作ったばかりのテーブル（空の1行1列）には、消せる行も列もない
+    const id = wb.createTable();
+    expect([wb.tableInfo(id).rowCount, wb.tableInfo(id).dataRows, wb.tableInfo(id).dataColumns]).toEqual([1, 0, 0]);
+  });
+
   it("空のテーブル：名前が作ったときのままで、列がすべて空。ブックのすべてが空かを info で返す", () => {
     const fresh = new Workbook(ctx);
     const id = fresh.createTable(false);

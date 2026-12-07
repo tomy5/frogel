@@ -101,8 +101,28 @@ test("置換：今のセルを置き換えて次へ。すべて置換は 1 回�
   await expect.poll(() => column(page, 1)).toEqual(["1,200.0", "300.0", "1,200.5", "800.0"]);
 });
 
+test("置換のショートカットを2回押すと、置換の段を閉じて検索欄に戻る。もう一度押すとまた開く", async ({ page }) => {
+  const replace = page.getByTestId("replace-input");
+  // 表から押すと、検索の欄と置換の段を開く
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await expect(replace).toBeFocused();
+  // 2回目：置換の段だけを閉じ、検索の欄は残す
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await expect(replace).toBeHidden();
+  await expect(page.getByTestId("find-input")).toBeFocused();
+  await expect(page.getByTestId("find-bar")).toBeVisible();
+  // 3回目：また開く
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await expect(replace).toBeFocused();
+  // 表にフォーカスを戻してから押しても、開いていれば閉じる
+  await page.getByTestId("cell-editor").focus();
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  await expect(replace).toBeHidden();
+  await expect(page.getByTestId("find-input")).toBeFocused();
+});
+
 test("正規表現の置換で $1 を使い、括弧の中の文字を残す", async ({ page }) => {
-  await (await ribbonButton(page, "置換")).click();
+  await page.keyboard.press("ControlOrMeta+Alt+f");
   await page.getByTestId("find-regex").click();
   await page.getByTestId("find-input").fill("^(.+)駅$");
   await page.getByTestId("replace-input").fill("$1 station");

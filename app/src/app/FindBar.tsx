@@ -22,6 +22,8 @@ const HINT = "数値は 1200、日付は 2026-12-06 のように、セルを直�
 export type FindBarHandle = {
   /** 検索欄にフォーカスし、文字を選ぶ。replace なら置換の欄も開いて、そちらにフォーカスする */
   focus(replace: boolean): void;
+  /** 置換のショートカット：置換の段が閉じていれば開いてフォーカスし、開いていれば閉じて検索欄へ */
+  toggleReplace(): void;
   /** 次・前の見つけたセルへ */
   step(dir: 1 | -1): void;
 };
@@ -165,6 +167,15 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
     [grid, goTo],
   );
 
+  /** 置換の段を開け閉めする。開いたら置換の欄へ、閉じたら検索欄へフォーカスする */
+  const showReplaceRef = useRef(showReplace);
+  showReplaceRef.current = showReplace;
+  const toggleReplace = useCallback(() => {
+    const open = !showReplaceRef.current;
+    setShowReplace(open);
+    setTimeout(() => (open ? replaceInput.current : findInput.current)?.select(), 0);
+  }, []);
+
   useImperativeHandle(
     handleRef,
     () => ({
@@ -177,9 +188,10 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           findInput.current?.select();
         }
       },
+      toggleReplace,
       step,
     }),
-    [step],
+    [step, toggleReplace],
   );
 
   useEffect(() => {
@@ -251,12 +263,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
       onClose();
       return true;
     }
-    if (matchesShortcut(native, SHORTCUTS.replace)) {
-      e.preventDefault();
-      setShowReplace(true);
-      setTimeout(() => replaceInput.current?.select(), 0);
-      return true;
-    }
+    // 置換のショートカット（置換の段の開け閉め）は、App のショートカットの処理が toggleReplace を呼ぶ（ここで受けると2回開け閉めになる）
     if (matchesShortcut(native, SHORTCUTS.find)) {
       e.preventDefault();
       findInput.current?.select();

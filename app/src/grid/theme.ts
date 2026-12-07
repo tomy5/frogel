@@ -12,8 +12,8 @@ export const theme = {
   /** セルの値と行番号 */
   font: `13px ${MONO_FAMILY}`,
   headerFont: `600 13px ${FONT_FAMILY}`,
-  /** 見出しの一番上の列番号（1, 2, 3…）。行番号と同じ等幅 */
-  columnNumberFont: `11px ${MONO_FAMILY}`,
+  /** 見出しの一番上の列番号（1, 2, 3…）。行番号と同じ等幅・同じ大きさ */
+  columnNumberFont: `13px ${MONO_FAMILY}`,
   chipFont: `12px ${MONO_FAMILY}`,
   rowHeight: 28,
   /** 見出しの高さ。上から列番号の帯（columnNumberHeight）と、型のアイコン＋列名の段（Power Query と同じ形） */

@@ -15,6 +15,8 @@ export async function openApp(page: Page): Promise<string[]> {
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   // 最初の表が描けるまで待つ（描く前にセルを押すと、入力が表に届かないことがある）
   await waitForGridDrawn(page);
+  // 起動したら表にフォーカスが移る（次のフレームで移すので、その前にキーを押すと、開いた欄のフォーカスを奪われることがある）
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
   return errors;
 }
 

@@ -841,20 +841,21 @@ input:focus-visible {
   background: #d8dee4;
 }
 
-/* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、目立ちすぎない枠線だけのボタン */
+/* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、ふだんは枠も背景もなく＋だけを見せる */
 .btn.add-table {
   width: 100%;
   flex: none;
   height: 32px;
   /* 一覧のすぐ下に付ける（.sidebar の gap を打ち消す） */
   margin-top: -16px;
-  border-style: dashed;
+  border-color: transparent;
   background: transparent;
   color: #57606a;
 }
 
+/* 乗せたときは白い背景と青い＋だけ（枠線は出さない） */
 .btn.add-table:hover:not(:disabled) {
-  border-style: solid;
+  border-color: transparent;
   background: #ffffff;
   color: #1d4ed8;
 }
