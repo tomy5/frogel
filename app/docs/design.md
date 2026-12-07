@@ -650,7 +650,7 @@ await workbook.table("督促リスト").replaceRows(unpaid.select(["顧客", "�
 ### 紹介ページ（2026-12-07 に作った）
 
 - 使ってみたい人に向けた宣伝のページ。説明書（docs/index.html）とは別に、日本語版 docs/about/index.html と英語版 docs/about/en/index.html を置いた。見た目は docs/about/site.css（両方で共通。色はアイコンに合わせて墨・朱・生成り）。アイコンは app/public/icon.svg の写しを docs/about/icon.svg に置いた（そのまま開いても、公開した場所でも同じ場所で見えるように。アイコンを変えたら写し直す）
-- 公開の場所：https://tomy5.github.io/inoshika/about/（英語版は about/en/）。アプリの URL は変えない（2026-12-07 に利用者が決めた）。ビルドのとき vite.config.ts の introSite プラグインが、docs/about/ を dist/about/ に、docs/images/ を dist/images/ に、紹介ページからダウンロードできるサンプル（01_売上_基本.csv・14_長い文章.csv・large/売上_10万行.csv）を dist/samples/ に写す。サンプルを同じ場所から配るので、押すだけでダウンロードになる（GitHub の raw のリンクだと、ブラウザが CSV を文字として開いてしまう）。サンプルへのリンクは公開した場所でだけ働く（docs/about/ をそのまま開いたときは届かない）
+- 公開の場所：https://tomy5.github.io/inoshika/about/（英語版は about/en/）。アプリの URL は変えない（2026-12-07 に利用者が決めた）。ビルドのとき vite.config.ts の introSite プラグインが、docs/about/ を dist/about/ に、docs/images/ を dist/images/ に、紹介ページからダウンロードできるサンプル（01_売上_基本.csv・14_長い文章.csv・large/売上_10万行.csv）を dist/samples/ に写す。サンプルを同じ場所から配るので、押すだけでダウンロードになる（GitHub の raw のリンクだと、ブラウザが CSV を文字として開いてしまう）。「アプリを開く」とサンプルへのリンクは公開した場所の URL（https://tomy5.github.io/inoshika/…）で書く。相対パスだと、docs/about/ のファイルをそのまま開いたときに手元のフォルダへ飛んでしまうため（2026-12-07 に直した）。日本語版・英語版の切り替えは index.html まで書く（ファイルのまま開いたときにフォルダの一覧が出ないように）
 - 中身：強み6つ（データが壊れない・100万行でもなめらか・データは手元だけ・Excel/CSV とのやり取り・キーボード・無料でソース公開）、よくある困りごと、止めるときの見本、性能の数字（「性能の記録」と同じ値）、画面の写真（docs/images/ を使う）、はじめ方、いまできること・これから。英語版には「アプリの画面は今は日本語だけ」と書いた
 - アプリからは「ヘルプ」→「INOSHIKA について」、README からリンクする。機能・性能の数字・写真が変わったら、紹介ページも直す
 
