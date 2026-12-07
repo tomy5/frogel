@@ -15,6 +15,8 @@
 | [docs/](docs/index.html) | 説明書（考え方・機能と進み具合・画面と操作・決めたこと・性能を1枚にまとめたもの）。`docs/index.html` をダブルクリックするとブラウザで開く | 人 |
 | [samples/](samples/README.md) | 手で動きを確かめるためのデータ（CSV）と、その開き方・期待される結果 | 人 |
 | [app/](app/README.md) | アプリのコード・テスト・設定と、技術の設計書（`app/docs/design.md`）。開発用 | 主に Claude Code |
+| [LICENSE](LICENSE)・[NOTICE](NOTICE) | ライセンス（Apache License 2.0）の全文と、著作権の表示 | 人 |
+| `INOSHIKA.code-workspace` | VSCode でこのフォルダを開くためのファイル | 人 |
 
 ## コマンド
 
@@ -31,3 +33,7 @@
 | `npm run docs:screenshots` | 説明のページに載せる画面の写真を撮り直す |
 
 くわしくは [app/README.md](app/README.md)。
+
+## ライセンス
+
+INOSHIKA はオープンソースとして、無料で公開しています。ライセンスは [Apache License 2.0](LICENSE) です。使う・変える・配ることができます。配るときは、ライセンスの全文と [NOTICE](NOTICE) の著作権の表示を残し、変えたところはその旨を書いてください。
