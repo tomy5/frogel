@@ -534,6 +534,39 @@ describe("空のテーブルと、一番下・右端の空の行・列", () => {
   });
 });
 
+describe("テーブルの移動", () => {
+  it("並びを変え、元に戻す・やり直すができる。保存していない変更に数える", () => {
+    const a = wb.createTable();
+    const b = wb.createTable();
+    wb.setCell(b, 0, null, "x");
+    wb.markSaved();
+    const ids = () => wb.info().tables.map((t) => t.id);
+    expect(ids()).toEqual(["t1", a, b]);
+    // 一番下のテーブルを一番上へ（to は移すテーブルを除いた位置）
+    wb.moveTable(b, 0);
+    expect(ids()).toEqual([b, "t1", a]);
+    expect(wb.info().undoLabel).toBe("テーブルの移動");
+    expect(wb.contentChanged()).toBe(true);
+    // 一番上を一番下へ
+    wb.moveTable(b, 2);
+    expect(ids()).toEqual(["t1", a, b]);
+    wb.undo();
+    expect(ids()).toEqual([b, "t1", a]);
+    wb.undo();
+    expect(ids()).toEqual(["t1", a, b]);
+    wb.redo();
+    expect(ids()).toEqual([b, "t1", a]);
+  });
+
+  it("同じ位置なら何もしない。範囲の外は断る", () => {
+    const a = wb.createTable();
+    wb.moveTable("t1", 0);
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", a]);
+    expect(() => wb.moveTable("t1", 2)).toThrow("移す先の位置が正しくありません");
+    expect(() => wb.moveTable("t1", -1)).toThrow();
+  });
+});
+
 describe("テーブルのコピー", () => {
   it("値・型・選択肢・固定列を写し、元のすぐ下に置く。元に戻すと消える", () => {
     const other = wb.createTable();

@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 24;
+export const ENGINE_PROTOCOL_VERSION = 25;
 
 // ---- 絞り込み ----
 
@@ -237,6 +237,8 @@ export type EngineRequestBody =
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
+  /** テーブルの並びを変える。to はほかのテーブルのあいだの位置（移すテーブルを除いて数える） */
+  | { type: "moveTable"; tableId: string; to: number }
   /** テーブルをまるごとクリップボードの形（タブ区切りのテキストと HTML）にする */
   | { type: "copyTable"; tableId: string }
   /**
@@ -331,6 +333,7 @@ export type EngineResultMap = {
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
+  moveTable: { workbook: WorkbookInfo };
   copyTable: { ok: true; text: string; html: string; rows: number } | { ok: false; message: string };
   /** needTruncate は openCsv と同じ */
   pasteTable: { ok: true; tableId: string; workbook: WorkbookInfo; notice: string | null } | { ok: false; message: string; needTruncate?: boolean };

@@ -191,6 +191,9 @@ export function App() {
   /** 入力中の Alt+Enter で、全文のパネルで書き続ける文字 */
   const [textDraft, setTextDraft] = useState<{ text: string; caret: number; n: number } | null>(null);
   const [textPanelFocus, setTextPanelFocus] = useState(0);
+  /** 左の一覧でテーブルをドラッグしているとき：どのテーブルを、どのすき間（gap 番目のテーブルの上）へ。gap が null なら動かさない */
+  const [tableDrop, setTableDrop] = useState<{ tableId: string; gap: number | null } | null>(null);
+  const suppressTableClick = useRef(false);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
@@ -1193,6 +1196,56 @@ export function App() {
     }
   };
 
+  /** テーブルの並びを変える。to はほかのテーブルのあいだの位置（移すテーブルを除いて数える） */
+  const moveTable = async (tableId: string, to: number) => {
+    if (!engine || switching.current) return;
+    await tableOp(engine.request({ type: "moveTable", tableId, to }));
+  };
+
+  /**
+   * 左の一覧のテーブルをつかんで上下に動かす。4px 動かすまではドラッグにしない（押しただけなら切り替え）。
+   * ファイルのドロップ（HTML のドラッグ＆ドロップ）と混ざらないよう、ポインターのイベントで作る
+   */
+  const startTableDrag = (e: React.PointerEvent<HTMLButtonElement>, tableId: string) => {
+    if (e.button !== 0 || tables.length < 2) return;
+    const list = e.currentTarget.closest<HTMLElement>(".table-list");
+    if (!list) return;
+    const startY = e.clientY;
+    const from = tables.findIndex((t) => t.id === tableId);
+    let gap: number | null = null;
+    /** 何番目のテーブルの上に入るか（0〜テーブルの数） */
+    const gapAt = (y: number) => {
+      const items = [...list.querySelectorAll<HTMLElement>(".table-item")];
+      const index = items.findIndex((el) => {
+        const r = el.getBoundingClientRect();
+        return y < r.top + r.height / 2;
+      });
+      return index < 0 ? items.length : index;
+    };
+    const move = (ev: PointerEvent) => {
+      if (gap === null && Math.abs(ev.clientY - startY) < 4) return;
+      gap = gapAt(ev.clientY);
+      // 元の場所の上下（動かしても並びが変わらない所）には線を出さない
+      setTableDrop({ tableId, gap: gap === from || gap === from + 1 ? null : gap });
+    };
+    const end = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      setTableDrop(null);
+      if (gap === null) return;
+      // ドラッグのあとの click では、テーブルを切り替えない
+      suppressTableClick.current = true;
+      setTimeout(() => (suppressTableClick.current = false));
+      if (ev.type === "pointercancel") return;
+      const to = gap > from ? gap - 1 : gap;
+      if (to !== from) void moveTable(tableId, to);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
   const createTable = async () => {
     if (!engine) return;
     try {
@@ -1854,6 +1907,28 @@ export function App() {
       disabledReason: tableIndex < 0 || tableIndex >= tables.length - 1 ? "次のテーブルはありません" : null,
       run: () => showTable(tables[tableIndex + 1]!.id),
     },
+    {
+      id: "moveTableUp",
+      group: "テーブル",
+      label: "テーブルを上へ移動",
+      keywords: "並べ替え 入れ替え 順番 上",
+      shortcut: "moveTableUp",
+      disabledReason: noTable ?? (tableIndex <= 0 ? "一番上のテーブルです" : null),
+      run: () => {
+        if (activeId) void moveTable(activeId, tableIndex - 1);
+      },
+    },
+    {
+      id: "moveTableDown",
+      group: "テーブル",
+      label: "テーブルを下へ移動",
+      keywords: "並べ替え 入れ替え 順番 下",
+      shortcut: "moveTableDown",
+      disabledReason: noTable ?? (tableIndex >= tables.length - 1 ? "一番下のテーブルです" : null),
+      run: () => {
+        if (activeId) void moveTable(activeId, tableIndex + 1);
+      },
+    },
     { id: "renameTable", group: "テーブル", label: "テーブルの名前を変更", keywords: "名前を変更", disabledReason: noTable, run: () => setRenamingId(activeId) },
     { id: "duplicateTable", group: "テーブル", label: "テーブルをコピー", keywords: "複製", disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
     { id: "deleteTable", group: "テーブル", label: "テーブルを削除", keywords: "けす", disabledReason: noTable, run: () => deleteTable(activeTable) },
@@ -2141,7 +2216,7 @@ export function App() {
             {tables.length === 0 ? (
               <p className="sidebar-empty">まだありません</p>
             ) : (
-              tables.map((t) =>
+              tables.map((t, i) =>
                 t.id === renamingId ? (
                   <TableNameEditor
                     key={t.id}
@@ -2157,14 +2232,18 @@ export function App() {
                     key={t.id}
                     type="button"
                     data-table-id={t.id}
-                    className={`table-item${t.id === activeId ? " active" : ""}`}
+                    className={`table-item${t.id === activeId ? " active" : ""}${tableDrop?.tableId === t.id ? " dragging" : ""}${
+                      tableDrop?.gap === i ? " drop-before" : ""
+                    }${tableDrop?.gap === tables.length && i === tables.length - 1 ? " drop-after" : ""}`}
                     aria-current={t.id === activeId ? "page" : undefined}
+                    onPointerDown={(e) => startTableDrag(e, t.id)}
                     onClick={() => {
+                      if (suppressTableClick.current) return;
                       setActiveId(t.id);
                       setSelection(single(0, 0));
                     }}
                     onDoubleClick={() => setRenamingId(t.id)}
-                    title="ダブルクリックで名前を変更"
+                    title="ダブルクリックで名前を変更。ドラッグで並べ替え"
                     onContextMenu={(e) => {
                       e.preventDefault();
                       setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
@@ -2440,6 +2519,14 @@ export function App() {
           items={[
             { kind: "item", label: "名前を変更", onSelect: () => setRenamingId(tableMenu.tableId) },
             { kind: "item", label: "テーブルをコピー", onSelect: () => void duplicateTable(tableMenu.tableId) },
+            { kind: "separator" },
+            ...(() => {
+              const index = tables.findIndex((t) => t.id === tableMenu.tableId);
+              return [
+                { kind: "item" as const, label: "上へ移動", disabled: index <= 0, onSelect: () => void moveTable(tableMenu.tableId, index - 1) },
+                { kind: "item" as const, label: "下へ移動", disabled: index >= tables.length - 1, onSelect: () => void moveTable(tableMenu.tableId, index + 1) },
+              ];
+            })(),
             { kind: "separator" },
             {
               kind: "item",

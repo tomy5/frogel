@@ -417,6 +417,25 @@ export class Workbook {
     return copy.id;
   }
 
+  /** テーブルの並びを変える。to はほかのテーブルのあいだの位置（移すテーブルを除いて数える。0 なら一番上） */
+  moveTable(tableId: string, to: number): void {
+    const table = this.table(tableId);
+    const from = this.tables.indexOf(table);
+    if (!Number.isInteger(to) || to < 0 || to > this.tables.length - 1) throw new Error("移す先の位置が正しくありません");
+    if (to === from) return;
+    const apply = (at: number) => {
+      this.tables.splice(this.tables.indexOf(table), 1);
+      this.tables.splice(at, 0, table);
+    };
+    apply(to);
+    this.commit({
+      label: "テーブルの移動",
+      neutral: this.isBlankTable(table),
+      undo: () => apply(from),
+      redo: () => apply(to),
+    });
+  }
+
   renameTable(tableId: string, name: string): void {
     const table = this.table(tableId);
     const next = name.trim();
