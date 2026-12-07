@@ -58,14 +58,19 @@ test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。�
     const src = await img.evaluate((el: HTMLImageElement) => el.src);
     expect((await request.get(src)).ok(), src).toBe(true);
   }
-  // サンプルはダウンロードできる
+  // アプリとサンプルへのリンクは公開した場所の URL（ファイルのまま開いても、手元のパスに飛ばない）。
+  // 同じ中身がこのビルドの中にもあることを確かめる
+  const PUBLIC = "https://tomy5.github.io/inoshika/";
+  await expect(page.getByRole("link", { name: "アプリを開く" }).first()).toHaveAttribute("href", PUBLIC);
   for (const link of await page.locator(".downloads a").all()) {
-    const href = await link.evaluate((el: HTMLAnchorElement) => el.href);
-    expect((await request.get(href)).ok(), href).toBe(true);
+    const href = (await link.getAttribute("href"))!;
+    expect(href.startsWith(`${PUBLIC}samples/`), href).toBe(true);
+    const local = `/${href.slice(PUBLIC.length)}`;
+    expect((await request.get(local)).ok(), local).toBe(true);
   }
   // 英語版と行き来できる
   await page.getByRole("link", { name: "English" }).first().click();
-  await expect(page).toHaveURL(/\/about\/en\/$/);
+  await expect(page).toHaveURL(/\/about\/en\/index\.html$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Spreadsheets that don't break");
 
   // 取り置いたアプリの画面は、アプリのまま（紹介ページで上書きしていない）
