@@ -4,7 +4,9 @@ test-results/
 playwright-report/
 .DS_Store
 *.local
-samples/large/
+# 大きいサンプルは 100万行（184MB）を外す。10万行（18MB）はデモでダウンロードして使えるよう git に入れる
+samples/large/*
+!samples/large/売上_10万行.csv
 *.tsbuildinfo
 
 # 利用者が Claude Code への次の指示などを書いておくメモ（git には入れない。実装したら Claude Code が消す）
