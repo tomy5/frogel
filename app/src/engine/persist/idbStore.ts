@@ -2,8 +2,8 @@
 
 import type { KeyValueStore, StoredValue } from "./snapshot";
 
-// 前の名前（Sheetless）のときの名前のまま。変えると、ブラウザに保存したブックが見えなくなる
-const DB_NAME = "sheetless";
+// ブラウザの中の保存先の名前。変えると、それまでに保存したブックが見えなくなる
+const DB_NAME = "inoshika";
 const DB_VERSION = 1;
 const STORE = "kv";
 
