@@ -32,6 +32,7 @@ import {
   HideRepeatsAllIcon,
   RowStripesIcon,
   ColumnStripesIcon,
+  TextPanelIcon,
   SortAscendingIcon,
   SortDescendingIcon,
   FilterIcon,
@@ -43,6 +44,7 @@ import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
+import { TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
@@ -176,7 +178,16 @@ export function App() {
   const [workbook, setWorkbook] = useState<WorkbookInfo>(EMPTY_WORKBOOK);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(single(0, 0));
-  const [panelOpen, setPanelOpen] = useState(false);
+  /** 右に出すパネル（一度に1つ）：列の設定か、選んだセルの全文 */
+  const [sidePanel, setSidePanel] = useState<"column" | "text" | null>(null);
+  const panelOpen = sidePanel === "column";
+  const textPanelOpen = sidePanel === "text";
+  /** 列の設定を開け閉めする（全文のパネルが開いていれば、開くときに入れ替える） */
+  const setPanelOpen = useCallback((open: boolean) => setSidePanel((s) => (open ? "column" : s === "column" ? null : s)), []);
+  const textPanel = useRef<TextPanelHandle>(null);
+  /** 入力中の Alt+Enter で、全文のパネルで書き続ける文字 */
+  const [textDraft, setTextDraft] = useState<{ text: string; caret: number; n: number } | null>(null);
+  const [textPanelFocus, setTextPanelFocus] = useState(0);
   const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
   const [busy, setBusy] = useState<Busy | null>(null);
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
@@ -759,6 +770,9 @@ export function App() {
       // 検索の欄の中では、検索・置換のショートカット（置換の段の開け閉めなど）だけを行う
       if (target?.closest(".find-bar")) {
         if (command.group !== "検索") return;
+      } else if (target?.closest(".text-panel")) {
+        // 全文のパネルの中では、パネルを閉じるショートカットだけを行う
+        if (command.id !== "textPanel") return;
       } else if (target?.closest("input, select, textarea:not(.cell-editor), [contenteditable]")) return;
       if (command.disabledReason) {
         setNotice(`${command.label}：${command.disabledReason}`);
@@ -917,10 +931,30 @@ export function App() {
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
+      editInTextPanel: (draft) => {
+        setSidePanel("text");
+        if (draft) setTextDraft((d) => ({ ...draft, n: (d?.n ?? 0) + 1 }));
+        else setTextPanelFocus((n) => n + 1);
+      },
     };
-  }, [engine, apply, fail, undo, redo]);
+  }, [engine, apply, fail, undo, redo, setPanelOpen]);
 
   // ---- 表の操作（ツールバー・列の設定） ----
+
+  // 全文のパネル
+  const loadCellText = useCallback(
+    async (tableId: string, row: number, columnId: string) =>
+      engine ? (await engine.request({ type: "getEditText", tableId, row, columnId })).text : "",
+    [engine],
+  );
+  const saveCellText = useCallback(
+    async (target: { tableId: string; row: number; columnId: string | null }, text: string) =>
+      grid.current
+        ? grid.current.setCellText(target.tableId, target.row, target.columnId, text)
+        : { ok: false as const, message: "表がまだ用意できていません" },
+    [],
+  );
+  const rowLabel = useCallback((row: number) => grid.current?.rowLabel(row) ?? "", []);
 
   const range: CellRange | null = activeTable
     ? {
@@ -1527,6 +1561,16 @@ export function App() {
       if (focusPanel) setPanelFocus((n) => n + 1);
     }
   };
+  /** 全文のパネルを開け閉めする。閉じるときは、書きかけの文章を先に確定する（確定できなければ閉じない） */
+  const toggleTextPanel = async () => {
+    if (textPanelOpen) {
+      if (!(await textPanel.current?.commit()) && textPanel.current) return;
+      setSidePanel(null);
+      grid.current?.focus();
+    } else {
+      setSidePanel("text");
+    }
+  };
   /** 検索の欄を開く（開いていれば、その欄にフォーカスする） */
   /** 検索の欄を開く。replace（置換のショートカット）なら、開いている欄の置換の段を開け閉めする */
   const openFind = (replace: boolean) => {
@@ -1825,6 +1869,15 @@ export function App() {
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
     { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
     { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
+    {
+      id: "textPanel",
+      group: "表示",
+      label: textPanelOpen ? "全文のパネルを閉じる" : "全文のパネルを開く",
+      keywords: "長文 改行 文章 テキスト 全部 読む 書く メモ",
+      shortcut: "textPanel",
+      disabledReason: noTable,
+      run: () => toggleTextPanel(),
+    },
     ...(["rows", "columns"] as const).map((kind) => {
       const on = kind === "rows" ? !!activeTable?.rowStripes : !!activeTable?.columnStripes;
       const what = kind === "rows" ? "行" : "列";
@@ -2007,6 +2060,15 @@ export function App() {
                   label="すべての列で隠す"
                   title="すべての列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
                   pressed={allHideRepeats}
+                />
+              </RibbonGroup>
+              <RibbonGroup label="文章">
+                <RibbonCommand
+                  command={cmd("textPanel")}
+                  icon={<TextPanelIcon size={22} />}
+                  label="全文"
+                  title="選んだセルの全文を右に出す。改行を含む長い文章を読み書きできる"
+                  pressed={textPanelOpen}
                 />
               </RibbonGroup>
               <RibbonGroup label="縞模様">
@@ -2200,6 +2262,21 @@ export function App() {
                 </div>
               )}
             </div>
+            {textPanelOpen && activeTable && engine && (
+              <TextPanel
+                ref={textPanel}
+                table={activeTable}
+                row={Math.min(selection.anchor.row, activeTable.rowCount)}
+                col={activeCol}
+                rowLabel={rowLabel}
+                loadText={loadCellText}
+                save={saveCellText}
+                draft={textDraft}
+                focusRequest={textPanelFocus}
+                onDone={() => grid.current?.focus()}
+                onClose={() => void toggleTextPanel()}
+              />
+            )}
             {panelOpen && activeTable && panelOps && (
               <ColumnPanel
                 table={activeTable}

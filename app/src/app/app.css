@@ -647,6 +647,84 @@ input:focus-visible {
   font-size: 12px;
 }
 
+/* ---- 全文のパネル ---- */
+
+.text-panel {
+  flex: 0 0 360px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid #d0d7de;
+  background: #ffffff;
+}
+
+.text-panel-place {
+  margin: 0;
+  padding: 0 16px 8px;
+  color: #57606a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-panel-dirty {
+  margin-left: 4px;
+  color: #9a3412;
+}
+
+.text-panel-input {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 16px;
+  padding: 8px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.text-panel-input:focus {
+  outline: 2px solid #0969da;
+  outline-offset: -1px;
+}
+
+.text-panel-input[readonly] {
+  background: #f6f8fa;
+}
+
+.text-panel-error {
+  margin: 8px 16px 0;
+  color: #a40e26;
+}
+
+.text-panel-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 12px;
+  font-size: 12px;
+}
+
+.text-panel-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: #57606a;
+}
+
+.text-panel-count.warn {
+  color: #9a3412;
+  font-weight: 600;
+}
+
+.text-panel-count.over {
+  color: #a40e26;
+  font-weight: 600;
+}
+
 /* ---- 列の設定 ---- */
 
 .column-panel {

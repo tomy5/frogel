@@ -46,6 +46,7 @@ export const SHORTCUTS = {
   addColumns: { keys: ["KeyR"], mod: true, alt: true },
   deleteColumns: { keys: ["KeyR"], mod: true, alt: true, shift: true },
   columnSettings: { keys: ["KeyE"], mod: true, alt: true },
+  textPanel: { keys: ["KeyP"], mod: true, alt: true },
   moveColumnsLeft: { keys: ["ArrowLeft"], mod: true, alt: true, shift: true },
   moveColumnsRight: { keys: ["ArrowRight"], mod: true, alt: true, shift: true },
   sortAscending: { keys: ["KeyO"], mod: true, alt: true },

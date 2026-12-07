@@ -61,6 +61,17 @@ test("縞模様", async ({ page }) => {
   await shootGrid(page, `${OUT}/stripes.png`, 48 + 120 * 5 + 2, 48 + 28 * 10);
 });
 
+test("全文のパネル", async ({ page }) => {
+  await open(page, "02_引用符と改行.csv");
+  // 2行目の住所（改行を含む）を選んで「全文」を開く
+  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 1, col: 1 }, focus: { row: 1, col: 1 } }));
+  await (await ribbonButton(page, "全文")).click();
+  await expect(page.getByTestId("text-panel-input")).toHaveValue(/梅田ビル/);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/text-panel.png` });
+});
+
 test("操作を探す", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   await page.keyboard.press("ControlOrMeta+k");

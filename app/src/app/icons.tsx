@@ -360,3 +360,12 @@ export const ArrowDownIcon = (p: Props) => (
     <path d="M6 13l6 6 6-6" />
   </Icon>
 );
+
+/** 全文：右に開いたパネルに、何行かの文章 */
+export const TextPanelIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M12 4v16" />
+    <path d="M14.5 8h4M14.5 11h4M14.5 14h2.5" />
+  </Icon>
+);
