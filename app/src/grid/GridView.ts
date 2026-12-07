@@ -33,6 +33,11 @@ export type FrameInfo = {
   drawMs: number;
 };
 
+/** 表の中で改行の代わりに出す印 */
+export const NEWLINE_MARK = "↵";
+/** 1つのセルに描く文字の数の上限（一番広い列でも入りきらない数） */
+const DRAWN_TEXT_MAX = 2000;
+
 /** 右端のいつも空いている列の幅 */
 const GHOST_WIDTH = 120;
 /** 右端の空の列に入力するときの列の定義（型は入力した値で決まる） */
@@ -94,6 +99,11 @@ export interface GridActions {
   hideRepeatsClicked?(col: number): void;
   /** 見出しの絞り込みのボタン */
   filterClicked?(col: number): void;
+  /**
+   * 右のパネルで全文を読み書きする（改行を含むセルを編集しようとしたときと、入力中の Alt+Enter）。
+   * draft はパネルで続ける文字（入力中の文字に改行を足したもの）、caret はそのカーソルの位置。null ならセルの今の値を出す
+   */
+  editInTextPanel?(draft: { text: string; caret: number } | null): void;
   /** 見出しの型のアイコン（型を選ぶメニューを出す） */
   typeIconClicked?(col: number): void;
   /** 見出しのドラッグで列を移す（start 列目から count 列を、ほかの列のあいだの to 番目へ。to は移す列を除いて数える） */
@@ -336,6 +346,12 @@ export class GridView {
     return this.cache.getCell(row, col);
   }
 
+  /** セルに描いている文字（改行は「↵」）。テスト用 */
+  cellDrawnText(row: number, col: number): string | undefined {
+    const value = this.cache.getCell(row, col);
+    return value === undefined ? undefined : oneLine(value);
+  }
+
   /**
    * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端、同じ値を隠すはその左。
    * 見せるかどうかは headerButtonShown で決める（見せないときも、列名はこの分をあけて描く）
@@ -516,6 +532,22 @@ export class GridView {
   /** 列が見えるように横にスクロールする */
   revealColumn(col: number): void {
     this.scrollTo(this.revealX(col), this.scrollY);
+  }
+
+  /**
+   * セルに値を入れる（右のパネルから）。row が行数と同じなら一番下の空の行、columnId が null なら右端の空の列への入力。
+   * 入れたセルが今の表にあれば、描き直す
+   */
+  async setCellText(tableId: string, row: number, columnId: string | null, text: string): Promise<CommitResult> {
+    const before = this.table;
+    if (!before || before.id !== tableId) return { ok: false, message: "テーブルが切り替わったため入力できませんでした" };
+    const col = columnId === null ? before.columns.length : before.columns.findIndex((c) => c.id === columnId);
+    if (col < 0) return { ok: false, message: "列が見つからないため入力できませんでした" };
+    const result = await this.actions.setCell(tableId, row, columnId, text, false);
+    if (!result.ok) return result;
+    if (result.table && this.table?.id === result.table.id) this.setTable(result.table);
+    if (this.table?.id === tableId) this.patchCell(row, col, result.display);
+    return { ok: true };
   }
 
   commitEdit(): Promise<boolean> {
@@ -1053,7 +1085,7 @@ export class GridView {
         return;
       }
       ctx.fillStyle = c.text;
-      ctx.fillText(value.includes("\n") ? value.replaceAll(/\r?\n/g, " ") : value, textX, mid);
+      ctx.fillText(oneLine(value), textX, mid);
     };
     for (let r = rows.first; r < rows.last; r++) {
       const value = this.cache.getCell(r, col);
@@ -2006,6 +2038,7 @@ export class GridView {
       if (dr !== 0 || dc !== 0) this.moveSelection(dr, dc, false);
     },
     idleKey: (e: KeyboardEvent) => this.idleKey(e),
+    editInTextPanel: (draft: { text: string; caret: number } | null) => this.actions.editInTextPanel?.(draft),
     paste: (text: string) => {
       const table = this.table;
       if (!table) return;
@@ -2025,6 +2058,12 @@ export class GridView {
     const rect = this.canvas.getBoundingClientRect();
     return { x: (event.clientX - rect.left) / this.zoom, y: (event.clientY - rect.top) / this.zoom };
   }
+}
+
+/** 表の中で見せる形：改行を「↵」の印にして1行に並べる。セルの幅より先は描かないので、長い値は先頭だけを使う */
+export function oneLine(value: string): string {
+  const head = value.length > DRAWN_TEXT_MAX ? value.slice(0, DRAWN_TEXT_MAX) : value;
+  return head.includes("\n") || head.includes("\r") ? head.replaceAll(/\r?\n|\r/g, NEWLINE_MARK) : head;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {

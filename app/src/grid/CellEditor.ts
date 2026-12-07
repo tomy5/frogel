@@ -21,6 +21,8 @@ export interface EditorHost {
   afterCommit(move: AfterCommit): void;
   /** 入力していないときのキー（移動・消去・元に戻すなど）。処理したら true */
   idleKey(event: KeyboardEvent): boolean;
+  /** 右のパネルで続けて編集する（改行を含む値のセルと、入力中の Alt+Enter・Ctrl+Enter）。draft が null ならセルの今の値 */
+  editInTextPanel(draft: { text: string; caret: number } | null): void;
   paste(text: string): void;
 }
 
@@ -147,6 +149,12 @@ export class CellEditor {
     this.choices = meta.type === "choice" ? meta.options : [];
     const value = text ?? (await this.host.loadText());
     if (!this.editing) return;
+    // 改行を含む値は、セルの中では1行に縮めて見せているので、右のパネルで編集する
+    if (text === undefined && (value.includes("\n") || value.includes("\r"))) {
+      this.cancel();
+      this.host.editInTextPanel(null);
+      return;
+    }
     if (text === undefined) this.textarea.value = value;
     const end = this.textarea.value.length;
     this.textarea.setSelectionRange(end, end);
@@ -354,10 +362,18 @@ export class CellEditor {
         return;
       case "Enter": {
         if (e.altKey || e.ctrlKey) {
-          // セルの中で改行する
+          // セルの中では改行しない。テキストの列なら、打った文字の続きに改行を足して、右のパネルで書き続ける
           e.preventDefault();
-          this.textarea.setRangeText("\n", this.textarea.selectionStart, this.textarea.selectionEnd, "end");
-          this.onInput();
+          const meta = this.host.activeColumn();
+          if (meta?.type !== "text") {
+            this.showError("改行はテキストの列でだけ使えます", null);
+            return;
+          }
+          const ta = this.textarea;
+          const text = `${ta.value.slice(0, ta.selectionStart)}\n${ta.value.slice(ta.selectionEnd)}`;
+          const caret = ta.selectionStart + 1;
+          this.cancel();
+          this.host.editInTextPanel({ text, caret });
           return;
         }
         e.preventDefault();

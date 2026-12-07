@@ -14,6 +14,7 @@ declare global {
         cellText(row: number, col: number): string | undefined;
         isRepeatHidden(row: number, col: number): boolean;
         isStriped(row: number, col: number, kind: "row" | "column"): boolean;
+        cellDrawnText(row: number, col: number): string | undefined;
         isRowLineMerged(row: number, col: number): boolean;
         stickyRepeat(col: number): { row: number; y: number } | null;
         sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
