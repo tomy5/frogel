@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 21;
+export const ENGINE_PROTOCOL_VERSION = 22;
 
 // ---- 絞り込み ----
 
@@ -292,10 +292,10 @@ export type EngineResultMap = {
     | { ok: false; message: string };
   /**
    * columns[列][行]。表示用の文字列で、空値は空文字。
-   * repeats[行]は、「上と同じ値を隠す」列を左から数えて、何列目まで上の行と同じ値か（そういう列がなければ付けない）。
+   * repeats[隠す列][行]は、「上と同じ値を隠す」列ごと（左からの順）に、上の行と同じ値なら 1（そういう列がなければ付けない）。
    * rowNumbers[行]は、絞り込み中だけ、絞り込む前の行番号（1 から）
    */
-  getRows: { start: number; columns: string[][]; repeats?: number[]; rowNumbers?: number[] };
+  getRows: { start: number; columns: string[][]; repeats?: Uint8Array[]; rowNumbers?: number[] };
   getEditText: { text: string };
   createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;

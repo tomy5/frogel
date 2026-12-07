@@ -438,14 +438,14 @@ export class GridView {
    */
   isRepeatHidden(row: number, col: number): boolean {
     const rank = this.repeatRank[col] ?? -1;
-    if (rank < 0 || this.cache.getRepeat(row) <= rank) return false;
+    if (rank < 0 || !this.cache.isRepeat(row, rank)) return false;
     return !(row === this.sel.anchor.row && col === this.sel.anchor.col);
   }
 
   /** 「上と同じ値を隠す」列で、この行の上の横線を引かないか（上の行と同じ値のまとまりの途中）。テスト用 */
   isRowLineMerged(row: number, col: number): boolean {
     const rank = this.repeatRank[col] ?? -1;
-    return rank >= 0 && row > 0 && row < (this.table?.rowCount ?? 0) && this.cache.getRepeat(row) > rank;
+    return rank >= 0 && row > 0 && row < (this.table?.rowCount ?? 0) && this.cache.isRepeat(row, rank);
   }
 
   /**
@@ -463,7 +463,7 @@ export class GridView {
     const lastVisible = Math.min(this.rows, row + Math.ceil(this.bodyHeight() / rowH) + 1);
     let end = -1;
     for (let r = row + 1; r < lastVisible; r++) {
-      if (this.cache.getRepeat(r) <= rank) {
+      if (!this.cache.isRepeat(r, rank)) {
         end = r - 1;
         break;
       }
@@ -898,9 +898,8 @@ export class GridView {
       if (y < headerH || y > headerH + bodyH) continue;
       let from = clipLeft;
       if (merged.length > 0 && r > 0 && r < table.rowCount) {
-        const depth = this.cache.getRepeat(r);
         for (const m of merged) {
-          if (depth <= m.rank) continue;
+          if (!this.cache.isRepeat(r, m.rank)) continue;
           if (m.x0 > from) {
             ctx.moveTo(from, y);
             ctx.lineTo(Math.min(m.x0, lastX), y);

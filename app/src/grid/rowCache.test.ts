@@ -123,19 +123,27 @@ describe("RowCache", () => {
     expect(cache.getCell(0, 0)).toBe("編集後");
   });
 
-  it("上と同じ値を隠せる列の数を、値と一緒に取り置く（届く前と、付いていないときは 0）", async () => {
+  it("隠す列ごとの「上と同じ値か」を、値と一緒に取り置く（届く前と、付いていないときは隠さない）", async () => {
+    // 隠す列が2つ。0番目は偶数の行、1番目は3の倍数の行が上と同じ
     const fetch: FetchRows = async (start, count) => ({
       columns: [Array.from({ length: count }, () => "x")],
-      repeats: Array.from({ length: count }, (_, i) => (start + i) % 3),
+      repeats: [
+        Uint8Array.from({ length: count }, (_, i) => ((start + i) % 2 === 0 ? 1 : 0)),
+        Uint8Array.from({ length: count }, (_, i) => ((start + i) % 3 === 0 ? 1 : 0)),
+      ],
     });
     const cache = new RowCache(fetch, () => {}, 10);
-    expect(cache.getRepeat(4)).toBe(0);
+    expect(cache.isRepeat(4, 0)).toBe(false);
     cache.prefetch(0, 10, 100);
     await flush();
-    expect([cache.getRepeat(0), cache.getRepeat(4), cache.getRepeat(5)]).toEqual([0, 1, 2]);
+    expect([4, 3, 6].map((r) => [cache.isRepeat(r, 0), cache.isRepeat(r, 1)])).toEqual([
+      [true, false],
+      [false, true],
+      [true, true],
+    ]);
     cache.reset(async (_start, count) => ({ columns: [Array.from({ length: count }, () => "y")] }));
     cache.prefetch(0, 10, 100);
     await flush();
-    expect(cache.getRepeat(4)).toBe(0);
+    expect(cache.isRepeat(4, 0)).toBe(false);
   });
 });

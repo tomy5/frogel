@@ -112,7 +112,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0 }:
           上の行と同じ値を隠す
         </label>
         <p className="panel-note">
-          見た目だけで、値はそのまま残ります。左にも隠す列があるときは、その列の値が変わった行で改めて表示します。
+          見た目だけで、値はそのまま残ります。この列の値だけで決め、左右の列には左右されません。
         </p>
       </section>
       <section className="panel-section">

@@ -282,25 +282,24 @@ export class Table {
   }
 
   /**
-   * start 行から count 行について、「上と同じ値を隠す」列（hideRepeats）を左から順に見て、
-   * 何列目まで上の行と同じ値か（元の値で比べる。空値どうしも同じとみなす）。そういう列がなければ undefined
+   * start 行から count 行について、「上と同じ値を隠す」列（hideRepeats）ごとに、上の行と同じ値なら 1（元の値で比べる。
+   * 空値どうしも同じとみなす）。列ごとに別々に比べ、左右の列は見ない。返す配列は隠す列の左からの順。そういう列がなければ undefined
    */
-  repeatDepths(start: number, count: number): number[] | undefined {
+  repeatFlags(start: number, count: number): Uint8Array[] | undefined {
     const hidden = this.columns.filter((c) => c.meta.hideRepeats).map((c) => c.data);
     if (hidden.length === 0) return undefined;
     const total = this.viewCount();
     const from = Math.max(0, Math.min(start, total));
     const to = Math.min(total, from + Math.max(0, count));
-    const out = new Array<number>(to - from);
-    for (let r = from; r < to; r++) {
-      let depth = 0;
-      if (r > 0) {
-        // 上の行は、見えている上の行
-        const slot = this.viewSlot(r);
-        const above = this.viewSlot(r - 1);
-        while (depth < hidden.length && hidden[depth]!.value(slot) === hidden[depth]!.value(above)) depth++;
-      }
-      out[r - from] = depth;
+    const out = hidden.map(() => new Uint8Array(to - from));
+    // 一番上の行は上がないので 0。上の行は、見えている上の行
+    for (let r = Math.max(from, 1); r < to; r++) {
+      const slot = this.viewSlot(r);
+      const above = this.viewSlot(r - 1);
+      // 列ごとに別々に比べる（左右の列は見ない）
+      hidden.forEach((data, i) => {
+        if (data.value(slot) === data.value(above)) out[i]![r - from] = 1;
+      });
     }
     return out;
   }

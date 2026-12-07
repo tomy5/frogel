@@ -3,16 +3,16 @@
 // 編集のあとは invalidate で「古い」印を付け、新しい値が届くまでは古い値を見せる（ちらつかせない）。
 
 /**
- * columns[列][行] は表示用の文字列。repeats[行] は「上と同じ値を隠す」列を左から何列目まで隠せるか。
+ * columns[列][行] は表示用の文字列。repeats[隠す列][行] は「上と同じ値を隠す」列ごとに、上の行と同じ値なら 1。
  * rowNumbers[行] は絞り込み中だけ、絞り込む前の行番号（protocol の getRows と同じ）
  */
-export type RowBlock = { columns: string[][]; repeats?: number[]; rowNumbers?: number[] };
+export type RowBlock = { columns: string[][]; repeats?: Uint8Array[]; rowNumbers?: number[] };
 
 export type FetchRows = (start: number, count: number) => Promise<RowBlock>;
 
 type Block = {
   data: string[][] | null;
-  repeats: number[] | undefined;
+  repeats: Uint8Array[] | undefined;
   rowNumbers?: number[] | undefined;
   /** 取得中 */
   pending: boolean;
@@ -37,10 +37,10 @@ export class RowCache {
     return block?.data?.[col]?.[row % this.blockSize];
   }
 
-  /** 行 row で、「上と同じ値を隠す」列を左から何列目まで隠せるか。まだ届いていなければ 0（隠さない） */
-  getRepeat(row: number): number {
+  /** 行 row で、rank 番目の「上と同じ値を隠す」列が上の行と同じ値か。まだ届いていなければ false（隠さない） */
+  isRepeat(row: number, rank: number): boolean {
     const block = this.blocks.get(Math.floor(row / this.blockSize));
-    return block?.repeats?.[row % this.blockSize] ?? 0;
+    return block?.repeats?.[rank]?.[row % this.blockSize] === 1;
   }
 
   /** 絞り込み中の、絞り込む前の行番号。まだ届いていなければ undefined */
