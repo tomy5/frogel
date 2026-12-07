@@ -629,6 +629,9 @@ export function createEngine(options: EngineOptions = {}) {
       case "changeType":
         wb.changeType(request.tableId, request.columnId, request.columnType);
         return { workbook: wb.info() };
+      case "setStripes":
+        wb.setStripes(request.tableId, request);
+        return { workbook: wb.info() };
       case "setFrozen":
         wb.setFrozen(request.tableId, request.count);
         return { workbook: wb.info() };

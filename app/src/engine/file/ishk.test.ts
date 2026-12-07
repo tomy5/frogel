@@ -61,6 +61,17 @@ describe("専用ファイル（.ishk）", () => {
     await expect(readIshkInto(new Workbook(defaultContext), await writeZip(entries))).rejects.toThrow("の設定が正しくありません");
   });
 
+  it("行・列の縞模様の設定も書いて読み戻す。オフの縞は書かない", async () => {
+    const { wb, tableId } = sample();
+    wb.setStripes(tableId, { rows: true });
+    const back = await roundTrip(wb);
+    expect([back.table(tableId).rowStripes, back.table(tableId).columnStripes]).toEqual([true, false]);
+    const zip = await ZipReader.open(await writeIshk(wb));
+    const manifest = JSON.parse(new TextDecoder().decode(await zip.read("manifest.json")));
+    expect(manifest.tables[0].rowStripes).toBe(true);
+    expect("columnStripes" in manifest.tables[0]).toBe(false);
+  });
+
   it("日時の列も、表示の形ごと書いて読み戻す。日時の形が正しくなければ開かない", async () => {
     const wb = new Workbook(defaultContext);
     const tableId = wb.createTable();

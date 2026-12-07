@@ -202,6 +202,21 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await hideButton.click();
   await expect(hideButton).toHaveAttribute("aria-pressed", "false");
 
+  // 行と列の縞模様をオンにし、一番縮小して速く回す（塗る四角が一番多い）
+  const stripeButtons = [await ribbonButton(page, "行の縞"), await ribbonButton(page, "列の縞")];
+  for (const b of stripeButtons) {
+    await b.click();
+    await expect(b).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.getByRole("slider", { name: "表示倍率" }).fill("50");
+  const stripedZoomedOut = await measureScroll(page, 2000, 3000);
+  await page.getByTestId("zoom-value").click();
+  await expect(page.getByTestId("zoom-value")).toHaveText("100%");
+  for (const b of stripeButtons) {
+    await b.click();
+    await expect(b).toHaveAttribute("aria-pressed", "false");
+  }
+
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
   await (await ribbonButton(page, "保存")).click();
@@ -270,6 +285,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     /** 「同じ値を隠す」を2列でオンにして、速く回す・飛ぶ */
     scrollFastHidingRepeats: hiddenFast,
     jumpsHidingRepeats: hiddenJumps,
+    /** 行と列の縞模様をオンにし、50% に縮小して速く回す */
+    scrollZoomedOutStriped: stripedZoomedOut,
     edits,
     restoreSeconds,
     /** 開き直してから空の表が出るまで */

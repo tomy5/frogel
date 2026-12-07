@@ -257,6 +257,24 @@ export const HideRepeatsAllIcon = (p: Props) => (
   </Icon>
 );
 
+/** 行の縞：枠の中の横長の帯が1つおきに塗られている */
+export const RowStripesIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 9.33h18M3 14.67h18" />
+    <path d="M4.5 10.8h15M4.5 12.4h15" strokeWidth={1.2} />
+  </Icon>
+);
+
+/** 列の縞：枠の中の縦長の帯が1つおきに塗られている */
+export const ColumnStripesIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M15 4v16" />
+    <path d="M10.6 5.5v13M12 5.5v13M13.4 5.5v13" strokeWidth={1.2} />
+  </Icon>
+);
+
 /** 昇順で並べ替え：下向きの矢印と、上から短い→長い線 */
 export const SortAscendingIcon = (p: Props) => (
   <Icon {...p}>
