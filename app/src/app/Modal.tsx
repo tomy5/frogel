@@ -50,8 +50,6 @@ export type ConfirmRequest = {
   message: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  /** 「やめる」と決めるボタンのあいだに置く、もう1つの選び方（例：「BIZ UDゴシックに変えて保存」） */
-  alternative?: { label: string; onSelect: () => void };
   onConfirm: () => void;
   /** 「やめる」・Esc で閉じたとき */
   onCancel?: () => void;
@@ -71,18 +69,6 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; o
           <button type="button" className="btn" onClick={cancel}>
             やめる
           </button>
-          {request.alternative && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                onClose();
-                request.alternative!.onSelect();
-              }}
-            >
-              {request.alternative.label}
-            </button>
-          )}
           <button
             type="button"
             className={`btn primary${request.danger ? " danger" : ""}`}

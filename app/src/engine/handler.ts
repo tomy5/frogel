@@ -19,7 +19,7 @@ import {
   type ReplaceResult,
   type SavedBook,
 } from "../shared/protocol";
-import { readXlsx, SpreadsheetError, type ExcelFont, type ReadSheets } from "./file/xlsxReader";
+import { readXlsx, SpreadsheetError, type ReadSheets } from "./file/xlsxReader";
 import { isCompoundFile, readXls } from "./file/xlsReader";
 import { errorsIn, mergesIn, regionToTable } from "./file/sheetGrid";
 import { XmlError } from "./file/xml";
@@ -100,8 +100,6 @@ export function createEngine(options: EngineOptions = {}) {
   let unsaved = false;
   /** 中身が変わるたびに増える番号（ファイルに書いているあいだに変わったかを見分ける） */
   let revision = 0;
-  /** Excel のファイルから開いたブックの、本文のフォント。Excel 形式で書くときはこのフォントのままにする。null なら BIZ UDゴシック（開いているあいだだけ覚える） */
-  let excelFont: ExcelFont | null = null;
   /** 保存できない理由（store が null のとき） */
   let unavailableReason = "このブラウザでは保存できません";
   let opened = false;
@@ -135,7 +133,6 @@ export function createEngine(options: EngineOptions = {}) {
   function switchBook(next: Workbook, entry: BookEntry | null, name: string): string | null {
     wb = next;
     book = { entry, name };
-    excelFont = null;
     const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
     // 開いたときの状態を「保存したとき」とする。ここから中身が変われば「未保存」にする
     // （空の行・列・テーブルを足す・消すだけなら変わったことにしない。元に戻して保存したときの状態に戻れば「保存済み」に戻す）
@@ -384,7 +381,6 @@ export function createEngine(options: EngineOptions = {}) {
       const opened = `「${fileName}」を開きました（${tables.map((t) => `「${t.name}」`).join("・")}）`;
       const notice = list.length > 0 ? `${opened}。${list.join("。")}` : null;
       const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
-      excelFont = read.font;
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice, font: read.font?.name ?? null };
     } catch (e) {
       if (e instanceof SpreadsheetError || e instanceof ZipError || e instanceof XmlError) return fail(e.message);
@@ -473,7 +469,7 @@ export function createEngine(options: EngineOptions = {}) {
         return { ok: true, file: await writeCsv(tables[0]!, onProgress, format === "tsv" ? "\t" : ","), revision: at, renamed: [] };
       }
       if (format === "xlsx") {
-        const { file, renamed } = await writeXlsx(tables, { onProgress, ...(excelFont && { font: excelFont }) });
+        const { file, renamed } = await writeXlsx(tables, { onProgress });
         return { ok: true, file, revision: at, renamed };
       }
       return { ok: true, file: await writeIshk({ tables }, { onProgress }), revision: at, renamed: [] };
@@ -509,7 +505,7 @@ export function createEngine(options: EngineOptions = {}) {
   async function exportXlsx(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
       if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
-      const { file, renamed } = await writeXlsx(wb.tablesWithoutBlanks(), { onProgress, ...(excelFont && { font: excelFont }) });
+      const { file, renamed } = await writeXlsx(wb.tablesWithoutBlanks(), { onProgress });
       return { ok: true, file, fileName: `${safeFileName(book.name)}.xlsx`, renamed };
     } catch (e) {
       if (!(e instanceof XlsxError || e instanceof ZipError)) throw e;
@@ -654,7 +650,6 @@ export function createEngine(options: EngineOptions = {}) {
       case "saveFile":
         return saveFile(onProgress);
       case "fileContent":
-        if (request.recommendedFont) excelFont = null;
         return fileContent(request.format, onProgress);
       case "fileSaved":
         return fileSaved(request.revision, request.name);

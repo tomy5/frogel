@@ -120,7 +120,7 @@ const FILE_SAVE = canSaveToFiles();
  */
 type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean; font: string | null };
 
-/** Excel 形式で書くときにおすすめする本文のフォント（新しく作るときはこのフォントで書く） */
+/** Excel 形式の本文のフォント（いつもこのフォントで書く。等幅なので、英字と数字の混ざったコードでも桁がずれない） */
 const RECOMMENDED_FONT = "BIZ UDゴシック";
 const isRecommendedFont = (name: string) => /^BIZ ?UD ?(ゴシック|Gothic)$/i.test(name.trim());
 
@@ -457,18 +457,10 @@ export function App() {
   const blankRef = useRef(workbook.blank);
   blankRef.current = workbook.blank;
 
-  /** 決める・やめる（と、もう1つの選び方）を聞く。やめたら null */
+  /** はい・いいえを聞く */
   const askConfirm = useCallback(
-    (request: { title: string; message: ReactNode; confirmLabel: string; danger?: boolean; alternativeLabel?: string }) =>
-      new Promise<"confirm" | "alternative" | null>((resolve) => {
-        const { alternativeLabel, ...rest } = request;
-        setConfirm({
-          ...rest,
-          ...(alternativeLabel && { alternative: { label: alternativeLabel, onSelect: () => resolve("alternative") } }),
-          onConfirm: () => resolve("confirm"),
-          onCancel: () => resolve(null),
-        });
-      }),
+    (request: { title: string; message: ReactNode; confirmLabel: string; danger?: boolean }) =>
+      new Promise<boolean>((resolve) => setConfirm({ ...request, onConfirm: () => resolve(true), onCancel: () => resolve(false) })),
     [],
   );
 
@@ -483,11 +475,10 @@ export function App() {
     async (target: FileTarget & { handle: FileSystemFileHandle; format: FileFormat }, isNew: boolean): Promise<boolean> => {
       if (!engine) return false;
       const { handle, format } = target;
-      let recommendedFont = false;
       if (!isNew && !target.overwriteChecked && format !== "ishk") {
-        // 元のフォントが BIZ UDゴシックでなければ、そのままにすることと、BIZ UDゴシックをおすすめすることを書き、変えて保存もできるようにする
+        // 元のフォントが BIZ UDゴシックでなければ、変えることと、その理由を書く
         const otherFont = format === "xlsx" && target.font !== null && !isRecommendedFont(target.font) ? target.font : null;
-        const answer = await askConfirm({
+        const ok = await askConfirm({
           title: `「${target.name}」に上書き保存`,
           message:
             format === "xlsx" ? (
@@ -495,7 +486,7 @@ export function App() {
                 <p>上書きすると、このファイルは INOSHIKA が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメント・本文以外のフォントなど、INOSHIKA が読まなかったものは消えます。</p>
                 {otherFont && (
                   <p>
-                    本文のフォントは、元の「{otherFont}」のままにします。INOSHIKA では、読みやすさのために作られた {RECOMMENDED_FONT} をおすすめしています（Windows 10 以降に入っています。入っていないパソコンでは、Excel がほかのフォントで表示します）。
+                    本文のフォントは、元の「{otherFont}」から {RECOMMENDED_FONT} に変えます。{RECOMMENDED_FONT} は等幅なので、英字と数字の混ざったコードでも桁がずれません（Windows 10 以降に入っています。入っていないパソコンでは、Excel がほかのフォントで表示します）。
                   </p>
                 )}
               </>
@@ -505,27 +496,25 @@ export function App() {
               </p>
             ),
           confirmLabel: "上書き保存",
-          ...(otherFont && { alternativeLabel: `${RECOMMENDED_FONT}に変えて保存` }),
         });
-        if (answer === null) return false;
-        recommendedFont = answer === "alternative";
+        if (!ok) return false;
       }
       if (!isNew && target.lastModified !== null) {
         const now = await lastModifiedOf(handle);
         if (now !== null && now !== target.lastModified) {
-          const answer = await askConfirm({
+          const ok = await askConfirm({
             title: `「${target.name}」に上書き保存`,
             message: <p>このファイルは、開いたあと（前に保存したあと）に、ほかのアプリなどで書き換えられています。上書きすると、その変更は消えます。</p>,
             confirmLabel: "上書き保存",
             danger: true,
           });
-          if (answer === null) return false;
+          if (!ok) return false;
         }
       }
       const label = `「${handle.name}」に保存しています…`;
       setBusy({ label, loaded: 0, total: 0 });
       try {
-        const r = await engine.request({ type: "fileContent", format, recommendedFont }, (loaded, total) => setBusy({ label, loaded, total }));
+        const r = await engine.request({ type: "fileContent", format }, (loaded, total) => setBusy({ label, loaded, total }));
         if (!r.ok) {
           setError(r.message);
           return false;
@@ -533,7 +522,7 @@ export function App() {
         const lastModified = await writeToFile(handle, r.file);
         const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
         setBook(done.book);
-        setFileTarget({ handle, name: handle.name, format, lastModified, overwriteChecked: true, font: recommendedFont ? RECOMMENDED_FONT : target.font });
+        setFileTarget({ handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? RECOMMENDED_FONT : target.font });
         setNotice(`「${handle.name}」に保存しました${renamedNotice(r.renamed)}`);
         return true;
       } catch (e) {

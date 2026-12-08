@@ -267,8 +267,7 @@ export type EngineRequestBody =
    * 手元のファイルに保存するための中身を作る（形式は保存先のファイルの拡張子）。CSV・TSV はテーブルが1つのときだけ。
    * 画面側がファイルに書けたら、返した revision を付けて fileSaved を送る
    */
-  /** recommendedFont：Excel 形式の本文のフォントを、開いたファイルのフォントから BIZ UDゴシックに変える（以後もそのフォントで書く） */
-  | { type: "fileContent"; format: FileFormat; recommendedFont?: boolean }
+  | { type: "fileContent"; format: FileFormat }
   /** 手元のファイルに保存できた。revision のあと中身が変わっていなければ「保存済み」にし、ブックの名前を name にする（以後はファイルのブック） */
   | { type: "fileSaved"; revision: number; name: string }
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
@@ -320,7 +319,7 @@ export type EngineResultMap = {
     | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
     | { ok: false; message: string; needTruncate?: boolean };
   /** 結果は openCsv と同じ */
-  /** font：開いたファイルの本文のフォントの名前（読めなければ null）。Excel 形式で保存するときは、このフォントのまま書く */
+  /** font：開いたファイルの本文のフォントの名前（読めなければ null）。Excel 形式で保存するときは、いつも BIZ UDゴシックに変える（上書きの確認で知らせる） */
   openExcel:
     | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null; font: string | null }
     | { ok: false; message: string; needTruncate?: boolean };
