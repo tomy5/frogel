@@ -116,3 +116,13 @@ test("絞り込み", async ({ page }) => {
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${OUT}/filter.png` });
 });
+
+test("行と列を入れ替えて表示", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await (await ribbonButton(page, "行と列を入れ替え")).click();
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(200);
+  // 上の帯（行番号）と、9つの列（左に型のアイコンと列名。幅 96px）、横に4件
+  await shootGrid(page, `${OUT}/transpose.png`, 96 + 120 * 4 + 1, 28 + 28 * 9 + 2);
+});
