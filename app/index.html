@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#ffffff" />
     <title>INOSHIKA</title>
     <script>
-      // 画面の色を、描く前に決める（src/app/colorScheme.ts と同じ決め方。読み込み中に明るい色が一瞬見えないように）
+      // テーマを、描く前に決める（src/app/colorScheme.ts と同じ決め方。覚えていなければ OS の色。読み込み中に明るい色が一瞬見えないように）
       try {
         var s = localStorage.getItem("inoshika.colorScheme");
         var dark = s === "dark" || (s !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);

@@ -47,15 +47,7 @@ import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
-import {
-  COLOR_SCHEME_LABELS,
-  applyColorSchemeToPage,
-  loadColorSchemeSetting,
-  prefersDarkQuery,
-  resolveColorScheme,
-  saveColorSchemeSetting,
-  type ColorSchemeSetting,
-} from "./colorScheme";
+import { COLOR_SCHEME_LABELS, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
 import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
@@ -291,11 +283,8 @@ export function App() {
   const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
-  /** 画面の色：設定（OS に合わせる・明るい・暗い）と、OS が暗い色か */
-  const [colorSetting, setColorSetting] = useState<ColorSchemeSetting>(loadColorSchemeSetting);
-  const [prefersDark, setPrefersDark] = useState(() => !!prefersDarkQuery()?.matches);
-  const colorScheme = resolveColorScheme(colorSetting, prefersDark);
-  const [colorMenu, setColorMenu] = useState<{ x: number; y: number } | null>(null);
+  /** テーマ（ライト・ダーク） */
+  const [colorScheme, setColorScheme] = useState<ColorScheme>(loadColorScheme);
   /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
   const [book, setBook] = useState<BookInfo>({ id: null, name: "" });
   /** 「開く」の一覧（books が null なら読み込み中） */
@@ -651,21 +640,16 @@ export function App() {
     setSaveAs(null);
   }, [saveAs]);
 
-  // 画面の色。OS の設定が変わったら（「OS に合わせる」のとき）すぐに合わせる
-  useEffect(() => {
-    const query = prefersDarkQuery();
-    if (!query) return;
-    const onChange = () => setPrefersDark(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
+  // テーマ
   useLayoutEffect(() => {
     applyColorSchemeToPage(colorScheme);
     grid.current?.redraw();
   }, [colorScheme]);
-  const chooseColorScheme = (setting: ColorSchemeSetting) => {
-    setColorSetting(setting);
-    saveColorSchemeSetting(setting);
+  /** テーマのスイッチ：ライトとダークを切り替える */
+  const toggleColorScheme = () => {
+    const next: ColorScheme = colorScheme === "dark" ? "light" : "dark";
+    setColorScheme(next);
+    saveColorScheme(next);
   };
 
   // ⌘S / Ctrl+S で保存（ブラウザの「ページを保存」は出さない）。セルの入力中でも使える
@@ -2166,14 +2150,14 @@ export function App() {
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
     { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
     { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
-    ...(["system", "light", "dark"] as const).map((setting) => ({
-      id: `colorScheme-${setting}`,
+    {
+      id: "colorScheme",
       group: "表示",
-      label: `画面の色：${COLOR_SCHEME_LABELS[setting]}${setting === colorSetting ? "（今の設定）" : ""}`,
-      keywords: "ダークモード ライトモード テーマ 暗い 明るい 黒 白 色 夜",
+      label: `テーマを${COLOR_SCHEME_LABELS[colorScheme === "dark" ? "light" : "dark"]}にする`,
+      keywords: "テーマ ダークモード ライトモード 画面の色 暗い 明るい 黒 白 色 夜 切り替え",
       disabledReason: null,
-      run: () => chooseColorScheme(setting),
-    })),
+      run: toggleColorScheme,
+    },
     {
       id: "textPanel",
       group: "表示",
@@ -2394,19 +2378,23 @@ export function App() {
                 />
               </RibbonGroup>
               <RibbonGroup label="画面">
+                {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
                 <button
                   type="button"
                   className="ribbon-button"
-                  title="画面の色を「OS に合わせる」「明るい」「暗い」から選ぶ"
-                  aria-haspopup="menu"
-                  aria-expanded={colorMenu !== null}
-                  onClick={(e) => {
-                    const box = e.currentTarget.getBoundingClientRect();
-                    setColorMenu(colorMenu ? null : { x: box.left, y: box.bottom + 2 });
-                  }}
+                  role="switch"
+                  aria-checked={colorScheme === "dark"}
+                  aria-label="テーマ"
+                  data-theme-value={colorScheme}
+                  title={`テーマ：今は${COLOR_SCHEME_LABELS[colorScheme]}です。押すと${COLOR_SCHEME_LABELS[colorScheme === "dark" ? "light" : "dark"]}にします`}
+                  onClick={toggleColorScheme}
                 >
-                  {colorScheme === "dark" ? <MoonIcon size={22} /> : <SunIcon size={22} />}
-                  <span className="ribbon-label">画面の色</span>
+                  <span className={`theme-switch ${colorScheme}`} aria-hidden="true">
+                    <span className="theme-switch-knob" />
+                    <SunIcon size={14} />
+                    <MoonIcon size={14} />
+                  </span>
+                  <span className="ribbon-label">テーマ</span>
                 </button>
               </RibbonGroup>
               <RibbonGroup label="文章">
@@ -2767,20 +2755,6 @@ export function App() {
           label={menu.kind === "row" ? "行のメニュー" : menu.kind === "column" ? "列のメニュー" : "セルのメニュー"}
           items={menuItems(menu.kind)}
           onClose={closeMenu}
-        />
-      )}
-      {colorMenu && (
-        <ContextMenu
-          x={colorMenu.x}
-          y={colorMenu.y}
-          label="画面の色"
-          items={(["system", "light", "dark"] as const).map((setting) => ({
-            kind: "item" as const,
-            label: COLOR_SCHEME_LABELS[setting],
-            checked: setting === colorSetting,
-            onSelect: () => chooseColorScheme(setting),
-          }))}
-          onClose={() => setColorMenu(null)}
         />
       )}
       {tableMenu && (

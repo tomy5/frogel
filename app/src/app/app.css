@@ -275,6 +275,48 @@ body,
   border-color: var(--selected-border);
 }
 
+/* テーマのスイッチ（リボンの「表示」タブ）。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマのマークの下に動く */
+.theme-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 46px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--subtle);
+  color: var(--muted);
+}
+
+.theme-switch svg {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-switch-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: transform 0.15s ease;
+}
+
+.theme-switch.dark .theme-switch-knob {
+  transform: translateX(24px);
+}
+
+/* つまみの上のマーク（今のテーマ）は白く、もう一方は薄く */
+.theme-switch.light svg:first-of-type,
+.theme-switch.dark svg:last-of-type {
+  color: var(--on-accent);
+}
+
 .ribbon-button:disabled {
   opacity: 0.45;
   cursor: default;

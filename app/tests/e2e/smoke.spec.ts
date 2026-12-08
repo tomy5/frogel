@@ -43,7 +43,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
     ファイル: { ブック: ["新規", "開く"], 保存: ["保存", "名前を付けて保存"] },
     ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 検索: ["検索"], 並べ替え: ["昇順", "降順"], 絞り込み: ["絞り込み", "すべて表示"], 削除: ["行を削除", "列を削除"], 列: ["列の設定"] },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
-    表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す", "すべての列で隠す"], 画面: ["画面の色"], 文章: ["全文"], 縞模様: ["行の縞", "列の縞"] },
+    表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す", "すべての列で隠す"], 画面: ["テーマ"], 文章: ["全文"], 縞模様: ["行の縞", "列の縞"] },
     ヘルプ: { ヘルプ: ["INOSHIKA について", "ショートカットキー", "操作を探す", "GitHub"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
@@ -53,7 +53,8 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
     await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
     await expect(ribbon.getByRole("group")).toHaveCount(Object.keys(groups).length);
     for (const [group, buttons] of Object.entries(groups)) {
-      await expect(ribbon.getByRole("group", { name: group }).getByRole("button")).toHaveText(buttons);
+      // 「テーマ」のスイッチ（role="switch"）もボタンとして数える
+      await expect(ribbon.getByRole("group", { name: group }).locator("button")).toHaveText(buttons);
     }
     // タブを切り替えても、下の表は動かない
     expect(await gridTop()).toBe(top);
