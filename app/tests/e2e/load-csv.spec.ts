@@ -71,11 +71,11 @@ test("壊れたCSVは、行番号付きの日本語のエラーを出し、今�
   await expect(alert).toBeHidden();
 });
 
-test("CSV・INOSHIKA 以外のファイルは、ドロップしても開かずにエラーを出す", async ({ page }) => {
+test("CSV・Excel・INOSHIKA 以外のファイルは、ドロップしても開かずにエラーを出す", async ({ page }) => {
   await openApp(page);
   await dropFile(page, { name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(page.getByRole("alert")).toContainText(
-    "「memo.pdf」は開けません。INOSHIKA のファイル（.ishk）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
+    "「memo.pdf」は開けません。INOSHIKA のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
   );
 });
 

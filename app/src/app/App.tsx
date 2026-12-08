@@ -96,6 +96,11 @@ function isCsvFile(file: File): boolean {
   return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
 }
 
+/** Excel 形式（.xlsx・.xlsm・.xls） */
+function isExcelFile(file: File): boolean {
+  return /\.(xlsx|xlsm|xls)$/i.test(file.name);
+}
+
 /** 専用ファイル（.ishk） */
 function isIshkFile(file: File): boolean {
   return /\.ishk$/i.test(file.name);
@@ -279,7 +284,7 @@ export function App() {
   const [panelFocus, setPanelFocus] = useState(0);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
-  /** 「開く」の「ファイルから開く…」で使う（専用ファイルと CSV・TSV） */
+  /** 「開く」の「ファイルから開く…」で使う（専用ファイル・Excel・CSV・TSV） */
   const openFileInput = useRef<HTMLInputElement>(null);
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -840,9 +845,14 @@ export function App() {
   const openFromFile = async (file: File) => {
     if (!engine || busy) return;
     setBookList(null);
-    const csv = isCsvFile(file);
-    if (!csv && !isIshkFile(file)) {
-      setError(`「${file.name}」は開けません。INOSHIKA のファイル（.ishk）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください`);
+    const excel = isExcelFile(file);
+    const csv = !excel && isCsvFile(file);
+    if (!csv && !excel && !isIshkFile(file)) {
+      setError(
+        /\.xlsb$/i.test(file.name)
+          ? `「${file.name}」は開けません。バイナリ形式（.xlsb）のブックは読めないので、Excel で .xlsx 形式で保存し直してから開いてください`
+          : `「${file.name}」は開けません。INOSHIKA のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください`,
+      );
       return;
     }
     if (grid.current && !(await grid.current.commitEdit())) {
@@ -860,15 +870,16 @@ export function App() {
     try {
       const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
       const request = { file, fileName: file.name };
-      let r = csv
-        ? await engine.request({ type: "openCsv", ...request }, onProgress)
+      const kind = csv ? "openCsv" : excel ? "openExcel" : null;
+      let r = kind
+        ? await engine.request({ type: kind, ...request }, onProgress)
         : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
       // 10万字を超えるセルがあれば、切り詰めて開くか聞いてから開き直す（黙って削らない）
-      if (csv && !r.ok && "needTruncate" in r && r.needTruncate) {
+      if (kind && !r.ok && "needTruncate" in r && r.needTruncate) {
         setBusy(null);
         if (!(await askTruncate(`「${file.name}」を開く`, r.message, "切り詰めて開く"))) return;
         setBusy({ label, loaded: 0, total: 0 });
-        r = await engine.request({ type: "openCsv", ...request, truncateLongText: true }, onProgress);
+        r = await engine.request({ type: kind, ...request, truncateLongText: true }, onProgress);
       }
       if (!r.ok) {
         setError(r.message);
@@ -876,7 +887,7 @@ export function App() {
       }
       showBook(r);
       setRestoreSeconds(null);
-      if (csv && r.activeTableId) {
+      if (kind && r.activeTableId) {
         // 読み込みを始めてから、表が描けるまでを測る
         timing.current = { tableId: r.activeTableId, startedAt };
         setLoadSeconds(null);
@@ -1678,7 +1689,7 @@ export function App() {
   const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
   const commands: Command[] = [
     { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く 一覧", shortcut: "open", disabledReason: noBook, run: () => void showBookList() },
-    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv ishk inoshika 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
+    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv tsv excel xlsx xls エクセル ishk inoshika 読み込み インポート", disabledReason: noBook, run: () => openFileInput.current?.click() },
     { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook, run: () => void newBook() },
     {
       id: "save",
@@ -2250,7 +2261,7 @@ export function App() {
           <input
             ref={openFileInput}
             type="file"
-            accept=".ishk,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
+            accept=".ishk,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
             hidden
             data-testid="open-file-input"
             onChange={(e) => {
@@ -2401,7 +2412,7 @@ export function App() {
                 );
               })()}
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
+                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV・Excel や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
               )}
               {busy && (
                 <div className="loading" role="status" aria-label="読み込みの状況">

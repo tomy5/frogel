@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 25;
+export const ENGINE_PROTOCOL_VERSION = 26;
 
 // ---- 絞り込み ----
 
@@ -207,6 +207,8 @@ export type EngineRequestBody =
   /** CSV を新しいブックとして開く（型は値から推測する） */
   /** truncateLongText：10万字を超えるセルを切り詰めて開く（needTruncate が返ってきて、利用者が選んだとき） */
   | { type: "openCsv"; file: Blob; fileName: string; truncateLongText?: boolean }
+  /** Excel 形式（.xlsx・.xlsm・.xls）を新しいブックとして開く。シートごとにテーブルにする（truncateLongText は openCsv と同じ） */
+  | { type: "openExcel"; file: Blob; fileName: string; truncateLongText?: boolean }
   | { type: "getRows"; tableId: string; start: number; count: number }
   | { type: "getEditText"; tableId: string; row: number; columnId: string }
   | { type: "createTable" }
@@ -303,6 +305,10 @@ export type EngineResultMap = {
    * 利用者が「切り詰めて開く」を選んだら truncateLongText を付けて頼み直す
    */
   openCsv:
+    | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
+    | { ok: false; message: string; needTruncate?: boolean };
+  /** 結果は openCsv と同じ */
+  openExcel:
     | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; notice: string | null }
     | { ok: false; message: string; needTruncate?: boolean };
   /**
