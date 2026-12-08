@@ -22,7 +22,11 @@ export class SpreadsheetError extends Error {}
 export type SheetProgress = (done: number, total: number) => void;
 
 /** 読んだシート（見えているシートだけ。隠したシートは選択肢の一覧のためにだけ読む） */
-export type ReadSheets = { sheets: SheetGrid[]; hiddenSheets: number };
+/** Excel の本文のフォント（「標準」スタイルのフォント）。family・charset はファイルにあれば */
+export type ExcelFont = { name: string; size: number; family?: number; charset?: number };
+
+/** font：本文のフォント。読めなければ null */
+export type ReadSheets = { sheets: SheetGrid[]; hiddenSheets: number; font: ExcelFont | null };
 
 type SheetEntry = { name: string; path: string; hidden: boolean };
 
@@ -71,7 +75,7 @@ export async function readXlsx(blob: Blob, onProgress?: SheetProgress): Promise<
   const sharedPath = rels.find((r) => REL_SHARED_STRINGS.test(r.type))?.target;
   const stylesPath = rels.find((r) => REL_STYLES.test(r.type))?.target;
   const strings = sharedPath && zip.has(sharedPath) ? await readSharedStrings(zip, sharedPath) : [];
-  const xfKinds = stylesPath ? readStyles((await readText(stylesPath)) ?? "") : [];
+  const { kinds: xfKinds, font } = stylesPath ? readStyles((await readText(stylesPath)) ?? "") : { kinds: [], font: null };
 
   // 進み具合は、シートの圧縮した大きさで数える
   const visible = entries.filter((e) => !e.hidden);
@@ -110,7 +114,7 @@ export async function readXlsx(blob: Blob, onProgress?: SheetProgress): Promise<
   const sheets: SheetGrid[] = [];
   for (const entry of visible) sheets.push(await loadSheet(entry, true));
   onProgress?.(total, total);
-  return { sheets, hiddenSheets: entries.length - visible.length };
+  return { sheets, hiddenSheets: entries.length - visible.length, font };
 }
 
 // ---- 関係（.rels） ----
@@ -200,26 +204,50 @@ async function readSharedStrings(zip: ZipReader, path: string): Promise<string[]
 
 // ---- 表示形式（styles.xml） ----
 
-/** セルの書式の番号（s="3" の 3）ごとの、数の種類（日付・通貨など） */
-function readStyles(xml: string): number[] {
+/**
+ * styles.xml を読む。kinds：セルの書式の番号（s="3" の 3）ごとの、数の種類（日付・通貨など）。
+ * font：本文のフォント（「標準」スタイル（builtinId="0"）が指す cellStyleXfs のフォント。見つからなければ最初のフォント）
+ */
+export function readStyles(xml: string): { kinds: number[]; font: ExcelFont | null } {
   const codes = new Map<number, string>();
   const kinds: number[] = [];
-  let inCellXfs = false;
+  const fonts: Partial<ExcelFont>[] = [];
+  const styleFonts: number[] = [];
+  let normalXf = 0;
+  let section: "fonts" | "cellStyleXfs" | "cellXfs" | null = null;
+  let font: Partial<ExcelFont> | null = null;
   scanAll(xml, {
     open(name, attrs) {
       if (name === "numFmt") codes.set(Number(attr(attrs, "numFmtId")), attr(attrs, "formatCode") ?? "");
-      else if (name === "cellXfs") inCellXfs = true;
-      else if (name === "xf" && inCellXfs) {
+      else if (name === "fonts" || name === "cellStyleXfs" || name === "cellXfs") section = name;
+      else if (name === "font" && section === "fonts") font = {};
+      else if (font && (name === "name" || name === "sz" || name === "family" || name === "charset")) {
+        const value = attr(attrs, "val");
+        if (value === null) return;
+        if (name === "name") font.name = value;
+        else if (name === "sz") font.size = Number(value);
+        else font[name] = Number(value);
+      } else if (name === "xf" && section === "cellStyleXfs") styleFonts.push(Number(attr(attrs, "fontId") ?? 0));
+      else if (name === "xf" && section === "cellXfs") {
         const id = Number(attr(attrs, "numFmtId") ?? 0);
         kinds.push(numberKindOfFormat(id, codes.get(id) ?? null));
-      }
+      } else if (name === "cellStyle" && attr(attrs, "builtinId") === "0") normalXf = Number(attr(attrs, "xfId") ?? 0);
     },
     close(name) {
-      if (name === "cellXfs") inCellXfs = false;
+      if (name === "font" && font) {
+        fonts.push(font);
+        font = null;
+      } else if (name === section) section = null;
     },
     text() {},
   });
-  return kinds;
+  return { kinds, font: toFont(fonts[styleFonts[normalXf] ?? 0] ?? fonts[0]) };
+}
+
+/** 名前と大きさがそろっていればフォントにする */
+export function toFont(f: Partial<ExcelFont> | undefined): ExcelFont | null {
+  if (!f?.name || !(f.size !== undefined && f.size > 0 && f.size < 410)) return null;
+  return { name: f.name, size: f.size, ...(f.family !== undefined && { family: f.family }), ...(f.charset !== undefined && { charset: f.charset }) };
 }
 
 // ---- シート ----

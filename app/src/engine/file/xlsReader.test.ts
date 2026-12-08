@@ -64,12 +64,17 @@ function sst(strings: string[]): number[] {
 function workbookStream(sheets: { name: string; hidden?: boolean; cells: Cell[] }[], strings: string[], date1904 = false): Uint8Array {
   const bof = (dt: number) => record(0x0809, [...u16(0x0600), ...u16(dt), ...u16(0), ...u16(0), ...u32(0), ...u32(0)]);
   const eof = record(0x000a, []);
+  const font = (name: string, height: number, charset: number) =>
+    record(0x0031, [...u16(height), ...u16(0), ...u16(0x7fff), ...u16(400), ...u16(0), 0, 3, charset, 0, ...xlString(name, 1)]);
   const xf = (fmt: number) => record(0x00e0, [...u16(0), ...u16(fmt), ...new Array<number>(16).fill(0)]);
   const before = [
     ...bof(5),
     ...record(0x0022, u16(date1904 ? 1 : 0)),
     ...record(0x041e, [...u16(164), ...xlString("yyyy/m/d")]),
     ...record(0x041e, [...u16(165), ...xlString('"¥"#,##0')]),
+    // FONT：最初（0番）が本文のフォント。高さは 1/20 ポイント
+    ...font("ＭＳ Ｐゴシック", 220, 128),
+    ...font("Arial", 200, 0),
     ...xf(0),
     ...xf(164),
     ...xf(22),
@@ -212,8 +217,9 @@ describe(".xls（Excel 97〜2003）を読む", () => {
     );
     expect(stream.length).toBeLessThan(4096);
     const file = new Blob([compoundFile([{ name: "Workbook", data: stream }])]);
-    const { sheets, hiddenSheets } = await readXls(file);
+    const { sheets, hiddenSheets, font } = await readXls(file);
     expect(hiddenSheets).toBe(1);
+    expect(font).toEqual({ name: "ＭＳ Ｐゴシック", size: 11, family: 3, charset: 128 });
     expect(sheets[0]!.formulas).toBe(2);
     expect(sheets[0]!.merges).toHaveLength(1);
     expect(shape(sheets)).toEqual([

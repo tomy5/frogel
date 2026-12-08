@@ -118,7 +118,11 @@ const FILE_SAVE = canSaveToFiles();
  * 開いているブックの保存先のファイル。handle がないのは、選ぶ画面を使わずに開いたファイル（初めての保存で場所を選ぶ）。
  * overwriteChecked：Excel・CSV・TSV に上書きしてよいか、もう確かめた
  */
-type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean };
+type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean; font: string | null };
+
+/** Excel 形式で書くときにおすすめする本文のフォント（新しく作るときはこのフォントで書く） */
+const RECOMMENDED_FONT = "BIZ UDゴシック";
+const isRecommendedFont = (name: string) => /^BIZ ?UD ?(ゴシック|Gothic)$/i.test(name.trim());
 
 /** Excel 形式（.xlsx・.xlsm・.xls） */
 function isExcelFile(file: File): boolean {
@@ -453,10 +457,18 @@ export function App() {
   const blankRef = useRef(workbook.blank);
   blankRef.current = workbook.blank;
 
-  /** はい・いいえを聞く */
+  /** 決める・やめる（と、もう1つの選び方）を聞く。やめたら null */
   const askConfirm = useCallback(
-    (request: { title: string; message: ReactNode; confirmLabel: string; danger?: boolean }) =>
-      new Promise<boolean>((resolve) => setConfirm({ ...request, onConfirm: () => resolve(true), onCancel: () => resolve(false) })),
+    (request: { title: string; message: ReactNode; confirmLabel: string; danger?: boolean; alternativeLabel?: string }) =>
+      new Promise<"confirm" | "alternative" | null>((resolve) => {
+        const { alternativeLabel, ...rest } = request;
+        setConfirm({
+          ...rest,
+          ...(alternativeLabel && { alternative: { label: alternativeLabel, onSelect: () => resolve("alternative") } }),
+          onConfirm: () => resolve("confirm"),
+          onCancel: () => resolve(null),
+        });
+      }),
     [],
   );
 
@@ -471,37 +483,49 @@ export function App() {
     async (target: FileTarget & { handle: FileSystemFileHandle; format: FileFormat }, isNew: boolean): Promise<boolean> => {
       if (!engine) return false;
       const { handle, format } = target;
+      let recommendedFont = false;
       if (!isNew && !target.overwriteChecked && format !== "ishk") {
-        const ok = await askConfirm({
+        // 元のフォントが BIZ UDゴシックでなければ、そのままにすることと、BIZ UDゴシックをおすすめすることを書き、変えて保存もできるようにする
+        const otherFont = format === "xlsx" && target.font !== null && !isRecommendedFont(target.font) ? target.font : null;
+        const answer = await askConfirm({
           title: `「${target.name}」に上書き保存`,
           message:
             format === "xlsx" ? (
-              <p>上書きすると、このファイルは INOSHIKA が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメントなど、INOSHIKA が読まなかったものは消えます。</p>
+              <>
+                <p>上書きすると、このファイルは INOSHIKA が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメント・本文以外のフォントなど、INOSHIKA が読まなかったものは消えます。</p>
+                {otherFont && (
+                  <p>
+                    本文のフォントは、元の「{otherFont}」のままにします。INOSHIKA では、読みやすさのために作られた {RECOMMENDED_FONT} をおすすめしています（Windows 10 以降に入っています。入っていないパソコンでは、Excel がほかのフォントで表示します）。
+                  </p>
+                )}
+              </>
             ) : (
               <p>
                 {FORMAT_LABELS[format]} には値だけを書きます。列の型や選択肢の色などの INOSHIKA の設定はファイルに残りません。文字コードは UTF-8（BOM 付き）になります。設定も残したいときは、「名前を付けて保存」で INOSHIKA 形式（.ishk）を選んでください。
               </p>
             ),
           confirmLabel: "上書き保存",
+          ...(otherFont && { alternativeLabel: `${RECOMMENDED_FONT}に変えて保存` }),
         });
-        if (!ok) return false;
+        if (answer === null) return false;
+        recommendedFont = answer === "alternative";
       }
       if (!isNew && target.lastModified !== null) {
         const now = await lastModifiedOf(handle);
         if (now !== null && now !== target.lastModified) {
-          const ok = await askConfirm({
+          const answer = await askConfirm({
             title: `「${target.name}」に上書き保存`,
             message: <p>このファイルは、開いたあと（前に保存したあと）に、ほかのアプリなどで書き換えられています。上書きすると、その変更は消えます。</p>,
             confirmLabel: "上書き保存",
             danger: true,
           });
-          if (!ok) return false;
+          if (answer === null) return false;
         }
       }
       const label = `「${handle.name}」に保存しています…`;
       setBusy({ label, loaded: 0, total: 0 });
       try {
-        const r = await engine.request({ type: "fileContent", format }, (loaded, total) => setBusy({ label, loaded, total }));
+        const r = await engine.request({ type: "fileContent", format, recommendedFont }, (loaded, total) => setBusy({ label, loaded, total }));
         if (!r.ok) {
           setError(r.message);
           return false;
@@ -509,7 +533,7 @@ export function App() {
         const lastModified = await writeToFile(handle, r.file);
         const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
         setBook(done.book);
-        setFileTarget({ handle, name: handle.name, format, lastModified, overwriteChecked: true });
+        setFileTarget({ handle, name: handle.name, format, lastModified, overwriteChecked: true, font: recommendedFont ? RECOMMENDED_FONT : target.font });
         setNotice(`「${handle.name}」に保存しました${renamedNotice(r.renamed)}`);
         return true;
       } catch (e) {
@@ -540,7 +564,7 @@ export function App() {
       setError(`「${handle.name}」には保存できません。ファイル名の最後を .ishk・.xlsx・.csv・.tsv のどれかにしてください`);
       return false;
     }
-    return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true }, true);
+    return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: fileTargetRef.current?.font ?? null }, true);
   }, [writeBook, fail]);
 
   /** 保存する。新しいブックなら名前（手元のファイルに保存するなら保存先）を聞く。保存できたら true */
@@ -1021,7 +1045,7 @@ export function App() {
       }
       showBook(r);
       // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
-      setFileTarget(FILE_SAVE ? { handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false } : null);
+      setFileTarget(FILE_SAVE ? { handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false, font: "font" in r && typeof r.font === "string" ? r.font : null } : null);
       setRestoreSeconds(null);
       if (kind && r.activeTableId) {
         // 読み込みを始めてから、表が描けるまでを測る
