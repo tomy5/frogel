@@ -21,6 +21,7 @@ import {
   visibleRows,
   type Thumb,
 } from "./geometry";
+import { linkTarget } from "./links";
 import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { FONT_FAMILY, choiceColor, theme } from "./theme";
@@ -190,6 +191,10 @@ export class GridView {
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
   private hoverButton: HeaderButton | null = null;
+  /** マウスを乗せているリンクのセルの開く先（行き先を出すため） */
+  private hoverLink: string | null = null;
+  /** Mac の Ctrl+クリックでリンクを開いたとき、続けて来る右クリックのメニューを出さない */
+  private suppressMenu = false;
   private offsets: Float64Array = new Float64Array(1);
   /** 横にスクロールする列だけの位置（先頭を 0 にしたもの） */
   private scrollOffsets: Float64Array = new Float64Array(1);
@@ -1250,6 +1255,16 @@ export class GridView {
     }
     const right = isRightAligned(meta.type);
     ctx.textAlign = right ? "right" : "left";
+    // テキストの列で、値の全体がアドレスかメールアドレスなら、リンクの色と下線で描く（Ctrl+クリックで開ける）
+    if (meta.type === "text" && linkTarget(value) !== null) {
+      ctx.fillStyle = theme.colors.link;
+      const text = oneLine(value);
+      ctx.fillText(text, x + pad, mid);
+      // 下線は文字の幅まで（セルからはみ出す分は引かない）。13px の文字の下端のすぐ下
+      const underline = Math.min(ctx.measureText(text).width, w - pad * 2);
+      ctx.fillRect(x + pad, Math.round(mid) + 8, Math.max(0, underline), 1);
+      return;
+    }
     ctx.fillStyle = theme.colors.text;
     ctx.fillText(oneLine(value), right ? x + w - pad : x + pad, mid);
   }
@@ -1997,6 +2012,16 @@ export class GridView {
       return;
     }
     this.editor.focus();
+    // Ctrl+クリック（Mac は ⌘ でも）でリンクを開く。選択は動かさない
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && hit.kind === "cell") {
+      const target = this.linkAt(hit.row, hit.col);
+      if (target) {
+        // Mac の Ctrl+クリックは右クリックのメニューも出すので、このあとのメニューを出さない
+        this.suppressMenu = event.ctrlKey;
+        window.open(target, "_blank", "noopener,noreferrer");
+        return;
+      }
+    }
     // 入れ替えた表示（読み取りのみ）：選ぶだけ。見出しのボタン・列を移す・幅を変える・チェックの切り替えはない
     if (this.transposed) {
       this.selectHit(hit, event.shiftKey);
@@ -2098,6 +2123,10 @@ export class GridView {
 
   private readonly onContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
+    if (this.suppressMenu) {
+      this.suppressMenu = false;
+      return;
+    }
     // 入れ替えた表示では、右クリックのメニュー（ほとんどが値を変える操作）は出さない
     if (!this.table || this.drag || this.transposed) return;
     const { x, y } = this.localPoint(event);
@@ -2168,8 +2197,12 @@ export class GridView {
     const { x, y } = this.localPoint(event);
     const drag = this.drag;
     if (!drag) {
-      if (this.transposed) return;
+      if (this.transposed) {
+        this.setLinkHover(this.hitTest(x, y), event);
+        return;
+      }
       const hit = this.hitTest(x, y);
+      if (this.setLinkHover(hit, event)) return;
       this.canvas.style.cursor =
         hit.kind === "resize"
           ? "col-resize"
@@ -2269,7 +2302,38 @@ export class GridView {
 
   private readonly onPointerLeave = (): void => {
     this.setHover({ kind: "none" });
+    this.hoverLink = null;
   };
+
+  /** セルの値がリンクなら開く先を返す（テキストの列で、値の全体が Web のアドレスかメールアドレスのとき） */
+  private linkAt(row: number, col: number): string | null {
+    if (this.table?.columns[col]?.type !== "text") return null;
+    const value = this.cache.getCell(row, col);
+    return value ? linkTarget(value) : null;
+  }
+
+  /**
+   * リンクのセルの上なら、行き先と開き方を出し、Ctrl（Mac は ⌘ も）を押していれば指の形にする。
+   * リンクの上なら true（見出しのボタンの扱いはしない）
+   */
+  private setLinkHover(hit: Hit, event: PointerEvent): boolean {
+    const target = hit.kind === "cell" && event.pointerType === "mouse" ? this.linkAt(hit.row, hit.col) : null;
+    if (!target) {
+      if (this.hoverLink !== null) {
+        this.hoverLink = null;
+        this.canvas.removeAttribute("title");
+        this.canvas.style.cursor = "default";
+      }
+      return false;
+    }
+    if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+    if (target !== this.hoverLink) {
+      this.hoverLink = target;
+      this.canvas.title = `${target.replace(/^mailto:/, "")}\n${IS_MAC_PLATFORM ? "⌘" : "Ctrl+"}クリックで開く`;
+    }
+    this.canvas.style.cursor = event.ctrlKey || event.metaKey ? "pointer" : "default";
+    return true;
+  }
 
   /** マウスを乗せている見出しの列を覚え、変わったら描き直す。ボタンの上なら、押すと何が起きるかを出す */
   private setHover(hit: Hit): void {
@@ -2536,6 +2600,8 @@ export class GridView {
 }
 
 /** 表の中で見せる形：改行を「↵」の印にして1行に並べる。セルの幅より先は描かないので、長い値は先頭だけを使う */
+const IS_MAC_PLATFORM = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
 export function oneLine(value: string): string {
   const head = value.length > DRAWN_TEXT_MAX ? value.slice(0, DRAWN_TEXT_MAX) : value;
   return head.includes("\n") || head.includes("\r") ? head.replaceAll(/\r?\n|\r/g, NEWLINE_MARK) : head;

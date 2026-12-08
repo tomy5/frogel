@@ -44,6 +44,8 @@ export const LIGHT_COLORS = {
   findCurrent: "#FCD34D",
   /** 絞り込み中の行番号（絞り込む前の番号で、飛んでいることが分かるように色を変える） */
   filteredRowNumber: "#1D4ED8",
+  /** テキストの列で、値の全体が Web のアドレスかメールアドレスのセル（Ctrl+クリックで開ける） */
+  link: "#0969DA",
 };
 
 export type GridColors = { [K in keyof typeof LIGHT_COLORS]: string };
@@ -73,6 +75,7 @@ export const DARK_COLORS: GridColors = {
   findMatch: "#4D3D12",
   findCurrent: "#8A6A10",
   filteredRowNumber: "#6CB6FF",
+  link: "#6CB6FF",
 };
 
 /** 暗い画面の選択肢の色（名前と順は明るい画面と同じ。背景を暗く、文字を明るくする） */
