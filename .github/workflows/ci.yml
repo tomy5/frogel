@@ -38,7 +38,7 @@ jobs:
       - run: npm run test:e2e
       # 失敗したときは、画面の写真と記録を取っておく（Actions の実行のページからダウンロードできる）
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-results
           path: app/test-results/
