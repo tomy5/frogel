@@ -144,7 +144,7 @@ const RIBBON_TAB: Record<string, string> = {
   切り取り: "ホーム",
   コピー: "ホーム",
   列の設定: "ホーム",
-  画面の色: "表示",
+  テーマ: "表示",
   検索: "ホーム",
   置換: "ホーム",
   昇順: "ホーム",
@@ -170,7 +170,8 @@ const RIBBON_TAB: Record<string, string> = {
 /** リボンのボタン。そのボタンのあるタブを開いてから返す（「2行を削除」などの削除はホーム） */
 export async function ribbonButton(page: Page, name: string) {
   await page.getByRole("tab", { name: RIBBON_TAB[name] ?? (name.endsWith("を削除") ? "ホーム" : "") }).click();
-  return page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name, exact: true });
+  // 「テーマ」はスイッチ（role="switch"）
+  return page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole(name === "テーマ" ? "switch" : "button", { name, exact: true });
 }
 
 /** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */

@@ -11,64 +11,54 @@ const gridBackground = (page: Page) =>
   });
 const pageBackground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-test("「画面の色」で OS に合わせる・明るい・暗いを選べ、開き直しても覚えている", async ({ page }) => {
+test("「テーマ」のスイッチでライトとダークを切り替え、開き直しても覚えている", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await openApp(page);
-  // 初めは OS に合わせる（いまは明るい）
+  // 初めは OS の色（いまはライト）
   expect(await theme(page)).toBe("light");
   const light = await gridBackground(page);
   expect(light).toBe("255,255,255");
 
-  await page.getByRole("tab", { name: "表示" }).click();
-  const button = await ribbonButton(page, "画面の色");
-  await button.click();
-  const menu = page.getByRole("menu", { name: "画面の色" });
-  // 選んでいるものに ✓ が付く（✓ は読み上げない）
-  await expect(menu.getByRole("menuitemradio")).toHaveText(["✓OS に合わせる", "明るい", "暗い"]);
-  await expect(menu.getByRole("menuitemradio", { name: "OS に合わせる" })).toHaveAttribute("aria-checked", "true");
-  await expect(menu.getByRole("menuitemradio", { name: "暗い" })).toHaveAttribute("aria-checked", "false");
+  const button = await ribbonButton(page, "テーマ");
+  await expect(button).toHaveAttribute("role", "switch");
+  await expect(button).toHaveAttribute("aria-checked", "false");
+  await expect(button).toHaveAttribute("title", "テーマ：今はライトです。押すとダークにします");
 
-  // 暗いを選ぶ：画面も表も暗くなる
-  await menu.getByRole("menuitemradio", { name: "暗い" }).click();
-  await expect(menu).toBeHidden();
+  // 押すとダーク：画面も表も暗くなる
+  await button.click();
+  await expect(button).toHaveAttribute("aria-checked", "true");
   expect(await theme(page)).toBe("dark");
   await expect.poll(() => gridBackground(page)).toBe("34,39,46");
   expect(await pageBackground(page)).not.toBe("rgb(255, 255, 255)");
-  await button.click();
-  await expect(menu.getByRole("menuitemradio", { name: "暗い" })).toHaveAttribute("aria-checked", "true");
-  await page.keyboard.press("Escape");
 
   // 見た目の設定なので、元に戻す記録には残さない
   await expect(await ribbonButton(page, "元に戻す")).toBeDisabled();
 
-  // 開き直しても暗いまま（OS が明るくても）。読み込み中から暗い
+  // 開き直してもダークのまま（OS がライトでも）。読み込み中からダーク
   await page.reload();
   expect(await theme(page)).toBe("dark");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   await waitForGridDrawn(page);
   await expect.poll(() => gridBackground(page)).toBe("34,39,46");
 
-  // 操作を探すからも選べる。明るいに戻す
+  // 操作を探すからも切り替えられる
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("画面の色：明るい");
+  await page.keyboard.type("テーマをライトにする");
   await page.keyboard.press("Enter");
   await expect.poll(() => theme(page)).toBe("light");
   await expect.poll(() => gridBackground(page)).toBe(light);
 });
 
-test("「OS に合わせる」のときは、OS の設定が変わるとすぐに合わせる", async ({ page }) => {
+test("初めて開いたときだけ OS の色に合わせ、あとは OS が変わっても合わせない", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openApp(page);
   expect(await theme(page)).toBe("dark");
+  // 開いているあいだに OS が変わっても、そのまま
   await page.emulateMedia({ colorScheme: "light" });
-  await expect.poll(() => theme(page)).toBe("light");
-  await expect.poll(() => gridBackground(page)).toBe("255,255,255");
-
-  // 明るいを選んだあとは、OS が暗くなっても明るいまま
-  await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("画面の色：明るい");
-  await page.keyboard.press("Enter");
-  await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(100);
-  expect(await theme(page)).toBe("light");
+  expect(await theme(page)).toBe("dark");
+  // 初めに合わせた色を覚えているので、開き直しても OS（ライト）には合わせない
+  await page.reload();
+  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  expect(await theme(page)).toBe("dark");
 });

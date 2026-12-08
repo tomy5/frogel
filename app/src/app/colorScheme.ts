@@ -1,48 +1,48 @@
-// 画面の色（明るい・暗い）。設定は「OS に合わせる」「明るい」「暗い」の3つで、ブックごとではなくブラウザに覚えさせる（localStorage）。
+// テーマ（ライト・ダーク）。選べるのはこの2つだけで、ブックごとではなくブラウザに覚えさせる（localStorage）。
+// 一度もスイッチを触っていないとき（初めて開いたとき）だけ OS の色に合わせ、その色を覚える。あとは OS が変わっても合わせない
+// （「OS に合わせる」の設定は置かない。2026-12-08 に利用者が決めた）。
 // 起動してすぐ（画面を描く前）に読めるよう、IndexedDB ではなく localStorage を使う。
 // 同じ決め方を index.html の先頭の小さなスクリプトでも行い、読み込み中に明るい色が一瞬見えないようにしている。
 
 import { applyColorScheme } from "../grid/theme";
 
-export type ColorSchemeSetting = "system" | "light" | "dark";
 export type ColorScheme = "light" | "dark";
 
 /** localStorage のキー（index.html のスクリプトと同じ） */
 export const COLOR_SCHEME_KEY = "inoshika.colorScheme";
 
-export const COLOR_SCHEME_LABELS: Record<ColorSchemeSetting, string> = {
-  system: "OS に合わせる",
-  light: "明るい",
-  dark: "暗い",
+export const COLOR_SCHEME_LABELS: Record<ColorScheme, string> = {
+  light: "ライト",
+  dark: "ダーク",
 };
 
-/** 覚えている値を読む。なければ（初めて・読めないときも）OS に合わせる */
-export function parseColorSchemeSetting(value: string | null): ColorSchemeSetting {
-  return value === "light" || value === "dark" ? value : "system";
+/** 覚えている値から決める。覚えていなければ（初めて・読めないときも）OS の色 */
+export function parseColorScheme(value: string | null, prefersDark: boolean): ColorScheme {
+  return value === "light" || value === "dark" ? value : prefersDark ? "dark" : "light";
 }
 
-export function resolveColorScheme(setting: ColorSchemeSetting, prefersDark: boolean): ColorScheme {
-  return setting === "system" ? (prefersDark ? "dark" : "light") : setting;
-}
-
-export function loadColorSchemeSetting(): ColorSchemeSetting {
+/** 起動したときのテーマ。初めてなら OS の色にして、その色を覚える */
+export function loadColorScheme(): ColorScheme {
+  let saved: string | null = null;
   try {
-    return parseColorSchemeSetting(localStorage.getItem(COLOR_SCHEME_KEY));
+    saved = localStorage.getItem(COLOR_SCHEME_KEY);
   } catch {
-    return "system";
+    // 読めないとき（プライベートブラウズなど）は OS の色
   }
+  const scheme = parseColorScheme(saved, !!prefersDarkQuery()?.matches);
+  if (saved !== scheme) saveColorScheme(scheme);
+  return scheme;
 }
 
-export function saveColorSchemeSetting(setting: ColorSchemeSetting): void {
+export function saveColorScheme(scheme: ColorScheme): void {
   try {
-    if (setting === "system") localStorage.removeItem(COLOR_SCHEME_KEY);
-    else localStorage.setItem(COLOR_SCHEME_KEY, setting);
+    localStorage.setItem(COLOR_SCHEME_KEY, scheme);
   } catch {
     // 覚えられないとき（プライベートブラウズなど）は、開いているあいだだけ効く
   }
 }
 
-export const prefersDarkQuery = (): MediaQueryList | null =>
+const prefersDarkQuery = (): MediaQueryList | null =>
   typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 
 /** 画面全体（app.css の変数とブラウザの部品）と表（Canvas）の色を切り替える。表は呼んだ側で描き直す */
