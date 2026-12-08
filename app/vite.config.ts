@@ -34,7 +34,7 @@ function serviceWorker(): Plugin {
  * Service Worker の取り置きの一覧には入れない（書き出したあとに写すので、一覧を作るときには見えない）
  */
 /** 紹介ページからダウンロードできるサンプル（../samples/ の中の場所） */
-const INTRO_SAMPLES = ["01_売上_基本.csv", "14_長い文章.csv", "large/売上_10万行.csv"];
+const INTRO_SAMPLES = ["01_売上_基本.csv", "14_長い文章.csv", "15_数式.ishk", "large/売上_10万行.csv"];
 
 function introSite(): Plugin {
   let outDir = "dist";

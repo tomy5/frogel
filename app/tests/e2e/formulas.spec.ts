@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
+import { readFileSync } from "node:fs";
+import { activeTable, cellText, csv, dropFile, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
 
 // 計算列：列の設定で数式を書くと、その列のすべての行に同じ式がかかる
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\nぶどう,,2\n";
@@ -113,4 +114,18 @@ test("ヘルプの「数式の書き方」に関数の一覧を出す。列の�
   await (await ribbonButton(page, "計算列を追加")).click();
   await panel(page).getByRole("button", { name: "数式の書き方と関数の一覧" }).click();
   await expect(dialog).toBeVisible();
+});
+
+test("計算列のサンプル（samples/15_数式.ishk）を開くと、計算した値と、わざと入れた計算できない行が出る", async ({ page }) => {
+  await openApp(page);
+  const buffer = readFileSync(new URL("../../../samples/15_数式.ishk", import.meta.url));
+  await dropFile(page, { name: "15_数式.ishk", mimeType: "application/zip", buffer });
+  await expect(page.getByTestId("book-name")).toHaveText("15_数式");
+  await expect(activeTable(page)).toHaveText("見積の明細");
+  await expect(page.getByRole("navigation", { name: "テーブル" }).locator(".table-name")).toHaveText(["見積の明細", "在庫", "社員名簿"]);
+  await waitForGridDrawn(page);
+  // 小計（7列目）と区分（10列目）。8行目は単価が空なので計算できない
+  await expect.poll(() => cellText(page, 0, 6)).toBe("¥9,600");
+  expect(await cellText(page, 0, 9)).toBe("大口");
+  expect(await page.evaluate(() => window.__inoshika!.grid!.cellError(7, 6))).toBe("[単価] が空のため計算できません");
 });
