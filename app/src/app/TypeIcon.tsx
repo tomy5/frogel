@@ -95,9 +95,13 @@ export async function requestTypeChange(column: ColumnMeta, type: ColumnType, op
   });
 }
 
+/** 計算列で、ほかの型を選ぼうとしたときの理由 */
+export const FORMULA_TYPE_REASON = "型は数式の結果で決まります。ほかの型にするには、先に列の設定で「数式をやめる」を押してください";
+
 /**
  * 型を選ぶ一覧（アイコンと名前）。今の型に印を付ける。↑↓で移り、Enter・Space で選ぶ。
- * 型がまだ決まっていない列は「自動」を今の型として出す
+ * 型がまだ決まっていない列は「自動」を今の型として出す。onFormula を渡すと、最後に「数式」（計算列にする）を出す。
+ * 計算列は「数式」を今の型とし、ほかの型は選べない（型は数式の結果で決まる）
  */
 export function TypeChoices({
   column,
@@ -105,15 +109,18 @@ export function TypeChoices({
   disabled = false,
   autoFocus = false,
   onChoose,
+  onFormula,
 }: {
   column: ColumnMeta;
   undecided: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   onChoose: (type: ColumnType) => void;
+  onFormula?: () => void;
 }) {
-  const current: TypeIconKind = undecided ? "auto" : column.type;
-  const kinds: TypeIconKind[] = [...(undecided ? (["auto"] as const) : []), ...COLUMN_TYPES];
+  const isFormula = column.formula !== undefined;
+  const current: TypeIconKind = isFormula ? "formula" : undecided ? "auto" : column.type;
+  const kinds: TypeIconKind[] = [...(undecided && !isFormula ? (["auto"] as const) : []), ...COLUMN_TYPES, ...(onFormula || isFormula ? (["formula"] as const) : [])];
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,7 +130,7 @@ export function TypeChoices({
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
-    const buttons = [...(ref.current?.querySelectorAll<HTMLElement>("[role=radio]") ?? [])];
+    const buttons = [...(ref.current?.querySelectorAll<HTMLElement>("[role=radio]:not(:disabled)") ?? [])];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     const next = buttons[(at + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length];
     next?.focus();
@@ -131,21 +138,30 @@ export function TypeChoices({
 
   return (
     <div className="type-choices" role="radiogroup" aria-label="型" ref={ref} onKeyDown={onKeyDown}>
-      {kinds.map((kind) => (
-        <button
-          key={kind}
-          type="button"
-          role="radio"
-          aria-checked={kind === current}
-          className={`type-choice${kind === current ? " current" : ""}`}
-          disabled={disabled}
-          tabIndex={kind === current ? 0 : -1}
-          onClick={() => kind !== "auto" && kind !== current && onChoose(kind)}
-        >
-          <TypeIcon kind={kind} currency={column.format.currency} />
-          <span>{typeIconLabel(kind, column.format.currency)}</span>
-        </button>
-      ))}
+      {kinds.map((kind) => {
+        // 計算列では、ほかの型は選べない（理由はマウスを乗せると出す）
+        const locked = isFormula && kind !== "formula";
+        return (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={kind === current}
+            className={`type-choice${kind === current ? " current" : ""}`}
+            disabled={disabled || locked}
+            title={locked ? FORMULA_TYPE_REASON : undefined}
+            tabIndex={kind === current ? 0 : -1}
+            onClick={() => {
+              if (kind === "auto" || kind === current) return;
+              if (kind === "formula") onFormula?.();
+              else onChoose(kind);
+            }}
+          >
+            <TypeIcon kind={kind} currency={column.format.currency} />
+            <span>{typeIconLabel(kind, column.format.currency)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -157,12 +173,15 @@ export function TypeMenu({
   anchor,
   ops,
   onClose,
+  onFormula,
 }: {
   column: ColumnMeta;
   undecided: boolean;
   anchor: { left: number; top: number };
   ops: TypeChangeOps;
   onClose: () => void;
+  /** 「数式」を選んだ（列の設定で数式を書く） */
+  onFormula?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(anchor);
@@ -210,7 +229,14 @@ export function TypeMenu({
           onClose();
           void requestTypeChange(column, type, ops);
         }}
+        {...(onFormula && {
+          onFormula: () => {
+            onClose();
+            onFormula();
+          },
+        })}
       />
+      {column.formula !== undefined && <p className="type-menu-note">{FORMULA_TYPE_REASON}</p>}
     </div>
   );
 }

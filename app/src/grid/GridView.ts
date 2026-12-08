@@ -116,6 +116,8 @@ export interface GridActions {
   zoomChanged?(zoom: number): void;
   /** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとした */
   readOnlyBlocked?(): void;
+  /** 計算列のセルに入力しようとした（理由を出す） */
+  formulaBlocked?(columnName: string): void;
 }
 
 type Drag =
@@ -191,7 +193,7 @@ export class GridView {
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
   private hoverButton: HeaderButton | null = null;
-  /** マウスを乗せているリンクのセルの開く先（行き先を出すため） */
+  /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
   private hoverLink: string | null = null;
   /** Mac の Ctrl+クリックでリンクを開いたとき、続けて来る右クリックのメニューを出さない */
   private suppressMenu = false;
@@ -419,6 +421,11 @@ export class GridView {
   /** 取り置いた表示用の値（テスト用） */
   cellText(row: number, col: number): string | undefined {
     return this.cache.getCell(row, col);
+  }
+
+  /** 計算列のセルが計算できなかった理由（なければ null）。テスト用 */
+  cellError(row: number, col: number): string | null {
+    return this.cache.getError(row, col);
   }
 
   /** セルに描いている文字（改行は「↵」）。テスト用 */
@@ -1229,6 +1236,7 @@ export class GridView {
         ctx.fillRect(x + pad, mid - 4, Math.min(48, w - pad * 2), 8);
         continue;
       }
+      if (meta.formula !== undefined && this.cache.getError(r, col) !== null) this.drawErrorMark(x, y);
       // 一番上にかかっている行の値は、あとで貼り付けた位置に描く
       if (sticky && (r === sticky.row || this.isRepeatHidden(r, col))) continue;
       draw(value, mid);
@@ -1238,6 +1246,19 @@ export class GridView {
       if (value !== undefined) draw(value, sticky.y + rowH / 2);
     }
     return missing;
+  }
+
+  /** 計算列で計算できなかったセルの印：左上の赤い三角（理由はマウスを乗せると出す）。x, y はセルの左上 */
+  private drawErrorMark(x: number, y: number): void {
+    const { ctx } = this;
+    const size = 7;
+    ctx.fillStyle = theme.colors.formulaError;
+    ctx.beginPath();
+    ctx.moveTo(x + 1, y + 1);
+    ctx.lineTo(x + 1 + size, y + 1);
+    ctx.lineTo(x + 1, y + 1 + size);
+    ctx.closePath();
+    ctx.fill();
   }
 
   /** セルの値を1つ描く（真偽値はチェックの四角、選択肢は札、ほかは文字）。x, w はセルの左端と幅、mid は縦の真ん中 */
@@ -1345,6 +1366,7 @@ export class GridView {
             ctx.fillRect(x + pad, mid - 4, Math.min(48, cw - pad * 2), 8);
             continue;
           }
+          if (meta.formula !== undefined && this.cache.getError(r, col) !== null) this.drawErrorMark(x, yOf(col));
           this.drawCellValue(meta, this.chipColors[col] ?? null, value, x, cw, mid);
         }
         ctx.restore();
@@ -1622,10 +1644,18 @@ export class GridView {
     triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
   }
 
-  /** 列の型のアイコンの種類（型がまだ決まっていない列は auto） */
+  /** 列の型のアイコンの種類（型がまだ決まっていない列は auto、計算列は formula） */
   private typeIconKind(col: number): TypeIconKind {
     const meta = this.table!.columns[col]!;
+    if (meta.formula !== undefined) return "formula";
     return this.table!.undecided.includes(meta.id) ? "auto" : meta.type;
+  }
+
+  /** 型のアイコンの名前。計算列は結果の型を添える（「数式（通貨（¥））」） */
+  private typeIconTitle(col: number): string {
+    const meta = this.table!.columns[col]!;
+    const name = typeIconLabel(this.typeIconKind(col), meta.format.currency);
+    return meta.formula !== undefined ? `${name}（結果は${typeIconLabel(meta.type, meta.format.currency)}）` : name;
   }
 
   /** 型のアイコンの場所（列名の左）。押すと型を選ぶメニューを出す */
@@ -1687,7 +1717,7 @@ export class GridView {
   /** 見出しに描いている型のアイコンの名前。テスト用 */
   typeIconName(col: number): string | null {
     const meta = this.table?.columns[col];
-    return meta ? typeIconLabel(this.typeIconKind(col), meta.format.currency) : null;
+    return meta ? this.typeIconTitle(col) : null;
   }
 
   /** 絞り込みのボタン：じょうご。条件のある列は押した見た目（青い背景と青い線） */
@@ -2314,11 +2344,18 @@ export class GridView {
 
   /**
    * リンクのセルの上なら、行き先と開き方を出し、Ctrl（Mac は ⌘ も）を押していれば指の形にする。
-   * リンクの上なら true（見出しのボタンの扱いはしない）
+   * 計算できなかった計算列のセルの上なら、その理由を出す。どちらかなら true（見出しのボタンの扱いはしない）
    */
   private setLinkHover(hit: Hit, event: PointerEvent): boolean {
-    const target = hit.kind === "cell" && event.pointerType === "mouse" ? this.linkAt(hit.row, hit.col) : null;
-    if (!target) {
+    const onCell = hit.kind === "cell" && event.pointerType === "mouse";
+    const target = onCell ? this.linkAt(hit.row, hit.col) : null;
+    const problem = onCell && !target && this.table?.columns[hit.col]?.formula !== undefined ? this.cache.getError(hit.row, hit.col) : null;
+    const title = target
+      ? `${target.replace(/^mailto:/, "")}\n${IS_MAC_PLATFORM ? "⌘" : "Ctrl+"}クリックで開く`
+      : problem
+        ? `計算できません：${problem}`
+        : null;
+    if (title === null) {
       if (this.hoverLink !== null) {
         this.hoverLink = null;
         this.canvas.removeAttribute("title");
@@ -2327,11 +2364,11 @@ export class GridView {
       return false;
     }
     if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
-    if (target !== this.hoverLink) {
-      this.hoverLink = target;
-      this.canvas.title = `${target.replace(/^mailto:/, "")}\n${IS_MAC_PLATFORM ? "⌘" : "Ctrl+"}クリックで開く`;
+    if (title !== this.hoverLink) {
+      this.hoverLink = title;
+      this.canvas.title = title;
     }
-    this.canvas.style.cursor = event.ctrlKey || event.metaKey ? "pointer" : "default";
+    this.canvas.style.cursor = target && (event.ctrlKey || event.metaKey) ? "pointer" : "default";
     return true;
   }
 
@@ -2365,7 +2402,7 @@ export class GridView {
       const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
       this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
     } else if (meta && button === "type") {
-      this.canvas.title = `型：${typeIconLabel(this.typeIconKind(col), meta.format.currency)}（押すと型を変えられます）`;
+      this.canvas.title = `型：${this.typeIconTitle(col)}（押すと型を変えられます）`;
     } else if (meta && button === "filter") {
       this.canvas.title = this.isFiltered(col) ? `「${meta.name}」の絞り込みの条件を変える` : `「${meta.name}」で絞り込む`;
     } else if (meta && button === "hide") {
@@ -2572,8 +2609,12 @@ export class GridView {
     },
     idleKey: (e: KeyboardEvent) => this.idleKey(e),
     editInTextPanel: (draft: { text: string; caret: number } | null) => this.actions.editInTextPanel?.(draft),
-    readOnly: () => this.transposed,
-    blocked: () => this.actions.readOnlyBlocked?.(),
+    readOnly: () => this.transposed || this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
+    blocked: () => {
+      const formula = this.table?.columns[this.sel.anchor.col];
+      if (!this.transposed && formula?.formula !== undefined) this.actions.formulaBlocked?.(formula.name);
+      else this.actions.readOnlyBlocked?.();
+    },
     paste: (text: string) => {
       const table = this.table;
       if (!table) return;

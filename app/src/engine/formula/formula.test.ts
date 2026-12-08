@@ -1,0 +1,248 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
+import { createColumn, type Column } from "../store/column";
+import { SECONDS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
+import { RowError, compileFormula, typeName, type FormulaColumn } from "./compile";
+import { FormulaError, parse, referencedNames, renameColumnInFormula } from "./parse";
+
+const day = (y: number, m: number, d: number) => daysFromYmd(y, m, d)!;
+const TODAY = day(2026, 12, 9);
+
+/** 1行だけのテーブルを作る。値が null なら空 */
+function env(columns: Record<string, { type: ColumnType; value: CellRaw | null; currency?: "JPY" | "USD"; errors?: string }>) {
+  const map = new Map<string, FormulaColumn>();
+  let id = 0;
+  for (const [name, c] of Object.entries(columns)) {
+    const data: Column = createColumn(c.type);
+    data.ensureLength(1);
+    if (c.value !== null) data.set(0, c.value);
+    const meta: ColumnMeta = {
+      id: `c${id++}`,
+      name,
+      type: c.type,
+      format: { ...DEFAULT_FORMAT, currency: c.currency ?? "JPY" },
+      options: c.type === "choice" ? [{ id: 1, label: "完了", color: "green" }] : [],
+      width: 120,
+    };
+    map.set(name, { meta, data, ...(c.errors && { errorAt: () => c.errors! }) });
+  }
+  return { column: (name: string) => map.get(name) ?? null, today: TODAY };
+}
+
+const COLS = env({
+  単価: { type: "currency", value: 1200 },
+  数量: { type: "number", value: 3 },
+  空: { type: "number", value: null },
+  名前: { type: "text", value: "山田" },
+  日付: { type: "date", value: day(2026, 1, 31) },
+  日時: { type: "datetime", value: day(2026, 1, 31) * SECONDS_PER_DAY + 9 * 3600 + 30 * 60 },
+  済: { type: "boolean", value: 1 },
+  状態: { type: "choice", value: 1 },
+  ドル: { type: "currency", value: 10, currency: "USD" },
+  壊れ: { type: "number", value: null, errors: "0 で割ることはできません" },
+});
+
+/** 1行目を計算する */
+function run(source: string, e = COLS) {
+  const c = compileFormula(source, e);
+  return { value: c.evaluate(0), type: typeName(c.type), refs: [...c.refs] };
+}
+
+const value = (source: string) => run(source).value;
+const errorOf = (source: string) => {
+  const v = run(source).value;
+  return v instanceof RowError ? v.message : null;
+};
+const compileError = (source: string) => {
+  try {
+    compileFormula(source, COLS);
+    return null;
+  } catch (e) {
+    if (e instanceof FormulaError) return e.message;
+    throw e;
+  }
+};
+
+describe("読み方", () => {
+  it("演算子の強さ：かけ算が先、^ は符号より先、比較は & より後", () => {
+    expect(value("1 + 2 * 3")).toBe(7);
+    expect(value("(1 + 2) * 3")).toBe(9);
+    expect(value("-2 ^ 2")).toBe(-4);
+    expect(value("2 ^ 3 ^ 2")).toBe(512);
+    expect(value('"a" & "b" = "ab"')).toBe(true);
+    expect(value("1 < 2 AND 2 < 3 OR FALSE")).toBe(true);
+    expect(value("NOT 1 > 2")).toBe(true);
+  });
+
+  it("先頭の = は読み飛ばす。全角の記号・数字も読む。文字の \"\" は \" になる", () => {
+    expect(value("=[数量] * 2")).toBe(6);
+    expect(value("＝［数量］＊２")).toBe(6);
+    expect(value('"a""b"')).toBe('a"b');
+    expect(value("TRUE")).toBe(true);
+    expect(value("if(true, 1, 2)")).toBe(1);
+  });
+
+  it("書き方の誤りは、理由を日本語で出す", () => {
+    expect(compileError("")).toBe("数式を書いてください");
+    expect(compileError("[数量")).toBe("列名の終わりの ] がありません");
+    expect(compileError('"abc')).toBe('文字の終わりの " がありません');
+    expect(compileError("(1 + 2")).toContain("閉じかっこ ) がありません");
+    expect(compileError("1 + 2)")).toBe("閉じかっこ ) が多すぎます");
+    expect(compileError("1 2")).toContain("の前に演算子");
+    expect(compileError("1 +")).toBe("数式が途中で終わっています");
+    expect(compileError("数量 * 2")).toContain("数式に使えない文字");
+    expect(compileError("price * 2")).toContain("[PRICE] のように [ ] で囲み");
+    expect(compileError("1 != 2")).toContain("<> と書いて");
+    expect(compileError("{税率}")).toContain("定数");
+  });
+
+  it("位置を持つ", () => {
+    try {
+      parse("1 + [数量");
+    } catch (e) {
+      expect((e as FormulaError).at).toBe(4);
+    }
+  });
+
+  it("列名を書き換える。参照している列名の一覧", () => {
+    expect(renameColumnInFormula("[単価] * [数量] + [単価]", "単価", "価格")).toBe("[価格] * [数量] + [価格]");
+    expect(renameColumnInFormula('"[単価]" & [名前]', "単価", "価格")).toBe('"[単価]" & [名前]');
+    expect(renameColumnInFormula("[a]", "a", "x]y")).toBe("[x]]y]");
+    expect(referencedNames("[a] + [b] * [a]")).toEqual(["a", "b"]);
+  });
+});
+
+describe("型", () => {
+  it("通貨×数値は通貨、通貨÷通貨は数値、日付−日付は数値", () => {
+    expect(run("[単価] * [数量]")).toMatchObject({ value: 3600, type: "通貨（¥）" });
+    expect(run("[単価] / [単価]").type).toBe("数値");
+    expect(run("[日付] - [日付]").type).toBe("数値");
+    expect(run("[日付] + 1")).toMatchObject({ value: day(2026, 2, 1), type: "日付" });
+    expect(run('[名前] & "様"')).toMatchObject({ value: "山田様", type: "テキスト" });
+    expect(run("[数量] > 2").type).toBe("真偽値");
+  });
+
+  it("参照している列", () => {
+    expect(run("[単価] * [数量] + [単価]").refs).toEqual(["c0", "c1"]);
+  });
+
+  it("型の合わない式は、計算の前にエラー", () => {
+    expect(compileError("[日付] + [名前]")).toContain("できません");
+    expect(compileError("[名前] + 1")).toContain("& を使ってください");
+    expect(compileError("[単価] * [単価]")).toBe("通貨どうしはかけ算できません");
+    expect(compileError("[単価] + [ドル]")).toContain("足し算できません");
+    expect(compileError("[名前] > 1")).toContain("比べられません");
+    expect(compileError("IF([数量], 1, 2)")).toContain("IF の条件には真偽値が要ります");
+    expect(compileError('IF([済], 1, "a")')).toContain("型がそろっていません");
+    expect(compileError("[ない列] * 2")).toBe("「ない列」という列はありません");
+    expect(compileError("[済] AND 1")).toContain("真偽値が要ります");
+  });
+
+  it("選択肢はテキストとして扱う。真偽値は TRUE・FALSE", () => {
+    expect(value('[状態] = "完了"')).toBe(true);
+    expect(value("[済]")).toBe(true);
+    expect(value('[済] & ""')).toBe("TRUE");
+  });
+
+  it("日付・日時と \"2026-12-01\" の形の文字を比べられる", () => {
+    expect(value('[日付] < "2026-02-01"')).toBe(true);
+    expect(value('[日時] > "2026-01-31 09:00"')).toBe(true);
+    expect(value('[日付] = "2026-01-31"')).toBe(true);
+    expect(compileError('[日付] < "来月"')).toContain("日付として読めません");
+  });
+});
+
+describe("行ごとのエラー", () => {
+  it("空の列を計算に使うと、その列名を出す", () => {
+    expect(errorOf("[空] * 2")).toBe("[空] が空のため計算できません");
+    expect(errorOf("1 / 0")).toBe("0 で割ることはできません");
+    expect(errorOf("[空] > 1")).toBe("[空] が空のため計算できません");
+  });
+
+  it("= と <> は空も比べられる。& では空は \"\"", () => {
+    expect(value("[空] = 1")).toBe(false);
+    expect(value("[空] <> 1")).toBe(true);
+    expect(value('[空] & "x"')).toBe("x");
+  });
+
+  it("計算できない計算列を使うと、その理由も出す", () => {
+    expect(errorOf("[壊れ] + 1")).toBe("[壊れ] が計算できないため計算できません（0 で割ることはできません）");
+  });
+
+  it("結果は小数10桁に丸める", () => {
+    expect(value("0.1 + 0.2")).toBe(0.3);
+    expect(value("1 / 3")).toBe(0.3333333333);
+  });
+});
+
+describe("関数", () => {
+  it("論理", () => {
+    expect(value('IF([数量] > 2, "多い", "少ない")')).toBe("多い");
+    expect(value("IF([数量] > 5, 1)")).toBeNull();
+    expect(value('IFS([数量] > 5, "A", [数量] > 2, "B", TRUE, "C")')).toBe("B");
+    expect(errorOf('IFS([数量] > 5, "A")')).toContain("どの条件にも当てはまりません");
+    expect(value("AND(TRUE, [数量] = 3)")).toBe(true);
+    expect(value("OR(FALSE, FALSE)")).toBe(false);
+    expect(value("NOT(TRUE)")).toBe(false);
+    expect(value("ISBLANK([空])")).toBe(true);
+    expect(value("ISBLANK([数量])")).toBe(false);
+    expect(value("IFBLANK([空], 0) + 1")).toBe(1);
+    expect(run("IFBLANK([単価], 0)").type).toBe("通貨（¥）");
+  });
+
+  it("数", () => {
+    expect(value("ROUND(2.345, 2)")).toBe(2.35);
+    expect(value("ROUND(-2.5, 0)")).toBe(-3);
+    expect(value("ROUND(1234, -2)")).toBe(1200);
+    expect(value("FLOOR(7.8)")).toBe(7);
+    expect(value("FLOOR(17, 5)")).toBe(15);
+    expect(value("CEILING(17, 5)")).toBe(20);
+    expect(value("CEILING(0.1 * 3, 0.1)")).toBe(0.3);
+    expect(value("ABS(-3)")).toBe(3);
+    expect(value("MIN(3, 1, 2)")).toBe(1);
+    expect(value("MAX([数量], 10)")).toBe(10);
+    expect(run("MAX([単価], 0)").type).toBe("通貨（¥）");
+  });
+
+  it("文字（絵文字も1文字と数える）", () => {
+    expect(value('LEN("あい👍")')).toBe(3);
+    expect(value('LEFT("あいう", 2)')).toBe("あい");
+    expect(value('LEFT("あいう")')).toBe("あ");
+    expect(value('RIGHT("あいう", 2)')).toBe("いう");
+    expect(value('MID("あいうえお", 2, 3)')).toBe("いうえ");
+    expect(value('UPPER("abc")')).toBe("ABC");
+    expect(value('LOWER("ABC")')).toBe("abc");
+    expect(value('TRIM("  a   b  ")')).toBe("a b");
+    expect(value('CONTAINS([名前], "山")')).toBe(true);
+    expect(value('REPLACE("abcdef", 2, 3, "X")')).toBe("aXef");
+    expect(value('SUBSTITUTE("a-b-c", "-", "/")')).toBe("a/b/c");
+    expect(errorOf('LEFT("abc", -1)')).toContain("0以上の整数");
+    expect(compileError("LEN([数量])")).toContain("テキストが要ります");
+  });
+
+  it("日付", () => {
+    expect(value("TODAY()")).toBe(TODAY);
+    expect(value("YEAR([日付])")).toBe(2026);
+    expect(value("MONTH([日時])")).toBe(1);
+    expect(value("DAY([日付])")).toBe(31);
+    expect(value('DATEADD([日付], 1, "month")')).toBe(day(2026, 2, 28));
+    expect(value('DATEADD([日付], -1, "year")')).toBe(day(2025, 1, 31));
+    expect(value('DATEADD([日付], 10, "day")')).toBe(day(2026, 2, 10));
+    expect(value('DATEADD([日時], 90, "minute")')).toBe(day(2026, 1, 31) * SECONDS_PER_DAY + 11 * 3600);
+    expect(value('DATEDIFF([日付], TODAY(), "day")')).toBe(TODAY - day(2026, 1, 31));
+    expect(value('DATEDIFF([日付], TODAY(), "month")')).toBe(10);
+    expect(value('DATEDIFF(DATEADD([日付], -3, "year"), [日付], "year")')).toBe(3);
+    expect(compileError('DATEADD([日付], 1, "hour")')).toContain("時刻がない");
+    expect(compileError("DATEADD([日付], 1, [名前])")).toContain('" で囲んで');
+    expect(compileError('DATEDIFF([日付], TODAY(), "week")')).toContain("使えません");
+  });
+
+  it("引数の数・ない関数・別の名前・集計の関数", () => {
+    expect(compileError("ROUND(1)")).toContain("ROUND の引数は2つです（1つあります）");
+    expect(compileError("FOO(1)")).toBe("「FOO」という関数はありません");
+    expect(compileError("AVG([数量])")).toContain("AVERAGE と書いてください");
+    expect(compileError("COALESCE([空], 0)")).toContain("IFBLANK");
+    expect(compileError("SUM([数量])")).toContain("集計の関数");
+    expect(compileError("PREV([数量], [日付])")).toContain("準備中");
+  });
+});

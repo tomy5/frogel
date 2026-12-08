@@ -2,13 +2,17 @@
 // 両方で同じ形を使うため、形をここに1か所で決める。DOM にも React にも依存しない。
 //
 // - テキスト：ABC　数値：1.2　通貨：その列の通貨記号（¥ $ €）　型が未決定：ABC と 123 を上下に
+// - 計算列：fx（数式の結果の型は名前に添える）
 // - 日付：カレンダー　日時：カレンダーと時計　真偽値：チェックの付いた四角　選択肢：札
 // 言葉を使わないので、日本語を読まない人にも同じように伝わる。名前はマウスを乗せると出す。
 
 import { CURRENCIES, TYPE_LABELS, type ColumnType, type CurrencyCode } from "../shared/schema";
 
-/** 型のアイコンの種類。"auto" は型がまだ決まっていない列（最初の値で決める） */
-export type TypeIconKind = ColumnType | "auto";
+/**
+ * 型のアイコンの種類。"auto" は型がまだ決まっていない列（最初の値で決める）。
+ * "formula" は計算列（型は数式の結果で決まる。値の型の名前はマウスを乗せると出す）
+ */
+export type TypeIconKind = ColumnType | "auto" | "formula";
 
 export type TypeIconSpec =
   /** 文字のアイコン。lines が2つなら上下に小さく並べる */
@@ -54,12 +58,15 @@ export function typeIconSpec(kind: TypeIconKind, currency: CurrencyCode = "JPY")
       return { kind: "path", paths: TAG };
     case "auto":
       return { kind: "text", lines: ["ABC", "123"] };
+    case "formula":
+      return { kind: "text", lines: ["fx"] };
   }
 }
 
 /** アイコンの名前（マウスを乗せたときと、読み上げに使う） */
 export function typeIconLabel(kind: TypeIconKind, currency: CurrencyCode = "JPY"): string {
   if (kind === "auto") return "自動（最初の値で決める）";
+  if (kind === "formula") return "数式";
   if (kind === "currency") return `${TYPE_LABELS.currency}（${CURRENCIES[currency].symbol}）`;
   return TYPE_LABELS[kind];
 }

@@ -2,8 +2,14 @@ import type { ColumnMeta } from "../../shared/schema";
 import type { ColumnFilter, TableInfo } from "../../shared/protocol";
 import { formatValue, fractionDigits } from "../types/values";
 import type { Column, TypedColumn } from "./column";
+import type { FormulaErrors } from "../formula/recalc";
 
-export type TableColumn = { meta: ColumnMeta; data: Column };
+export type TableColumn = {
+  meta: ColumnMeta;
+  data: Column;
+  /** 計算列の行ごとのエラー（計算列でなければ、またはエラーがなければない） */
+  errors?: FormulaErrors | undefined;
+};
 
 export type SortDirection = "asc" | "desc";
 
@@ -106,6 +112,9 @@ export class Table {
       dataColumns: this.dataColumns(),
       ...(this.sorted() && { sorted: this.sorted()! }),
       ...(filter && { filter }),
+      ...(this.columns.some((c) => c.errors) && {
+        formulaErrors: Object.fromEntries(this.columns.flatMap((c) => (c.errors ? [[c.meta.id, c.errors.count]] : []))),
+      }),
       revision: ++infoRevision,
     };
   }
@@ -284,6 +293,27 @@ export class Table {
       }
       return out;
     });
+  }
+
+  /** start 行から count 行について、計算列の計算できない行の理由。そういう行がなければ undefined */
+  errorMessages(start: number, count: number): { col: number; messages: (string | null)[] }[] | undefined {
+    const total = this.viewCount();
+    const from = Math.max(0, Math.min(start, total));
+    const to = Math.min(total, from + Math.max(0, count));
+    const out: { col: number; messages: (string | null)[] }[] = [];
+    this.columns.forEach((c, col) => {
+      const e = c.errors;
+      if (!e) return;
+      let any = false;
+      const messages = new Array<string | null>(to - from);
+      for (let r = from; r < to; r++) {
+        const i = e.at[this.viewSlot(r)] ?? 0;
+        messages[r - from] = i === 0 ? null : e.messages[i - 1]!;
+        if (i !== 0) any = true;
+      }
+      if (any) out.push({ col, messages });
+    });
+    return out.length > 0 ? out : undefined;
   }
 
   /**

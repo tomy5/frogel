@@ -1,0 +1,328 @@
+// 計算列の数式を読む（字句に分け、構文木にする）。
+// 書き方：列は [列名]、文字は "…"（" は "" と書く）、数は 1200 や 0.08、真偽値は TRUE・FALSE、関数は NAME(…)。
+// 演算子は弱い順に OR、AND、NOT、比較（= <> < <= > >=）、&（文字をつなぐ）、+ -、* /、符号の -、^。
+// 先頭の「=」は付けても読み飛ばす（Excel に慣れた人のくせ）。日本語入力で打った全角の記号・数字は半角として読む（"…" と [ ] の中はそのまま）
+
+export class FormulaError extends Error {
+  constructor(
+    message: string,
+    /** 数式の中の位置（何文字目か。0 から）。分からなければ null */
+    readonly at: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+export type Node =
+  | { k: "num"; v: number; at: number }
+  | { k: "str"; v: string; at: number }
+  | { k: "bool"; v: boolean; at: number }
+  | { k: "col"; name: string; at: number; end: number }
+  | { k: "un"; op: "-" | "+" | "NOT"; x: Node; at: number }
+  | { k: "bin"; op: BinaryOp; a: Node; b: Node; at: number }
+  | { k: "call"; name: string; args: Node[]; at: number };
+
+export type BinaryOp = "+" | "-" | "*" | "/" | "^" | "&" | "=" | "<>" | "<" | "<=" | ">" | ">=" | "AND" | "OR";
+
+type Token =
+  | { t: "num"; v: number; at: number }
+  | { t: "str"; v: string; at: number }
+  | { t: "col"; v: string; at: number; end: number }
+  | { t: "ident"; v: string; at: number }
+  | { t: "op"; v: string; at: number }
+  | { t: "end"; at: number };
+
+/** 全角の記号・英数字（！〜～）を半角に、全角の空白を半角に。“ ” は " に */
+function halfWidth(c: string): string {
+  const code = c.charCodeAt(0);
+  if (code >= 0xff01 && code <= 0xff5e) return String.fromCharCode(code - 0xfee0);
+  if (c === "　") return " ";
+  if (c === "“" || c === "”") return '"';
+  return c;
+}
+
+export function tokenize(source: string): Token[] {
+  const tokens: Token[] = [];
+  let i = 0;
+  const n = source.length;
+  // 先頭の「=」（全角も）は読み飛ばす
+  while (i < n && /\s/.test(source[i]!)) i++;
+  if (i < n && halfWidth(source[i]!) === "=") i++;
+  while (i < n) {
+    const c = halfWidth(source[i]!);
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    const at = i;
+    if (c === "[") {
+      // 列名。] は ]] と書く
+      let name = "";
+      i++;
+      for (;;) {
+        if (i >= n) throw new FormulaError("列名の終わりの ] がありません", at);
+        const ch = source[i]!;
+        if (ch === "]" || ch === "］") {
+          if (source[i + 1] === "]") {
+            name += "]";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        name += ch;
+        i++;
+      }
+      if (name.trim() === "") throw new FormulaError("[ ] の中に列名を書いてください", at);
+      tokens.push({ t: "col", v: name, at, end: i });
+      continue;
+    }
+    if (c === '"') {
+      let text = "";
+      i++;
+      for (;;) {
+        if (i >= n) throw new FormulaError('文字の終わりの " がありません', at);
+        const ch = halfWidth(source[i]!) === '"' ? '"' : source[i]!;
+        if (ch === '"') {
+          if (i + 1 < n && halfWidth(source[i + 1]!) === '"') {
+            text += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        text += ch;
+        i++;
+      }
+      tokens.push({ t: "str", v: text, at });
+      continue;
+    }
+    if (c === "{") throw new FormulaError("定数（{名前}）はまだ使えません。準備中です", at);
+    if (/[0-9.]/.test(c)) {
+      let text = "";
+      while (i < n && /[0-9.]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
+      // 指数（1.5E3）
+      if (i < n && /[eE]/.test(halfWidth(source[i]!)) && /[0-9+-]/.test(halfWidth(source[i + 1] ?? ""))) {
+        text += "e";
+        i++;
+        if (/[+-]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
+        while (i < n && /[0-9]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
+      }
+      const v = Number(text);
+      if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text) || !Number.isFinite(v)) throw new FormulaError(`「${text}」は数として読めません`, at);
+      tokens.push({ t: "num", v, at });
+      continue;
+    }
+    if (/[A-Za-z_]/.test(c)) {
+      let text = "";
+      while (i < n && /[A-Za-z0-9_.]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
+      tokens.push({ t: "ident", v: text.toUpperCase(), at });
+      continue;
+    }
+    const two = c + halfWidth(source[i + 1] ?? " ");
+    if (two === "<>" || two === "<=" || two === ">=") {
+      tokens.push({ t: "op", v: two, at });
+      i += 2;
+      continue;
+    }
+    if (two === "!=") throw new FormulaError("「等しくない」は != ではなく <> と書いてください", at);
+    if (two === "==") throw new FormulaError("「等しい」は == ではなく = と1つだけ書いてください", at);
+    if (two === "&&" || two === "||") throw new FormulaError(`${two} ではなく ${two === "&&" ? "AND" : "OR"} と書いてください`, at);
+    if ("+-*/^&=<>(),".includes(c)) {
+      tokens.push({ t: "op", v: c, at });
+      i++;
+      continue;
+    }
+    if (c === "'") throw new FormulaError("文字は ' ではなく \" で囲んでください", at);
+    if (c === ";") throw new FormulaError("関数の引数は ; ではなく , で区切ってください", at);
+    throw new FormulaError(`「${source[i]}」は数式に使えない文字です`, at);
+  }
+  tokens.push({ t: "end", at: n });
+  return tokens;
+}
+
+const COMPARE = new Set(["=", "<>", "<", "<=", ">", ">="]);
+
+/** 数式を構文木にする。書き方が正しくなければ FormulaError */
+export function parse(source: string): Node {
+  const tokens = tokenize(source);
+  if (tokens.length === 1) throw new FormulaError("数式を書いてください", 0);
+  let p = 0;
+  const peek = () => tokens[p]!;
+  const isOp = (v: string) => {
+    const t = peek();
+    return t.t === "op" && t.v === v;
+  };
+  const isWord = (v: string) => {
+    const t = peek();
+    // AND・OR・NOT は、すぐあとに ( があれば関数
+    return t.t === "ident" && t.v === v && !(tokens[p + 1]?.t === "op" && (tokens[p + 1] as { v: string }).v === "(");
+  };
+  const describe = (t: Token) =>
+    t.t === "end" ? "数式の終わり" : t.t === "num" ? `「${t.v}」` : t.t === "str" ? `「"${t.v}"」` : t.t === "col" ? `「[${t.v}]」` : `「${t.v}」`;
+
+  const orExpr = (): Node => {
+    let a = andExpr();
+    while (isWord("OR")) {
+      const at = peek().at;
+      p++;
+      a = { k: "bin", op: "OR", a, b: andExpr(), at };
+    }
+    return a;
+  };
+  const andExpr = (): Node => {
+    let a = notExpr();
+    while (isWord("AND")) {
+      const at = peek().at;
+      p++;
+      a = { k: "bin", op: "AND", a, b: notExpr(), at };
+    }
+    return a;
+  };
+  const notExpr = (): Node => {
+    if (isWord("NOT")) {
+      const at = peek().at;
+      p++;
+      return { k: "un", op: "NOT", x: notExpr(), at };
+    }
+    return compare();
+  };
+  const compare = (): Node => {
+    let a = concat();
+    for (;;) {
+      const t = peek();
+      if (t.t !== "op" || !COMPARE.has(t.v)) return a;
+      p++;
+      a = { k: "bin", op: t.v as BinaryOp, a, b: concat(), at: t.at };
+    }
+  };
+  const concat = (): Node => {
+    let a = additive();
+    while (isOp("&")) {
+      const at = peek().at;
+      p++;
+      a = { k: "bin", op: "&", a, b: additive(), at };
+    }
+    return a;
+  };
+  const additive = (): Node => {
+    let a = multiplicative();
+    for (;;) {
+      const t = peek();
+      if (t.t !== "op" || (t.v !== "+" && t.v !== "-")) return a;
+      p++;
+      a = { k: "bin", op: t.v, a, b: multiplicative(), at: t.at };
+    }
+  };
+  const multiplicative = (): Node => {
+    let a = unary();
+    for (;;) {
+      const t = peek();
+      if (t.t !== "op" || (t.v !== "*" && t.v !== "/")) return a;
+      p++;
+      a = { k: "bin", op: t.v, a, b: unary(), at: t.at };
+    }
+  };
+  // 符号は ^ より弱い（-2^2 は -(2^2) = -4。数学の書き方に合わせる）
+  const unary = (): Node => {
+    const t = peek();
+    if (t.t === "op" && (t.v === "-" || t.v === "+")) {
+      p++;
+      return { k: "un", op: t.v, x: unary(), at: t.at };
+    }
+    return power();
+  };
+  const power = (): Node => {
+    const a = primary();
+    if (isOp("^")) {
+      const at = peek().at;
+      p++;
+      return { k: "bin", op: "^", a, b: unary(), at };
+    }
+    return a;
+  };
+  const primary = (): Node => {
+    const t = peek();
+    switch (t.t) {
+      case "num":
+        p++;
+        return { k: "num", v: t.v, at: t.at };
+      case "str":
+        p++;
+        return { k: "str", v: t.v, at: t.at };
+      case "col":
+        p++;
+        return { k: "col", name: t.v, at: t.at, end: t.end };
+      case "ident": {
+        p++;
+        if (isOp("(")) {
+          p++;
+          const args: Node[] = [];
+          if (!isOp(")")) {
+            for (;;) {
+              args.push(orExpr());
+              if (isOp(",")) {
+                p++;
+                continue;
+              }
+              break;
+            }
+          }
+          if (!isOp(")")) throw new FormulaError(`${t.v}( の閉じかっこ ) がありません（${describe(peek())}の前）`, peek().at);
+          p++;
+          return { k: "call", name: t.v, args, at: t.at };
+        }
+        if (t.v === "TRUE" || t.v === "FALSE") return { k: "bool", v: t.v === "TRUE", at: t.at };
+        throw new FormulaError(`「${t.v}」が何か分かりません。列は [${t.v}] のように [ ] で囲み、文字は "${t.v}" のように " で囲んでください`, t.at);
+      }
+      case "op":
+        if (t.v === "(") {
+          p++;
+          const x = orExpr();
+          if (!isOp(")")) throw new FormulaError(`閉じかっこ ) がありません（${describe(peek())}の前）`, peek().at);
+          p++;
+          return x;
+        }
+        throw new FormulaError(`${describe(t)}の前に値がありません`, t.at);
+      case "end":
+        throw new FormulaError("数式が途中で終わっています", t.at);
+    }
+  };
+
+  const tree = orExpr();
+  const rest = peek();
+  if (rest.t !== "end") {
+    if (rest.t === "op" && rest.v === ")") throw new FormulaError("閉じかっこ ) が多すぎます", rest.at);
+    throw new FormulaError(`${describe(rest)}の前に演算子（+ や & など）がありません`, rest.at);
+  }
+  return tree;
+}
+
+/** 数式の中の列名を書き換える（列名を変えたとき）。from の列を参照していなければ、元の文字のまま */
+export function renameColumnInFormula(source: string, from: string, to: string): string {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(source);
+  } catch {
+    return source;
+  }
+  let out = "";
+  let last = 0;
+  for (const t of tokens) {
+    if (t.t !== "col" || t.v !== from) continue;
+    out += source.slice(last, t.at) + `[${to.replaceAll("]", "]]")}]`;
+    last = t.end;
+  }
+  return last === 0 ? source : out + source.slice(last);
+}
+
+/** 数式が参照している列名（重なりは1つに） */
+export function referencedNames(source: string): string[] {
+  try {
+    return [...new Set(tokenize(source).flatMap((t) => (t.t === "col" ? [t.v] : [])))];
+  } catch {
+    return [];
+  }
+}

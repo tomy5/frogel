@@ -1,6 +1,7 @@
 // ワークブック：テーブルの集まりと、編集の操作。
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
+import { formulaCellMessage, FORMULA_IN_CELL } from "../shared/formulaMessages";
 import type { CellRange, ColumnChanges, PasteResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -21,6 +22,9 @@ import { Table, type SortDirection, type TableColumn } from "./store/table";
 import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
+import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/compile";
+import { renameColumnInFormula } from "./formula/parse";
+import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
@@ -95,6 +99,8 @@ class CellChanges {
     return this.slots.length;
   }
 }
+
+export { formulaCellMessage, FORMULA_IN_CELL };
 
 /** 操作の1つの手順。いくつかをまとめて1つの「元に戻す」にする */
 type Step = { undo(): void; redo(): void };
@@ -308,7 +314,14 @@ export class Workbook {
   /** 保存されていない変更があることを知らせる */
   changed(): void {
     this.metaDirty = true;
+    this.recalc();
     this.onChange?.();
+  }
+
+  /** 計算列をすべて計算し直す（値を変える操作のあと・開いたあと）。計算列がなければ何もしない */
+  recalc(): void {
+    const today = todayDays();
+    for (const t of this.tables) recalcTable(t, today);
   }
 
   private commit(command: Command): void {
@@ -526,6 +539,11 @@ export class Workbook {
       let col: number;
       if (existing) {
         ({ column, index: col } = existing);
+        if (column.meta.formula !== undefined) throw new EditError(formulaCellMessage(column.meta.name));
+        // 「=」で始まる式は、テキストの列（と型がまだ決まっていない列）でなければ止めて、計算列を勧める
+        if (/^[=＝]/.test(input.trim()) && column.meta.type !== "text" && !(column.meta.autoType && table.isEmpty(column.data))) {
+          throw new EditError(FORMULA_IN_CELL);
+        }
       } else {
         const added = this.insertColumnsStep(table, table.columns.length, 1);
         steps.push(added.step);
@@ -631,6 +649,10 @@ export class Workbook {
       const line = values[i]!;
       for (let j = 0; j < width; j++) {
         const { meta, data } = table.columns[col + j]!;
+        if (meta.formula !== undefined) {
+          skipped.add({ message: formulaCellMessage(meta.name) }, `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`);
+          continue;
+        }
         const parsed = parseInput(meta, line[j] ?? "", ctx);
         if (!parsed.ok) {
           skipped.add(parsed, `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`);
@@ -660,6 +682,10 @@ export class Workbook {
     for (const { col, row, text } of edits) {
       const column = table.columns[col];
       if (!column || row < 0 || row >= table.viewCount()) continue;
+      if (column.meta.formula !== undefined) {
+        skipped.add({ message: formulaCellMessage(column.meta.name) }, `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」`);
+        continue;
+      }
       const parsed = parseInput(column.meta, text, ctx);
       if (!parsed.ok) {
         skipped.add(parsed, `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」`);
@@ -688,6 +714,7 @@ export class Workbook {
     for (let c = colStart; c < colEnd; c++) {
       const column = table.columns[c];
       // 右端の空の列と、型がまだ決まっていない列は、入れた値で型を決める
+      if (column?.meta.formula !== undefined) throw new EditError(formulaCellMessage(column!.meta.name));
       if (!column || (column.meta.autoType && table.isEmpty(column.data))) line.push(kind === "date" ? now.date : now.datetime);
       else if (column.meta.type === "date") line.push(now.date);
       else if (column.meta.type === "datetime") line.push(kind === "date" ? now.date : now.datetime);
@@ -714,7 +741,10 @@ export class Workbook {
     const table = this.table(tableId);
     const r = this.clampRange(table, cellRange);
     const changes = new CellChanges(table);
+    const formulas = table.columns.slice(r.colStart, r.colEnd).filter((c) => c.meta.formula !== undefined);
+    if (formulas.length > 0 && formulas.length === r.colEnd - r.colStart) throw new EditError(formulaCellMessage(formulas[0]!.meta.name));
     for (let c = r.colStart; c < r.colEnd; c++) {
+      if (table.columns[c]!.meta.formula !== undefined) continue;
       const data = table.columns[c]!.data;
       for (let row = r.rowStart; row < r.rowEnd; row++) {
         const slot = table.viewSlot(row);
@@ -884,6 +914,14 @@ export class Workbook {
     if (targets.length >= table.columns.length) {
       throw new EditError("すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください");
     }
+    // 残す計算列の数式で使っている列は消せない
+    const removing = new Set(targets.map((t) => t.column.meta.id));
+    for (const t of targets) {
+      const user = table.columns.find((c) => !removing.has(c.meta.id) && c.meta.formula !== undefined && dependentsOf(table, t.column.meta.id).has(c.meta.id));
+      if (user) {
+        throw new EditError(`「${t.column.meta.name}」は「${user.meta.name}」の数式で使っているので削除できません。先に「${user.meta.name}」の数式を直してください`);
+      }
+    }
     const neutral = targets.every((t) => this.isBlankColumn(table, t.column));
     this.commit({
       label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
@@ -993,7 +1031,17 @@ export class Workbook {
         }
       }
     }
+    // 列名を変えたら、その列を使っている数式の中の名前も書き換える
+    const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
+    if (after.name !== before.name) {
+      for (const c of table.columns) {
+        if (c === column || c.meta.formula === undefined) continue;
+        const formula = renameColumnInFormula(c.meta.formula, before.name, after.name);
+        if (formula !== c.meta.formula) rewritten.push({ column: c, before: c.meta, after: { ...c.meta, formula } });
+      }
+    }
     column.meta = after;
+    for (const r of rewritten) r.column.meta = r.after;
     // 幅と「上と同じ値を隠す」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
     const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
     if (onlyView) {
@@ -1005,9 +1053,11 @@ export class Workbook {
       undo: () => {
         cleared.undo();
         column.meta = before;
+        for (const r of rewritten) r.column.meta = r.before;
       },
       redo: () => {
         column.meta = after;
+        for (const r of rewritten) r.column.meta = r.after;
         cleared.redo();
       },
     });
@@ -1035,6 +1085,9 @@ export class Workbook {
   changeType(tableId: string, columnId: string, type: ColumnType): void {
     const table = this.table(tableId);
     const { index, column } = this.column(table, columnId);
+    if (column.meta.formula !== undefined) {
+      throw new EditError(`「${column.meta.name}」は数式で計算している列なので、型は数式の結果で決まります。型を選ぶときは、先に「数式をやめる」を押してください`);
+    }
     if (column.meta.type === type) {
       // 値から型を決める列で、今と同じ型を選んだら、その型に決める
       if (!column.meta.autoType) return;
@@ -1055,7 +1108,91 @@ export class Workbook {
       state.data.markAllDirty();
     };
     apply(after);
+    // この列を使っている数式が成り立たなくなるなら、型を変えない
+    const today = todayDays();
+    for (const id of dependentsOf(table, column.meta.id)) {
+      const user = table.columns.find((c) => c.meta.id === id)!;
+      try {
+        checkFormula(table, user, user.meta.formula!, today);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        apply(before);
+        throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の数式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
+      }
+    }
     this.commit({ label: "型の変更", undo: () => apply(before), redo: () => apply(after) });
+  }
+
+  /**
+   * 数式を確かめる（列の設定で入力しているあいだに使う）。正しければ結果の型の名前と、置き換わる値の数を返す
+   * （計算列でない列に数式を付けると、今の値は計算の結果で置き換わる）
+   */
+  previewFormula(tableId: string, columnId: string, formula: string): { ok: true; typeLabel: string; replaced: number } | { ok: false; message: string; at: number | null } {
+    const table = this.table(tableId);
+    const { column } = this.column(table, columnId);
+    try {
+      const compiled = checkFormula(table, column, formula, todayDays());
+      let replaced = 0;
+      if (column.meta.formula === undefined) {
+        for (let r = 0; r < table.rowCount; r++) if (!column.data.isNull(table.slot(r))) replaced++;
+      }
+      return { ok: true, typeLabel: typeName(compiled.type), replaced };
+    } catch (e) {
+      if (!(e instanceof FormulaError)) throw e;
+      return { ok: false, message: e.message, at: e.at };
+    }
+  }
+
+  /**
+   * 列に数式を付ける（計算列にする）・数式を直す。formula が null なら数式をやめる（今の値はそのまま残し、ふつうの列にする）。
+   * 数式が正しくなければ EditError
+   */
+  setFormula(tableId: string, columnId: string, formula: string | null): void {
+    const table = this.table(tableId);
+    const { column } = this.column(table, columnId);
+    const before = { meta: column.meta, data: column.data };
+    let after: { meta: ColumnMeta; data: Column };
+    if (formula === null) {
+      if (column.meta.formula === undefined) return;
+      const meta = { ...column.meta };
+      delete meta.formula;
+      after = { meta, data: column.data };
+    } else {
+      const source = formula.trim().replace(/^[=＝]\s*/, "");
+      let compiled;
+      try {
+        compiled = checkFormula(table, column, source, todayDays());
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        throw new EditError(e.message);
+      }
+      if (source === column.meta.formula) return;
+      const shape = columnShapeOf(compiled.type);
+      const meta: ColumnMeta = {
+        ...column.meta,
+        type: shape.type,
+        format: { ...column.meta.format, ...(shape.currency && { currency: shape.currency }) },
+        options: [],
+        formula: source,
+        autoType: false,
+      };
+      // 値は計算し直すので、新しい列に入れる（元に戻すと、前の列の値に戻る）
+      const data = column.meta.formula !== undefined && column.meta.type === shape.type ? column.data : createColumn(shape.type);
+      after = { meta, data };
+    }
+    const apply = (state: { meta: ColumnMeta; data: Column }) => {
+      column.meta = state.meta;
+      if (column.data !== state.data) {
+        column.data = state.data;
+        this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
+        state.data.ensureLength(table.slotCount);
+        state.data.markAllDirty();
+      }
+      if (state.meta.formula === undefined) column.errors = undefined;
+    };
+    apply(after);
+    const label = formula === null ? "数式をやめる" : before.meta.formula === undefined ? "計算列にする" : "数式の変更";
+    this.commit({ label, undo: () => apply(before), redo: () => apply(after) });
   }
 
   /** 左から count 列を固定する（元に戻す記録には残さない） */

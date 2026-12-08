@@ -133,6 +133,8 @@ export function createEngine(options: EngineOptions = {}) {
   function switchBook(next: Workbook, entry: BookEntry | null, name: string): string | null {
     wb = next;
     book = { entry, name };
+    // 計算列は式だけを保存しているので、開いたら計算する（TODAY() も今日の日付になる）
+    wb.recalc();
     const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
     // 開いたときの状態を「保存したとき」とする。ここから中身が変われば「未保存」にする
     // （空の行・列・テーブルを足す・消すだけなら変わったことにしない。元に戻して保存したときの状態に戻れば「保存済み」に戻す）
@@ -670,11 +672,13 @@ export function createEngine(options: EngineOptions = {}) {
         const count = Math.min(request.count, MAX_ROWS_PER_REQUEST);
         const repeats = table.repeatFlags(request.start, count);
         const rowNumbers = table.rowNumbers(request.start, count);
+        const errors = table.errorMessages(request.start, count);
         return {
           start: request.start,
           columns: table.readRows(request.start, count),
           ...(repeats && { repeats }),
           ...(rowNumbers && { rowNumbers }),
+          ...(errors && { errors }),
         };
       }
       case "getEditText":
@@ -733,6 +737,10 @@ export function createEngine(options: EngineOptions = {}) {
       case "changeType":
         wb.changeType(request.tableId, request.columnId, request.columnType);
         return { workbook: wb.info() };
+      case "previewFormula":
+        return wb.previewFormula(request.tableId, request.columnId, request.formula);
+      case "setFormula":
+        return tryEdit(() => wb.setFormula(request.tableId, request.columnId, request.formula));
       case "setStripes":
         wb.setStripes(request.tableId, request);
         return { workbook: wb.info() };

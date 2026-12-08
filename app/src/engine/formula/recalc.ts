@@ -1,0 +1,183 @@
+// テーブルの計算列を計算する。
+// 計算列（meta.formula のある列）は、ほかの列と同じく型付きの列に値を持ち、行ごとのエラーの理由を別に持つ。
+// 値を変える操作のあと（Workbook.changed）に、テーブルの計算列をすべて計算し直す（まず動くものとして全行。
+// 値が変わらない行は書かないので、保存が要る印も付かない）。計算列が計算列を使うときは、使われる方を先に計算する。
+
+import { MAX_TEXT_LENGTH } from "../../shared/textLimit";
+import { createColumn } from "../store/column";
+import type { Table, TableColumn } from "../store/table";
+import type { CellRaw } from "../types/values";
+import { RowError, columnShapeOf, compileFormula, type Compiled, type FormulaColumn, type FormulaEnv } from "./compile";
+import { FormulaError, referencedNames } from "./parse";
+
+/** 計算列の行ごとのエラー。at[スロット] は messages の番号 + 1（0 はエラーなし） */
+export type FormulaErrors = { at: Uint32Array; messages: string[]; count: number };
+
+/** 列のエラーの理由（なければ null） */
+export function errorAt(column: TableColumn, slot: number): string | null {
+  const e = column.errors;
+  if (!e) return null;
+  const i = e.at[slot] ?? 0;
+  return i === 0 ? null : e.messages[i - 1]!;
+}
+
+function envFor(table: Table, today: number): FormulaEnv {
+  return {
+    today,
+    column: (name) => {
+      const c = table.columns.find((x) => x.meta.name === name);
+      if (!c) return null;
+      const fc: FormulaColumn = { meta: c.meta, data: c.data };
+      if (c.meta.formula !== undefined) fc.errorAt = (slot) => errorAt(c, slot);
+      return fc;
+    },
+  };
+}
+
+/**
+ * 数式を確かめる（書き方・型・循環参照）。正しければ型と参照を返し、正しくなければ FormulaError。
+ * column：数式を付ける列（その列自身や、その列を使う計算列を参照すると循環になる）
+ */
+export function checkFormula(table: Table, column: TableColumn, source: string, today: number): Compiled {
+  if (referencedNames(source).includes(column.meta.name)) throw new FormulaError("数式の中で、この列自身は使えません");
+  const compiled = compileFormula(source, envFor(table, today));
+  // この列を（計算列を通して）使っている列を参照していれば循環になる
+  const users = dependentsOf(table, column.meta.id);
+  for (const id of compiled.refs) {
+    if (users.has(id)) {
+      const name = table.columns.find((c) => c.meta.id === id)?.meta.name ?? id;
+      throw new FormulaError(`[${name}] はこの列を使って計算しているので、ここでは使えません（循環参照になります）`);
+    }
+  }
+  return compiled;
+}
+
+/** この列を（計算列を通して）使っている計算列の id */
+export function dependentsOf(table: Table, columnId: string): Set<string> {
+  const refsOf = new Map(table.columns.filter((c) => c.meta.formula !== undefined).map((c) => [c.meta.id, refsOfFormula(table, c.meta.formula!)]));
+  const found = new Set<string>();
+  const queue = [columnId];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    for (const [user, refs] of refsOf) {
+      if (refs.has(id) && !found.has(user)) {
+        found.add(user);
+        queue.push(user);
+      }
+    }
+  }
+  return found;
+}
+
+/** 数式が参照している列の id（読めなければ空） */
+function refsOfFormula(table: Table, source: string): Set<string> {
+  const ids = new Set<string>();
+  // 型までは見ず、名前だけで参照を拾う
+  for (const m of source.matchAll(/\[((?:[^\]]|\]\])*)\]/g)) {
+    const name = m[1]!.replaceAll("]]", "]");
+    const c = table.columns.find((x) => x.meta.name === name);
+    if (c) ids.add(c.meta.id);
+  }
+  return ids;
+}
+
+/** 計算列を、使われる方が先になるように並べる（循環していれば、残りは最後に回す） */
+function order(table: Table): TableColumn[] {
+  const formulas = table.columns.filter((c) => c.meta.formula !== undefined);
+  const refs = new Map(formulas.map((c) => [c.meta.id, refsOfFormula(table, c.meta.formula!)]));
+  const done = new Set<string>();
+  const out: TableColumn[] = [];
+  let progress = true;
+  while (out.length < formulas.length && progress) {
+    progress = false;
+    for (const c of formulas) {
+      if (done.has(c.meta.id)) continue;
+      const waiting = [...refs.get(c.meta.id)!].some((id) => id !== c.meta.id && refs.has(id) && !done.has(id));
+      if (waiting) continue;
+      done.add(c.meta.id);
+      out.push(c);
+      progress = true;
+    }
+  }
+  for (const c of formulas) if (!done.has(c.meta.id)) out.push(c);
+  return out;
+}
+
+/** テーブルの計算列をすべて計算する。計算列がなければ何もしない */
+export function recalcTable(table: Table, today: number): void {
+  if (!table.columns.some((c) => c.meta.formula !== undefined)) return;
+  for (const column of order(table)) recalcColumn(table, column, today);
+}
+
+function recalcColumn(table: Table, column: TableColumn, today: number): void {
+  const n = table.rowCount;
+  const messages: string[] = [];
+  const index = new Map<string, number>();
+  const at = new Uint32Array(Math.max(table.slotCount, column.data.length, 1));
+  let count = 0;
+  const fail = (slot: number, message: string) => {
+    let i = index.get(message);
+    if (i === undefined) {
+      messages.push(message);
+      i = messages.length;
+      index.set(message, i);
+    }
+    at[slot] = i;
+    count++;
+  };
+
+  let compiled: Compiled | null = null;
+  let problem: string | null = null;
+  try {
+    compiled = checkFormula(table, column, column.meta.formula!, today);
+  } catch (e) {
+    if (!(e instanceof FormulaError)) throw e;
+    problem = `数式が正しくありません：${e.message}`;
+  }
+
+  // 式の結果の型が変わったら（使っている列の型を変えたときなど）、列をその型で作り直す
+  if (compiled) {
+    const shape = columnShapeOf(compiled.type);
+    const meta = column.meta;
+    if (meta.type !== shape.type || (shape.currency && meta.format.currency !== shape.currency)) {
+      column.meta = { ...meta, type: shape.type, format: { ...meta.format, ...(shape.currency && { currency: shape.currency }) } };
+      if (meta.type !== shape.type) {
+        column.data = createColumn(shape.type);
+        column.data.ensureLength(table.slotCount);
+        column.data.markAllDirty();
+      }
+    }
+  }
+
+  const data = column.data;
+  data.ensureLength(table.slotCount);
+  const type = column.meta.type;
+  for (let r = 0; r < n; r++) {
+    const slot = table.slot(r);
+    let raw: CellRaw | null;
+    if (!compiled) {
+      fail(slot, problem!);
+      raw = null;
+    } else {
+      const v = compiled.evaluate(slot);
+      if (v instanceof RowError) {
+        fail(slot, v.message);
+        raw = null;
+      } else if (v === null) {
+        raw = null;
+      } else if (typeof v === "boolean") {
+        raw = v ? 1 : 0;
+      } else if (typeof v === "string") {
+        if (type !== "text") raw = null;
+        else if (v.length > MAX_TEXT_LENGTH) {
+          fail(slot, `結果が${MAX_TEXT_LENGTH.toLocaleString("ja-JP")}字を超えます`);
+          raw = null;
+        } else raw = v === "" ? null : v;
+      } else raw = v;
+    }
+    // 値が変わったときだけ書く（変わらなければ、保存が要る印を付けない）
+    const before = data.isNull(slot) ? null : data.get(slot);
+    if (before !== raw) data.set(slot, raw);
+  }
+  column.errors = count > 0 ? { at, messages, count } : undefined;
+}

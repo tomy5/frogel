@@ -33,7 +33,8 @@ export const FILE_VERSION = 1;
 export const FILE_EXTENSION = ".ishk";
 export const MANIFEST_NAME = "manifest.json";
 
-export type ColumnEncoding = Exclude<Storage, "text"> | "dict" | "strings";
+/** 列の値の持ち方。計算列（formula）は値を書かず、開いたときに計算する */
+export type ColumnEncoding = Exclude<Storage, "text"> | "dict" | "strings" | "formula";
 
 export type FileColumn = ColumnMeta & { encoding: ColumnEncoding };
 
@@ -76,6 +77,8 @@ function nullBitmap(table: Table, data: Column): Uint8Array {
 
 /** 1列を、表示順に並べた値として書き出す */
 function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntryInput[]): ColumnEncoding {
+  // 計算列は式だけを書く（値は開いたときに計算する。値と式が食い違わず、ファイルも小さい）
+  if (meta.formula !== undefined) return "formula";
   const n = table.rowCount;
   out.push({ name: path(table.id, meta.id, "null"), data: nullBitmap(table, data) });
   if (data instanceof TypedColumn) {
@@ -196,7 +199,15 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   const type = raw.type as ColumnMeta["type"];
   const storage = storageFor(type);
   const encoding = raw.encoding as ColumnEncoding;
-  const encodingOk = storage === "text" ? encoding === "dict" || encoding === "strings" : encoding === storage;
+  if (raw.formula !== undefined && (typeof raw.formula !== "string" || raw.formula.trim() === "" || raw.formula.length > 10_000)) {
+    throw new FileFormatError(`${named}の数式が正しくありません`);
+  }
+  const encodingOk =
+    raw.formula !== undefined
+      ? encoding === "formula" && type !== "choice"
+      : storage === "text"
+        ? encoding === "dict" || encoding === "strings"
+        : encoding === storage;
   if (!encodingOk) throw new FileFormatError(`${named}の値の持ち方が型と合いません`);
   if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(`${named}の列幅が正しくありません`);
   if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
@@ -212,6 +223,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   };
   if (raw.autoType === true) meta.autoType = true;
   if (raw.hideRepeats === true) meta.hideRepeats = true;
+  if (typeof raw.formula === "string") meta.formula = raw.formula;
   return meta;
 }
 
@@ -291,6 +303,13 @@ function parseStrings(bytes: Uint8Array, where: string): string[] {
 async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promise<Column> {
   const where = `テーブル「${t.name}」の列「${meta.name}」`;
   const n = t.rowCount;
+  // 計算列は空の列にしておき、開いたあとに計算する
+  if (meta.encoding === "formula") {
+    const data = createColumn(meta.type);
+    data.ensureLength(n);
+    data.markAllDirty();
+    return data;
+  }
   const read = async (ext: string) => {
     const name = path(t.id, meta.id, ext);
     if (!zip.has(name)) throw new FileFormatError(`${where}のデータ（${name}）がありません`);

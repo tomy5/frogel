@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { ColumnChanges, TableInfo, TypeChangePreview } from "../shared/protocol";
+import type { ColumnChanges, FormulaPreview, TableInfo, TypeChangePreview } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
   CHOICE_COLORS,
@@ -18,6 +18,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
+import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
 const nf = new Intl.NumberFormat("ja-JP");
@@ -48,6 +49,10 @@ export type PanelOps = {
   previewTypeChange(columnId: string, type: ColumnType): Promise<TypeChangePreview>;
   changeType(columnId: string, type: ColumnType): void;
   countChoiceUse(columnId: string, optionId: number): Promise<number>;
+  /** 数式を確かめる（結果の型と、置き換わる値の数。正しくなければ理由） */
+  previewFormula(columnId: string, formula: string): Promise<FormulaPreview>;
+  /** 数式を付ける・変える（null は数式をやめて今の値を残す）。失敗したら理由を返す */
+  setFormula(columnId: string, formula: string | null): Promise<string | null>;
   setFrozen(count: number): void;
   deleteColumn(columnId: string): void;
   confirm(request: ConfirmRequest): void;
@@ -60,12 +65,23 @@ type Props = {
   onClose: () => void;
   /** 数が変わったら、パネルの最初の入力欄へフォーカスを移す（キーボードで開いたとき） */
   focusRequest?: number;
+  /** 数が変わったら、今の列の数式の欄を出してフォーカスを移す（計算列を追加したとき・型のメニューで「数式」を選んだとき） */
+  formulaRequest?: number;
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0 }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0 }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
+  /** 数式の欄を出している（まだ計算列でない）列の id */
+  const [formulaFor, setFormulaFor] = useState<string | null>(null);
+  const [formulaFocus, setFormulaFocus] = useState(0);
+  useEffect(() => {
+    if (formulaRequest === 0 || !column) return;
+    setFormulaFor(column.id);
+    setFormulaFocus((n) => n + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 頼まれたときの列だけを見る
+  }, [formulaRequest]);
   useEffect(() => {
     if (focusRequest === 0) return;
     ref.current?.querySelector<HTMLElement>("input, select, button:not([aria-label='列の設定を閉じる'])")?.focus();
@@ -94,11 +110,30 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0 }:
     );
   }
   const undecided = table.undecided.includes(column.id);
+  const showFormula = column.formula !== undefined || formulaFor === column.id;
   return (
     <aside ref={ref} className="column-panel" aria-label="列の設定" onKeyDown={onKeyDown}>
       {header}
       <NameField key={`name-${column.id}`} column={column} ops={ops} />
-      <TypeField column={column} undecided={undecided} ops={ops} />
+      <TypeField
+        column={column}
+        undecided={undecided}
+        ops={ops}
+        onFormula={() => {
+          setFormulaFor(column.id);
+          setFormulaFocus((n) => n + 1);
+        }}
+      />
+      {showFormula && (
+        <FormulaField
+          key={`formula-${column.id}`}
+          column={column}
+          errorCount={table.formulaErrors?.[column.id] ?? 0}
+          ops={ops}
+          focusRequest={formulaFocus}
+          onCancel={() => setFormulaFor(null)}
+        />
+      )}
       <FormatFields column={column} ops={ops} />
       {column.type === "choice" && <ChoiceEditor key={`choices-${column.id}`} column={column} ops={ops} />}
       <section className="panel-section">
@@ -189,7 +224,7 @@ function NameField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   );
 }
 
-function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: boolean; ops: PanelOps }) {
+function TypeField({ column, undecided, ops, onFormula }: { column: ColumnMeta; undecided: boolean; ops: PanelOps; onFormula: () => void }) {
   const [checking, setChecking] = useState(false);
 
   const change = async (type: ColumnType) => {
@@ -205,13 +240,174 @@ function TypeField({ column, undecided, ops }: { column: ColumnMeta; undecided: 
     <section className="panel-section">
       <div className="field">
         <span>型</span>
-        <TypeChoices column={column} undecided={undecided} disabled={checking} onChoose={(type) => void change(type)} />
+        <TypeChoices column={column} undecided={undecided} disabled={checking} onChoose={(type) => void change(type)} onFormula={onFormula} />
       </div>
-      {column.autoType && (
+      {column.formula !== undefined && (
+        <p className="panel-note">
+          値の型は数式の結果で決まります（今は{typeIconLabel(column.type, column.format.currency)}）。
+        </p>
+      )}
+      {column.autoType && column.formula === undefined && (
         <p className="panel-note">
           {undecided
             ? "最初に入力した値から型を決めます。決めたあとは、ここで変えられます。"
             : "入力した値から型を決めました。列の値をすべて消すと、次の入力で決め直します。"}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** 数式の表示のときに、先頭に薄く出す「=」と、入力の目安 */
+const FORMULA_EXAMPLE = "[単価] * [数量]";
+
+/**
+ * 数式の欄。打つたびに確かめて、結果の型か、正しくない理由を出す。Enter か「適用」で付ける
+ * （まだ計算列でない列で値があれば、置き換わる数を出して確かめる）。Shift+Enter で改行
+ */
+function FormulaField({
+  column,
+  errorCount,
+  ops,
+  focusRequest,
+  onCancel,
+}: {
+  column: ColumnMeta;
+  errorCount: number;
+  ops: PanelOps;
+  focusRequest: number;
+  onCancel: () => void;
+}) {
+  const saved = column.formula ?? "";
+  const [text, setText] = useState(saved);
+  const [preview, setPreview] = useState<FormulaPreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // 元に戻すなどで数式が変わったら、欄も合わせる
+  useEffect(() => setText(saved), [saved]);
+  useEffect(() => {
+    if (focusRequest > 0) input.current?.focus();
+  }, [focusRequest]);
+  // 打つのが止まってから確かめる
+  useEffect(() => {
+    setError(null);
+    if (text.trim() === "") {
+      setPreview(null);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void ops.previewFormula(column.id, text).then((p) => live && setPreview(p));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 式と列が変わったときだけ確かめる
+  }, [text, column.id, column.type]);
+
+  const changed = text.trim().replace(/^[=＝]\s*/, "") !== saved;
+
+  const apply = async () => {
+    if (!changed) return;
+    if (text.trim() === "") {
+      setError("数式を入力してください（例：" + FORMULA_EXAMPLE + "）");
+      return;
+    }
+    const p = await ops.previewFormula(column.id, text);
+    setPreview(p);
+    if (!p.ok) return;
+    const run = async () => setError(await ops.setFormula(column.id, text));
+    if (column.formula === undefined && p.replaced > 0) {
+      ops.confirm({
+        title: "計算列にする",
+        message: (
+          <>
+            <p>
+              列「{column.name}」の{nf.format(p.replaced)}行の値を、数式の結果で置き換えます。
+            </p>
+            <p>「元に戻す」で取り消せます。</p>
+          </>
+        ),
+        confirmLabel: "置き換える",
+        danger: true,
+        onConfirm: () => void run(),
+      });
+      return;
+    }
+    await run();
+  };
+
+  const status =
+    error !== null ? (
+      <p className="field-error" role="alert">
+        {error}
+      </p>
+    ) : preview && !preview.ok ? (
+      <p className="field-error" role="alert" data-testid="formula-error">
+        {preview.message}
+        {preview.at !== null && `（${nf.format(preview.at + 1)}文字目）`}
+      </p>
+    ) : preview?.ok ? (
+      <p className="panel-note" data-testid="formula-type">
+        結果の型：{preview.typeLabel}
+      </p>
+    ) : null;
+
+  return (
+    <section className="panel-section" data-testid="formula-field">
+      <label className="field">
+        <span>数式</span>
+        <div className="formula-input">
+          <span className="formula-equals" aria-hidden="true">
+            =
+          </span>
+          <textarea
+            ref={input}
+            value={text}
+            rows={3}
+            spellCheck={false}
+            aria-label="数式"
+            placeholder={FORMULA_EXAMPLE}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void apply();
+              } else if (e.key === "Escape" && changed) {
+                // 書きかけを捨てる（もう一度 Esc でパネルを閉じる）
+                e.preventDefault();
+                setText(saved);
+              }
+            }}
+          />
+        </div>
+      </label>
+      {status}
+      <p className="panel-note">列は [列名] で使います。すべての行に同じ式がかかります。</p>
+      <div className="panel-row">
+        <button type="button" className="btn primary" disabled={!changed} onClick={() => void apply()}>
+          {column.formula === undefined ? "計算列にする" : "適用"}
+        </button>
+        {column.formula === undefined ? (
+          <button type="button" className="btn" onClick={onCancel}>
+            やめる
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            title="今の値を残して、ふつうの列にします"
+            onClick={() => void ops.setFormula(column.id, null).then(setError)}
+          >
+            数式をやめる
+          </button>
+        )}
+      </div>
+      {errorCount > 0 && (
+        <p className="panel-note formula-error-count" data-testid="formula-error-count">
+          {nf.format(errorCount)}行は計算できません。左上に赤い印のあるセルにマウスを乗せると、理由が出ます。
         </p>
       )}
     </section>
@@ -254,16 +450,20 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
       return (
         <section className="panel-section">
           <h3>表示の形式</h3>
-          <label className="field">
-            <span>通貨</span>
-            <select value={f.currency} onChange={(e) => set({ currency: e.target.value as CurrencyCode })}>
-              {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
-                <option key={code} value={code}>
-                  {CURRENCIES[code].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {column.formula !== undefined ? (
+            <p className="panel-note">通貨は、数式で使っている列の通貨に合わせます（{CURRENCIES[f.currency].label}）。</p>
+          ) : (
+            <label className="field">
+              <span>通貨</span>
+              <select value={f.currency} onChange={(e) => set({ currency: e.target.value as CurrencyCode })}>
+                {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
+                  <option key={code} value={code}>
+                    {CURRENCIES[code].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {decimalsSelect(`通貨に合わせる（${CURRENCIES[f.currency].decimals}桁）`, 4)}
         </section>
       );

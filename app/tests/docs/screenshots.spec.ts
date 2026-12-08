@@ -32,6 +32,23 @@ test("列の設定", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/column-panel.png` });
 });
 
+test("計算列", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  // 一番右の列（状態）を選び、その右に計算列を足す
+  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
+  await (await ribbonButton(page, "計算列を追加")).click();
+  const input = page.getByRole("textbox", { name: "数式" });
+  await input.fill('IF([金額] >= 100000, "大口", "小口")');
+  await expect(page.getByTestId("formula-type")).toBeVisible();
+  await input.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 9))).toBe("大口");
+  // 足した列が見えるよう、表を右端までスクロールする
+  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await waitForGridDrawn(page);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/formula.png` });
+});
+
 test("同じ値を隠す（前と後）", async ({ page }) => {
   await open(page, "13_同じ値を隠す.csv");
   // 選んだセルは隠さないので、金額の列を選んでおく

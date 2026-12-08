@@ -1151,6 +1151,42 @@ body.resizing-panel {
   color: var(--danger-text);
 }
 
+/* 数式の欄：先頭に薄い「=」を置き、式は等幅で書く（列名と記号の位置がそろう） */
+.formula-input {
+  position: relative;
+}
+
+.formula-equals {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  color: var(--muted);
+  opacity: 0.6;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+
+.formula-input textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px 6px 22px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: inherit;
+  resize: vertical;
+}
+
+.type-menu-note {
+  max-width: 220px;
+  margin: 4px 8px 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .choice-editor {
   display: flex;
   flex-direction: column;

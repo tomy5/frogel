@@ -62,12 +62,13 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         <h3>型のアイコン</h3>
         <p>列の見出しでは、列名の左のアイコンで型を表します。アイコンにマウスを乗せると型の名前が出て、押すと型を変えられます。</p>
         <ul className="type-legend" data-testid="type-legend">
-          {(["text", "number", "currency", "date", "datetime", "boolean", "choice", "auto"] as TypeIconKind[]).map((kind) => (
+          {(["text", "number", "currency", "date", "datetime", "boolean", "choice", "auto", "formula"] as TypeIconKind[]).map((kind) => (
             <li key={kind}>
               <TypeIcon kind={kind} />
               <span>
                 {typeIconLabel(kind)}
                 {kind === "currency" && "。列の通貨の記号（¥ $ €）"}
+                {kind === "formula" && "（計算列）。値の型は数式の結果で決まります"}
               </span>
             </li>
           ))}

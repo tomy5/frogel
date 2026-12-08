@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 28;
+export const ENGINE_PROTOCOL_VERSION = 29;
 
 // ---- 絞り込み ----
 
@@ -71,6 +71,8 @@ export type TableInfo = {
   sorted?: { columnId: string; direction: "asc" | "desc" };
   /** 絞り込み中なら、その条件と行数。絞り込んでいなければない */
   filter?: FilterInfo;
+  /** 計算列のうち、計算できない行がある列の id と、その行の数（絞り込みで隠れた行も数える） */
+  formulaErrors?: Record<string, number>;
   /**
    * この情報を作った順の番号（あとで作ったものほど大きい）。画面には、編集の返事と React の再描画の
    * 2つの道で届くので、古い情報があとから届いても新しい情報を上書きしないよう見分けるのに使う
@@ -120,6 +122,9 @@ export type ImportFailure = {
 };
 
 // ---- 編集 ----
+
+/** 数式を確かめた結果。replaced は数式の結果で置き換わる値のある行の数。at は正しくないところ（何文字目か、0から） */
+export type FormulaPreview = { ok: true; typeLabel: string; replaced: number } | { ok: false; message: string; at: number | null };
 
 export type EditResult =
   | { ok: true; workbook: WorkbookInfo }
@@ -236,6 +241,8 @@ export type EngineRequestBody =
   | { type: "countChoiceUse"; tableId: string; columnId: string; optionId: number }
   | { type: "previewTypeChange"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "changeType"; tableId: string; columnId: string; columnType: ColumnType }
+  | { type: "previewFormula"; tableId: string; columnId: string; formula: string }
+  | { type: "setFormula"; tableId: string; columnId: string; formula: string | null }
   | { type: "setFrozen"; tableId: string; count: number }
   /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
@@ -328,7 +335,14 @@ export type EngineResultMap = {
    * repeats[隠す列][行]は、「上と同じ値を隠す」列ごと（左からの順）に、上の行と同じ値なら 1（そういう列がなければ付けない）。
    * rowNumbers[行]は、絞り込み中だけ、絞り込む前の行番号（1 から）
    */
-  getRows: { start: number; columns: string[][]; repeats?: Uint8Array[]; rowNumbers?: number[] };
+  /** errors：計算列で計算できない行の理由（その範囲にエラーのある列だけ。col は左からの列の番号、messages は行ごとの理由か null） */
+  getRows: {
+    start: number;
+    columns: string[][];
+    repeats?: Uint8Array[];
+    rowNumbers?: number[];
+    errors?: { col: number; messages: (string | null)[] }[];
+  };
   getEditText: { text: string };
   createTable: { tableId: string; workbook: WorkbookInfo };
   setCell: SetCellResult;
@@ -346,6 +360,9 @@ export type EngineResultMap = {
   countChoiceUse: { count: number };
   previewTypeChange: TypeChangePreview;
   changeType: { workbook: WorkbookInfo };
+  /** 数式を確かめた結果。正しければ結果の型の名前と、計算の結果で置き換わる今の値の数 */
+  previewFormula: FormulaPreview;
+  setFormula: EditResult;
   setFrozen: { workbook: WorkbookInfo };
   setStripes: { workbook: WorkbookInfo };
   renameTable: EditResult;

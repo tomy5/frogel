@@ -6,7 +6,13 @@
  * columns[列][行] は表示用の文字列。repeats[隠す列][行] は「上と同じ値を隠す」列ごとに、上の行と同じ値なら 1。
  * rowNumbers[行] は絞り込み中だけ、絞り込む前の行番号（protocol の getRows と同じ）
  */
-export type RowBlock = { columns: string[][]; repeats?: Uint8Array[]; rowNumbers?: number[] };
+export type RowBlock = {
+  columns: string[][];
+  repeats?: Uint8Array[];
+  rowNumbers?: number[];
+  /** 計算列で計算できない行の理由（エラーのある列だけ。col は左からの列の番号、messages は行ごとの理由か null） */
+  errors?: { col: number; messages: (string | null)[] }[];
+};
 
 export type FetchRows = (start: number, count: number) => Promise<RowBlock>;
 
@@ -14,6 +20,8 @@ type Block = {
   data: string[][] | null;
   repeats: Uint8Array[] | undefined;
   rowNumbers?: number[] | undefined;
+  /** 列の番号 → 行ごとの計算できない理由 */
+  errors?: Map<number, (string | null)[]> | undefined;
   /** 取得中 */
   pending: boolean;
   /** 値が古い（取り直す） */
@@ -47,6 +55,12 @@ export class RowCache {
   getRowNumber(row: number): number | undefined {
     const block = this.blocks.get(Math.floor(row / this.blockSize));
     return block?.rowNumbers?.[row % this.blockSize];
+  }
+
+  /** 計算列のセルが計算できなかった理由。なければ（まだ届いていなければ）null */
+  getError(row: number, col: number): string | null {
+    const block = this.blocks.get(Math.floor(row / this.blockSize));
+    return block?.errors?.get(col)?.[row % this.blockSize] ?? null;
   }
 
   /**
@@ -104,11 +118,12 @@ export class RowCache {
     block.pending = true;
     this.blocks.set(index, block);
     this.fetchRows(index * this.blockSize, this.blockSize).then(
-      ({ columns, repeats, rowNumbers }) => {
+      ({ columns, repeats, rowNumbers, errors }) => {
         if (generation !== this.generation || this.blocks.get(index) !== block) return;
         block.data = columns;
         block.repeats = repeats;
         block.rowNumbers = rowNumbers;
+        block.errors = errors && new Map(errors.map((e) => [e.col, e.messages]));
         block.pending = false;
         block.stale = false;
         this.onLoaded();

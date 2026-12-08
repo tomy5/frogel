@@ -174,6 +174,7 @@
           <li class="toc-sub"><a href="#screens-layout">画面の全体</a></li>
           <li class="toc-sub"><a href="#screens-table">表の使い方</a></li>
           <li class="toc-sub"><a href="#screens-column">列の設定</a></li>
+          <li class="toc-sub"><a href="#screens-formula">計算列（数式）</a></li>
           <li class="toc-sub"><a href="#screens-sort">並べ替え</a></li>
           <li class="toc-sub"><a href="#screens-find">検索と置換</a></li>
           <li class="toc-sub"><a href="#screens-filter">絞り込み</a></li>
@@ -195,7 +196,6 @@
           <li class="toc-top"><a href="#performance">性能の記録</a></li>
           <li class="toc-sub"><a href="#performance-vs-target">目標に対する速さ</a></li>
           <li class="toc-sub"><a href="#performance-results">測った結果の一覧</a></li>
-          <li class="toc-sub"><a href="#performance-not-yet">まだ測っていないもの</a></li>
           <li class="toc-sub"><a href="#performance-how">測り方</a></li>
       </ol>
     </nav>
@@ -228,7 +228,7 @@
             <tr><td>色だけで意味を持たせる</td><td>選択肢の列（選択肢ごとに色が付く）</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>セルを結合して見出しをまとめる</td><td>見出しは列の名前1つで表す</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>同じ値の続くセルを縦に結合する</td><td>各行に値を入れたまま、列の「同じ値を隠す」で見えなくする</td><td><span class="badge done">使える</span></td></tr>
-            <tr><td>セルごとに違う数式を書く</td><td>計算列（列全体に同じ式）。例外の行は列を足して <code>IF</code> で分ける</td><td><span class="badge todo">準備中</span></td></tr>
+            <tr><td>セルごとに違う数式を書く</td><td>計算列（列全体に同じ式）。例外の行は列を足して <code>IF</code> で分ける</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>表の途中に小計の行を入れる</td><td>テーブルの下の集計行。グループごとの小計はグループ化で</td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>税率などを1つのセルに置いて参照する</td><td>名前付きの定数（<code>{税率}</code>）</td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>前の行を参照する（累計、前月比）</td><td>前の行を参照する関数 <code>PREV</code>、累計の関数 <code>CUMSUM</code></td><td><span class="badge todo">準備中</span></td></tr>
@@ -288,7 +288,7 @@
           <li><div class="step-head">土台づくり <span class="badge done">できた</span></div><p>開発の道具（テスト・性能の計測の仕組み）をそろえ、空の画面が開くところまで。</p></li>
           <li><div class="step-head">データと表の表示 <span class="badge done">できた</span></div><p>100万行の CSV を3秒以内に開き、なめらかにスクロールできること。いちばん難しい所なので最初に確かめました。</p></li>
           <li><div class="step-head">型と編集 <span class="badge done">できた</span></div><p>型の付いた列、セルの編集、行・列の追加と削除、コピー＆貼り付け、元に戻す、ブラウザの中への保存。予定になかった Excel 形式などへの書き出し、ブックの管理、オフラインでの利用も、ここで作りました。</p></li>
-          <li><div class="step-head">数式 <span class="badge todo">まだ</span></div><p>列の名前で書く計算列、集計、名前付きの定数、前の行の参照・累計、約30個の関数、日本語のエラー表示。次に取りかかる段階です。</p></li>
+          <li><div class="step-head">数式 <span class="badge doing">一部できた</span></div><p>列の名前で書く計算列、集計、名前付きの定数、前の行の参照・累計、約30個の関数、日本語のエラー表示。5つに分けて作り、1つ目の計算列（関数と日本語のエラー表示を含む）ができました。次は集計行、定数、前の行の参照・累計、入力の手助けの順です。</p></li>
           <li><div class="step-head">並べ替え・絞り込み・書き出し <span class="badge doing">一部できた</span></div><p>複数の列での並べ替え、絞り込み、検索。CSV の書き出し、1つの列での並べ替え、検索と置換、絞り込みは先に作りました。ここまでできたら v0.1 の完成です。</p></li>
         </ol>
 
@@ -358,11 +358,11 @@
         <div class="table-wrap"><table>
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
-            <tr><td>計算列</td><td><code>[単価] * [数量]</code> のように、列全体に同じ式を書く</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>計算列</td><td><code>[単価] * [数量]</code> のように、列全体に同じ式を書く。IF・ROUND・LEFT・DATEDIFF など約30個の関数</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>集計</td><td>合計・平均・件数などを、テーブルの下の集計行に出す</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>名前付きの定数</td><td>税率などをブックに1つだけ持ち、<code>{税率}</code> で使う</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>前の行の参照・累計</td><td><code>PREV</code>（前月比など）と <code>CUMSUM</code>（累計）</td><td><span class="badge todo">まだ</span></td></tr>
-            <tr><td>日本語のエラー</td><td>「3,812行目：[数量] が空のため計算できません」のように出す</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>日本語のエラー</td><td>計算できない行のセルに赤い印を付け、マウスを乗せると「[数量] が空のため計算できません」のように理由を出す。数式の書き間違いは、書いているそばで理由と場所を出す</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>
 
@@ -472,6 +472,21 @@
         </figure>
         <p>選択肢の色は、行の左の色の四角を押すと出る8色の見本から選びます。今の色にはチェックが付きます。矢印キーで動いて Enter でも選べ、Esc で何も変えずに閉じます。色の名前は画面に出しませんが、読み上げでは「青」のように伝えます。</p>
         <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><strong>型を変えるとき</strong><p>変換できない値があるときは、何件が空になるかを先に見せてから変えます。「元に戻す」でも戻せます。</p></div></div>
+
+        <h3 id="screens-formula">計算列（数式）</h3>
+        <p>挿入タブの「計算列を追加」を押すと、右に列が1つ増え、列の設定に数式の欄が開きます。<code>[単価] * [数量]</code> のように列の名前を角かっこで囲んで書き、Enter を押すと、その列のすべての行に同じ式がかかります。先頭の「=」は書いても書かなくてもかまいません。今ある列を計算列にするときは、列の設定の型で「数式」を選びます（値が入っていれば、何行が置き換わるかを先に聞きます）。</p>
+        <figure>
+          <img src="images/formula.png" alt="右端に計算列「列10」が足され、金額が10万以上の行は「大口」、ほかは「小口」になっている。右の列の設定の型は「数式」で、数式の欄に IF([金額] >= 100000, &quot;大口&quot;, &quot;小口&quot;) と書いてある" width="1280" height="760">
+          <figcaption>金額で「大口」「小口」を分ける計算列。見出しのアイコンは fx</figcaption>
+        </figure>
+        <ul>
+          <li>書いているそばで式を確かめ、結果の型（「結果の型：通貨（¥）」など）か、間違いの理由と何文字目かを出します。</li>
+          <li>計算列の型は式の結果で決まります。使っている列の値を変えると、すぐに計算し直します。</li>
+          <li>計算できない行（使う値が空、0で割るなど）は、セルの左上に赤い三角を付けて空にし、マウスを乗せると理由を出します。何行あるかは列の設定に出します。</li>
+          <li>計算列のセルは直接書き換えられません。値を変えたいときは式を直すか、「数式をやめる」で今の値を残したふつうの列に戻します。</li>
+          <li>数式で使っている列は削除できません。列の名前を変えると、式の中の名前も変わります。</li>
+          <li>INOSHIKA 形式（.ishk）には式を保存し、開いたときに計算します。Excel・CSV へは計算した値を書き出します。</li>
+        </ul>
 
         <h3 id="screens-sort">並べ替え</h3>
         <p>列の見出しの右端にある並べ替えのボタン（上下の三角）を押します。最初は昇順、もう一度押すと降順、さらに押すとまた昇順です。行ごと動くので、ほかの列の値もいっしょに付いていきます。</p>
@@ -688,6 +703,11 @@
           <p class="decision-title">オープンソースとして無料で公開する（Apache License 2.0）</p>
           <p class="decision-why">理由：MIT と同じくらい緩く、そのうえ特許の扱いが書いてあり、企業にも安心して使ってもらいやすいため</p>
           <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。アプリに入っているライブラリのライセンスの一覧は、ヘルプの「INOSHIKA について」の「ライセンス」から開けます。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">数式はセルではなく列に書き、計算列のセルは直接変えられない</p>
+          <p class="decision-why">理由：行ごとに式が違ったり、式の途中に手で打った値が混ざったりすると、どこが正しいのか分からなくなるため</p>
+          <p>1つの列には1つの式だけで、すべての行に同じ式がかかります。行によって計算を変えたいときは、条件の列を足して <code>IF</code> で分けます。セルに「=」で始まる式を打つと、テキストの列ならそのまま文字として入れ、ほかの列では「列の設定で型を「数式」にしてください」と止めます。計算できない行は、#VALUE! のような記号ではなく、セルの赤い印と日本語の理由で示します。使う値が空の行も、黙って 0 にせず計算できない行として示します（入れ忘れに気付けるように。文字をつなぐ <code>&amp;</code> だけは空を何もない文字として扱います）。（2026-12-09）</p>
         </div>
         <div class="decision">
           <p class="decision-title">定数は表の外の一覧で持ち、数式では <code>{定数名}</code> と書く</p>
@@ -1009,6 +1029,7 @@
             <tr><td>INOSHIKA 形式でダウンロード</td><td class="num">—</td><td class="num">3.6〜4.4秒</td><td>ファイルは34MB</td></tr>
             <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約0.78秒</td><td>ファイルを選んでから</td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
+            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒。値を1つ変えても全行を計算し直しているので、「1セル編集後の再計算と再描画 50ms」にはまだ届いていません（変わった行だけ計算する工夫はこれから）</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.15〜0.72秒</td><td>計算の側だけの時間。数値約0.25秒、日付約0.22秒、選択肢約0.15秒、テキスト約0.22〜0.72秒。<span class="badge todo">未達</span> 担当者の列（テキスト）は約0.72秒で、目標を超えています。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
             <tr><td>検索（表全体を探し終えるまで）</td><td class="num">200ms</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字・まれな文字で約1.4秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。<span class="badge todo">未達</span> まずは動くものを優先し、速くする工夫はまだ入れていません。少しずつ進めるので、探しているあいだも画面は止まりません</td></tr>
             <tr><td>絞り込み</td><td class="num">200ms</td><td class="num">約10〜54ms</td><td>計算の側だけの時間。数値・日付の範囲で約10ms、値を選ぶ（支店）で約18ms、テキストを含むで約15〜54ms、3列の組み合わせで約25ms。目標の内です</td></tr>
@@ -1020,15 +1041,6 @@
           </tbody>
         </table></div>
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>書き出しの速さの考え方</strong><p>ダウンロードは数秒かかっても待てるものとし、秒数を詰めるより「進み具合を出す」「いつまでも返ってこない状態にならない」「失敗したら必ず理由を返す」ことを優先しています。</p></div></div>
-
-        <h3 id="performance-not-yet">まだ測っていないもの</h3>
-        <p>次の操作は、機能がまだできていないので測っていません。</p>
-        <div class="table-wrap"><table>
-          <thead><tr><th>操作</th><th class="num">目標</th><th>いつ測るか</th></tr></thead>
-          <tbody>
-            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td><span class="badge todo">まだ</span> 数式の段階で</td></tr>
-          </tbody>
-        </table></div>
 
         <h3 id="performance-how">測り方</h3>
         <ul>

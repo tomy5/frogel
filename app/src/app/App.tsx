@@ -3,6 +3,7 @@ import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
 import {
   AddColumnIcon,
+  AddFormulaColumnIcon,
   AddColumnLeftIcon,
   AddRowAboveIcon,
   ChevronDownIcon,
@@ -51,6 +52,7 @@ import type { ColumnType } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
+import { formulaCellMessage } from "../shared/formulaMessages";
 import { COLOR_SCHEME_LABELS, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
 import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
@@ -239,6 +241,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "deleteRows",
   "addColumns",
   "addColumnsLeft",
+  "addFormulaColumn",
   "deleteColumns",
   "moveColumnsLeft",
   "moveColumnsRight",
@@ -363,6 +366,8 @@ export function App() {
   const findRef = useRef<FindBarHandle>(null);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
+  /** 数が変わったら、列の設定で今の列の数式の欄を出す */
+  const [formulaRequest, setFormulaRequest] = useState(0);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   /** 「開く」の「ファイルから開く…」で使う（専用ファイル・Excel・CSV・TSV） */
@@ -1121,8 +1126,8 @@ export function App() {
     };
     return {
       fetchRows: async (tableId, start, count) => {
-        const { columns, repeats, rowNumbers } = await need().request({ type: "getRows", tableId, start, count });
-        return { columns, ...(repeats && { repeats }), ...(rowNumbers && { rowNumbers }) };
+        const { columns, repeats, rowNumbers, errors } = await need().request({ type: "getRows", tableId, start, count });
+        return { columns, ...(repeats && { repeats }), ...(rowNumbers && { rowNumbers }), ...(errors && { errors }) };
       },
       getEditText: async (tableId, row, columnId) =>
         (await need().request({ type: "getEditText", tableId, row, columnId })).text,
@@ -1190,6 +1195,7 @@ export function App() {
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
       readOnlyBlocked: () => setNotice(TRANSPOSED_MESSAGE),
+      formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
       editInTextPanel: (draft) => {
         setSidePanel("text");
         if (draft) setTextDraft((d) => ({ ...draft, n: (d?.n ?? 0) + 1 }));
@@ -1290,14 +1296,28 @@ export function App() {
   };
 
   /** 選んだ範囲の左（left）か右に1列だけ足し、足した列を選ぶ（何列選んでいても1列）。型は最初に入力した値で決まる */
-  const insertColumns = async (left: boolean, openPanel = false) => {
+  const insertColumns = async (left: boolean, openPanel: boolean | "formula" = false) => {
     if (!engine || !activeTable || !range || !dataRange || switching.current) return;
     const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
     const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at }));
     if (!r) return;
     if (openPanel) setPanelOpen(true);
     const row = selection.anchor.row;
-    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } }));
+    setTimeout(() => {
+      grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } });
+      // 計算列を追加：足した列の数式の欄へ（選び直しが画面に届いてから）
+      if (openPanel === "formula") setTimeout(() => setFormulaRequest((n) => n + 1));
+    });
+  };
+
+  /** col 列目の数式を、列の設定で書く（計算列でなければ、確定したときに計算列になる） */
+  const openFormulaEditor = (col: number) => {
+    setPanelOpen(true);
+    if (col !== activeCol) {
+      const row = selection.anchor.row;
+      grid.current?.select({ anchor: { row, col }, focus: { row, col } });
+    }
+    setTimeout(() => setFormulaRequest((n) => n + 1));
   };
 
   /**
@@ -1528,6 +1548,17 @@ export function App() {
             void tableOp(engine.request({ type: "changeType", tableId: activeTable.id, columnId, columnType })),
           countChoiceUse: async (columnId, optionId) =>
             (await engine.request({ type: "countChoiceUse", tableId: activeTable.id, columnId, optionId })).count,
+          previewFormula: (columnId, formula) => engine.request({ type: "previewFormula", tableId: activeTable.id, columnId, formula }),
+          setFormula: async (columnId, formula) => {
+            try {
+              const r = await engine.request({ type: "setFormula", tableId: activeTable.id, columnId, formula });
+              if (!r.ok) return r.message;
+              apply(r.workbook);
+              return null;
+            } catch (e) {
+              return message(e);
+            }
+          },
           setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
           deleteColumn: (columnId) => deleteColumns([columnId]),
           confirm: setConfirm,
@@ -2015,6 +2046,14 @@ export function App() {
     { id: "addColumns", group: "列", label: "右に列を追加", keywords: "列を追加 挿入", shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
     { id: "addColumnsLeft", group: "列", label: "左に列を追加", keywords: "列を追加 挿入", disabledReason: noTable, run: () => void insertColumns(true) },
     {
+      id: "addFormulaColumn",
+      group: "列",
+      label: "計算列を追加",
+      keywords: "数式 計算 式 formula fx 列を追加 挿入",
+      disabledReason: noTable,
+      run: () => void insertColumns(false, "formula"),
+    },
+    {
       id: "deleteColumns",
       group: "列",
       label: `${counted(selectedCols, "列")}を削除`,
@@ -2323,6 +2362,7 @@ export function App() {
     addRows: { command: cmd("addRows"), icon: AddRowIcon },
     addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
     addColumns: { command: cmd("addColumns"), icon: AddColumnIcon, onClick: () => void insertColumns(false, true) },
+    addFormulaColumn: { command: cmd("addFormulaColumn"), icon: AddFormulaColumnIcon, title: "右に列を足し、[単価] * [数量] のような数式で値を計算する" },
     zoomIn: { command: cmd("zoomIn"), icon: ZoomInIcon },
     zoomOut: { command: cmd("zoomOut"), icon: ZoomOutIcon },
     zoomReset: { command: cmd("zoomReset"), icon: ZoomResetIcon, label: "100%" },
@@ -2529,6 +2569,7 @@ export function App() {
               <RibbonGroup label="列">
                 {R("addColumnsLeft")}
                 {R("addColumns")}
+                {R("addFormulaColumn")}
               </RibbonGroup>
             </>
           )}
@@ -2724,6 +2765,10 @@ export function App() {
                     anchor={typeMenu.anchor}
                     ops={panelOps}
                     onClose={closeTypeMenu}
+                    onFormula={() => {
+                      const col = activeTable.columns.indexOf(column);
+                      if (col >= 0) openFormulaEditor(col);
+                    }}
                   />
                 );
               })()}
@@ -2777,6 +2822,7 @@ export function App() {
                 colIndex={activeCol}
                 ops={panelOps}
                 focusRequest={panelFocus}
+                formulaRequest={formulaRequest}
                 onClose={() => {
                   setPanelOpen(false);
                   grid.current?.focus();
@@ -2968,7 +3014,7 @@ type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find", "sortAscending", "sortDescending",
   "filter", "clearFilter", "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
-  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "transpose",
+  "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "transpose",
   "textPanel", "rowStripes", "columnStripes", "about", "shortcutList", "commandPalette", "github",
 ]);
 

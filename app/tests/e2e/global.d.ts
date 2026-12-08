@@ -25,6 +25,7 @@ declare global {
         rowLabel(row: number): string;
         typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null;
         typeIconName(col: number): string | null;
+        cellError(row: number, col: number): string | null;
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
         isTransposed: boolean;
