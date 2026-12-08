@@ -426,7 +426,11 @@ function sharedStringsXml(strings: SharedStrings): AsyncIterable<Uint8Array> {
 
 export type XlsxProgress = (done: number, total: number) => void;
 
-/** 新しく作るときの本文のフォント。BIZ UDゴシックは、読みやすさのために作られたユニバーサルデザインのフォント（Windows 10 以降に入っている） */
+/**
+ * 本文のフォント。いつもこのフォントで書く（開いたファイルのフォントは残さない）。
+ * BIZ UDゴシックは等幅（英数字は半角、日本語は全角の幅）で、英字と数字の混ざったコードでも桁がずれない。
+ * 読みやすさのために作られたユニバーサルデザインのフォントで、Windows 10 以降に入っている。等幅でない BIZ UDPゴシックは使わない
+ */
 export const RECOMMENDED_FONT: ExcelFont = { name: "BIZ UDゴシック", size: 11, family: 3, charset: 128 };
 
 /**
@@ -435,6 +439,7 @@ export const RECOMMENDED_FONT: ExcelFont = { name: "BIZ UDゴシック", size: 1
  */
 export async function writeXlsx(
   tables: readonly Table[],
+  /** font：本文のフォント（テストでほかの Excel のファイルの代わりを作るときだけ渡す） */
   options: { onProgress?: XlsxProgress; now?: Date; font?: ExcelFont } = {},
 ): Promise<{ file: Blob; renamed: RenamedName[] }> {
   if (tables.length === 0) throw new XlsxError("テーブルがありません。テーブルを作ってからダウンロードしてください");

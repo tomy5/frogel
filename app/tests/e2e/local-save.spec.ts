@@ -78,15 +78,20 @@ async function openLocalFile(page: Page, name: string, content: string | Buffer)
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await expect(page.getByText(`「${name}」を開きました`)).toBeVisible();
   await waitForGridDrawn(page);
+  // 開いたあと、表にフォーカスが移ってから打つ（移る前に打つと、入力が別のセルに入ることがある）
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
 }
 
 /** 左上のセルに入力する（選んでいるのは左上のセル。入力したあと左上に戻す） */
 async function typeFirstCell(page: Page, value: string) {
-  await page.getByTestId("cell-editor").focus();
+  const editor = page.getByTestId("cell-editor");
+  await editor.focus();
   await page.keyboard.type(value);
   await page.keyboard.press("Enter");
-  await page.keyboard.press("ArrowUp");
+  // 確定し終える（入力欄が入力していない状態に戻る）まで待ってから、次のキーを押す
+  await expect(editor).toHaveClass(/\bidle\b/);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "unsaved");
+  await page.keyboard.press("ArrowUp");
 }
 
 const status = (page: Page) => page.getByTestId("save-status");
@@ -204,6 +209,7 @@ test("Excel 形式で開いたファイルは Excel 形式で上書きし、開�
   await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await expect(page.getByText("「売上.xlsx」を開きました")).toBeVisible();
   await waitForGridDrawn(page);
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
   await typeFirstCell(page, "大阪");
   await page.keyboard.press("ControlOrMeta+s");
   const confirm = page.getByRole("dialog", { name: "「売上.xlsx」に上書き保存" });
@@ -253,38 +259,24 @@ async function xlsxWithFont(font: { name: string; size: number }): Promise<Buffe
 
 const fontOf = async (page: Page, name: string) => (await readXlsx(new Blob([new Uint8Array((await fs(page)).files[name]!.bytes)]))).font;
 
-test("ほかのフォントの Excel のファイルは、そのフォントのまま上書きし、BIZ UDゴシックに変えて保存もできる", async ({ page }) => {
-  await openLocalFile(page, "游.xlsx", await xlsxWithFont({ name: "游ゴシック", size: 11 }));
+test("ほかのフォントの Excel のファイルに上書きするときは、等幅の BIZ UDゴシックに変えることを知らせて変える", async ({ page }) => {
+  await openLocalFile(page, "游.xlsx", await xlsxWithFont({ name: "游ゴシック", size: 10 }));
   await typeFirstCell(page, "大阪");
   await page.keyboard.press("ControlOrMeta+s");
   const confirm = page.getByRole("dialog", { name: "「游.xlsx」に上書き保存" });
-  await expect(confirm).toContainText("本文のフォントは、元の「游ゴシック」のままにします。INOSHIKA では、読みやすさのために作られた BIZ UDゴシック をおすすめしています");
+  await expect(confirm).toContainText("本文のフォントは、元の「游ゴシック」から BIZ UDゴシック に変えます。BIZ UDゴシック は等幅なので、英字と数字の混ざったコードでも桁がずれません");
+  await expect(confirm.getByRole("button")).toHaveText(["やめる", "上書き保存"]);
   await confirm.getByRole("button", { name: "上書き保存" }).click();
   await expect(status(page)).toHaveAttribute("data-status", "saved");
-  expect(await fontOf(page, "游.xlsx")).toMatchObject({ name: "游ゴシック", size: 11 });
+  expect(await fontOf(page, "游.xlsx")).toMatchObject({ name: "BIZ UDゴシック", size: 11 });
 
-  // 別のファイルで、BIZ UDゴシックに変えて保存する。以後もそのフォント
-  await openLocalFile(page, "Calibri.xlsx", await xlsxWithFont({ name: "Calibri", size: 10 }));
-  await typeFirstCell(page, "札幌");
-  await page.keyboard.press("ControlOrMeta+s");
-  const confirm2 = page.getByRole("dialog", { name: "「Calibri.xlsx」に上書き保存" });
-  await confirm2.getByRole("button", { name: "BIZ UDゴシックに変えて保存" }).click();
-  await expect(status(page)).toHaveAttribute("data-status", "saved");
-  expect(await fontOf(page, "Calibri.xlsx")).toMatchObject({ name: "BIZ UDゴシック", size: 11 });
-  await typeFirstCell(page, "那覇");
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(status(page)).toHaveAttribute("data-status", "saved");
-  expect(await fontOf(page, "Calibri.xlsx")).toMatchObject({ name: "BIZ UDゴシック" });
-
-  // BIZ UDゴシックのファイルには、おすすめを書かず、変えるボタンも出さない
-  await openLocalFile(page, "BIZ.xlsx", await xlsxWithFont({ name: "BIZ UDゴシック", size: 12 }));
+  // 元から BIZ UDゴシックなら、フォントのことは書かない
+  await openLocalFile(page, "BIZ.xlsx", await xlsxWithFont({ name: "BIZ UDゴシック", size: 11 }));
   await typeFirstCell(page, "福岡");
   await page.keyboard.press("ControlOrMeta+s");
-  const confirm3 = page.getByRole("dialog", { name: "「BIZ.xlsx」に上書き保存" });
-  await expect(confirm3).toContainText("INOSHIKA が読まなかったものは消えます");
-  await expect(confirm3).not.toContainText("おすすめ");
-  await expect(confirm3.getByRole("button", { name: "BIZ UDゴシックに変えて保存" })).toHaveCount(0);
-  await confirm3.getByRole("button", { name: "上書き保存" }).click();
+  const confirm2 = page.getByRole("dialog", { name: "「BIZ.xlsx」に上書き保存" });
+  await expect(confirm2).toContainText("INOSHIKA が読まなかったものは消えます");
+  await expect(confirm2).not.toContainText("本文のフォントは");
+  await confirm2.getByRole("button", { name: "上書き保存" }).click();
   await expect(status(page)).toHaveAttribute("data-status", "saved");
-  expect(await fontOf(page, "BIZ.xlsx")).toMatchObject({ name: "BIZ UDゴシック", size: 12 });
 });

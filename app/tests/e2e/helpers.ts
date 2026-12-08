@@ -14,16 +14,7 @@ export const ROW_HEIGHT = 28;
  * fileSave を付けると、Chrome のまま開く（選ぶ画面は、テストの中で置き換える）
  */
 export async function openApp(page: Page, { fileSave = false }: { fileSave?: boolean } = {}): Promise<string[]> {
-  if (!fileSave) {
-    await page.addInitScript(() => {
-      const w = window as unknown as Record<string, unknown>;
-      for (const name of ["showSaveFilePicker", "showOpenFilePicker"]) {
-        delete w[name];
-        // 消せなかったとき（関数が祖先にあるとき）は、ないことにする
-        if (name in w) Object.defineProperty(window, name, { value: undefined, configurable: true });
-      }
-    });
-  }
+  if (!fileSave) await withoutFilePickers(page);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/?debug");
@@ -33,6 +24,18 @@ export async function openApp(page: Page, { fileSave = false }: { fileSave?: boo
   // 起動したら表にフォーカスが移る（次のフレームで移すので、その前にキーを押すと、開いた欄のフォーカスを奪われることがある）
   await expect(page.getByTestId("cell-editor")).toBeFocused();
   return errors;
+}
+
+/** ファイルを選ぶ画面の関数を消し、手元のファイルに保存できないブラウザ（Safari・Firefox）と同じにする。開く前に呼ぶ */
+export async function withoutFilePickers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    for (const name of ["showSaveFilePicker", "showOpenFilePicker"]) {
+      delete w[name];
+      // 消せなかったとき（関数が祖先にあるとき）は、ないことにする
+      if (name in w) Object.defineProperty(window, name, { value: undefined, configurable: true });
+    }
+  });
 }
 
 type FileInput = string | { name: string; mimeType: string; buffer: Buffer };

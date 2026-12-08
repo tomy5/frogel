@@ -663,38 +663,22 @@ describe("Excel 形式を開く", () => {
     ]);
   });
 
-  it("開いたファイルの本文のフォントのまま Excel 形式で書く。BIZ UDゴシックに変えられ、ほかのブックを開けば忘れる", async () => {
+  it("開いたファイルの本文のフォントを知らせ、Excel 形式で書くときはいつも BIZ UDゴシックにする", async () => {
     const blob = csv("a\n1\n");
     const specs = (await previewCsv(blob, defaultContext())).columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
     const { table } = await importCsv(blob, specs, { id: "t1", name: "T", ctx: defaultContext() });
     const { file } = await writeXlsx([table], { font: { name: "Calibri", size: 10 } });
-    const fontOf = async (b: Blob) => (await readXlsx(b)).font?.name;
+    const fontOf = async (b: Blob) => (await readXlsx(b)).font;
 
     const { send } = setup();
     await send({ type: "open" });
-    const opened = await send({ type: "openExcel", file, fileName: "元.xlsx" });
-    expect(opened).toMatchObject({ ok: true, font: "Calibri" });
-    const kept = await send({ type: "fileContent", format: "xlsx" });
-    if (!kept.ok) throw new Error(kept.message);
-    expect(await fontOf(kept.file)).toBe("Calibri");
+    expect(await send({ type: "openExcel", file, fileName: "元.xlsx" })).toMatchObject({ ok: true, font: "Calibri" });
+    const saved = await send({ type: "fileContent", format: "xlsx" });
+    if (!saved.ok) throw new Error(saved.message);
+    expect(await fontOf(saved.file)).toEqual({ name: "BIZ UDゴシック", size: 11, family: 3, charset: 128 });
     const downloaded = await send({ type: "exportXlsx" });
     if (!downloaded.ok) throw new Error(downloaded.message);
-    expect(await fontOf(downloaded.file)).toBe("Calibri");
-
-    // BIZ UDゴシックに変えると、以後もそのフォント
-    const changed = await send({ type: "fileContent", format: "xlsx", recommendedFont: true });
-    if (!changed.ok) throw new Error(changed.message);
-    expect(await fontOf(changed.file)).toBe("BIZ UDゴシック");
-    const again = await send({ type: "fileContent", format: "xlsx" });
-    if (!again.ok) throw new Error(again.message);
-    expect(await fontOf(again.file)).toBe("BIZ UDゴシック");
-
-    // 開き直してから CSV を開けば、フォントは忘れる
-    await send({ type: "openExcel", file, fileName: "元.xlsx" });
-    await importSales(send);
-    const fresh = await send({ type: "fileContent", format: "xlsx" });
-    if (!fresh.ok) throw new Error(fresh.message);
-    expect(await fontOf(fresh.file)).toBe("BIZ UDゴシック");
+    expect((await fontOf(downloaded.file))?.name).toBe("BIZ UDゴシック");
   });
 
   it("Excel のファイルでなければ、理由を出して今のブックのまま", async () => {

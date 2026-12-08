@@ -1,6 +1,6 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { activeTable, downloadAs, ribbonButton } from "../e2e/helpers";
+import { activeTable, downloadAs, ribbonButton, withoutFilePickers } from "../e2e/helpers";
 
 // フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms、起動時の100万行の復元1秒
@@ -159,6 +159,8 @@ function watchDrawn(page: Page, check: string | null) {
 
 test("100万行×20列の読み込みとスクロール、編集・保存・復元", async ({ page, browserName }, testInfo) => {
   const sizeMb = statSync(FILE).size / 1024 / 1024;
+  // ブラウザの中への保存と復元を測るので、手元のファイルに保存できないブラウザと同じにする
+  await withoutFilePickers(page);
   await page.goto("/?debug");
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
 
