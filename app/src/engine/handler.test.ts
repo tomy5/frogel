@@ -141,11 +141,9 @@ describe("createEngine", () => {
 });
 
 describe("ブックと保存", () => {
-  it("保存先がなければ、保存できないことを知らせる", async () => {
-    const events: EngineEvent[] = [];
-    const { send } = setup({ onEvent: (e) => events.push(e) });
-    await send({ type: "open" });
-    expect(events).toEqual([{ type: "saveStatus", status: "unavailable" }]);
+  it("保存先がなければ、ブラウザの中に保存できないことを返す（画面は手元のファイルに保存できるかで決める）", async () => {
+    const { send } = setup();
+    expect((await send({ type: "open" })).storage).toBe(false);
     expect(await send({ type: "save", name: "売上" })).toEqual({ ok: false, message: "このブラウザでは保存できません" });
   });
 
@@ -323,11 +321,10 @@ describe("ブックと保存", () => {
   it("ブックの一覧が読めなければ、上書きしないよう保存を止める", async () => {
     const store = new MemoryStore();
     store.data.set("books", { version: 999, nextBookId: 1, books: [] });
-    const events: EngineEvent[] = [];
-    const { send } = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
+    const { send } = setup({ openStore: async () => store });
     const opened = await send({ type: "open" });
     expect(opened.warning).toContain("保存を止めています");
-    expect(events.at(-1)?.status).toBe("unavailable");
+    expect(opened.storage).toBe(false);
     expect(await send({ type: "save", name: "A" })).toEqual({
       ok: false,
       message: "保存されているブックの一覧の形式が、このバージョンでは読めません。上書きして壊さないよう、保存を止めています",
@@ -673,5 +670,64 @@ describe("Excel 形式を開く", () => {
       ok: false,
       message: expect.stringContaining("「壊れ.xlsx」を開けませんでした。"),
     });
+  });
+});
+
+describe("手元のファイルに保存する", () => {
+  it("形式ごとの中身を作り、書けたら保存済みにしてブックの名前をファイルの名前にする", async () => {
+    const events: EngineEvent[] = [];
+    const { send } = setup({ onEvent: (e) => events.push(e) });
+    await send({ type: "open" });
+    const { tableId } = await importSales(send);
+    await send({ type: "setCell", tableId, row: 0, columnId: "c2", input: "1500" });
+    expect(events.at(-1)).toEqual({ type: "saveStatus", status: "unsaved" });
+
+    const csvFile = await send({ type: "fileContent", format: "csv" });
+    if (!csvFile.ok) throw new Error(csvFile.message);
+    // UTF-8（BOM 付き）。Blob.text() は BOM を外すので、先頭のバイトで確かめる
+    expect(new Uint8Array(await csvFile.file.slice(0, 3).arrayBuffer())).toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
+    expect(await csvFile.file.text()).toBe("支店,金額\r\n東京,1500\r\n大阪,300\r\n");
+    const tsvFile = await send({ type: "fileContent", format: "tsv" });
+    if (!tsvFile.ok) throw new Error(tsvFile.message);
+    expect((await tsvFile.file.text()).replace(/^\uFEFF/, "")).toBe("支店\t金額\r\n東京\t1500\r\n大阪\t300\r\n");
+    const xlsx = await send({ type: "fileContent", format: "xlsx" });
+    if (!xlsx.ok) throw new Error(xlsx.message);
+    expect(new Uint8Array(await xlsx.file.slice(0, 2).arrayBuffer())).toEqual(new Uint8Array([0x50, 0x4b]));
+    const ishk = await send({ type: "fileContent", format: "ishk" });
+    if (!ishk.ok) throw new Error(ishk.message);
+
+    const done = await send({ type: "fileSaved", revision: ishk.revision, name: "四半期" });
+    expect(done).toMatchObject({ ok: true, saved: true, book: { id: null, name: "四半期" } });
+    expect(events.at(-1)).toEqual({ type: "saveStatus", status: "saved" });
+
+    // 書き出したものは開き直せる
+    const reopened = await send({ type: "openFile", file: ishk.file, fileName: "四半期.ishk" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(reopened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
+  });
+
+  it("書いているあいだに変わったら、保存済みにしない", async () => {
+    const events: EngineEvent[] = [];
+    const { send } = setup({ onEvent: (e) => events.push(e) });
+    await send({ type: "open" });
+    const { tableId } = await importSales(send);
+    const file = await send({ type: "fileContent", format: "ishk" });
+    if (!file.ok) throw new Error(file.message);
+    await send({ type: "setCell", tableId, row: 0, columnId: "c2", input: "9" });
+    expect(await send({ type: "fileSaved", revision: file.revision, name: "売上" })).toMatchObject({ ok: true, saved: false });
+    expect(events.at(-1)).toEqual({ type: "saveStatus", status: "unsaved" });
+  });
+
+  it("CSV・TSV にはテーブル1つだけ。空のブックは書かない", async () => {
+    const { send } = setup();
+    const opened = await send({ type: "open" });
+    expect(await send({ type: "fileContent", format: "csv" })).toEqual({ ok: false, message: NOTHING_TO_SAVE });
+    await fillOne(send, opened);
+    const { tableId } = await importSales(send);
+    await send({ type: "createTable" }).then((r) => send({ type: "setCell", tableId: r.tableId, row: 0, columnId: "c1", input: "1" }));
+    expect(tableId).toBeTruthy();
+    const r = await send({ type: "fileContent", format: "tsv" });
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("TSV のファイルに入るのはテーブル1つだけです（今は2つ）") });
+    expect(r.ok ? "" : r.message).toContain("「名前を付けて保存」");
   });
 });

@@ -247,8 +247,12 @@
         </ul>
 
         <h3 id="about-data">データの置き場所</h3>
-        <p>「保存」を押すと、データはこのパソコンのブラウザの中に保存されます。サーバーには送りません。一度開けば、ネットにつながっていなくても使えます。</p>
-        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
+        <p>データはサーバーには送りません。一度開けば、ネットにつながっていなくても使えます。保存先はブラウザによって変わります。</p>
+        <ul>
+          <li><strong>Chrome・Edge</strong>：「保存」を押すと、このパソコンのファイルに保存します。新しいブックは初めに保存先を選び、ファイルから開いたブックは、そのファイルに上書きします。</li>
+          <li><strong>Safari・Firefox</strong>：ブラウザがファイルへの直接の保存を許さないので、このパソコンのブラウザの中に保存します。ファイルにするときは「ダウンロード」を使います。</li>
+        </ul>
+        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>ブラウザの中のデータは、消えることがあります</strong><p>Safari・Firefox で保存したブックは、ブラウザの容量の整理などで消えることがあります。大事なデータは、ときどき「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにして、手元に残してください。別のブラウザやパソコンでは、そのファイルを「開く」で開けます。</p></div></div>
 
         <h3 id="about-position">ほかの道具との違い</h3>
         <p>INOSHIKA がいちばん役に立つのは、「行数が多くて、ほかのツールでは重いか入らない。でも Excel に入れると壊れやすい」データを、1人で正しく扱う作業です（2026-12-07 に調べました。上限や価格は変わりやすいので、各社の公式ページで確かめてください）。</p>
@@ -337,9 +341,10 @@
         <div class="table-wrap"><table>
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
-            <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く。空のテーブル・行・列は、確かめてから消して保存する</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>手元のファイルに保存</td><td>Chrome・Edge では、このパソコンのファイルに保存し、開いたファイルには同じ形式で上書きする。「名前を付けて保存」で INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV を選べる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ブックの保存・開く</td><td>Safari・Firefox では、ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く。空のテーブル・行・列は、確かめてから消して保存する</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、Excel 形式（.xlsx・.xls。値だけ）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
-                        <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
+                        <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV（Safari・Firefox だけ。Chrome・Edge では「名前を付けて保存」で形式を選ぶ）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>
@@ -423,7 +428,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th>タブ</th><th>ボタン</th></tr></thead>
           <tbody>
-            <tr><td>ファイル</td><td>新規・開く・保存・名前を付けて保存・ダウンロード</td></tr>
+            <tr><td>ファイル</td><td>新規・開く・保存・名前を付けて保存・ダウンロード（ダウンロードは Safari・Firefox だけ）</td></tr>
             <tr><td>ホーム</td><td>元に戻す・やり直す、貼り付け・切り取り・コピー、検索（置換は検索の欄の「›」か <kbd>⌥⌘F</kbd> で開き、もう一度押すと閉じる）、昇順・降順（並べ替え）、絞り込み・すべて表示、行を削除・列を削除、列の設定</td></tr>
             <tr><td>挿入</td><td>新しいテーブル、上に・下に行を追加、左に・右に列を追加</td></tr>
             <tr><td>表示</td><td>拡大・縮小・100%、同じ値を隠す、すべての列で隠す、画面の色、全文、行の縞・列の縞</td></tr>
@@ -587,9 +592,10 @@
         <div class="table-wrap"><table>
           <thead><tr><th>操作</th><th>何が起きるか</th></tr></thead>
           <tbody>
-            <tr><td>保存</td><td>ブラウザの中に保存します。自動では保存しません。初めて保存するときは名前を聞きます</td></tr>
+            <tr><td>保存</td><td>自動では保存しません。Chrome・Edge では、このパソコンのファイルに保存します。新しいブックは初めに保存先を選び、ファイルから開いたブックは開いたときの形式のまま、そのファイルに上書きします（Excel・CSV・TSV に初めて上書きするときは、消えるものを書いて確かめます）。Safari・Firefox では、ブラウザの中に保存し、初めて保存するときは名前を聞きます。ブックの名前の右に、保存先（ファイルの名前か「ブラウザの中」）を出します</td></tr>
+            <tr><td>名前を付けて保存</td><td>Chrome・Edge では、保存先・名前・形式（INOSHIKA 形式・Excel 形式・CSV・TSV）を選んで保存します。形式を変えるのはここからです。CSV・TSV に入るのはテーブル1つだけです。Safari・Firefox では、今の内容を別の名前の新しいブックとしてブラウザの中に保存します</td></tr>
             <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・Excel・INOSHIKA 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）。Excel のファイルは、シートごとにテーブルになります</td></tr>
-            <tr><td>ダウンロード：INOSHIKA 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
+            <tr><td>ダウンロード（Safari・Firefox だけ）：INOSHIKA 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
             <tr><td>ダウンロード：Excel 形式</td><td>ブック全体を、テーブルごとのシートにします。Excel では「テーブル」として開き、選択肢の列はリストから選ぶ形になります</td></tr>
             <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます</td></tr>
           </tbody>
@@ -737,6 +743,12 @@
         </div>
 
         <h3 id="decisions-data">データと保存</h3>
+        <div class="decision">
+          <p class="decision-title">Chrome・Edge では、ダウンロードではなく手元のファイルに保存する</p>
+          <p class="decision-why">理由：ブラウザの中のデータは消えることがあり、ダウンロードでは同じファイルに上書きできず、ファイルが増えていくため（2026-12-08）</p>
+          <p>ファイルから開いたブックは、開いたときの拡張子のまま上書きします。形式を変えるのは「名前を付けて保存」からだけにしました（⌘S でいつのまにか形式が変わらないように）。.xls には書けないので、⌘S で「名前を付けて保存」を開き、Excel 形式（.xlsx）を勧めます。Excel・CSV・TSV に初めて上書きするときは、数式・色・型などの消えるものを書いて1回だけ確かめ、ほかのアプリで書き換えられていたときも確かめます。CSV・TSV にはテーブルが1つしか入らないので、2つ以上あるときは上書きせず、INOSHIKA 形式か Excel 形式で保存するよう案内します。ファイルにするときは、空のテーブル・行・列を聞かずに入れません（ブックの中は変えません）。</p>
+          <p>最近使ったファイルの一覧は作りません（並んでいても邪魔なだけなので）。Safari・Firefox はファイルへの直接の保存ができないので、今までどおりブラウザの中への保存とダウンロードです。前にブラウザの中に保存したブックは、Chrome・Edge でもブラウザの中に保存し続けます。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">正式リリースまでは、前の形式との互換性を考えない</p>
           <p class="decision-why">理由：まだ開発の段階で、形式の改善を気軽に入れられるようにするため</p>

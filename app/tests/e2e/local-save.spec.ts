@@ -1,0 +1,237 @@
+import { expect, test, type Page } from "@playwright/test";
+import { activeTable, cellText, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+
+// 手元のファイルへの保存（Chrome・Edge）。ファイルを選ぶ画面は、メモリの中の偽物のファイルに置き換える。
+// window.__fs.files：名前 → 中身と最終更新の時刻。__fs.nextSave / nextOpen：次に選ぶファイルの名前（null はキャンセル）。
+// __fs.savePickers：保存先を選ぶ画面に渡した設定
+
+type FakeFs = {
+  files: Record<string, { bytes: number[]; lastModified: number }>;
+  nextSave: string | null;
+  nextOpen: string | null;
+  savePickers: { suggestedName: string; first: string }[];
+};
+
+async function installFakeFs(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const fs: FakeFs = { files: {}, nextSave: null, nextOpen: null, savePickers: [] };
+    (window as unknown as { __fs: FakeFs }).__fs = fs;
+    let clock = 1_000_000;
+    const handle = (name: string) => ({
+      kind: "file",
+      name,
+      async getFile() {
+        const f = fs.files[name];
+        if (!f) throw new DOMException("なし", "NotFoundError");
+        return new File([new Uint8Array(f.bytes)], name, { lastModified: f.lastModified });
+      },
+      async queryPermission() {
+        return "granted";
+      },
+      async createWritable() {
+        let data: Blob = new Blob([]);
+        return {
+          async write(blob: Blob) {
+            data = blob;
+          },
+          async close() {
+            fs.files[name] = { bytes: [...new Uint8Array(await data.arrayBuffer())], lastModified: ++clock };
+          },
+        };
+      },
+    });
+    const abort = () => new DOMException("キャンセル", "AbortError");
+    const w = window as unknown as Record<string, unknown>;
+    w["showSaveFilePicker"] = async (options: { suggestedName: string; types: { accept: Record<string, string[]> }[] }) => {
+      fs.savePickers.push({ suggestedName: options.suggestedName, first: Object.values(options.types[0]!.accept)[0]![0]! });
+      if (fs.nextSave === null) throw abort();
+      return handle(fs.nextSave);
+    };
+    w["showOpenFilePicker"] = async () => {
+      if (fs.nextOpen === null) throw abort();
+      return [handle(fs.nextOpen)];
+    };
+  });
+}
+
+const fs = (page: Page) => page.evaluate(() => (window as unknown as { __fs: FakeFs }).__fs);
+const setFs = (page: Page, patch: Partial<FakeFs>) =>
+  page.evaluate((p) => Object.assign((window as unknown as { __fs: FakeFs }).__fs, p), patch);
+const fileText = async (page: Page, name: string) => Buffer.from((await fs(page)).files[name]!.bytes).toString("utf8");
+
+/** ファイル（中身は文字）を置き、「開く」の「ファイルから開く…」で選ぶ */
+async function openLocalFile(page: Page, name: string, text: string) {
+  await page.evaluate(
+    ({ name, bytes }) => {
+      const fs = (window as unknown as { __fs: FakeFs }).__fs;
+      fs.files[name] = { bytes, lastModified: 500 };
+      fs.nextOpen = name;
+    },
+    { name, bytes: [...Buffer.from(text, "utf8")] },
+  );
+  await (await ribbonButton(page, "開く")).click();
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  await expect(page.getByText(`「${name}」を開きました`)).toBeVisible();
+  await waitForGridDrawn(page);
+}
+
+/** 左上のセルに入力する（選んでいるのは左上のセル。入力したあと左上に戻す） */
+async function typeFirstCell(page: Page, value: string) {
+  await page.getByTestId("cell-editor").focus();
+  await page.keyboard.type(value);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "unsaved");
+}
+
+const status = (page: Page) => page.getByTestId("save-status");
+
+test.beforeEach(async ({ page }) => {
+  await installFakeFs(page);
+  await openApp(page, { fileSave: true });
+});
+
+test("新しいブックは、初めの保存で保存先を選び、次からはそのファイルに上書きする。ダウンロードは出ない", async ({ page }) => {
+  await page.getByRole("tab", { name: "ファイル" }).click();
+  await expect(page.getByRole("banner").getByRole("button", { name: "ダウンロード" })).toHaveCount(0);
+  await expect(page.getByTestId("save-target")).toHaveCount(0);
+
+  await typeFirstCell(page, "1200");
+  // キャンセルしたら何もしない
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect.poll(async () => (await fs(page)).savePickers.length).toBe(1);
+  await expect(status(page)).toHaveAttribute("data-status", "unsaved");
+
+  await setFs(page, { nextSave: "売上.ishk" });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("「売上.ishk」に保存しました")).toBeVisible();
+  const pickers = (await fs(page)).savePickers;
+  expect(pickers.at(-1)).toEqual({ suggestedName: pickers.at(-1)!.suggestedName, first: ".ishk" });
+  expect(pickers.at(-1)!.suggestedName).toMatch(/\.ishk$/);
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  await expect(page.getByTestId("book-name")).toHaveText("売上");
+  await expect(page.getByTestId("save-target")).toHaveText("売上.ishk");
+  const first = (await fs(page)).files["売上.ishk"]!;
+
+  // 2回目からは選ばずに上書きする（INOSHIKA 形式なので確かめない）
+  await typeFirstCell(page, "1500");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  expect((await fs(page)).savePickers).toHaveLength(2);
+  expect((await fs(page)).files["売上.ishk"]!.lastModified).toBeGreaterThan(first.lastModified);
+});
+
+test("開いた CSV には、初めの1回だけ確かめてから上書きする。ほかで書き換えられていたら確かめる", async ({ page }) => {
+  await openLocalFile(page, "売上.csv", "支店,金額\n東京,1200\n大阪,300\n");
+  await expect(page.getByTestId("save-target")).toHaveText("売上.csv");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  await typeFirstCell(page, "福岡");
+
+  // 初めての上書き：値だけになることを確かめる。やめたら書かない
+  await page.keyboard.press("ControlOrMeta+s");
+  const confirm = page.getByRole("dialog", { name: "「売上.csv」に上書き保存" });
+  await expect(confirm).toContainText("値だけを書きます");
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  expect(await fileText(page, "売上.csv")).toBe("支店,金額\n東京,1200\n大阪,300\n");
+
+  await page.keyboard.press("ControlOrMeta+s");
+  await confirm.getByRole("button", { name: "上書き保存" }).click();
+  await expect(page.getByText("「売上.csv」に保存しました")).toBeVisible();
+  expect(await fileText(page, "売上.csv")).toBe("﻿支店,金額\r\n福岡,1200\r\n大阪,300\r\n");
+  expect((await fs(page)).savePickers).toHaveLength(0);
+
+  // 2回目は確かめない
+  await typeFirstCell(page, "札幌");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  expect(await fileText(page, "売上.csv")).toContain("札幌,");
+
+  // ほかのアプリで書き換えられた
+  await page.evaluate(() => {
+    (window as unknown as { __fs: FakeFs }).__fs.files["売上.csv"]!.lastModified = 99_999_999;
+  });
+  await typeFirstCell(page, "那覇");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(confirm).toContainText("ほかのアプリなどで書き換えられています");
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  await expect(status(page)).toHaveAttribute("data-status", "unsaved");
+  expect(await fileText(page, "売上.csv")).toContain("札幌,");
+  await page.keyboard.press("ControlOrMeta+s");
+  await confirm.getByRole("button", { name: "上書き保存" }).click();
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  expect(await fileText(page, "売上.csv")).toContain("那覇,");
+});
+
+test("CSV にテーブルが2つ以上あれば上書きせず、名前を付けて保存で形式を変えられる", async ({ page }) => {
+  await openLocalFile(page, "売上.csv", "支店,金額\n東京,1200\n");
+  await (await ribbonButton(page, "新しいテーブル")).click();
+  await expect(activeTable(page)).toHaveText("テーブル1");
+  await waitForGridDrawn(page);
+  await typeFirstCell(page, "1");
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.getByRole("dialog", { name: "「売上.csv」に上書き保存" }).getByRole("button", { name: "上書き保存" }).click();
+  await expect(page.getByTestId("error")).toContainText("CSV のファイルに入るのはテーブル1つだけです（今は2つ）");
+  expect(await fileText(page, "売上.csv")).toBe("支店,金額\n東京,1200\n");
+
+  // 名前を付けて保存：今の形式（CSV）を初めに出す。.xlsx を選べば Excel 形式で書く
+  await setFs(page, { nextSave: "売上.xlsx" });
+  await (await ribbonButton(page, "名前を付けて保存")).click();
+  await expect(page.getByText("「売上.xlsx」に保存しました")).toBeVisible();
+  expect((await fs(page)).savePickers.at(-1)).toEqual({ suggestedName: "売上.csv", first: ".csv" });
+  expect((await fs(page)).files["売上.xlsx"]!.bytes.slice(0, 2)).toEqual([0x50, 0x4b]);
+  await expect(page.getByTestId("save-target")).toHaveText("売上.xlsx");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+
+  // 保存できない拡張子は理由を出す
+  await setFs(page, { nextSave: "売上.txt" });
+  await (await ribbonButton(page, "名前を付けて保存")).click();
+  await expect(page.getByTestId("error")).toContainText("「売上.txt」には保存できません");
+});
+
+test("Excel 形式で開いたファイルは Excel 形式で上書きし、開き直すと同じ値が出る", async ({ page }) => {
+  await openLocalFile(page, "売上.csv", "支店,金額\n東京,1200\n");
+  await setFs(page, { nextSave: "売上.xlsx" });
+  await (await ribbonButton(page, "名前を付けて保存")).click();
+  await expect(page.getByText("「売上.xlsx」に保存しました")).toBeVisible();
+
+  await setFs(page, { nextOpen: "売上.xlsx" });
+  await (await ribbonButton(page, "開く")).click();
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  await expect(page.getByText("「売上.xlsx」を開きました")).toBeVisible();
+  await waitForGridDrawn(page);
+  await typeFirstCell(page, "大阪");
+  await page.keyboard.press("ControlOrMeta+s");
+  const confirm = page.getByRole("dialog", { name: "「売上.xlsx」に上書き保存" });
+  await expect(confirm).toContainText("数式・セルの色や罫線・グラフ・コメント");
+  await confirm.getByRole("button", { name: "上書き保存" }).click();
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+
+  await (await ribbonButton(page, "開く")).click();
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  await waitForGridDrawn(page);
+  await expect.poll(() => cellText(page, 0, 0)).toBe("大阪");
+});
+
+test("選ぶ画面を使わずに開いたファイルは、初めの保存で場所を選ぶ", async ({ page }) => {
+  // 選ぶ画面を使わない（ファイルの場所がない）
+  await page.getByTestId("open-file-input").setInputFiles({ name: "古い.csv", mimeType: "text/csv", buffer: Buffer.from("a\n1\n") });
+  await expect(page.getByText("「古い.csv」を開きました")).toBeVisible();
+  await expect(page.getByTestId("save-target")).toHaveCount(0);
+  await typeFirstCell(page, "2");
+  await page.keyboard.press("ControlOrMeta+s");
+  // 場所がわからないので選んでもらう（初めは開いたときの形式）
+  await expect.poll(async () => (await fs(page)).savePickers.at(-1)).toEqual({ suggestedName: "古い.csv", first: ".csv" });
+});
+
+test("ヘルプには、手元のファイルに保存することを書き、ダウンロードのショートカットキーは出さない", async ({ page }) => {
+  await page.getByRole("tab", { name: "ヘルプ" }).click();
+  const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
+  await ribbon.getByRole("button", { name: "INOSHIKA について" }).click();
+  const about = page.getByRole("dialog", { name: "INOSHIKA について" });
+  await expect(about).toContainText("データはこのパソコンのファイルに保存され");
+  await about.getByRole("button", { name: "閉じる" }).click();
+  await ribbon.getByRole("button", { name: "ショートカットキー" }).click();
+  const keys = page.getByRole("dialog", { name: "ショートカットキー" });
+  await expect(keys).toContainText("名前を付けて保存");
+  await expect(keys).not.toContainText("ダウンロード");
+});

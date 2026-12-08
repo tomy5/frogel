@@ -8,7 +8,22 @@ export const HEADER_HEIGHT = 48;
 export const ROW_HEIGHT = 28;
 
 /** アプリを開き、計算エンジンの起動を待つ。ページのエラーを集める */
-export async function openApp(page: Page): Promise<string[]> {
+/**
+ * アプリを開く。初めは、手元のファイルに保存できないブラウザ（Safari・Firefox）と同じにする
+ * （ファイルを選ぶ画面の関数を消し、ブラウザの中への保存とダウンロードで確かめる）。
+ * fileSave を付けると、Chrome のまま開く（選ぶ画面は、テストの中で置き換える）
+ */
+export async function openApp(page: Page, { fileSave = false }: { fileSave?: boolean } = {}): Promise<string[]> {
+  if (!fileSave) {
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      for (const name of ["showSaveFilePicker", "showOpenFilePicker"]) {
+        delete w[name];
+        // 消せなかったとき（関数が祖先にあるとき）は、ないことにする
+        if (name in w) Object.defineProperty(window, name, { value: undefined, configurable: true });
+      }
+    });
+  }
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/?debug");
