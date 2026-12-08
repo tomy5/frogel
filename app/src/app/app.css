@@ -618,6 +618,17 @@ input:focus-visible {
 /* ---- 保存の状態 ---- */
 
 /* ブック名のすぐ右に置く */
+.save-target {
+  flex: none;
+  margin-left: -8px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .save-status {
   flex: none;
   margin-left: -8px;

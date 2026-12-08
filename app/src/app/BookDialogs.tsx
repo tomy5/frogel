@@ -3,6 +3,7 @@ import type { SavedBook } from "../shared/protocol";
 import { ContextMenu } from "./ContextMenu";
 import { TrashIcon } from "./icons";
 import { Modal } from "./Modal";
+import { canSaveToFiles } from "./localFile";
 
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   year: "numeric",
@@ -169,7 +170,11 @@ export function OpenBookDialog({
       {books === null ? (
         <p className="modal-lead">読み込んでいます…</p>
       ) : books.length === 0 ? (
-        <p className="modal-lead">保存してあるブックはありません。「保存」を押すと、ここに並びます。</p>
+        <p className="modal-lead">
+          {canSaveToFiles()
+            ? "ブラウザの中に保存してあるブックはありません。ファイルに保存したブックは「ファイルから開く…」で開けます。"
+            : "保存してあるブックはありません。「保存」を押すと、ここに並びます。"}
+        </p>
       ) : (
         <ul className="book-list" aria-label="保存してあるブック">
           {books.map((b) => (

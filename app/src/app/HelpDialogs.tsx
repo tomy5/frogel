@@ -3,6 +3,7 @@ import { Modal } from "./Modal";
 import { TypeIcon } from "./TypeIcon";
 import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
+import { canSaveToFiles } from "./localFile";
 
 /** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る） */
 const INTRO_URL = "https://tomy5.github.io/inoshika/about/";
@@ -126,9 +127,15 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         </p>
 
         <h3>データの置き場所</h3>
-        <p>
-          「保存」すると、データはこのブラウザの中に保存され、どこにも送られません。別のブラウザやパソコンでは開けないので、持ち出すときや控えを残すときは、「ファイル」タブの「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにしてください。ブラウザのデータを消すと、ブラウザの中に保存したブックも消えます。
-        </p>
+        {canSaveToFiles() ? (
+          <p>
+            「保存」すると、データはこのパソコンのファイルに保存され、どこにも送られません。新しいブックは初めに保存先を選び、ファイルから開いたブックは、開いたときの形式のまま、そのファイルに上書きします。形式（INOSHIKA 形式・Excel 形式・CSV・TSV）を変えるときは「名前を付けて保存」を使ってください。前にブラウザの中に保存したブックは、ブラウザの中に保存します。
+          </p>
+        ) : (
+          <p>
+            「保存」すると、データはこのブラウザの中に保存され、どこにも送られません。別のブラウザやパソコンでは開けないので、持ち出すときや控えを残すときは、「ファイル」タブの「ダウンロード」で INOSHIKA 形式（.ishk）のファイルにしてください。ブラウザのデータを消すと、ブラウザの中に保存したブックも消えます。
+          </p>
+        )}
 
         <h3>ライセンス</h3>
         <p>
@@ -216,7 +223,8 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           <table className="help-table">
             <caption>操作</caption>
             <tbody>
-              {SHORTCUT_LABELS.map(([id, label]) => (
+              {/* 手元のファイルに保存できるブラウザでは、ダウンロードはない */}
+              {SHORTCUT_LABELS.filter(([id]) => !(id === "download" && canSaveToFiles())).map(([id, label]) => (
                 <tr key={id}>
                   <td>{label}</td>
                   <td>

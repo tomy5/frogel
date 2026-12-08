@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schem
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 26;
+export const ENGINE_PROTOCOL_VERSION = 27;
 
 // ---- 絞り込み ----
 
@@ -171,6 +171,9 @@ export type CellRange = { rowStart: number; rowEnd: number; colStart: number; co
 /** 開いているブック。id が null なら、まだ一度も保存していない新しいブック */
 export type BookInfo = { id: string | null; name: string };
 
+/** 手元のファイルに保存できる形式 */
+export type FileFormat = "ishk" | "xlsx" | "csv" | "tsv";
+
 /** ブラウザの中に保存してあるブック */
 export type SavedBook = { id: string; name: string; savedAt: number };
 
@@ -260,6 +263,13 @@ export type EngineRequestBody =
   | { type: "deleteBook"; bookId: string }
   /** 今のブックを専用ファイル（.ishk）の中身にする */
   | { type: "saveFile" }
+  /**
+   * 手元のファイルに保存するための中身を作る（形式は保存先のファイルの拡張子）。CSV・TSV はテーブルが1つのときだけ。
+   * 画面側がファイルに書けたら、返した revision を付けて fileSaved を送る
+   */
+  | { type: "fileContent"; format: FileFormat }
+  /** 手元のファイルに保存できた。revision のあと中身が変わっていなければ「保存済み」にし、ブックの名前を name にする（以後はファイルのブック） */
+  | { type: "fileSaved"; revision: number; name: string }
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
   /** delimiter が "\t" なら TSV（.tsv）にする */
   | { type: "exportCsv"; tableId: string; delimiter?: "," | "\t" }
@@ -299,7 +309,8 @@ export type EngineRequest = EngineRequestBody & { id: number };
 export type EngineResultMap = {
   ping: { protocolVersion: number };
   /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
-  open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null };
+  /** storage：ブラウザの中（IndexedDB）に保存できるか */
+  open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null; storage: boolean };
   /**
    * needTruncate：10万字を超えるセルがあるので開いていない。message にどの列の何件かを書く。
    * 利用者が「切り詰めて開く」を選んだら truncateLongText を付けて頼み直す
@@ -359,6 +370,9 @@ export type EngineResultMap = {
   renameBook: BookListResult;
   deleteBook: BookListResult;
   saveFile: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
+  /** renamed：Excel 形式のときの、Excel の決まりに合わせて変えた名前 */
+  fileContent: { ok: true; file: Blob; revision: number; renamed: RenamedName[] } | { ok: false; message: string };
+  fileSaved: { ok: true; book: BookInfo; saved: boolean };
   exportCsv: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   /** renamed：Excel の決まりに合わせて変えたシート名・テーブル名 */
   exportXlsx: { ok: true; file: Blob; fileName: string; renamed: RenamedName[] } | { ok: false; message: string };

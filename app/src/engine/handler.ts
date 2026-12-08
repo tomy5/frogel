@@ -12,6 +12,7 @@ import {
   type EngineMessage,
   type EngineRequest,
   type EngineResult,
+  type FileFormat,
   type FindQuery,
   type FindResult,
   type ImportColumnSpec,
@@ -97,6 +98,8 @@ export function createEngine(options: EngineOptions = {}) {
   let index: BookIndex | null = null;
   /** 保存していない変更がある */
   let unsaved = false;
+  /** 中身が変わるたびに増える番号（ファイルに書いているあいだに変わったかを見分ける） */
+  let revision = 0;
   /** 保存できない理由（store が null のとき） */
   let unavailableReason = "このブラウザでは保存できません";
   let opened = false;
@@ -136,18 +139,20 @@ export function createEngine(options: EngineOptions = {}) {
     wb.markSaved();
     unsaved = false;
     wb.onChange = () => {
+      revision++;
       const now = wb.contentChanged();
       if (now === unsaved) return;
       unsaved = now;
-      if (store) notify({ type: "saveStatus", status: now ? "unsaved" : "saved" });
+      notify({ type: "saveStatus", status: now ? "unsaved" : "saved" });
     };
-    if (store) notify({ type: "saveStatus", status: "saved" });
+    // ブラウザの中に保存できなくても、手元のファイルには保存できるので、変更の有無はいつも知らせる
+    notify({ type: "saveStatus", status: "saved" });
     return activeTableId;
   }
 
   /** 起動したとき。保存先とブックの一覧を用意し、いつも新しいブックを開く */
   async function open(): Promise<EngineResult> {
-    if (opened) return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo(), warning: null };
+    if (opened) return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo(), warning: null, storage: store !== null };
     opened = true;
     let warning: string | null = null;
     if (options.openStore) {
@@ -167,9 +172,8 @@ export function createEngine(options: EngineOptions = {}) {
         unavailableReason = warning;
       }
     }
-    if (!store) notify(warning ? { type: "saveStatus", status: "unavailable", message: warning } : { type: "saveStatus", status: "unavailable" });
     const activeTableId = switchBook(new Workbook(defaultContext), null, newBookName());
-    return { workbook: wb.info(), activeTableId, book: bookInfo(), warning };
+    return { workbook: wb.info(), activeTableId, book: bookInfo(), warning, storage: store !== null };
   }
 
   /** 新しいブックにする（今のブックの変更を保存するかは、画面側で確かめてから呼ぶ） */
@@ -448,6 +452,45 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
+  /** 手元のファイルに保存する中身。空のテーブル・行・列は入れない（ダウンロードと同じ） */
+  async function fileContent(format: FileFormat, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
+    if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+    const at = revision;
+    const tables = wb.tablesWithoutBlanks();
+    try {
+      if (format === "csv" || format === "tsv") {
+        const label = format === "csv" ? "CSV" : "TSV";
+        if (tables.length > 1) {
+          return {
+            ok: false,
+            message: `${label} のファイルに入るのはテーブル1つだけです（今は${tables.length}つ）。「名前を付けて保存」で INOSHIKA 形式（.ishk）か Excel 形式（.xlsx）を選んで保存してください`,
+          };
+        }
+        return { ok: true, file: await writeCsv(tables[0]!, onProgress, format === "tsv" ? "\t" : ","), revision: at, renamed: [] };
+      }
+      if (format === "xlsx") {
+        const { file, renamed } = await writeXlsx(tables, { onProgress });
+        return { ok: true, file, revision: at, renamed };
+      }
+      return { ok: true, file: await writeIshk({ tables }, { onProgress }), revision: at, renamed: [] };
+    } catch (e) {
+      if (!(e instanceof FileFormatError || e instanceof XlsxError || e instanceof ZipError)) throw e;
+      return { ok: false, message: e.message };
+    }
+  }
+
+  /** 手元のファイルに書けた。書いているあいだに中身が変わっていなければ「保存済み」にする */
+  function fileSaved(at: number, name: string): EngineResult {
+    book = { entry: null, name: name.trim().slice(0, MAX_BOOK_NAME) || book.name };
+    const saved = at === revision;
+    if (saved) {
+      wb.markSaved();
+      unsaved = false;
+      notify({ type: "saveStatus", status: "saved" });
+    }
+    return { ok: true, book: bookInfo(), saved };
+  }
+
   /** テーブル1つを CSV（delimiter が "\t" なら TSV）にする。ファイル名はテーブルの名前から作る */
   async function exportCsv(tableId: string, delimiter: Delimiter, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const table = wb.tables.find((t) => t.id === tableId);
@@ -606,6 +649,10 @@ export function createEngine(options: EngineOptions = {}) {
         return deleteBook(request.bookId);
       case "saveFile":
         return saveFile(onProgress);
+      case "fileContent":
+        return fileContent(request.format, onProgress);
+      case "fileSaved":
+        return fileSaved(request.revision, request.name);
       case "exportCsv":
         return exportCsv(request.tableId, request.delimiter ?? ",", onProgress);
       case "exportXlsx":
