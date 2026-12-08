@@ -4,7 +4,7 @@
 // Excel 95 以前（BIFF5 以前。流れの名前が Book）とパスワード付きのファイルは、理由を出して止める。
 // 読むのは値だけ（数式は計算された値。色・罫線・グラフ・マクロ・入力規則は読まない）。
 
-import { SpreadsheetError, type ReadSheets, type SheetProgress } from "./xlsxReader";
+import { SpreadsheetError, toFont, type ExcelFont, type ReadSheets, type SheetProgress } from "./xlsxReader";
 import { CELL_BOOL, CELL_ERROR, CELL_NUMBER, CELL_STRING, SheetGrid, numberKindOfFormat } from "./sheetGrid";
 
 const CFB_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
@@ -150,6 +150,7 @@ const FILEPASS = 0x002f;
 const DATEMODE = 0x0022;
 const FORMAT = 0x041e;
 const XF = 0x00e0;
+const FONT = 0x0031;
 const BOUNDSHEET = 0x0085;
 const SST = 0x00fc;
 const LABELSST = 0x00fd;
@@ -218,6 +219,8 @@ export function readWorkbookStream(stream: Uint8Array, onProgress?: SheetProgres
   const xfFormats: number[] = [];
   const sheets: { name: string; offset: number; visible: boolean }[] = [];
   let strings: string[] = [];
+  /** 最初の FONT（0番）が本文のフォント */
+  let font: ExcelFont | null | undefined;
   let p = bof.next;
   for (;;) {
     if (p + 4 > stream.length) break;
@@ -233,6 +236,20 @@ export function readWorkbookStream(stream: Uint8Array, onProgress?: SheetProgres
         const reader = new BiffReader(withContinues(p).parts);
         const id = reader.u16();
         formats.set(id, reader.unicodeString(reader.u16()));
+        break;
+      }
+      case FONT: {
+        if (font !== undefined) break;
+        // 高さ（1/20 ポイント）・書式・色・太さ・上下付き・下線・系統・文字セット・予備・名前の長さ・名前
+        const reader = new BiffReader([stream.subarray(r.data, r.next)]);
+        const height = reader.u16();
+        reader.skip(8);
+        reader.u8();
+        const family = reader.u8();
+        const charset = reader.u8();
+        reader.u8();
+        const name = reader.unicodeString(reader.u8());
+        font = toFont({ name, size: height / 20, ...(family > 0 && { family }), charset });
         break;
       }
       case XF:
@@ -268,7 +285,7 @@ export function readWorkbookStream(stream: Uint8Array, onProgress?: SheetProgres
     grids.push(grid);
     onProgress?.(i + 1, total);
   });
-  return { sheets: grids, hiddenSheets: sheets.length - visible.length };
+  return { sheets: grids, hiddenSheets: sheets.length - visible.length, font: font ?? null };
 }
 
 function readSheet(

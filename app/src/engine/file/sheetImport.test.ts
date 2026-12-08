@@ -18,8 +18,8 @@ import {
   regionToTable,
   serialToDays,
 } from "./sheetGrid";
-import { writeXlsx } from "./xlsx";
-import { readXlsx } from "./xlsxReader";
+import { RECOMMENDED_FONT, writeXlsx } from "./xlsx";
+import { readStyles, readXlsx } from "./xlsxReader";
 import { writeZip } from "./zip";
 import { XmlScanner, decodeExcelEscapes } from "./xml";
 
@@ -131,8 +131,11 @@ describe("INOSHIKA が書き出した .xlsx を読み戻す", () => {
     const specs = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
     const { table } = await importCsv(blob, specs, { id: "t1", name: "売上", ctx });
     const { file } = await writeXlsx([table]);
-    const { sheets, hiddenSheets } = await readXlsx(file);
+    const { sheets, hiddenSheets, font } = await readXlsx(file);
     expect(hiddenSheets).toBe(0);
+    // 本文のフォントは BIZ UDゴシック
+    expect(font).toEqual(RECOMMENDED_FONT);
+    expect(RECOMMENDED_FONT).toMatchObject({ name: "BIZ UDゴシック", size: 11 });
     const [back] = tablesOf(sheets);
     expect(shape(back!)).toEqual(shape(table));
   });
@@ -187,6 +190,25 @@ function workbookFiles(sheets: { name: string; xml: string; hidden?: boolean; re
 const STYLES =
   `<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy/m/d"/><numFmt numFmtId="165" formatCode="&quot;¥&quot;#,##0"/></numFmts>` +
   `<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="22"/></cellXfs></styleSheet>`;
+
+describe("本文のフォント", () => {
+  it("開いたファイルのフォントを渡せば、そのフォントで書く", async () => {
+    const blob = new Blob(["a\n1\n"]);
+    const specs = (await previewCsv(blob, ctx)).columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
+    const { table } = await importCsv(blob, specs, { id: "t1", name: "T", ctx });
+    const { file } = await writeXlsx([table], { font: { name: "Calibri", size: 10.5 } });
+    expect((await readXlsx(file)).font).toEqual({ name: "Calibri", size: 10.5 });
+  });
+
+  it("「標準」スタイルが指すフォントを読む。なければ最初のフォント。名前か大きさがなければ null", () => {
+    const fonts = `<fonts count="2"><font><sz val="9"/><name val="Arial"/></font><font><sz val="11"/><color theme="1"/><name val="游ゴシック"/><family val="3"/><charset val="128"/><scheme val="minor"/></font></fonts>`;
+    const normal = `<cellStyleXfs count="2"><xf fontId="0"/><xf fontId="1"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0"/></cellXfs><cellStyles><cellStyle name="Normal" xfId="1" builtinId="0"/></cellStyles>`;
+    expect(readStyles(`<styleSheet>${fonts}${normal}</styleSheet>`).font).toEqual({ name: "游ゴシック", size: 11, family: 3, charset: 128 });
+    expect(readStyles(`<styleSheet>${fonts}</styleSheet>`).font).toEqual({ name: "Arial", size: 9 });
+    expect(readStyles(`<styleSheet><fonts><font><name val="Arial"/></font></fonts></styleSheet>`).font).toBeNull();
+    expect(readStyles(STYLES).font).toBeNull();
+  });
+});
 
 describe("いろいろな .xlsx を読む", () => {
   it("共有の文字（ふりがなは読まない）・文字の直書き・数式・エラー・結合・番地のないセル", async () => {

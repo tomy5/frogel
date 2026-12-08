@@ -17,6 +17,7 @@ import type { Column, TextColumn } from "../store/column";
 import type { Table } from "../store/table";
 import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
 import { writeZip, type ZipEntryInput } from "./zip";
+import type { ExcelFont } from "./xlsxReader";
 
 /** 書き出せない理由（そのまま画面に出す） */
 export class XlsxError extends Error {}
@@ -388,14 +389,18 @@ function listSheetXml(lists: readonly string[][], strings: SharedStrings): strin
   return `${xml}</sheetData></worksheet>`;
 }
 
-function stylesXml(formats: readonly string[]): string {
+function stylesXml(formats: readonly string[], font: ExcelFont): string {
   let xml = `${XML_HEAD}<styleSheet xmlns="${NS_MAIN}">`;
   if (formats.length > 0) {
     xml += `<numFmts count="${formats.length}">`;
     formats.forEach((code, i) => (xml += `<numFmt numFmtId="${164 + i}" formatCode="${xmlAttr(code)}"/>`));
     xml += "</numFmts>";
   }
-  xml += `<fonts count="1"><font><sz val="11"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font></fonts>`;
+  // 本文のフォント（「標準」スタイルのフォント）
+  xml += `<fonts count="1"><font><sz val="${font.size}"/><name val="${xmlAttr(font.name)}"/>`;
+  if (font.family !== undefined) xml += `<family val="${font.family}"/>`;
+  if (font.charset !== undefined) xml += `<charset val="${font.charset}"/>`;
+  xml += `</font></fonts>`;
   xml += `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>`;
   xml += `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>`;
   xml += `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`;
@@ -421,13 +426,16 @@ function sharedStringsXml(strings: SharedStrings): AsyncIterable<Uint8Array> {
 
 export type XlsxProgress = (done: number, total: number) => void;
 
+/** 新しく作るときの本文のフォント。BIZ UDゴシックは、読みやすさのために作られたユニバーサルデザインのフォント（Windows 10 以降に入っている） */
+export const RECOMMENDED_FONT: ExcelFont = { name: "BIZ UDゴシック", size: 11, family: 3, charset: 128 };
+
 /**
  * テーブルを Excel 形式にする。進み具合は行数で知らせる。
  * renamed：Excel の決まりに合わせて変えたシート名・テーブル名
  */
 export async function writeXlsx(
   tables: readonly Table[],
-  options: { onProgress?: XlsxProgress; now?: Date } = {},
+  options: { onProgress?: XlsxProgress; now?: Date; font?: ExcelFont } = {},
 ): Promise<{ file: Blob; renamed: RenamedName[] }> {
   if (tables.length === 0) throw new XlsxError("テーブルがありません。テーブルを作ってからダウンロードしてください");
   for (const table of tables) {
@@ -527,7 +535,7 @@ export async function writeXlsx(
     text("_rels/.rels", `${XML_HEAD}<Relationships xmlns="${NS_PKG_REL}"><Relationship Id="rId1" Type="${REL_TYPE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
     text("xl/workbook.xml", workbook),
     text("xl/_rels/workbook.xml.rels", workbookRels),
-    text("xl/styles.xml", stylesXml(formats)),
+    text("xl/styles.xml", stylesXml(formats, options.font ?? RECOMMENDED_FONT)),
   ];
   plans.forEach((plan, i) => {
     const n = i + 1;
