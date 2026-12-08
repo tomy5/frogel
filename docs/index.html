@@ -239,7 +239,7 @@
 
         <h3 id="about-non-goals">作らないもの</h3>
         <ul>
-          <li><strong>Excel ファイルの完全な読み書き</strong>：Excel を使う人に渡すための書き出し（.xlsx）だけを行います。読み込みはしません。VBA や Excel の関数との互換もありません。</li>
+          <li><strong>Excel ファイルの完全な読み書き</strong>：Excel のファイルは、値を読み込むことと、Excel を使う人に渡すための書き出しだけを行います。数式・セルの色・罫線・グラフ・マクロは持ってきません。VBA や Excel の関数との互換もありません。</li>
           <li><strong>方眼紙のような使い方</strong>：セルごとに自由な型や数式を置くことはできません。</li>
           <li><strong>行ごとの高さの調整</strong>：行の高さは、すべての行でいつも同じです。長い文章は、右のパネルで全文を読み書きできるようにします。</li>
           <li><strong>セルごとの自由な書式</strong>：1つのセルだけに色・太字・文字の大きさなどを付けることはできません。見た目は列ごとに決めます。</li>
@@ -338,10 +338,9 @@
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
             <tr><td>ブックの保存・開く</td><td>ブラウザの中に名前を付けていくつでも保存できる。保存していない変更があれば、閉じる前に聞く。空のテーブル・行・列は、確かめてから消して保存する</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別）、Excel 形式（.xlsx・.xls。値だけ）、INOSHIKA 形式（.ishk）</td><td><span class="badge done">できた</span></td></tr>
                         <tr><td>ダウンロード</td><td>INOSHIKA 形式・Excel 形式（.xlsx）・CSV・TSV</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>オフラインで使う</td><td>ブラウザの「インストール」でアプリとして入れられ、一度開けばネットなしで使える</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>Excel ファイルを開く（値だけ）</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
 
@@ -589,7 +588,7 @@
           <thead><tr><th>操作</th><th>何が起きるか</th></tr></thead>
           <tbody>
             <tr><td>保存</td><td>ブラウザの中に保存します。自動では保存しません。初めて保存するときは名前を聞きます</td></tr>
-            <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・INOSHIKA 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）</td></tr>
+            <tr><td>開く</td><td>保存してあるブックの一覧から選びます。「ファイルから開く…」で CSV・TSV・Excel・INOSHIKA 形式のファイルも開けます（表の上へのドラッグ＆ドロップでも）。Excel のファイルは、シートごとにテーブルになります</td></tr>
             <tr><td>ダウンロード：INOSHIKA 形式</td><td>ブック全体を型や書式ごとファイルにします。持ち出しや控えに使います</td></tr>
             <tr><td>ダウンロード：Excel 形式</td><td>ブック全体を、テーブルごとのシートにします。Excel では「テーブル」として開き、選択肢の列はリストから選ぶ形になります</td></tr>
             <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます</td></tr>
@@ -625,7 +624,7 @@
         <div class="decision">
           <p class="decision-title">Excel との互換は目指さない</p>
           <p class="decision-why">理由：型の付いた列を持つテーブルを基本の単位にするため</p>
-          <p>セル番地（A1）ではなく列の名前で考え、列ごとに型を持たせます。セルごとに自由な型や数式を置く「方眼紙」のような使い方はしません。Excel ファイルへは、Excel を使う人に渡すための書き出しだけを行います。</p>
+          <p>セル番地（A1）ではなく列の名前で考え、列ごとに型を持たせます。セルごとに自由な型や数式を置く「方眼紙」のような使い方はしません。Excel のファイルとは、値を読み込むことと、Excel を使う人に渡すための書き出しでやり取りします。</p>
         </div>
         <div class="decision">
           <p class="decision-title">データを壊す使い方は、最初からできないようにする</p>
@@ -861,7 +860,12 @@
           <p>= や + で始まる値も、そのまま書きます（Excel で数式として動くのを防ぐために先頭に ' を付ける方法がありますが、値そのものが変わってしまうため行いません）。</p>
         </div>
         <div class="decision">
-          <p class="decision-title">Excel 形式は、書き出しだけ。テーブル名とシート名をそろえる</p>
+          <p class="decision-title">Excel のファイルは、値だけを読んで、シートごとにテーブルにする</p>
+          <p class="decision-why">理由：Excel から INOSHIKA に移るときの入り口にするため。数式・色・結合などは INOSHIKA の表の考え方に合わないので持ってこず、何を変えたかを知らせます</p>
+          <p>見えているシートを1つずつテーブルにします。シートに Excel の「テーブル」があればその範囲を、なければ値のある範囲を読み、値のある最初の行を列名にします。型は Excel のセルの種類（数・文字・真偽値、日付の表示形式）から決め、混ざった列は CSV と同じ決まりで決めます。数式は計算された値として読み、エラー値は空にし、結合したセルは左上の値だけを残して、それぞれ件数を知らせます。古い .xls（Excel 97〜2003）も読みます。Excel 95 より前の形式とパスワード付きのファイルは、理由と保存し直す方法を示して止めます。2026-12-08 に決めました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">Excel 形式の書き出しは、テーブル名とシート名をそろえる</p>
           <p class="decision-why">理由：目的は、Excel を使う人に渡すこと</p>
           <p>テーブル1つを1シートにし、Excel の「テーブル」として書き出します。Excel の決まりで使えない名前（例：sales-small）は、Excel の中だけ使える名前（sales_small）に変え、ダウンロードのお知らせに書きます。選択肢の列は、Excel でもリストから選ぶ形にします。実物の Excel で開いて確かめました。</p>
         </div>
@@ -940,6 +944,7 @@
             <tr><td>保存の前に、空のテーブル・行・列を探す</td><td class="num">—</td><td class="num">約4〜7ms</td><td>計算の側だけの時間</td></tr>
             <tr><td>末尾の空の行・列を数える（操作のたび）</td><td class="num">—</td><td class="num">0.01ms未満</td><td>計算の側だけの時間。最後の行に値があるふつうの表のとき。末尾に空の行が10万行あると約6ms、100万行すべてが空でも約46ms</td></tr>
             <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>
+            <tr><td>Excel 形式（.xlsx）を開く</td><td class="num">—</td><td class="num">約10.9秒</td><td>書き出した65MBのファイルを、選んでから開き終えるまで（CSV は約1.6秒）。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
           </tbody>
         </table></div>
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>書き出しの速さの考え方</strong><p>ダウンロードは数秒かかっても待てるものとし、秒数を詰めるより「進み具合を出す」「いつまでも返ってこない状態にならない」「失敗したら必ず理由を返す」ことを優先しています。</p></div></div>

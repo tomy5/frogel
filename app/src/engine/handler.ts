@@ -18,6 +18,11 @@ import {
   type ReplaceResult,
   type SavedBook,
 } from "../shared/protocol";
+import { readXlsx, SpreadsheetError, type ReadSheets } from "./file/xlsxReader";
+import { isCompoundFile, readXls } from "./file/xlsReader";
+import { errorsIn, mergesIn, regionToTable } from "./file/sheetGrid";
+import { XmlError } from "./file/xml";
+import { importNotices, type ImportNoticePart } from "./io/importNotices";
 import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile, type DelimiterChoice } from "./io/csvLoader";
 import {
   BOOKS_KEY,
@@ -306,26 +311,76 @@ export function createEngine(options: EngineOptions = {}) {
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
       const options = { id: "t1", name, ctx, delimiter, truncateLongText, ...(onProgress && { onProgress }) };
       let { table, failures, rounded, tooLong } = await importCsv(file, specs, options);
-      const notices: string[] = [];
       if (failures.length > 0) {
         const failed = new Set(failures.map((f) => f.columnName));
         ({ table, rounded, tooLong } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
-        const list = failures.map((f) => `「${f.columnName}」（${TYPE_LABELS[f.type]}として読めない値が${f.count.toLocaleString("ja-JP")}件）`);
-        notices.push(`${list.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`);
       }
-      // 1セル10万字まで。超えたセルがあれば、切り詰めてよいかを利用者に聞く（黙って削らない）
-      if (tooLong.length > 0) {
-        const list = tooLong.map((r) => `「${r.columnName}」の${r.count.toLocaleString("ja-JP")}件`).join("、");
-        const limit = MAX_TEXT_LENGTH.toLocaleString("ja-JP");
-        if (!truncateLongText) return { needTruncate: `${list}が、1セルに入る${limit}字を超えています` };
-        notices.push(`${list}は${limit}字を超えていたため、${limit}字に切り詰めて読みました`);
-      }
-      if (rounded.length > 0) {
-        const list = rounded.map((r) => `「${r.columnName}」の${r.count.toLocaleString("ja-JP")}件`);
-        notices.push(`${list.join("、")}は桁が多いため、小数${MAX_FRACTION_DIGITS}桁に丸めて読みました（整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁まで持てます）`);
-      }
-      const notice = notices.length > 0 ? notices.join("。") : null;
+      const notices = importNotices([{ failures, rounded, tooLong }], truncateLongText);
+      if ("needTruncate" in notices) return notices;
+      const notice = notices.list.length > 0 ? notices.list.join("。") : null;
       return { table, notice };
+    }
+  }
+
+  /** Excel 形式（.xlsx・.xlsm・.xls）を新しいブックとして開く。シート（Excel の「テーブル」があればそれぞれ）を1つずつテーブルにする */
+  async function openExcel(
+    file: Blob,
+    fileName: string,
+    onProgress: (done: number, total: number) => void,
+    truncateLongText = false,
+  ): Promise<EngineResult> {
+    const fail = (message: string): EngineResult => ({ ok: false, message: `「${fileName}」を開けませんでした。${message}` });
+    try {
+      const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      let read: ReadSheets;
+      if (head[0] === 0x50 && head[1] === 0x4b) read = await readXlsx(file, onProgress);
+      else if (isCompoundFile(head)) read = await readXls(file, onProgress);
+      else return fail("Excel のファイルではないようです（.xlsx・.xls のどちらの形式でもありません）");
+      const ctx = defaultContext();
+      const next = new Workbook(defaultContext);
+      const parts: ImportNoticePart[] = [];
+      const tables: Table[] = [];
+      let formulas = 0;
+      let uncalculated = 0;
+      let errors = 0;
+      let merges = 0;
+      const regions = read.sheets.flatMap((grid) => grid.regions().map((region) => ({ grid, region })));
+      for (const grid of read.sheets) {
+        if (grid.regions().length === 0) continue;
+        formulas += grid.formulas;
+        uncalculated += grid.uncalculated;
+      }
+      for (const { grid, region } of regions) {
+        const { table, failures, rounded, tooLong } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        tables.push(table);
+        errors += errorsIn(grid, region);
+        merges += mergesIn(grid, region);
+        parts.push({ failures, rounded, tooLong, ...(regions.length > 1 && { tableName: table.name }) });
+      }
+      if (tables.length === 0) return fail("表として読める値がありません（空のシートだけでした）");
+      const notices = importNotices(parts, truncateLongText);
+      if ("needTruncate" in notices) return { ok: false, message: notices.needTruncate, needTruncate: true };
+      for (const table of tables) next.addTable(table);
+      // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
+      next.history.clear();
+      const list = notices.list;
+      const count = (n: number) => n.toLocaleString("ja-JP");
+      if (formulas > 0) {
+        list.push(
+          `数式のセル${count(formulas)}件は、計算された値で読みました` +
+            (uncalculated > 0 ? `（うち${count(uncalculated)}件は計算された値がファイルになかったため、空にしました）` : ""),
+        );
+      }
+      if (errors > 0) list.push(`エラー値（#DIV/0! など）のセル${count(errors)}件は、空にしました`);
+      if (merges > 0) list.push(`結合したセル${count(merges)}か所は、左上の値だけを残しました`);
+      if (read.hiddenSheets > 0) list.push(`隠したシート${count(read.hiddenSheets)}枚は読みませんでした`);
+      const opened = `「${fileName}」を開きました（${tables.map((t) => `「${t.name}」`).join("・")}）`;
+      const notice = list.length > 0 ? `${opened}。${list.join("。")}` : null;
+      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+      return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
+    } catch (e) {
+      if (e instanceof SpreadsheetError || e instanceof ZipError || e instanceof XmlError) return fail(e.message);
+      throw e;
     }
   }
 
@@ -560,6 +615,8 @@ export function createEngine(options: EngineOptions = {}) {
 
       case "openCsv":
         return openCsv(request.file, request.fileName, onProgress, request.truncateLongText);
+      case "openExcel":
+        return openExcel(request.file, request.fileName, onProgress, request.truncateLongText);
 
       case "getRows": {
         const table = wb.table(request.tableId);

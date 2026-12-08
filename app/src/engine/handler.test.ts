@@ -636,3 +636,42 @@ describe("テーブルのコピーと貼り付け", () => {
     expect(await send({ type: "copyTable", tableId: "t99" })).toMatchObject({ ok: false });
   });
 });
+
+describe("Excel 形式を開く", () => {
+  it("書き出した .xlsx を新しいブックとして開く。シートごとにテーブルになり、型も戻る", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { result } = await importSales(send, "日付,支店,金額\n2026-11-01,東京,1200\n2026-11-02,大阪,300\n");
+    await send({ type: "duplicateTable", tableId: result.activeTableId! });
+    const exported = await send({ type: "exportXlsx" });
+    if (!exported.ok) throw new Error(exported.message);
+    const opened = await send({ type: "openExcel", file: exported.file, fileName: "売上表.xlsx" });
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.book).toEqual({ id: null, name: "売上表" });
+    expect(opened.workbook.tables.map((t) => [t.name, t.columns.map((c) => c.type)])).toEqual([
+      ["売上", ["date", "text", "number"]],
+      ["売上のコピー", ["date", "text", "number"]],
+    ]);
+    expect(opened.notice).toBeNull();
+    expect(opened.workbook.undoLabel).toBeNull();
+    const rows = await send({ type: "getRows", tableId: opened.activeTableId!, start: 0, count: 5 });
+    expect(rows.columns).toEqual([
+      ["2026-11-01", "2026-11-02"],
+      ["東京", "大阪"],
+      ["1,200", "300"],
+    ]);
+  });
+
+  it("Excel のファイルでなければ、理由を出して今のブックのまま", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    expect(await send({ type: "openExcel", file: csv("a,b\n1,2\n"), fileName: "x.xlsx" })).toEqual({
+      ok: false,
+      message: "「x.xlsx」を開けませんでした。Excel のファイルではないようです（.xlsx・.xls のどちらの形式でもありません）",
+    });
+    expect(await send({ type: "openExcel", file: new Blob([new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])]), fileName: "壊れ.xlsx" })).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("「壊れ.xlsx」を開けませんでした。"),
+    });
+  });
+});

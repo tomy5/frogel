@@ -111,7 +111,7 @@ export function UnsavedDialog({
 
 type BookOps = {
   open(book: SavedBook): void;
-  /** ファイル（.ishk・CSV・TSV）を選んで開く */
+  /** ファイル（.ishk・Excel・CSV・TSV）を選んで開く */
   chooseFile(): void;
   /** 失敗したら理由を返す */
   rename(book: SavedBook, name: string): Promise<string | null>;
@@ -159,7 +159,7 @@ export function OpenBookDialog({
           <button type="button" className="btn" onClick={ops.chooseFile}>
             ファイルから開く…
           </button>
-          <span className="modal-note">INOSHIKA のファイル（.ishk）と CSV・TSV を開けます。名前の変更は右クリックから</span>
+          <span className="modal-note">INOSHIKA のファイル（.ishk）・Excel（.xlsx・.xls）・CSV・TSV を開けます。名前の変更は右クリックから</span>
           <button type="button" className="btn" onClick={onClose}>
             閉じる
           </button>

@@ -158,7 +158,7 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {
   await openFromFile(page, { name: "メモ.txt.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
   await expect(page.getByRole("alert")).toContainText(
-    "「メモ.txt.docx」は開けません。INOSHIKA のファイル（.ishk）か、CSV ファイル（.csv）・TSV ファイル（.tsv）を選んでください",
+    "「メモ.txt.docx」は開けません。INOSHIKA のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
   );
 
   await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });

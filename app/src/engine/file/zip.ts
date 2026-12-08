@@ -257,6 +257,55 @@ export class ZipReader {
     return [...this.entries.keys()];
   }
 
+  /** 項目の圧縮した大きさ（読み込みの進み具合に使う）。なければ 0 */
+  compressedSize(name: string): number {
+    return this.entries.get(name)?.compressedSize ?? 0;
+  }
+
+  /**
+   * 項目の中身を少しずつ読む（xlsx のシートのように、1つのバイト列にすると大きすぎる中身のため）。
+   * onCompressed には、読んだ圧縮前のバイト数を渡す。最後に CRC と大きさを確かめ、合わなければ ZipError
+   */
+  async stream(name: string, onCompressed?: (bytes: number) => void): Promise<ReadableStream<Uint8Array>> {
+    const entry = this.entries.get(name);
+    if (!entry) throw new ZipError(`項目がありません：${name}`);
+    const broken = () => new ZipError(`項目が壊れています：${name}`);
+    const header = new DataView(await this.blob.slice(entry.offset, entry.offset + 30).arrayBuffer());
+    if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_SIGNATURE) throw broken();
+    const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+    const body = this.blob.slice(start, start + entry.compressedSize);
+    if (body.size !== entry.compressedSize) throw broken();
+    if (entry.method !== METHOD_STORE && entry.method !== METHOD_DEFLATE) {
+      throw new ZipError(`この圧縮方式（${entry.method}）は読めません：${name}`);
+    }
+    let raw: ReadableStream<Uint8Array> = body.stream();
+    if (onCompressed) {
+      raw = raw.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            onCompressed(chunk.byteLength);
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+    }
+    const data = entry.method === METHOD_STORE ? raw : raw.pipeThrough(new DecompressionStream("deflate-raw") as unknown as TransformStream<Uint8Array, Uint8Array>);
+    let crc = 0;
+    let size = 0;
+    return data.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          crc = crc32(chunk, crc);
+          size += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+        flush() {
+          if (size !== entry.size || crc !== entry.crc) throw broken();
+        },
+      }),
+    );
+  }
+
   /** 項目の中身を読む。CRC と大きさを確かめ、合わなければ ZipError */
   async read(name: string): Promise<Uint8Array> {
     const entry = this.entries.get(name);

@@ -270,6 +270,15 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   await (await chooser).setFiles(savedFile);
   const fileOpenSeconds = (await fileWatch.drawnMs()) / 1000;
 
+  // 書き出した Excel 形式（.xlsx）を、新しいブックとして開いて知らせが出るまで
+  await (await ribbonButton(page, "開く")).click();
+  const xlsxChooser = page.waitForEvent("filechooser");
+  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  const xlsxOpenStarted = Date.now();
+  await (await xlsxChooser).setFiles("test-results/100万行.xlsx");
+  await expect(page.getByText("「100万行.xlsx」を開きました")).toBeVisible({ timeout: 600_000 });
+  const xlsxOpenSeconds = (Date.now() - xlsxOpenStarted) / 1000;
+
   const results = {
     measuredAt: new Date().toISOString(),
     browser: browserName,
@@ -304,6 +313,8 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     xlsxSizeMb: Number(xlsxSizeMb.toFixed(1)),
     /** 保存したファイルを選んでから、描けるまで */
     fileOpenSeconds,
+    /** 書き出した .xlsx を選んでから、開き終えるまで */
+    xlsxOpenSeconds,
   };
   mkdirSync("test-results", { recursive: true });
   writeFileSync("test-results/perf-results.json", JSON.stringify(results, null, 2));
