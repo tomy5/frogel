@@ -78,3 +78,15 @@ function nextDelimiter(text: string, from: number): number {
   }
   return text.length;
 }
+
+/**
+ * タブ区切りテキストの行と列を入れ替える（行と列を入れ替えた表示でコピーしたとき、見えているとおりの並びにする）。
+ * 短い行は空の値で埋める
+ */
+export function transposeTsv(text: string): string {
+  const rows = parseTsv(text);
+  const width = rows.reduce((w, r) => Math.max(w, r.length), 0);
+  const out: string[][] = [];
+  for (let c = 0; c < width; c++) out.push(rows.map((r) => r[c] ?? ""));
+  return toTsv(out);
+}

@@ -43,6 +43,8 @@ type Props = {
   onError: (message: string) => void;
   confirm: (request: ConfirmRequest) => void;
   onClose: () => void;
+  /** 置換できない理由（行と列を入れ替えた表示のあいだ）。あれば置換のボタンを使えなくする */
+  readOnly?: string | null;
 };
 
 /** 開いている間だけ覚えておく、前回の探す文字（閉じて開き直したときに残す） */
@@ -53,7 +55,7 @@ let lastReplacement = "";
  * 表の右上に出す、検索と置換の欄（VSCode と同じ形）。
  * 探すのはエンジンが少しずつ行い、見つけたセルは表に塗る。打つたびに探し直し、表が変わったときも探し直す
  */
-export function FindBar({ engine, table, grid, initialReplace, handleRef, commitEdit, onReplaced, onError, confirm, onClose }: Props) {
+export function FindBar({ engine, table, grid, initialReplace, handleRef, commitEdit, onReplaced, onError, confirm, onClose, readOnly = null }: Props) {
   const [query, setQuery] = useState(lastQuery.query);
   const [regex, setRegex] = useState(lastQuery.regex);
   const [replacement, setReplacement] = useState(lastReplacement);
@@ -207,6 +209,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
   const replaceOne = async () => {
     const list = foundRef.current;
     if (!list || replacing !== null) return;
+    if (readOnly) return onError(readOnly);
     if (!(await commitEdit())) return;
     const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
     if (indexOfCell(list, anchor) < 0) {
@@ -225,6 +228,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
 
   const replaceAll = async () => {
     if (replacing !== null || query === "") return;
+    if (readOnly) return onError(readOnly);
     if (!(await commitEdit())) return;
     const run = async () => {
       setReplacing(0);
@@ -388,8 +392,8 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
             <button
               type="button"
               className="find-text-button"
-              title="今のセルを置換して、次へ（Enter）"
-              disabled={!found || found.total === 0 || replacing !== null}
+              title={readOnly ?? "今のセルを置換して、次へ（Enter）"}
+              disabled={!found || found.total === 0 || replacing !== null || readOnly !== null}
               data-testid="replace-one"
               onClick={() => void replaceOne()}
             >
@@ -398,8 +402,8 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
             <button
               type="button"
               className="find-text-button"
-              title={`すべて置換（${IS_MAC ? "⌘Enter" : "Ctrl+Enter"}）。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます`}
-              disabled={query === "" || problem !== null || replacing !== null}
+              title={readOnly ?? `すべて置換（${IS_MAC ? "⌘Enter" : "Ctrl+Enter"}）。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます`}
+              disabled={query === "" || problem !== null || replacing !== null || readOnly !== null}
               data-testid="replace-all"
               onClick={() => void replaceAll()}
             >

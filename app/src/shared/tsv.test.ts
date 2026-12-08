@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTsv, toTsv } from "./tsv";
+import { parseTsv, toTsv, transposeTsv } from "./tsv";
 
 describe("toTsv", () => {
   it("タブと改行で区切り、特別な文字を含む値は引用符で囲む", () => {
@@ -39,5 +39,23 @@ describe("parseTsv", () => {
       ['"引用"', "改行\r\nあり", "最後"],
     ];
     expect(parseTsv(toTsv(rows))).toEqual(rows);
+  });
+});
+
+describe("transposeTsv", () => {
+  it("行と列を入れ替える", () => {
+    expect(transposeTsv("a\tb\tc\n1\t2\t3")).toBe("a\t1\nb\t2\nc\t3");
+  });
+  it("1列なら1行になる", () => {
+    expect(transposeTsv("1\n2\n3")).toBe("1\t2\t3");
+  });
+  it("改行・タブを含む値は囲んだまま保つ", () => {
+    expect(transposeTsv('"x\ny"\tz')).toBe('"x\ny"\nz');
+  });
+  it("短い行は空の値で埋める", () => {
+    expect(transposeTsv("a\tb\nc")).toBe("a\tc\nb\t");
+  });
+  it("空なら空", () => {
+    expect(transposeTsv("")).toBe("");
   });
 });

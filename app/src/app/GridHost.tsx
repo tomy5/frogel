@@ -4,13 +4,15 @@ import { GridView, type FrameInfo, type GridActions } from "../grid/GridView";
 
 type Props = {
   table: TableInfo | null;
+  /** 行と列を入れ替えて表示する（読み取りのみ） */
+  transposed?: boolean;
   actions: GridActions;
   onFrame?: (info: FrameInfo, table: TableInfo | null) => void;
   onReady?: (grid: GridView | null) => void;
 };
 
 /** Canvas グリッドを React の画面に置くための薄い入れ物。描画と操作は GridView に任せる */
-export function GridHost({ table, actions, onFrame, onReady }: Props) {
+export function GridHost({ table, transposed = false, actions, onFrame, onReady }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<GridView | null>(null);
   const tableRef = useRef(table);
@@ -44,6 +46,7 @@ export function GridHost({ table, actions, onFrame, onReady }: Props) {
       contextMenu: (kind, x, y) => latest().contextMenu?.(kind, x, y),
       zoomChanged: (z) => latest().zoomChanged?.(z),
       editInTextPanel: (d) => latest().editInTextPanel?.(d),
+      readOnlyBlocked: () => latest().readOnlyBlocked?.(),
     };
     const grid = new GridView(containerRef.current!, proxy);
     gridRef.current = grid;
@@ -63,6 +66,10 @@ export function GridHost({ table, actions, onFrame, onReady }: Props) {
   useEffect(() => {
     gridRef.current?.setTable(table);
   }, [table]);
+
+  useEffect(() => {
+    gridRef.current?.setTransposed(transposed);
+  }, [transposed]);
 
   return <div ref={containerRef} className="grid-host" />;
 }

@@ -23,6 +23,10 @@ export interface EditorHost {
   /** 右のパネルで続けて編集する（改行を含む値のセルと、入力中の Alt+Enter・Ctrl+Enter）。draft が null ならセルの今の値 */
   editInTextPanel(draft: { text: string; caret: number } | null): void;
   paste(text: string): void;
+  /** 読み取りのみか（行と列を入れ替えた表示）。そのあいだは入力を始めない */
+  readOnly(): boolean;
+  /** 読み取りのみのときに入力しようとした（理由を出す） */
+  blocked(): void;
 }
 
 /** 文字を1つ入れるキーか（⌘・Ctrl・⌥ を押していない、1文字の key） */
@@ -90,7 +94,11 @@ export class CellEditor {
     ta.addEventListener("keydown", this.onKeyDown);
     ta.addEventListener("input", this.onInput);
     ta.addEventListener("compositionstart", this.onCompositionStart);
-    ta.addEventListener("compositionend", () => (this.composing = false));
+    ta.addEventListener("compositionend", () => {
+      this.composing = false;
+      // 読み取りのみのあいだに日本語入力で打った文字は捨てる
+      if (!this.editing && this.host.readOnly()) this.textarea.value = "";
+    });
     ta.addEventListener("paste", this.onPaste);
     ta.addEventListener("blur", this.onBlur);
   }
@@ -140,6 +148,11 @@ export class CellEditor {
   /** 入力を始める。text を渡せばその文字列で、なければセルの今の値で始める */
   async begin(text?: string): Promise<void> {
     if (this.editing) return;
+    if (this.host.readOnly()) {
+      if (!this.composing) this.textarea.value = "";
+      this.host.blocked();
+      return;
+    }
     const meta = this.host.activeColumn();
     if (!meta) return;
     this.host.revealActive();

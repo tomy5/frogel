@@ -164,6 +164,7 @@ const RIBBON_TAB: Record<string, string> = {
   行の縞: "表示",
   列の縞: "表示",
   全文: "表示",
+  行と列を入れ替え: "表示",
   GitHub: "ヘルプ",
 };
 
