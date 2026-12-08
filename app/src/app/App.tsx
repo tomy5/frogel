@@ -2154,6 +2154,7 @@ export function App() {
       id: "colorScheme",
       group: "表示",
       label: `テーマを${COLOR_SCHEME_LABELS[colorScheme === "dark" ? "light" : "dark"]}にする`,
+      shortcut: "toggleTheme",
       keywords: "テーマ ダークモード ライトモード 画面の色 暗い 明るい 黒 白 色 夜 切り替え",
       disabledReason: null,
       run: toggleColorScheme,
@@ -2213,7 +2214,7 @@ export function App() {
                 type="button"
                 className="book-title"
                 data-testid="book-name"
-                title={`${book.id === null ? "まだ保存していないブック。" : ""}押すと名前を変更できます`}
+                title="押すと名前を変更できます"
                 disabled={!ready || busy !== null}
                 onClick={() => setRenamingBook(true)}
               >
@@ -2243,7 +2244,7 @@ export function App() {
             </>
           )}
           <span className="spacer" />
-          <button type="button" className="palette-button" title="すべての操作を名前で探して実行します" onClick={() => setPaletteOpen(true)}>
+          <button type="button" className="palette-button" onClick={() => setPaletteOpen(true)}>
             <SearchIcon />
             <span>操作を探す</span>
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
@@ -2253,8 +2254,8 @@ export function App() {
           {ribbonTab === "file" && (
             <>
               <RibbonGroup label="ブック">
-                <RibbonCommand command={cmd("newBook")} icon={<NewBookIcon size={22} />} title="新しいブックを作る" />
-                <RibbonCommand command={cmd("open")} icon={<OpenIcon size={22} />} title="保存してあるブックかファイルを開く" />
+                <RibbonCommand command={cmd("newBook")} icon={<NewBookIcon size={22} />} />
+                <RibbonCommand command={cmd("open")} icon={<OpenIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="保存">
                 <RibbonCommand
@@ -2262,8 +2263,8 @@ export function App() {
                   icon={<SaveIcon size={22} />}
                   title={
                     FILE_SAVE
-                      ? "手元のファイルに保存します。ファイルから開いたブックは、そのファイルに上書きします（前にブラウザの中に保存したブックは、ブラウザの中に保存します）"
-                      : "このブラウザの中に保存します。別のブラウザやパソコンでは開けないので、持ち出すときは「ダウンロード」を使ってください"
+                      ? "手元のファイルに保存（開いたファイルには上書き）"
+                      : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）"
                   }
                 />
                 <RibbonCommand
@@ -2271,14 +2272,14 @@ export function App() {
                   icon={<SaveAsIcon size={22} />}
                   title={
                     FILE_SAVE
-                      ? "保存する場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで、手元のファイルに保存します"
-                      : "今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します"
+                      ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存"
+                      : "別の名前の新しいブックとして、このブラウザの中に保存"
                   }
                 />
                 {!FILE_SAVE && (
                   <DownloadMenu
                     icon={<DownloadIcon size={22} />}
-                    title={withShortcut("INOSHIKA 形式（ブック全体）か、CSV・TSV 形式（開いているテーブルだけ）を選んでダウンロードします", "download")}
+                    title={withShortcut("CSV・TSV は開いているテーブルだけ", "download")}
                     disabledReason={cmd("download").disabledReason ?? null}
                     bookName={book.name}
                     tableName={activeTable?.name ?? null}
@@ -2293,8 +2294,8 @@ export function App() {
           {ribbonTab === "home" && (
             <>
               <RibbonGroup label="編集">
-                <RibbonCommand command={cmd("undo")} icon={<UndoIcon size={22} />} label="元に戻す" />
-                <RibbonCommand command={cmd("redo")} icon={<RedoIcon size={22} />} label="やり直す" />
+                <RibbonCommand command={cmd("undo")} icon={<UndoIcon size={22} />} label="元に戻す" title={workbook.undoLabel ? cmd("undo").label : undefined} />
+                <RibbonCommand command={cmd("redo")} icon={<RedoIcon size={22} />} label="やり直す" title={workbook.redoLabel ? cmd("redo").label : undefined} />
               </RibbonGroup>
               <RibbonGroup label="クリップボード">
                 <RibbonCommand command={cmd("paste")} icon={<PasteIcon size={22} />} />
@@ -2302,32 +2303,30 @@ export function App() {
                 <RibbonCommand command={cmd("copy")} icon={<CopyIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="検索">
-                <RibbonCommand command={cmd("find")} icon={<SearchIcon size={22} />} title="テーブルの中の値を探す（正規表現も使えます）" />
+                <RibbonCommand command={cmd("find")} icon={<SearchIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="並べ替え">
-                <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="今の列の値で、小さい順（古い順・あいうえお順）に並べ替える" />
-                <RibbonCommand command={cmd("sortDescending")} icon={<SortDescendingIcon size={22} />} label="降順" title="今の列の値で、大きい順（新しい順）に並べ替える" />
+                <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="小さい順（古い順・あいうえお順）" />
+                <RibbonCommand command={cmd("sortDescending")} icon={<SortDescendingIcon size={22} />} label="降順" title="大きい順（新しい順）" />
               </RibbonGroup>
               <RibbonGroup label="絞り込み">
                 <RibbonCommand
                   command={cmd("filter")}
                   icon={<FilterIcon size={22} />}
                   label="絞り込み"
-                  title="今の列の条件で、条件に合う行だけを見せる"
                   pressed={!!activeTable?.filter}
                 />
-                <RibbonCommand command={cmd("clearFilter")} icon={<FilterOffIcon size={22} />} title="絞り込みをやめて、すべての行を見せる" />
+                <RibbonCommand command={cmd("clearFilter")} icon={<FilterOffIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="削除">
-                <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} title="選んだ行を削除" />
-                <RibbonCommand command={cmd("deleteColumns")} icon={<DeleteColumnIcon size={22} />} title="選んだ列を削除" />
+                <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} />
+                <RibbonCommand command={cmd("deleteColumns")} icon={<DeleteColumnIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="列">
                 <RibbonCommand
                   command={cmd("columnSettings")}
                   icon={<ColumnSettingsIcon size={22} />}
                   label="列の設定"
-                  title="列の名前・型・書式を変える"
                   pressed={panelOpen}
                   onClick={() => toggleColumnSettings(false)}
                 />
@@ -2337,18 +2336,17 @@ export function App() {
           {ribbonTab === "insert" && (
             <>
               <RibbonGroup label="テーブル">
-                <RibbonCommand command={cmd("newTable")} icon={<NewTableIcon size={22} />} title="今のブックに空のテーブルを足す" />
+                <RibbonCommand command={cmd("newTable")} icon={<NewTableIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="行">
-                <RibbonCommand command={cmd("addRowsAbove")} icon={<AddRowAboveIcon size={22} />} title="選んだ行の上に行を追加" />
-                <RibbonCommand command={cmd("addRows")} icon={<AddRowIcon size={22} />} title="選んだ行の下に行を追加" />
+                <RibbonCommand command={cmd("addRowsAbove")} icon={<AddRowAboveIcon size={22} />} />
+                <RibbonCommand command={cmd("addRows")} icon={<AddRowIcon size={22} />} />
               </RibbonGroup>
               <RibbonGroup label="列">
-                <RibbonCommand command={cmd("addColumnsLeft")} icon={<AddColumnLeftIcon size={22} />} title="選んだ列の左に列を追加" />
+                <RibbonCommand command={cmd("addColumnsLeft")} icon={<AddColumnLeftIcon size={22} />} />
                 <RibbonCommand
                   command={cmd("addColumns")}
                   icon={<AddColumnIcon size={22} />}
-                  title="選んだ列の右に列を追加"
                   onClick={() => void insertColumns(false, true)}
                 />
               </RibbonGroup>
@@ -2366,14 +2364,14 @@ export function App() {
                   command={cmd("hideRepeats")}
                   icon={<HideRepeatsIcon size={22} />}
                   label="同じ値を隠す"
-                  title="選んだ列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
+                  title="上の行と同じ値を表示しない（値は消えません）"
                   pressed={!!activeTable?.columns[activeCol]?.hideRepeats}
                 />
                 <RibbonCommand
                   command={cmd("hideRepeatsAll")}
                   icon={<HideRepeatsAllIcon size={22} />}
                   label="すべての列で隠す"
-                  title="すべての列で、上の行と同じ値を表示しない（値は消えません。もう一度押すと元に戻ります）"
+                  title="すべての列で、上の行と同じ値を表示しない（値は消えません）"
                   pressed={allHideRepeats}
                 />
               </RibbonGroup>
@@ -2386,7 +2384,7 @@ export function App() {
                   aria-checked={colorScheme === "dark"}
                   aria-label="テーマ"
                   data-theme-value={colorScheme}
-                  title={`テーマ：今は${COLOR_SCHEME_LABELS[colorScheme]}です。押すと${COLOR_SCHEME_LABELS[colorScheme === "dark" ? "light" : "dark"]}にします`}
+                  title={formatShortcut(SHORTCUTS.toggleTheme)}
                   onClick={toggleColorScheme}
                 >
                   <span className={`theme-switch ${colorScheme}`} aria-hidden="true">
@@ -2402,7 +2400,7 @@ export function App() {
                   command={cmd("textPanel")}
                   icon={<TextPanelIcon size={22} />}
                   label="全文"
-                  title="選んだセルの全文を右に出す。改行を含む長い文章を読み書きできる"
+                  title="選んだセルの全文を右に出して読み書きする"
                   pressed={textPanelOpen}
                 />
               </RibbonGroup>
@@ -2411,14 +2409,12 @@ export function App() {
                   command={cmd("rowStripes")}
                   icon={<RowStripesIcon size={22} />}
                   label="行の縞"
-                  title="1行おきに薄い色を付ける（もう一度押すとやめる）"
                   pressed={!!activeTable?.rowStripes}
                 />
                 <RibbonCommand
                   command={cmd("columnStripes")}
                   icon={<ColumnStripesIcon size={22} />}
                   label="列の縞"
-                  title="1列おきに薄い色を付ける（もう一度押すとやめる）"
                   pressed={!!activeTable?.columnStripes}
                 />
               </RibbonGroup>
@@ -2426,10 +2422,10 @@ export function App() {
           )}
           {ribbonTab === "help" && (
             <RibbonGroup label="ヘルプ">
-              <RibbonCommand command={cmd("about")} icon={<InfoIcon size={22} />} title="このアプリの趣旨・目的と考え方" />
+              <RibbonCommand command={cmd("about")} icon={<InfoIcon size={22} />} />
               <RibbonCommand command={cmd("shortcutList")} icon={<KeyboardIcon size={22} />} label="ショートカットキー" />
-              <RibbonCommand command={cmd("commandPalette")} icon={<SearchIcon size={22} />} title="すべての操作を名前で探して実行します" />
-              <RibbonCommand command={cmd("github")} icon={<CodeIcon size={22} />} label="GitHub" title="ソースコードと更新の記録がある GitHub のページを、新しいタブで開く" />
+              <RibbonCommand command={cmd("commandPalette")} icon={<SearchIcon size={22} />} />
+              <RibbonCommand command={cmd("github")} icon={<CodeIcon size={22} />} label="GitHub" />
             </RibbonGroup>
           )}
         </Ribbon>
@@ -2863,15 +2859,21 @@ function Ribbon({ tab, onTab, children }: { tab: RibbonTab; onTab: (tab: RibbonT
  * リボンのボタン。アイコンを上に、名前を下に出す。名前・使えるか・ショートカットキーは「操作を探す」と同じ操作（command）から取る。
  * 説明（title）にはショートカットキーを付け、使えないときはその理由を出す。pressed を渡すと押したままの状態を示すトグルになる
  */
-function RibbonCommand(props: { command: Command; icon: ReactNode; label?: string; title?: string; pressed?: boolean; onClick?: () => void }) {
-  const { command, icon, label = command.label, title = command.label, pressed, onClick = () => void command.run() } = props;
-  const keys = command.shortcut ? `（${formatShortcut(SHORTCUTS[command.shortcut])}）` : "";
+/**
+ * リボンのボタン。マウスを当てたときは、押せないときはその理由、押せるときは名前から推測できない説明（title）だけを出す。
+ * 名前で分かるボタンには説明を付けず、ショートカットキーがあればキーだけを出す（情報を増やしすぎないように。2026-12-08 に利用者が決めた）
+ */
+function RibbonCommand(props: { command: Command; icon: ReactNode; label?: string; title?: string | undefined; pressed?: boolean; onClick?: () => void }) {
+  const { command, icon, label = command.label, title, pressed, onClick = () => void command.run() } = props;
+  const key = command.shortcut ? formatShortcut(SHORTCUTS[command.shortcut]) : null;
+  const text = command.disabledReason ?? title ?? null;
+  const tooltip = text !== null ? `${text}${key ? `（${key}）` : ""}` : (key ?? undefined);
   const disabled = !!command.disabledReason;
   return (
     <button
       type="button"
       className={`ribbon-button${pressed ? " pressed" : ""}`}
-      title={`${disabled ? command.disabledReason : title}${keys}`}
+      title={tooltip}
       disabled={disabled}
       aria-pressed={pressed}
       onClick={onClick}

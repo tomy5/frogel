@@ -546,7 +546,7 @@
         </ul>
 
         <h3 id="screens-color-scheme">テーマ（ダークモード）</h3>
-        <p>「表示」タブの「テーマ」のスイッチを押すたびに、ライトとダークが切り替わります。スイッチの左が太陽（ライト）、右が月（ダーク）で、今のテーマのマークに丸いつまみが乗ります。初めて開いたときだけ、Mac や Windows の表示の色に合わせます。「操作を探す」で「テーマ」と打っても切り替えられます。</p>
+        <p>「表示」タブの「テーマ」のスイッチを押すたびに、ライトとダークが切り替わります。スイッチの左が太陽（ライト）、右が月（ダーク）で、今のテーマのマークに丸いつまみが乗ります。初めて開いたときだけ、Mac や Windows の表示の色に合わせます。「操作を探す」で「テーマ」と打つか、<kbd>⇧⌥⌘D</kbd>（Windows は <kbd>Ctrl+Shift+Alt+D</kbd>）でも切り替えられます。</p>
         <figure>
           <img src="images/dark.png" alt="暗い色の INOSHIKA の画面。背景は暗い灰色で、文字は明るく、選択肢の札も暗い背景に合う色になっている" width="1280" height="760">
           <figcaption>暗い画面</figcaption>
@@ -581,7 +581,7 @@
             <tr><td>絞り込み</td><td><kbd>⇧⌘L</kbd></td><td></td><td></td></tr>
             <tr><td>今日の日付を入れる</td><td><kbd>⌥⌘;</kbd></td><td>今の日時を入れる</td><td><kbd>⇧⌥⌘;</kbd></td></tr>
             <tr><td>新しいテーブル</td><td><kbd>⌥⌘T</kbd></td><td>前・次のテーブル</td><td><kbd>⌥⌘↑</kbd> <kbd>⌥⌘↓</kbd></td></tr>
-            <tr><td>テーブルを上・下へ移動</td><td><kbd>⇧⌥⌘↑</kbd> <kbd>⇧⌥⌘↓</kbd></td><td></td><td></td></tr>
+            <tr><td>テーブルを上・下へ移動</td><td><kbd>⇧⌥⌘↑</kbd> <kbd>⇧⌥⌘↓</kbd></td><td>テーマの切り替え</td><td><kbd>⇧⌥⌘D</kbd></td></tr>
             <tr><td>拡大・縮小</td><td><kbd>⌘+</kbd> <kbd>⌘-</kbd></td><td>100%に戻す</td><td><kbd>⌘0</kbd></td></tr>
           </tbody>
         </table></div>
@@ -675,6 +675,11 @@
         </div>
 
         <h3 id="decisions-screen">画面</h3>
+        <div class="decision">
+          <p class="decision-title">マウスを当てたときの説明は、名前から分からないことだけにする</p>
+          <p class="decision-why">理由：名前で分かることまで書くと情報が多すぎて、大事な説明が埋もれるため（2026-12-08）</p>
+          <p>「新規」「行を削除」のように名前で分かるボタンは、ショートカットキーだけを出します。説明を出すのは、保存先、昇順・降順の向き、「値は消えません」、元に戻す操作の中身のように、名前からは分からないことがあるボタンだけです。押せないときは、いつも理由を出します。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">名前は INOSHIKA（猪鹿）、アイコンは花札風の蝶、拡張子は .ishk</p>
           <p class="decision-why">理由：アイコンの蝶と合わせて、花札の役「猪鹿蝶」を思い出させるため</p>

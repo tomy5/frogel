@@ -180,6 +180,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["filter", "絞り込み"],
   ["insertToday", "今日の日付を入れる"],
   ["insertNow", "今の日時を入れる"],
+  ["toggleTheme", "テーマの切り替え"],
   ["newTable", "新しいテーブル"],
   ["previousTable", "前のテーブルへ"],
   ["nextTable", "次のテーブルへ"],

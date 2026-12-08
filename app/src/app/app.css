@@ -284,7 +284,8 @@ body,
   box-sizing: border-box;
   width: 46px;
   height: 22px;
-  padding: 0 4px;
+  /* つまみ（中心は左から 10px・34px）とマークの中心がそろうように、左右の余白は 3px（マークは 14px） */
+  padding: 0 3px;
   border: 1px solid var(--border);
   border-radius: 11px;
   background: var(--subtle);
