@@ -16,15 +16,15 @@ test.beforeEach(async ({ page }) => {
   await waitForGridDrawn(page);
 });
 
-test("リボンの「降順」「昇順」で、選んだ列の値で行ごと並べ替える。空のセルは一番下。元に戻すと前の順", async ({ page }) => {
+test("ショートカットキーの降順・昇順で、選んだ列の値で行ごと並べ替える。空のセルは一番下。元に戻すと前の順", async ({ page }) => {
   await clickCell(page, 0, 1, W);
-  await (await ribbonButton(page, "降順")).click();
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyO");
   await expect(page.getByTestId("notice")).toHaveText("「金額」で降順に並べ替えました");
   await expect.poll(() => column(page, 0)).toEqual(["品2", "品10", "りんご", "みかん", "ぶどう"]);
   expect(await column(page, 1)).toEqual(["500", "300", "100", "100", ""]);
 
   // 昇順。同じ値（100）の行は今の順のまま、空のセルはやはり一番下
-  await (await ribbonButton(page, "昇順")).click();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyO");
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
 
   // 元に戻すと、降順の結果、最初の順へ戻る
@@ -52,7 +52,6 @@ test("列の見出しの右クリックと、ショートカットキーで並�
 
 test("右端の空の列では並べ替えられず、理由を出す。並べ替えた順は保存して開き直しても残る", async ({ page }) => {
   await clickCell(page, 0, 3, [...W, 120]);
-  await expect(await ribbonButton(page, "昇順")).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+Alt+KeyO");
   await expect(page.getByTestId("notice")).toHaveText(
     "昇順で並べ替え：並べ替えに使う列を選んでください（右端の空の列には値がありません）",

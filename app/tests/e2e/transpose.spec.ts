@@ -98,7 +98,7 @@ test("入れ替えたあいだは読み取りのみ：入力・消去・貼り�
   expect(await cellText(page, 0, 2)).toBe("500");
 
   // 値や並びを変えるボタンは使えない（理由はマウスを当てると出る）
-  for (const name of ["昇順", "貼り付け", "切り取り", "絞り込み", "列の設定"]) {
+  for (const name of ["貼り付け", "切り取り", "列の設定", "桁区切り"]) {
     const b = await ribbonButton(page, name);
     await expect(b).toBeDisabled();
     await expect(b).toHaveAttribute("title", new RegExp(`^${MESSAGE}`));

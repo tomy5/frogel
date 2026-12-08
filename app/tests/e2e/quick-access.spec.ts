@@ -29,20 +29,20 @@ test("リボンのボタンを右クリックして足す・外す。押せな�
   await menu(page).getByRole("menuitem", { name: "クイックアクセスツールバーに追加" }).click();
   expect(await names(page)).toEqual(["保存", "元に戻す", "やり直す", "コピー"]);
 
-  // 押せない「行と列を入れ替え」以外のボタン（表示倍率の 100% は押せる）。押せない「すべて表示」を足す
-  const clear = await ribbonButton(page, "すべて表示");
+  // 押せないボタンも足せる。値のない列では押せない「桁区切り」を足す
+  const clear = await ribbonButton(page, "桁区切り");
   await expect(clear).toBeDisabled();
   await clear.click({ button: "right", force: true });
   await menu(page).getByRole("menuitem", { name: "クイックアクセスツールバーに追加" }).click();
-  expect(await names(page)).toEqual(["保存", "元に戻す", "やり直す", "コピー", "すべて表示"]);
+  expect(await names(page)).toEqual(["保存", "元に戻す", "やり直す", "コピー", "桁区切り"]);
 
   // すでにあるボタンをリボンで右クリックすると、外すメニューになる
   await (await ribbonButton(page, "元に戻す")).click({ button: "right", force: true });
   await menu(page).getByRole("menuitem", { name: "クイックアクセスツールバーから削除" }).click();
-  expect(await names(page)).toEqual(["保存", "やり直す", "コピー", "すべて表示"]);
+  expect(await names(page)).toEqual(["保存", "やり直す", "コピー", "桁区切り"]);
 
   await openApp(page);
-  expect(await names(page)).toEqual(["保存", "やり直す", "コピー", "すべて表示"]);
+  expect(await names(page)).toEqual(["保存", "やり直す", "コピー", "桁区切り"]);
 });
 
 test("ツールバーのボタンを右クリックして、左右へ移す・外す（端では移せない）。Shift+F10 でもメニューが出る", async ({ page }) => {

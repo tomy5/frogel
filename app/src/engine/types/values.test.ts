@@ -156,7 +156,9 @@ describe("parseInput", () => {
 
 describe("formatValue", () => {
   it("数値：桁区切りと小数の桁数", () => {
-    expect(formatValue(meta("number"), 1234567.891)).toBe("1,234,567.891");
+    // 初めは区切らない（年の 2026 が 2,026 にならないように）。桁区切りを付けた列は 3桁ごとに区切る
+    expect(formatValue(meta("number"), 1234567.891)).toBe("1234567.891");
+    expect(formatValue(meta("number", { format: { ...DEFAULT_FORMAT, thousands: true } }), 1234567.891)).toBe("1,234,567.891");
     const fixed = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 2, thousands: false } });
     expect(formatValue(fixed, 1234.5)).toBe("1234.50");
   });
@@ -164,7 +166,7 @@ describe("formatValue", () => {
   it("数値：小数の桁数が「自動」なら、渡した桁数（列でいちばん長い桁）にそろえる。決めた桁数があればそちらを使う", () => {
     expect(formatValue(meta("number"), 1, 4)).toBe("1.0000");
     expect(formatValue(meta("number"), 1.2222, 4)).toBe("1.2222");
-    expect(formatValue(meta("number"), 1234.5, 2)).toBe("1,234.50");
+    expect(formatValue(meta("number"), 1234.5, 2)).toBe("1234.50");
     // 計算の誤差は有効数字15桁で丸めて出す
     expect(formatValue(meta("number"), 0.1 + 0.2, 1)).toBe("0.3");
     const fixed = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 1 } });
@@ -202,7 +204,7 @@ describe("formatValue", () => {
 describe("editText", () => {
   it("表示で丸めた数も、元の精度で編集を始める", () => {
     const m = meta("number", { format: { ...DEFAULT_FORMAT, decimals: 0 } });
-    expect(formatValue(m, 1234.5678)).toBe("1,235");
+    expect(formatValue(m, 1234.5678)).toBe("1235");
     expect(editText(m, 1234.5678)).toBe("1234.5678");
   });
 

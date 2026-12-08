@@ -18,7 +18,7 @@ export async function openApp(page: Page, { fileSave = false }: { fileSave?: boo
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/?debug");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   // 最初の表が描けるまで待つ（描く前にセルを押すと、入力が表に届かないことがある）
   await waitForGridDrawn(page);
   // 起動したら表にフォーカスが移る（次のフレームで移すので、その前にキーを押すと、開いた欄のフォーカスを奪われることがある）
@@ -147,10 +147,6 @@ const RIBBON_TAB: Record<string, string> = {
   テーマ: "表示",
   検索: "ホーム",
   置換: "ホーム",
-  昇順: "ホーム",
-  降順: "ホーム",
-  絞り込み: "ホーム",
-  すべて表示: "ホーム",
   新しいテーブル: "挿入",
   上に行を追加: "挿入",
   下に行を追加: "挿入",
@@ -163,6 +159,7 @@ const RIBBON_TAB: Record<string, string> = {
   "100%": "表示",
   同じ値を隠す: "表示",
   すべての列で隠す: "表示",
+  桁区切り: "表示",
   行の縞: "表示",
   列の縞: "表示",
   全文: "表示",

@@ -98,7 +98,7 @@ test("置換：今のセルを置き換えて次へ。すべて置換は 1 回�
   await page.getByTestId("replace-input").fill("千二百");
   await page.getByTestId("replace-all").click();
   await expect(page.getByTestId("error")).toContainText("2セルは型に合わないため置換しませんでした");
-  await expect.poll(() => column(page, 1)).toEqual(["1,200.0", "300.0", "1,200.5", "800.0"]);
+  await expect.poll(() => column(page, 1)).toEqual(["1200.0", "300.0", "1200.5", "800.0"]);
 });
 
 test("置換のショートカットを2回押すと、置換の段を閉じて検索欄に戻る。もう一度押すとまた開く", async ({ page }) => {

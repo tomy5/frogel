@@ -45,12 +45,12 @@ test("型に合わない入力は、理由を出して確定しない", async ({
   expect((await selection(page)).anchor).toEqual({ row: 0, col: 3 });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alert")).toBeHidden();
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
 
   // 全角の数字や桁区切りは数値として読む
   await page.keyboard.type("１２,０００");
   await page.keyboard.press("Enter");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("12,000");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("12000");
 });
 
 test("整数15桁・小数10桁を超える数は、0 に化けたり丸まったりしないよう入れずに理由を出す", async ({ page }) => {
@@ -61,12 +61,12 @@ test("整数15桁・小数10桁を超える数は、0 に化けたり丸まっ�
     "15桁を超える数は正確に持てないため、入れられません：「12345678901234567890」。番号やコードなら、テキストの列にしてください",
   );
   await page.keyboard.press("Escape");
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
 
   // 15桁までは入る
   await page.keyboard.type("999999999999999");
   await page.keyboard.press("Enter");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("999,999,999,999,999");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("999999999999999");
 
   // 小数は10桁まで。黙って丸めず、理由を出す
   await clickCell(page, 1, 3, W);
@@ -139,7 +139,7 @@ test("コピーして貼り付けると、型に合う値だけが入り、は�
   await page.keyboard.press("ControlOrMeta+v");
   await expect(page.getByRole("alert")).toContainText("1セルは型に合わないため貼り付けませんでした（2行目の「金額」：数値として読めません：「abc」）");
   await expect.poll(() => cellText(page, 0, 3)).toBe("100");
-  expect(await cellText(page, 1, 3)).toBe("13,200");
+  expect(await cellText(page, 1, 3)).toBe("13200");
 });
 
 test("行の追加と削除。何行選んでいても、足すのは1行だけ", async ({ page }) => {

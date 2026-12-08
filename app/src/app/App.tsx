@@ -18,6 +18,7 @@ import {
   DownloadIcon,
   InfoIcon,
   KeyboardIcon,
+  ThousandsIcon,
   FormulaGuideIcon,
   MinusIcon,
   NewBookIcon,
@@ -249,6 +250,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "renameColumn",
   "hideRepeats",
   "hideRepeatsAll",
+  "thousands",
   "sortAscending",
   "sortDescending",
   "filter",
@@ -1584,6 +1586,24 @@ export function App() {
     setTimeout(() => (many ? grid.current?.selectColumns(dataRange.colStart, dataRange.colEnd) : grid.current?.selectColumns(activeCol)));
   };
 
+  /** 選んだ列（なければ今の列）のうち、数値の列の桁区切りを切り替える。今の列に合わせて、全部オンか全部オフにする */
+  const toggleThousands = async () => {
+    const meta = activeTable?.columns[activeCol];
+    if (!panelOps || !meta || meta.type !== "number") return;
+    const next = !meta.format.thousands;
+    const ids = selectedColumnIds();
+    const many = ids.includes(meta.id) && dataRange !== null;
+    const targets = (many ? activeTable!.columns.filter((c) => ids.includes(c.id)) : [meta]).filter((c) => c.type === "number");
+    for (const column of targets) {
+      if (column.format.thousands === next) continue;
+      const problem = await panelOps.update(column.id, { format: { ...column.format, thousands: next } });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+  };
+
   /** テーブルのすべての列の「上と同じ値を隠す」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
   const allHideRepeats = !!activeTable && activeTable.columns.length > 0 && activeTable.columns.every((c) => c.hideRepeats);
   const toggleHideRepeatsAll = async () => {
@@ -2099,6 +2119,18 @@ export function App() {
       run: () => void toggleHideRepeats(),
     },
     {
+      id: "thousands",
+      group: "列",
+      label: activeTable?.columns[activeCol]?.format.thousands && activeTable?.columns[activeCol]?.type === "number" ? "桁区切りを外す" : "桁区切りを付ける",
+      keywords: "桁区切り カンマ 3桁 1,000 区切り 数値 書式",
+      disabledReason:
+        noTable ??
+        (activeTable?.columns[activeCol]?.type !== "number"
+          ? "桁区切りは数値の列で切り替えられます（通貨の列はいつも区切ります）"
+          : null),
+      run: () => void toggleThousands(),
+    },
+    {
       id: "hideRepeatsAll",
       group: "列",
       label: allHideRepeats ? "すべての列で、上と同じ値を隠すのをやめる" : "すべての列で、上と同じ値を隠す",
@@ -2346,10 +2378,6 @@ export function App() {
     cut: { command: cmd("cut"), icon: CutIcon },
     copy: { command: cmd("copy"), icon: CopyIcon },
     find: { command: cmd("find"), icon: SearchIcon },
-    sortAscending: { command: cmd("sortAscending"), icon: SortAscendingIcon, label: "昇順", title: "小さい順（古い順・あいうえお順）" },
-    sortDescending: { command: cmd("sortDescending"), icon: SortDescendingIcon, label: "降順", title: "大きい順（新しい順）" },
-    filter: { command: cmd("filter"), icon: FilterIcon, label: "絞り込み", pressed: !!activeTable?.filter },
-    clearFilter: { command: cmd("clearFilter"), icon: FilterOffIcon },
     deleteRows: { command: cmd("deleteRows"), icon: DeleteRowIcon },
     deleteColumns: { command: cmd("deleteColumns"), icon: DeleteColumnIcon },
     columnSettings: {
@@ -2374,6 +2402,13 @@ export function App() {
       label: "同じ値を隠す",
       title: "上の行と同じ値を表示しない（値は消えません）",
       pressed: !!activeTable?.columns[activeCol]?.hideRepeats,
+    },
+    thousands: {
+      command: cmd("thousands"),
+      icon: ThousandsIcon,
+      label: "桁区切り",
+      title: "数値を 1,234 のように3桁ごとに区切る",
+      pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.thousands,
     },
     hideRepeatsAll: {
       command: cmd("hideRepeatsAll"),
@@ -2543,14 +2578,6 @@ export function App() {
               <RibbonGroup label="検索">
                 {R("find")}
               </RibbonGroup>
-              <RibbonGroup label="並べ替え">
-                {R("sortAscending")}
-                {R("sortDescending")}
-              </RibbonGroup>
-              <RibbonGroup label="絞り込み">
-                {R("filter")}
-                {R("clearFilter")}
-              </RibbonGroup>
               <RibbonGroup label="削除">
                 {R("deleteRows")}
                 {R("deleteColumns")}
@@ -2586,6 +2613,7 @@ export function App() {
               <RibbonGroup label="列">
                 {R("hideRepeats")}
                 {R("hideRepeatsAll")}
+                {R("thousands")}
               </RibbonGroup>
               <RibbonGroup label="画面">
                 {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
@@ -2894,12 +2922,9 @@ export function App() {
           </span>
         )}
         <span className="spacer" />
-        <span role="status" data-engine-status={status.kind}>
-          {status.kind === "connecting"
-            ? "計算エンジン：起動中…"
-            : status.kind === "ready"
-              ? "計算エンジン：準備完了"
-              : `計算エンジン：エラー（${status.message}）`}
+        {/* ふだん（準備完了）は何も出さない。起動中とエラーのときだけ出す */}
+        <span role="status" data-engine-status={status.kind} className={status.kind === "failed" ? "engine-error" : undefined}>
+          {status.kind === "connecting" ? "計算エンジン：起動中…" : status.kind === "failed" ? `計算エンジン：エラー（${status.message}）` : ""}
         </span>
         {/* Excel と同じく右下に置く */}
         <ZoomControl zoom={zoom} onChange={(z) => grid.current?.setZoom(z)} />
@@ -3018,9 +3043,9 @@ type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
-  "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find", "sortAscending", "sortDescending",
-  "filter", "clearFilter", "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
-  "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "transpose",
+  "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
+  "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
+  "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
   "textPanel", "rowStripes", "columnStripes", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 

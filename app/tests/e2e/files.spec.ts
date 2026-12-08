@@ -40,7 +40,7 @@ test("「ダウンロード」で .ishk をダウンロードし、「開く」�
   await expect(activeTable(page)).toHaveText("sales-small");
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
   // 開いただけなので、元に戻す操作はない
   await expect((await ribbonButton(page, "元に戻す"))).toBeDisabled();
 });
@@ -68,7 +68,7 @@ test("「ダウンロード」で CSV を選ぶと、開いているテーブル
   // 書き出した CSV を開き直すと、同じ表になる
   await openFromFile(page, { name: "戻し.csv", mimeType: "text/csv", buffer: bytes });
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9600");
 });
 
 test("「ダウンロード」にフォーカスを移すとメニューが出て、キーボードで TSV を選べる。Esc でボタンへ戻る", async ({ page }) => {
@@ -106,7 +106,7 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await openFromFile(page, { name: "戻し.tsv", mimeType: "text/tab-separated-values", buffer: readFileSync(await download.path()) });
   await expect(page.getByTestId("book-name")).toHaveText("戻し");
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9600");
 
   // フォーカスを外すと閉じる。⌥⌘S（Ctrl+Alt+S）でも開いて最初の項目へ移る
   await page.getByRole("tab", { name: "ホーム" }).click();

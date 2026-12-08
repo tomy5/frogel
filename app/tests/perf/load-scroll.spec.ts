@@ -163,7 +163,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   // ブラウザの中への保存と復元を測るので、手元のファイルに保存できないブラウザと同じにする
   await withoutFilePickers(page);
   await page.goto("/?debug");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
 
   // 「開く」で CSV を選ぶ（型は先頭の行から推測し、確かめる画面は出さない）。選んでから表が描けるまでを測る
   await page.getByTestId("open-file-input").setInputFiles(FILE);
@@ -247,7 +247,7 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   // 開き直す（いつも新しいブックの空の表が出る）。そのあと「開く」から保存したブックを開いて描けるまで
   const reloadStarted = Date.now();
   await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached({ timeout: 60_000 });
   await expect(activeTable(page)).toHaveText(/^テーブル\d+$/);
   const reloadToBlankSeconds = (Date.now() - reloadStarted) / 1000;
   await (await ribbonButton(page, "開く")).click();

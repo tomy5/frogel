@@ -77,7 +77,7 @@ describe("createEngine", () => {
     expect(result.notice).toBe(
       "「金額」（数値として読めない値が1件）は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます",
     );
-    expect(await send({ type: "getRows", tableId, start: 1100, count: 1 })).toEqual({ start: 1100, columns: [["1,101"], ["なし"]] });
+    expect(await send({ type: "getRows", tableId, start: 1100, count: 1 })).toEqual({ start: 1100, columns: [["1101"], ["なし"]] });
   });
 
   it("小数の桁が多い数（ほかのツールの計算結果など）は、数値の列のまま小数10桁に丸めて読み、列と件数を知らせる", async () => {
@@ -101,7 +101,7 @@ describe("createEngine", () => {
       message: "数値として読めません：「千」",
     });
     const ok = await send({ type: "setCell", tableId: "t1", row: 0, columnId: "c2", input: "1000" });
-    expect(ok.ok && [ok.workbook.undoLabel, ok.display]).toEqual(["セルの編集", "1,000"]);
+    expect(ok.ok && [ok.workbook.undoLabel, ok.display]).toEqual(["セルの編集", "1000"]);
     expect((await send({ type: "undo" })).label).toBe("セルの編集");
   });
 
@@ -203,7 +203,7 @@ describe("ブックと保存", () => {
       start: 0,
       columns: [
         ["東京", "名古屋"],
-        ["1,200", "300"],
+        ["1200", "300"],
       ],
     });
     // 同じ名前では新しいブックを保存できない
@@ -233,8 +233,8 @@ describe("ブックと保存", () => {
       if (!opened.ok) throw new Error(opened.message);
       return second.send({ type: "getRows", tableId, start: 0, count: 2 });
     };
-    expect(await rows("b1")).toEqual({ start: 0, columns: [["東京", "大阪"], ["1,200", "300"]] });
-    expect(await rows("b2")).toEqual({ start: 0, columns: [["札幌", "仙台"], ["1,200", "300"]] });
+    expect(await rows("b1")).toEqual({ start: 0, columns: [["東京", "大阪"], ["1200", "300"]] });
+    expect(await rows("b2")).toEqual({ start: 0, columns: [["札幌", "仙台"], ["1200", "300"]] });
   });
 
   it("ブックの名前を変え、開いていないブックは消せる", async () => {
@@ -292,7 +292,7 @@ describe("ブックと保存", () => {
       start: 0,
       columns: [
         ["東京", "大阪"],
-        ["1,200", "300"],
+        ["1200", "300"],
       ],
     });
     // 開いたブックはブラウザの中にも保存できる（中身をすべて書く）
@@ -613,7 +613,7 @@ describe("テーブルのコピーと貼り付け", () => {
       start: 0,
       columns: [
         ["東京", "大阪"],
-        ["1,200", "300"],
+        ["1200", "300"],
       ],
     });
   });
@@ -659,7 +659,7 @@ describe("Excel 形式を開く", () => {
     expect(rows.columns).toEqual([
       ["2026-11-01", "2026-11-02"],
       ["東京", "大阪"],
-      ["1,200", "300"],
+      ["1200", "300"],
     ]);
   });
 

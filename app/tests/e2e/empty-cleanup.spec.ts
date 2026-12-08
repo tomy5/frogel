@@ -59,7 +59,7 @@ test("保存するとき、空のテーブル・行は確かめてから消す�
 
   // 開き直しても、空のものは出てこない
   await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await openBook(page, "売上");
   await waitForGridDrawn(page);
   await expect(tableList(page)).toHaveText([/sales-small/]);

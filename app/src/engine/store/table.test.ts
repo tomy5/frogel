@@ -66,7 +66,7 @@ describe("Table.autoDecimals（小数の桁をそろえる）", () => {
   it("小数の桁数が「自動」の数値の列は、列でいちばん長い小数の桁にそろえて出す", () => {
     const t = numbers([1.2222, 1, null, 1200, -0.5]);
     expect(t.autoDecimals(t.columns[0]!)).toBe(4);
-    expect(rows(t)).toEqual(["1.2222", "1.0000", "", "1,200.0000", "-0.5000"]);
+    expect(rows(t)).toEqual(["1.2222", "1.0000", "", "1200.0000", "-0.5000"]);
   });
 
   it("整数だけの列はそのまま。桁数を決めた列と、数値以外の列はそろえない", () => {
@@ -128,7 +128,7 @@ describe("Table の行の追加・削除", () => {
     t.insertRows(0, Array.from({ length: 1000 }, (_, i) => first + i));
     expect(t.rowCount).toBe(2500);
     expect(t.readRows(1000, 1)).toEqual([["0"]]);
-    expect(t.readRows(2499, 1)).toEqual([["1,499"]]);
+    expect(t.readRows(2499, 1)).toEqual([["1499"]]);
   });
 });
 

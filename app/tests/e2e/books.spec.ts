@@ -70,7 +70,7 @@ test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", a
   const reloaded = page.waitForEvent("load");
   await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
   await reloaded;
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openBook(page, "読み込み直す前");
   await expect.poll(() => cellText(page, 0, 0)).toBe("100");
@@ -90,7 +90,7 @@ test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", a
   const reloadedAgain = page.waitForEvent("load");
   await dialog.getByRole("button", { name: "保存しない" }).click();
   await reloadedAgain;
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   expect(browserDialog).toBe(false);
   await openBook(page, "読み込み直す前");
   await expect.poll(() => cellText(page, 0, 0)).toBe("100");

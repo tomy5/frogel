@@ -8,7 +8,7 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "INOSHIKA" })).toBeVisible();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   // タブの名前は「ブックの名前 - INOSHIKA」（起動の途中は「INOSHIKA」）
   await expect(page).toHaveTitle("ブック1 - INOSHIKA");
   await expect(activeTable(page)).toHaveText("テーブル1");
@@ -31,7 +31,7 @@ test("タブのアイコン（水たまりに飛び込むカエル）が読め�
 
 test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘルプ）に分かれ、ボタンはまとまりごとに並ぶ", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   const tabs = page.getByRole("tablist", { name: "リボンのタブ" }).getByRole("tab");
   await expect(tabs).toHaveText(["ファイル", "ホーム", "挿入", "表示", "ヘルプ"]);
   // 初めはホーム
@@ -41,9 +41,9 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
   const layout: Record<string, Record<string, string[]>> = {
     // Chrome では手元のファイルに保存でき、形式は「名前を付けて保存」で選ぶので、ダウンロードは出ない
     ファイル: { ブック: ["新規", "開く"], 保存: ["保存", "名前を付けて保存"] },
-    ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 検索: ["検索"], 並べ替え: ["昇順", "降順"], 絞り込み: ["絞り込み", "すべて表示"], 削除: ["行を削除", "列を削除"], 列: ["列の設定"] },
+    ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 検索: ["検索"], 削除: ["行を削除", "列を削除"], 列: ["列の設定"] },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加", "計算列を追加"] },
-    表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す", "すべての列で隠す"], 画面: ["テーマ"], 向き: ["行と列を入れ替え"], 文章: ["全文"], 縞模様: ["行の縞", "列の縞"] },
+    表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す", "すべての列で隠す", "桁区切り"], 画面: ["テーマ"], 向き: ["行と列を入れ替え"], 文章: ["全文"], 縞模様: ["行の縞", "列の縞"] },
     ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
@@ -78,7 +78,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
 
 test("ヘルプのタブから、このアプリの趣旨とショートカットキーの一覧を開ける", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await page.getByRole("tab", { name: "ヘルプ" }).click();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
 

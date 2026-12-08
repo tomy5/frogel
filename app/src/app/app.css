@@ -2362,3 +2362,8 @@ body.resizing-panel {
   align-items: center;
   gap: 10px;
 }
+
+/* 計算エンジンが落ちたとき（下の欄） */
+.engine-error {
+  color: var(--danger-text);
+}

@@ -37,7 +37,7 @@ test("左の一覧で ⌘C を押すとテーブルをまるごとコピーし�
   await expect(page.getByTestId("notice")).toHaveText("「sales-small (2)」を貼り付けました");
   await waitForGridDrawn(page);
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
   // 一覧の貼ったテーブルにフォーカスが残り、続けて貼れる。元に戻すで1回で消える
   await expect(tableItems(page).filter({ hasText: "sales-small (2)" })).toBeFocused();
   await (await ribbonButton(page, "元に戻す")).click();
@@ -51,7 +51,7 @@ test("左の一覧で ⌘C を押すとテーブルをまるごとコピーし�
   await expect(tableItems(page)).toHaveText([/^テーブル1$/, /^sales-small$/]);
   await waitForGridDrawn(page);
   await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-01");
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
 });
 
 test("ほかのアプリからコピーした表（テキストだけ）を一覧で ⌘V すると、1行目を列名にした新しいテーブルになる", async ({ page }) => {

@@ -38,7 +38,7 @@ test("「テーマ」のスイッチでライトとダークを切り替え、�
   // 開き直してもダークのまま（OS がライトでも）。読み込み中からダーク
   await page.reload();
   expect(await theme(page)).toBe("dark");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await waitForGridDrawn(page);
   await expect.poll(() => gridBackground(page)).toBe("34,39,46");
 
@@ -67,6 +67,6 @@ test("初めて開いたときだけ OS の色に合わせ、あとは OS が変
   expect(await theme(page)).toBe("dark");
   // 初めに合わせた色を覚えているので、開き直しても OS（ライト）には合わせない
   await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   expect(await theme(page)).toBe("dark");
 });

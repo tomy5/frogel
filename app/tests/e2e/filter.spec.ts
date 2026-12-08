@@ -15,9 +15,9 @@ test.beforeEach(async ({ page }) => {
   await waitForGridDrawn(page);
 });
 
-test("リボンの「絞り込み」で値を選ぶと、合う行だけを見せ、行番号は絞り込む前の番号。「すべて表示」で戻る", async ({ page }) => {
+test("⇧⌘L の絞り込みで値を選ぶと、合う行だけを見せ、行番号は絞り込む前の番号。「すべて表示」で戻る", async ({ page }) => {
   await clickCell(page, 0, 0, W);
-  await (await ribbonButton(page, "絞り込み")).click();
+  await page.keyboard.press("ControlOrMeta+Shift+KeyL");
   const popover = page.getByTestId("filter-popover");
   await expect(popover).toContainText("「支店」で絞り込む");
   // 多い順に、行数と一緒に出る
@@ -27,7 +27,7 @@ test("リボンの「絞り込み」で値を選ぶと、合う行だけを見�
   await page.getByTestId("filter-apply").click();
   await expect(popover).toHaveCount(0);
   await expect(page.getByTestId("table-size")).toContainText("3 / 5行を表示");
-  await expect.poll(() => column(page, 1, 3)).toEqual(["1,200", "800", "200"]);
+  await expect.poll(() => column(page, 1, 3)).toEqual(["1200", "800", "200"]);
   await expect.poll(() => rowLabels(page, 4)).toEqual(["1", "3", "5", "+"]);
   expect(await page.evaluate(() => window.__inoshika!.grid!.filterButtonState(0))).toBe("on");
   // 見た目だけの操作なので、元に戻す対象にしない

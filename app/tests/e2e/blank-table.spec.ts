@@ -29,7 +29,7 @@ test("最初に入れた値で列の型が決まり、一番下の空の行に�
   await clickCell(page, 0, 0, W);
   await page.keyboard.type("1200");
   await page.keyboard.press("Enter");
-  await expect.poll(() => cellText(page, 0, 0)).toBe("1,200");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("1200");
   await expect(page.getByTestId("notice")).toHaveText("「列1」を数値の列にしました（型は「列の設定」で変えられます）");
 
   // Enter で一番下の空の行へ移り、そのまま入力すると行が増える
@@ -223,7 +223,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
   await saveBook(page, "ブック1");
 
   await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   // 「ブック1」は使っているので、新しいブックは「ブック2」
   await expect(page.getByTestId("book-name")).toHaveText("ブック2");
   await expect(activeTable(page)).toHaveText("テーブル1");

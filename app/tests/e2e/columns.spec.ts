@@ -143,12 +143,12 @@ test("数値の表示の形式を変える", async ({ page }) => {
   await clickHeader(page, 3);
   const panel = page.getByRole("complementary", { name: "列の設定" });
   await panel.getByRole("combobox", { name: "小数の桁数" }).selectOption("2");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600.00");
-  // 画面の状態は計算エンジンの返事で変わるので、押してから待つ
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9600.00");
+  // 初めは区切らない。画面の状態は計算エンジンの返事で変わるので、押してから待つ
   const thousands = panel.getByRole("checkbox", { name: "3桁ごとに区切る（1,234）" });
   await thousands.click();
-  await expect(thousands).not.toBeChecked();
-  await expect.poll(() => cellText(page, 0, 3)).toBe("9600.00");
+  await expect(thousands).toBeChecked();
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600.00");
 });
 
 test("選択肢を足し、使われている選択肢は確かめてから消す", async ({ page }) => {
@@ -292,7 +292,7 @@ test("自動では保存せず、「保存」を押すと名前を付けて保�
   expect((await dialog).type()).toBe("beforeunload");
   await (await dialog).accept();
   await reloaded;
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
 
   // 開き直すと、いつも新しいブック。保存したブックは「開く」から開く
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
@@ -302,7 +302,7 @@ test("自動では保存せず、「保存」を押すと名前を付けて保�
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 1, 1)).toBe("札幌");
   expect(await cellText(page, 2, 1)).toBe("東京");
-  expect(await cellText(page, 0, 3)).toBe("9,600");
+  expect(await cellText(page, 0, 3)).toBe("9600");
 });
 
 test("日時の列：時刻付きの CSV は日時の列になり、表示の形を変えられる。日付にすると時刻が消える数を確かめる", async ({ page }) => {

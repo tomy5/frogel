@@ -13,7 +13,7 @@ test("アプリとしてインストールできる情報（manifest）とアイ
 
 test("一度開けば、ネットにつながっていなくても開いて使える", async ({ page, context }) => {
   await page.goto("/");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   // Service Worker が動き出し、画面と計算エンジンのファイルを取り置くまで待つ
   await expect
     .poll(() =>
@@ -35,7 +35,7 @@ test("一度開けば、ネットにつながっていなくても開いて使�
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   // 入力もできる（計算エンジンが動いている）
   const grid = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
@@ -48,7 +48,7 @@ test("一度開けば、ネットにつながっていなくても開いて使�
 
 test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 
   await page.goto("/about/");

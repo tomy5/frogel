@@ -121,13 +121,13 @@ test("絞り込み", async ({ page }) => {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 支店の列で、東京を外して絞り込んだあと、もう一度欄を開いたところ
   await page.mouse.click(box.x + 48 + 120 + 60, box.y + 48 + 14);
-  await (await ribbonButton(page, "絞り込み")).click();
+  await page.keyboard.press("ControlOrMeta+Shift+KeyL");
   const popover = page.getByTestId("filter-popover");
   await popover.getByRole("checkbox", { name: /東京/ }).uncheck();
   await page.getByTestId("filter-apply").click();
   await expect(page.getByTestId("table-size")).toContainText("/");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.rowLabel(1))).toBe("3");
-  await (await ribbonButton(page, "絞り込み")).click();
+  await page.keyboard.press("ControlOrMeta+Shift+KeyL");
   await expect(page.getByTestId("filter-values")).toBeVisible();
   await page.mouse.move(0, 0);
   await page.waitForTimeout(200);

@@ -350,6 +350,16 @@ export const FormulaGuideIcon = (p: Props) => (
   </Icon>
 );
 
+/** 桁区切り：1,000 のカンマ */
+export const ThousandsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 8l2-1.5V17" />
+    <path d="M9.5 16.5l-1 2.5" />
+    <path d="M14.5 7a2.5 5 0 1 0 0 10a2.5 5 0 1 0 0-10z" />
+    <path d="M17.5 7h3l-2 4a2.6 2.6 0 1 1-2 4.5" />
+  </Icon>
+);
+
 /** 置換：虫めがねと、右下へ回る矢印 */
 export const ReplaceIcon = (p: Props) => (
   <Icon {...p}>
