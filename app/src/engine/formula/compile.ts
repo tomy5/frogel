@@ -377,10 +377,11 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         if (x instanceof RowError) return x;
         const y = eb(s);
         if (y instanceof RowError) return y;
-        // = と <> は空も比べられる（空どうしは等しい）。大きい・小さいは、空では決められない
+        // = と <> は空も比べられる（空どうしは等しい。空のセルと "" も等しい。ISBLANK と同じ）。大きい・小さいは、空では決められない
         if (x === null || y === null) {
           if (ordered) return emptyError(x === null ? an : bn);
-          return test(x === y ? 0 : 1);
+          const same = (x ?? "") === (y ?? "");
+          return test(same ? 0 : 1);
         }
         return test(x < y ? -1 : x > y ? 1 : 0);
       },

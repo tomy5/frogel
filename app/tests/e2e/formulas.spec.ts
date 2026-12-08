@@ -102,3 +102,15 @@ test("値のある列を計算列にするときは、置き換わる数を出�
   expect(await cellText(page, 0, 0)).toBe("3個");
   expect(await selection(page)).toMatchObject({ anchor: { row: 0, col: 0 } });
 });
+
+test("ヘルプの「数式の書き方」に関数の一覧を出す。列の設定の数式の欄からも開ける", async ({ page }) => {
+  await (await ribbonButton(page, "数式の書き方")).click();
+  const dialog = page.getByRole("dialog", { name: "数式の書き方" });
+  await expect(dialog.getByRole("table").filter({ hasText: "ROUND(数, 小数の桁数)" })).toBeVisible();
+  await expect(dialog).toContainText("準備中");
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(dialog).toHaveCount(0);
+  await (await ribbonButton(page, "計算列を追加")).click();
+  await panel(page).getByRole("button", { name: "数式の書き方と関数の一覧" }).click();
+  await expect(dialog).toBeVisible();
+});

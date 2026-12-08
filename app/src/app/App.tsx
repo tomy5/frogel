@@ -18,6 +18,7 @@ import {
   DownloadIcon,
   InfoIcon,
   KeyboardIcon,
+  FormulaGuideIcon,
   MinusIcon,
   NewBookIcon,
   NewTableIcon,
@@ -74,7 +75,7 @@ import {
 } from "./quickAccess";
 import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
-import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
+import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
@@ -339,7 +340,7 @@ export function App() {
   /** クイックアクセスツールバーに足す・外すメニュー */
   const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
   /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
-  const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
+  const [help, setHelp] = useState<"about" | "shortcuts" | "formula" | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 行と列を入れ替えて表示しているか（読み取りのみ）。テーブルごとには覚えず、ブックを開き直すと元の表示に戻る */
@@ -2259,6 +2260,7 @@ export function App() {
       keywords: "ソース コード 公開 リポジトリ 不具合 報告 要望 更新",
       run: () => void window.open(GITHUB_URL, "_blank", "noopener"),
     },
+    { id: "formulaGuide", group: "ヘルプ", label: "数式の書き方", keywords: "数式 関数 一覧 計算列 formula fx ヘルプ", run: () => setHelp("formula") },
     { id: "shortcutList", group: "ヘルプ", label: "ショートカットキーの一覧", keywords: "キー 一覧 ヘルプ", run: () => setHelp("shortcuts") },
     { id: "commandPalette", group: "ヘルプ", label: "操作を探す", shortcut: "commandPalette", run: () => setPaletteOpen(true) },
     { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
@@ -2398,6 +2400,7 @@ export function App() {
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
     about: { command: cmd("about"), icon: InfoIcon },
     shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: "ショートカットキー" },
+    formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
     commandPalette: { command: cmd("commandPalette"), icon: SearchIcon },
     github: { command: cmd("github"), icon: CodeIcon, label: "GitHub" },
   };
@@ -2619,6 +2622,7 @@ export function App() {
           {ribbonTab === "help" && (
             <RibbonGroup label="ヘルプ">
               {R("about")}
+              {R("formulaGuide")}
               {R("shortcutList")}
               {R("commandPalette")}
               {R("github")}
@@ -2823,6 +2827,7 @@ export function App() {
                 ops={panelOps}
                 focusRequest={panelFocus}
                 formulaRequest={formulaRequest}
+                onFormulaGuide={() => setHelp("formula")}
                 onClose={() => {
                   setPanelOpen(false);
                   grid.current?.focus();
@@ -2914,6 +2919,7 @@ export function App() {
       )}
       {help === "about" && <AboutDialog onClose={() => setHelp(null)} />}
       {help === "shortcuts" && <ShortcutsDialog onClose={() => setHelp(null)} />}
+      {help === "formula" && <FormulaGuideDialog onClose={() => setHelp(null)} />}
       {paletteOpen && (
         <CommandPalette
           commands={commands.filter((c) => c.id !== "commandPalette")}
@@ -3015,7 +3021,7 @@ const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find", "sortAscending", "sortDescending",
   "filter", "clearFilter", "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "about", "shortcutList", "commandPalette", "github",
+  "textPanel", "rowStripes", "columnStripes", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [

@@ -341,6 +341,15 @@ export const KeyboardIcon = (p: Props) => (
   </Icon>
 );
 
+/** 数式の書き方：開いた本と fx */
+export const FormulaGuideIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+    <path d="M12.5 7.5H12a2 2 0 0 0-2 2V17M8 11h4" />
+    <path d="M13.5 12.5l3 4M16.5 12.5l-3 4" />
+  </Icon>
+);
+
 /** 置換：虫めがねと、右下へ回る矢印 */
 export const ReplaceIcon = (p: Props) => (
   <Icon {...p}>

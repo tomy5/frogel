@@ -1168,10 +1168,12 @@ export class Workbook {
       }
       if (source === column.meta.formula) return;
       const shape = columnShapeOf(compiled.type);
+      // 年を出す式（YEAR(…)）は、2,026 と区切らないよう桁区切りを外す（あとで列の設定で変えられる）
+      const year = /^YEAR\s*\(/i.test(source) && source.trimEnd().endsWith(")") && source !== column.meta.formula;
       const meta: ColumnMeta = {
         ...column.meta,
         type: shape.type,
-        format: { ...column.meta.format, ...(shape.currency && { currency: shape.currency }) },
+        format: { ...column.meta.format, ...(shape.currency && { currency: shape.currency }), ...(year && { thousands: false }) },
         options: [],
         formula: source,
         autoType: false,

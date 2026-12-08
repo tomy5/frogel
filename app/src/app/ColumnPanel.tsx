@@ -67,10 +67,12 @@ type Props = {
   focusRequest?: number;
   /** 数が変わったら、今の列の数式の欄を出してフォーカスを移す（計算列を追加したとき・型のメニューで「数式」を選んだとき） */
   formulaRequest?: number;
+  /** ヘルプの「数式の書き方」を開く */
+  onFormulaGuide?: () => void;
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0 }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -132,6 +134,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           ops={ops}
           focusRequest={formulaFocus}
           onCancel={() => setFormulaFor(null)}
+          {...(onFormulaGuide && { onGuide: onFormulaGuide })}
         />
       )}
       <FormatFields column={column} ops={ops} />
@@ -271,12 +274,14 @@ function FormulaField({
   ops,
   focusRequest,
   onCancel,
+  onGuide,
 }: {
   column: ColumnMeta;
   errorCount: number;
   ops: PanelOps;
   focusRequest: number;
   onCancel: () => void;
+  onGuide?: () => void;
 }) {
   const saved = column.formula ?? "";
   const [text, setText] = useState(saved);
@@ -385,7 +390,17 @@ function FormulaField({
         </div>
       </label>
       {status}
-      <p className="panel-note">列は [列名] で使います。すべての行に同じ式がかかります。</p>
+      <p className="panel-note">
+        列は [列名] で使います。すべての行に同じ式がかかります。
+        {onGuide && (
+          <>
+            {" "}
+            <button type="button" className="link-button" onClick={onGuide}>
+              数式の書き方と関数の一覧
+            </button>
+          </>
+        )}
+      </p>
       <div className="panel-row">
         <button type="button" className="btn primary" disabled={!changed} onClick={() => void apply()}>
           {column.formula === undefined ? "計算列にする" : "適用"}

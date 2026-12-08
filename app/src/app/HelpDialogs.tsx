@@ -4,6 +4,7 @@ import { TypeIcon } from "./TypeIcon";
 import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
 import { canSaveToFiles } from "./localFile";
+import { GUIDE_FUNCTIONS, GUIDE_OPERATORS, GUIDE_PLANNED, GUIDE_SAMPLE_ROW, type GuideGroup } from "../shared/formulaGuide";
 
 /** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る） */
 const INTRO_URL = "https://tomy5.github.io/inoshika/about/";
@@ -265,6 +266,103 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** 書き方・説明・例と結果の表（計算の記号と、関数の分類ごと） */
+function GuideTable({ group, caption = true }: { group: GuideGroup; caption?: boolean }) {
+  return (
+    <table className="help-table formula-guide" aria-label={group.title}>
+      {caption && <caption>{group.title}</caption>}
+      <thead>
+        <tr>
+          <th scope="col">書き方</th>
+          <th scope="col">説明</th>
+          <th scope="col">例 → 結果</th>
+        </tr>
+      </thead>
+      <tbody>
+        {group.entries.map((e) => (
+          <tr key={e.name}>
+            <td>
+              <code>{e.usage}</code>
+            </td>
+            <td>{e.description}</td>
+            <td>
+              <code>{e.example}</code> → <strong>{e.result}</strong>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** 「数式の書き方」：計算列の数式の決まりと、使える関数の一覧 */
+export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="数式の書き方" wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+      <div className="help" data-testid="formula-guide">
+        <p className="help-lead">
+          計算列の数式は、列の設定の「数式」に書きます。1つの式が、その列のすべての行にかかります。
+        </p>
+        <h3>決まり</h3>
+        <ul>
+          <li>
+            列は <code>[列名]</code> と角かっこで囲みます（例：<code>[単価] * [数量]</code>）。列名に <code>]</code> があるときは <code>]]</code> と書きます。
+          </li>
+          <li>
+            文字は <code>"…"</code> で囲みます。<code>"</code> そのものは <code>""</code> と書きます。真偽値は <code>TRUE</code>・<code>FALSE</code>。
+          </li>
+          <li>
+            日付と比べるときは <code>[納期] &lt; "2026-12-31"</code> のように書けます。
+          </li>
+          <li>先頭の「=」は書いても書かなくてもかまいません。関数名は小文字でも、記号や数字は全角でも読みます。</li>
+          <li>
+            使う値が空の行は「計算できない行」になり、セルに赤い印が付きます（入れ忘れに気付けるように、0 とはみなしません）。空のときの値を決めるには{" "}
+            <code>IFBLANK</code> を使います。<code>&amp;</code>・<code>=</code>・<code>&lt;&gt;</code>・<code>ISBLANK</code> は空でも計算できます。
+          </li>
+          <li>計算列のセルは直接書き換えられません。値を変えるときは式を直すか、「数式をやめる」でふつうの列に戻します。</li>
+        </ul>
+        <h3>例で使う行</h3>
+        <p>下の表の例は、次の1行で計算した結果です（今日は 2026-12-09 とします）。</p>
+        <div className="formula-sample">
+          <table className="help-table">
+            <thead>
+              <tr>
+                {GUIDE_SAMPLE_ROW.map((c) => (
+                  <th key={c.name} scope="col">
+                    {c.name}
+                    <span className="formula-sample-type">{TYPE_LABELS[c.type]}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {GUIDE_SAMPLE_ROW.map((c) => (
+                  <td key={c.name}>{c.value === "" ? "（空）" : c.type === "currency" ? `¥${c.value}` : c.value}</td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>計算の記号</h3>
+        <GuideTable group={GUIDE_OPERATORS} caption={false} />
+        <h3>関数</h3>
+        {GUIDE_FUNCTIONS.map((g) => (
+          <GuideTable key={g.title} group={g} />
+        ))}
+        <h3>準備中</h3>
+        <ul>
+          {GUIDE_PLANNED.map((p) => (
+            <li key={p.name}>
+              <code>{p.name}</code>：{p.description}
+            </li>
+          ))}
+        </ul>
       </div>
     </Modal>
   );
