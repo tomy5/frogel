@@ -5,6 +5,8 @@ import {
   AddColumnIcon,
   AddColumnLeftIcon,
   AddRowAboveIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   AddRowIcon,
   CloseIcon,
   CopyIcon,
@@ -57,6 +59,17 @@ import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { CommandPalette, type Command } from "./CommandPalette";
 import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
+import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener, type RibbonItem } from "./RibbonButtons";
+import {
+  QUICK_ACCESS_FULL,
+  addQuickAccess,
+  loadQuickAccess,
+  loadRibbonCollapsed,
+  moveQuickAccess,
+  removeQuickAccess,
+  saveQuickAccess,
+  saveRibbonCollapsed,
+} from "./quickAccess";
 import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, ShortcutsDialog } from "./HelpDialogs";
@@ -314,6 +327,14 @@ export function App() {
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
+  /** リボンを隠しているか（タブの行だけを出す）。ブラウザに覚えさせる */
+  const [ribbonCollapsed, setRibbonCollapsed] = useState(() => loadRibbonCollapsed());
+  const toggleRibbon = useCallback(() => setRibbonCollapsed((c) => !c), []);
+  useEffect(() => saveRibbonCollapsed(ribbonCollapsed), [ribbonCollapsed]);
+  /** クイックアクセスツールバーに並べる操作（リボンのボタンの id）。ブラウザに覚えさせる */
+  const [quickAccess, setQuickAccess] = useState<string[]>(() => loadQuickAccess((id) => RIBBON_ITEM_IDS.has(id)));
+  /** クイックアクセスツールバーに足す・外すメニュー */
+  const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
   /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
   const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
   /** 表の表示倍率（1 = 100%） */
@@ -2223,6 +2244,15 @@ export function App() {
       run: () => toggleTextPanel(),
     },
     {
+      id: "toggleRibbon",
+      group: "表示",
+      label: ribbonCollapsed ? "リボンを表示" : "リボンを隠す",
+      keywords: "リボン メニュー ボタン 隠す 畳む 折りたたむ 最小化 広く 表示",
+      shortcut: "toggleRibbon",
+      disabledReason: null,
+      run: toggleRibbon,
+    },
+    {
       id: "transpose",
       group: "表示",
       label: transposed ? "行と列の入れ替えをやめる" : "行と列を入れ替えて表示",
@@ -2254,6 +2284,114 @@ export function App() {
   const commands = FILE_SAVE ? viewCommands.filter((c) => !c.id.startsWith("download")) : viewCommands;
   const commandById = new Map(commands.map((c) => [c.id, c]));
   const cmd = (id: string): Command => commandById.get(id)!;
+
+  // リボンのボタンの定義。リボンとクイックアクセスツールバーの両方がここから作る
+  const ribbonItems: Record<string, RibbonItem> = {
+    newBook: { command: cmd("newBook"), icon: NewBookIcon },
+    open: { command: cmd("open"), icon: OpenIcon },
+    save: {
+      command: cmd("save"),
+      icon: SaveIcon,
+      title: FILE_SAVE ? "手元のファイルに保存（開いたファイルには上書き）" : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）",
+    },
+    saveAs: {
+      command: cmd("saveAs"),
+      icon: SaveAsIcon,
+      title: FILE_SAVE ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存" : "別の名前の新しいブックとして、このブラウザの中に保存",
+    },
+    undo: { command: cmd("undo"), icon: UndoIcon, label: "元に戻す", title: workbook.undoLabel ? cmd("undo").label : undefined },
+    redo: { command: cmd("redo"), icon: RedoIcon, label: "やり直す", title: workbook.redoLabel ? cmd("redo").label : undefined },
+    paste: { command: cmd("paste"), icon: PasteIcon },
+    cut: { command: cmd("cut"), icon: CutIcon },
+    copy: { command: cmd("copy"), icon: CopyIcon },
+    find: { command: cmd("find"), icon: SearchIcon },
+    sortAscending: { command: cmd("sortAscending"), icon: SortAscendingIcon, label: "昇順", title: "小さい順（古い順・あいうえお順）" },
+    sortDescending: { command: cmd("sortDescending"), icon: SortDescendingIcon, label: "降順", title: "大きい順（新しい順）" },
+    filter: { command: cmd("filter"), icon: FilterIcon, label: "絞り込み", pressed: !!activeTable?.filter },
+    clearFilter: { command: cmd("clearFilter"), icon: FilterOffIcon },
+    deleteRows: { command: cmd("deleteRows"), icon: DeleteRowIcon },
+    deleteColumns: { command: cmd("deleteColumns"), icon: DeleteColumnIcon },
+    columnSettings: {
+      command: cmd("columnSettings"),
+      icon: ColumnSettingsIcon,
+      label: "列の設定",
+      pressed: panelOpen,
+      onClick: () => toggleColumnSettings(false),
+    },
+    newTable: { command: cmd("newTable"), icon: NewTableIcon },
+    addRowsAbove: { command: cmd("addRowsAbove"), icon: AddRowAboveIcon },
+    addRows: { command: cmd("addRows"), icon: AddRowIcon },
+    addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
+    addColumns: { command: cmd("addColumns"), icon: AddColumnIcon, onClick: () => void insertColumns(false, true) },
+    zoomIn: { command: cmd("zoomIn"), icon: ZoomInIcon },
+    zoomOut: { command: cmd("zoomOut"), icon: ZoomOutIcon },
+    zoomReset: { command: cmd("zoomReset"), icon: ZoomResetIcon, label: "100%" },
+    hideRepeats: {
+      command: cmd("hideRepeats"),
+      icon: HideRepeatsIcon,
+      label: "同じ値を隠す",
+      title: "上の行と同じ値を表示しない（値は消えません）",
+      pressed: !!activeTable?.columns[activeCol]?.hideRepeats,
+    },
+    hideRepeatsAll: {
+      command: cmd("hideRepeatsAll"),
+      icon: HideRepeatsAllIcon,
+      label: "すべての列で隠す",
+      title: "すべての列で、上の行と同じ値を表示しない（値は消えません）",
+      pressed: allHideRepeats,
+    },
+    transpose: {
+      command: cmd("transpose"),
+      icon: TransposeIcon,
+      label: "行と列を入れ替え",
+      title: "見せ方だけを入れ替える（データは変わりません。入れ替えたあいだは読み取りのみ）",
+      pressed: transposed,
+    },
+    textPanel: {
+      command: cmd("textPanel"),
+      icon: TextPanelIcon,
+      label: "全文",
+      title: "選んだセルの全文を右に出して読み書きする",
+      pressed: textPanelOpen,
+    },
+    rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: "行の縞", pressed: !!activeTable?.rowStripes },
+    columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
+    about: { command: cmd("about"), icon: InfoIcon },
+    shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: "ショートカットキー" },
+    commandPalette: { command: cmd("commandPalette"), icon: SearchIcon },
+    github: { command: cmd("github"), icon: CodeIcon, label: "GitHub" },
+  };
+  const openQuickMenu: QuickAccessMenuOpener = (id, x, y, from) => setQuickMenu({ id, x, y, from });
+  const updateQuick = (next: string[]) => {
+    setQuickAccess(next);
+    saveQuickAccess(next);
+  };
+  const moveQuick = (id: string, to: number) => updateQuick(moveQuickAccess(quickAccess, id, to));
+  const quickMenuItems = (m: { id: string; from: "ribbon" | "quick" }): MenuItem[] => {
+    const index = quickAccess.indexOf(m.id);
+    if (index < 0) {
+      return [
+        {
+          kind: "item",
+          label: "クイックアクセスツールバーに追加",
+          onSelect: () => {
+            const next = addQuickAccess(quickAccess, m.id);
+            if (next) updateQuick(next);
+            else setError(QUICK_ACCESS_FULL);
+          },
+        },
+      ];
+    }
+    const remove: MenuItem = { kind: "item", label: "クイックアクセスツールバーから削除", onSelect: () => updateQuick(removeQuickAccess(quickAccess, m.id)) };
+    if (m.from === "ribbon") return [remove];
+    return [
+      { kind: "item", label: "左へ移動", disabled: index === 0, onSelect: () => moveQuick(m.id, index - 1) },
+      { kind: "item", label: "右へ移動", disabled: index === quickAccess.length - 1, onSelect: () => moveQuick(m.id, index + 1) },
+      { kind: "separator" },
+      remove,
+    ];
+  };
+  const R = (id: string) => <RibbonCommand key={id} id={id} item={ribbonItems[id]!} onMenu={openQuickMenu} />;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
 
@@ -2317,32 +2455,22 @@ export function App() {
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
           </button>
         </div>
-        <Ribbon tab={ribbonTab} onTab={setRibbonTab}>
+        <Ribbon
+          tab={ribbonTab}
+          onTab={setRibbonTab}
+          collapsed={ribbonCollapsed}
+          onToggleCollapsed={toggleRibbon}
+          onContextMenu={(e) => ribbonContextMenu(e, openQuickMenu, "ribbon")}
+        >
           {ribbonTab === "file" && (
             <>
               <RibbonGroup label="ブック">
-                <RibbonCommand command={cmd("newBook")} icon={<NewBookIcon size={22} />} />
-                <RibbonCommand command={cmd("open")} icon={<OpenIcon size={22} />} />
+                {R("newBook")}
+                {R("open")}
               </RibbonGroup>
               <RibbonGroup label="保存">
-                <RibbonCommand
-                  command={cmd("save")}
-                  icon={<SaveIcon size={22} />}
-                  title={
-                    FILE_SAVE
-                      ? "手元のファイルに保存（開いたファイルには上書き）"
-                      : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）"
-                  }
-                />
-                <RibbonCommand
-                  command={cmd("saveAs")}
-                  icon={<SaveAsIcon size={22} />}
-                  title={
-                    FILE_SAVE
-                      ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存"
-                      : "別の名前の新しいブックとして、このブラウザの中に保存"
-                  }
-                />
+                {R("save")}
+                {R("saveAs")}
                 {!FILE_SAVE && (
                   <DownloadMenu
                     icon={<DownloadIcon size={22} />}
@@ -2361,86 +2489,59 @@ export function App() {
           {ribbonTab === "home" && (
             <>
               <RibbonGroup label="編集">
-                <RibbonCommand command={cmd("undo")} icon={<UndoIcon size={22} />} label="元に戻す" title={workbook.undoLabel ? cmd("undo").label : undefined} />
-                <RibbonCommand command={cmd("redo")} icon={<RedoIcon size={22} />} label="やり直す" title={workbook.redoLabel ? cmd("redo").label : undefined} />
+                {R("undo")}
+                {R("redo")}
               </RibbonGroup>
               <RibbonGroup label="クリップボード">
-                <RibbonCommand command={cmd("paste")} icon={<PasteIcon size={22} />} />
-                <RibbonCommand command={cmd("cut")} icon={<CutIcon size={22} />} />
-                <RibbonCommand command={cmd("copy")} icon={<CopyIcon size={22} />} />
+                {R("paste")}
+                {R("cut")}
+                {R("copy")}
               </RibbonGroup>
               <RibbonGroup label="検索">
-                <RibbonCommand command={cmd("find")} icon={<SearchIcon size={22} />} />
+                {R("find")}
               </RibbonGroup>
               <RibbonGroup label="並べ替え">
-                <RibbonCommand command={cmd("sortAscending")} icon={<SortAscendingIcon size={22} />} label="昇順" title="小さい順（古い順・あいうえお順）" />
-                <RibbonCommand command={cmd("sortDescending")} icon={<SortDescendingIcon size={22} />} label="降順" title="大きい順（新しい順）" />
+                {R("sortAscending")}
+                {R("sortDescending")}
               </RibbonGroup>
               <RibbonGroup label="絞り込み">
-                <RibbonCommand
-                  command={cmd("filter")}
-                  icon={<FilterIcon size={22} />}
-                  label="絞り込み"
-                  pressed={!!activeTable?.filter}
-                />
-                <RibbonCommand command={cmd("clearFilter")} icon={<FilterOffIcon size={22} />} />
+                {R("filter")}
+                {R("clearFilter")}
               </RibbonGroup>
               <RibbonGroup label="削除">
-                <RibbonCommand command={cmd("deleteRows")} icon={<DeleteRowIcon size={22} />} />
-                <RibbonCommand command={cmd("deleteColumns")} icon={<DeleteColumnIcon size={22} />} />
+                {R("deleteRows")}
+                {R("deleteColumns")}
               </RibbonGroup>
               <RibbonGroup label="列">
-                <RibbonCommand
-                  command={cmd("columnSettings")}
-                  icon={<ColumnSettingsIcon size={22} />}
-                  label="列の設定"
-                  pressed={panelOpen}
-                  onClick={() => toggleColumnSettings(false)}
-                />
+                {R("columnSettings")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "insert" && (
             <>
               <RibbonGroup label="テーブル">
-                <RibbonCommand command={cmd("newTable")} icon={<NewTableIcon size={22} />} />
+                {R("newTable")}
               </RibbonGroup>
               <RibbonGroup label="行">
-                <RibbonCommand command={cmd("addRowsAbove")} icon={<AddRowAboveIcon size={22} />} />
-                <RibbonCommand command={cmd("addRows")} icon={<AddRowIcon size={22} />} />
+                {R("addRowsAbove")}
+                {R("addRows")}
               </RibbonGroup>
               <RibbonGroup label="列">
-                <RibbonCommand command={cmd("addColumnsLeft")} icon={<AddColumnLeftIcon size={22} />} />
-                <RibbonCommand
-                  command={cmd("addColumns")}
-                  icon={<AddColumnIcon size={22} />}
-                  onClick={() => void insertColumns(false, true)}
-                />
+                {R("addColumnsLeft")}
+                {R("addColumns")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "view" && (
             <>
               <RibbonGroup label="表示倍率">
-                <RibbonCommand command={cmd("zoomIn")} icon={<ZoomInIcon size={22} />} />
-                <RibbonCommand command={cmd("zoomOut")} icon={<ZoomOutIcon size={22} />} />
-                <RibbonCommand command={cmd("zoomReset")} icon={<ZoomResetIcon size={22} />} label="100%" />
+                {R("zoomIn")}
+                {R("zoomOut")}
+                {R("zoomReset")}
               </RibbonGroup>
               <RibbonGroup label="列">
-                <RibbonCommand
-                  command={cmd("hideRepeats")}
-                  icon={<HideRepeatsIcon size={22} />}
-                  label="同じ値を隠す"
-                  title="上の行と同じ値を表示しない（値は消えません）"
-                  pressed={!!activeTable?.columns[activeCol]?.hideRepeats}
-                />
-                <RibbonCommand
-                  command={cmd("hideRepeatsAll")}
-                  icon={<HideRepeatsAllIcon size={22} />}
-                  label="すべての列で隠す"
-                  title="すべての列で、上の行と同じ値を表示しない（値は消えません）"
-                  pressed={allHideRepeats}
-                />
+                {R("hideRepeats")}
+                {R("hideRepeatsAll")}
               </RibbonGroup>
               <RibbonGroup label="画面">
                 {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
@@ -2463,48 +2564,27 @@ export function App() {
                 </button>
               </RibbonGroup>
               <RibbonGroup label="向き">
-                <RibbonCommand
-                  command={cmd("transpose")}
-                  icon={<TransposeIcon size={22} />}
-                  label="行と列を入れ替え"
-                  title="見せ方だけを入れ替える（データは変わりません。入れ替えたあいだは読み取りのみ）"
-                  pressed={transposed}
-                />
+                {R("transpose")}
               </RibbonGroup>
               <RibbonGroup label="文章">
-                <RibbonCommand
-                  command={cmd("textPanel")}
-                  icon={<TextPanelIcon size={22} />}
-                  label="全文"
-                  title="選んだセルの全文を右に出して読み書きする"
-                  pressed={textPanelOpen}
-                />
+                {R("textPanel")}
               </RibbonGroup>
               <RibbonGroup label="縞模様">
-                <RibbonCommand
-                  command={cmd("rowStripes")}
-                  icon={<RowStripesIcon size={22} />}
-                  label="行の縞"
-                  pressed={!!activeTable?.rowStripes}
-                />
-                <RibbonCommand
-                  command={cmd("columnStripes")}
-                  icon={<ColumnStripesIcon size={22} />}
-                  label="列の縞"
-                  pressed={!!activeTable?.columnStripes}
-                />
+                {R("rowStripes")}
+                {R("columnStripes")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "help" && (
             <RibbonGroup label="ヘルプ">
-              <RibbonCommand command={cmd("about")} icon={<InfoIcon size={22} />} />
-              <RibbonCommand command={cmd("shortcutList")} icon={<KeyboardIcon size={22} />} label="ショートカットキー" />
-              <RibbonCommand command={cmd("commandPalette")} icon={<SearchIcon size={22} />} />
-              <RibbonCommand command={cmd("github")} icon={<CodeIcon size={22} />} label="GitHub" />
+              {R("about")}
+              {R("shortcutList")}
+              {R("commandPalette")}
+              {R("github")}
             </RibbonGroup>
           )}
         </Ribbon>
+        <QuickAccessBar ids={quickAccess} items={ribbonItems} onMenu={openQuickMenu} onMove={moveQuick} />
       </header>
       <div className="workspace">
         <aside className="sidebar" aria-label="テーブルの一覧">
@@ -2830,6 +2910,15 @@ export function App() {
           onClose={closeMenu}
         />
       )}
+      {quickMenu && (
+        <ContextMenu
+          x={quickMenu.x}
+          y={quickMenu.y}
+          label="クイックアクセスツールバーのメニュー"
+          items={quickMenuItems(quickMenu)}
+          onClose={() => setQuickMenu(null)}
+        />
+      )}
       {tableMenu && (
         <ContextMenu
           x={tableMenu.x}
@@ -2875,6 +2964,14 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
 
 type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 
+/** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
+const RIBBON_ITEM_IDS = new Set([
+  "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find", "sortAscending", "sortDescending",
+  "filter", "clearFilter", "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
+  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "transpose",
+  "textPanel", "rowStripes", "columnStripes", "about", "shortcutList", "commandPalette", "github",
+]);
+
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [
   { id: "file", label: "ファイル" },
   { id: "home", label: "ホーム" },
@@ -2885,79 +2982,129 @@ const RIBBON_TABS: { id: RibbonTab; label: string }[] = [
 
 /**
  * リボン。上にタブ（ファイル・ホーム・挿入・表示）を並べ、選んだタブのボタンだけを下に出す。
- * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）
+ * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）。
+ * 隠しているとき（collapsed）はタブの行だけを出し、タブを押すとそのタブのボタンを表の上に重ねて一時的に出す
+ * （ボタンを押す・外を押す・Esc で、また隠れる。表は動かない）。タブのダブルクリックと右端の ∧∨ のボタンで、隠す・戻すを切り替える
  */
-function Ribbon({ tab, onTab, children }: { tab: RibbonTab; onTab: (tab: RibbonTab) => void; children: ReactNode }) {
+function Ribbon({
+  tab,
+  onTab,
+  collapsed,
+  onToggleCollapsed,
+  onContextMenu,
+  children,
+}: {
+  tab: RibbonTab;
+  onTab: (tab: RibbonTab) => void;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
+  children: ReactNode;
+}) {
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const area = useRef<HTMLDivElement>(null);
+  const tabRow = useRef<HTMLDivElement>(null);
+  /** 隠しているときに、重ねて出しているか */
+  const [peek, setPeek] = useState(false);
+  const shown = !collapsed || peek;
+  useEffect(() => {
+    if (!collapsed) setPeek(false);
+  }, [collapsed]);
+  // 重ねて出しているあいだ：外を押すか Esc で隠す
+  useEffect(() => {
+    if (!peek) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (area.current?.contains(t) || tabRow.current?.contains(t)) return;
+      // 右クリックのメニュー（クイックアクセスツールバーに追加など）の中は除く
+      if ((t as HTMLElement).closest?.("[role=menu]")) return;
+      setPeek(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPeek(false);
+      tabs.current[RIBBON_TABS.findIndex((t) => t.id === tab)]?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [peek, tab]);
+  const choose = (next: RibbonTab) => {
+    if (collapsed) setPeek(next === tab ? !peek : true);
+    onTab(next);
+  };
   const move = (index: number) => {
     const next = (index + RIBBON_TABS.length) % RIBBON_TABS.length;
     onTab(RIBBON_TABS[next]!.id);
     tabs.current[next]?.focus();
   };
   const current = RIBBON_TABS.findIndex((t) => t.id === tab);
+  const toggleLabel = collapsed ? "リボンを表示" : "リボンを隠す";
   return (
     <>
-      <div className="ribbon-tabs" role="tablist" aria-label="リボンのタブ">
-        {RIBBON_TABS.map((t, i) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabs.current[i] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`ribbon-tab-${t.id}`}
-            aria-selected={t.id === tab}
-            aria-controls="ribbon-panel"
-            tabIndex={t.id === tab ? 0 : -1}
-            className={`ribbon-tab${t.id === tab ? " active" : ""}`}
-            onClick={() => onTab(t.id)}
-            onKeyDown={(e) => {
-              const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TABS.length - 1 }[e.key];
-              if (to === undefined) return;
-              e.preventDefault();
-              move(to);
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="ribbon-tabs" ref={tabRow}>
+        <div className="ribbon-tab-list" role="tablist" aria-label="リボンのタブ">
+          {RIBBON_TABS.map((t, i) => (
+            <button
+              key={t.id}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`ribbon-tab-${t.id}`}
+              aria-selected={t.id === tab}
+              aria-controls="ribbon-panel"
+              tabIndex={t.id === tab ? 0 : -1}
+              className={`ribbon-tab${t.id === tab && shown ? " active" : ""}`}
+              onClick={() => choose(t.id)}
+              onDoubleClick={onToggleCollapsed}
+              onKeyDown={(e) => {
+                const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TABS.length - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                move(to);
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <span className="spacer" />
+        <button
+          type="button"
+          className="ribbon-collapse"
+          aria-label={toggleLabel}
+          aria-expanded={!collapsed}
+          title={`${toggleLabel}（${formatShortcut(SHORTCUTS.toggleRibbon)}）`}
+          onClick={onToggleCollapsed}
+        >
+          {collapsed ? <ChevronDownIcon size={16} /> : <ChevronUpIcon size={16} />}
+        </button>
       </div>
-      <div id="ribbon-panel" className="ribbon" role="tabpanel" aria-labelledby={`ribbon-tab-${tab}`}>
-        <div className="ribbon-toolbar" role="toolbar" aria-label="メニュー">
-          {children}
+      <div className={`ribbon-area${collapsed ? " collapsed" : ""}`} ref={area}>
+        <div
+          id="ribbon-panel"
+          className={`ribbon${collapsed ? " overlay" : ""}`}
+          role="tabpanel"
+          aria-labelledby={`ribbon-tab-${tab}`}
+          hidden={!shown}
+          onContextMenu={onContextMenu}
+          onClick={(e) => {
+            // 重ねて出しているときは、ボタンを押したら隠す（メニューを開くボタンは除く）
+            const button = (e.target as HTMLElement).closest("button");
+            if (collapsed && button && !button.hasAttribute("aria-haspopup")) setPeek(false);
+          }}
+        >
+          <div className="ribbon-toolbar" role="toolbar" aria-label="メニュー">
+            {children}
+          </div>
         </div>
       </div>
     </>
-  );
-}
-
-/**
- * リボンのボタン。アイコンを上に、名前を下に出す。名前・使えるか・ショートカットキーは「操作を探す」と同じ操作（command）から取る。
- * 説明（title）にはショートカットキーを付け、使えないときはその理由を出す。pressed を渡すと押したままの状態を示すトグルになる
- */
-/**
- * リボンのボタン。マウスを当てたときは、押せないときはその理由、押せるときは名前から推測できない説明（title）だけを出す。
- * 名前で分かるボタンには説明を付けず、ショートカットキーがあればキーだけを出す（情報を増やしすぎないように。2026-12-08 に利用者が決めた）
- */
-function RibbonCommand(props: { command: Command; icon: ReactNode; label?: string; title?: string | undefined; pressed?: boolean; onClick?: () => void }) {
-  const { command, icon, label = command.label, title, pressed, onClick = () => void command.run() } = props;
-  const key = command.shortcut ? formatShortcut(SHORTCUTS[command.shortcut]) : null;
-  const text = command.disabledReason ?? title ?? null;
-  const tooltip = text !== null ? `${text}${key ? `（${key}）` : ""}` : (key ?? undefined);
-  const disabled = !!command.disabledReason;
-  return (
-    <button
-      type="button"
-      className={`ribbon-button${pressed ? " pressed" : ""}`}
-      title={tooltip}
-      disabled={disabled}
-      aria-pressed={pressed}
-      onClick={onClick}
-    >
-      {icon}
-      <span className="ribbon-label">{label}</span>
-    </button>
   );
 }
 

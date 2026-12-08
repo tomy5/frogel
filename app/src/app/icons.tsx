@@ -349,6 +349,13 @@ export const ChevronRightIcon = (p: Props) => (
   </Icon>
 );
 
+/** 上向きの山形（リボンを隠す） */
+export const ChevronUpIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 15l6-6 6 6" />
+  </Icon>
+);
+
 export const ChevronDownIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M6 9l6 6 6-6" />

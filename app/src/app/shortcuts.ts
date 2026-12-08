@@ -66,6 +66,7 @@ export const SHORTCUTS = {
   zoomReset: { keys: ["Digit0", "Numpad0"], mod: true },
   toggleTheme: { keys: ["KeyD"], mod: true, alt: true, shift: true },
   transpose: { keys: ["KeyX"], mod: true, alt: true, shift: true },
+  toggleRibbon: { keys: ["F1"], mod: true },
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;

@@ -182,6 +182,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["insertNow", "今の日時を入れる"],
   ["toggleTheme", "テーマの切り替え"],
   ["transpose", "行と列を入れ替えて表示"],
+  ["toggleRibbon", "リボンを隠す・表示する"],
   ["newTable", "新しいテーブル"],
   ["previousTable", "前のテーブルへ"],
   ["nextTable", "次のテーブルへ"],

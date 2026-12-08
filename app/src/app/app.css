@@ -166,8 +166,122 @@ body,
 /* リボンのタブ（ファイル・ホーム・挿入・表示）。選んだタブは下のボタンの欄とつながって見えるようにする */
 .ribbon-tabs {
   display: flex;
-  gap: 2px;
+  align-items: center;
   padding: 0 8px;
+}
+
+.ribbon-tab-list {
+  display: flex;
+  gap: 2px;
+  align-self: flex-end;
+}
+
+/* タブの行の右端の ∧∨（リボンを隠す・表示する） */
+.ribbon-collapse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ribbon-collapse:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.ribbon-collapse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* リボンを隠しているときは、タブを押すとボタンの欄を表の上に重ねて出す（下の表は動かさない） */
+.ribbon-area {
+  position: relative;
+}
+
+.ribbon.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 6px 16px var(--shadow-soft);
+}
+
+/* クイックアクセスツールバー（リボンの下。アイコンだけの小さなボタン） */
+.quick-access {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.quick-access-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.quick-access-button:hover:not(:disabled) {
+  background: var(--hover-2);
+}
+
+.quick-access-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.quick-access-button.pressed {
+  background: var(--selected);
+  border-color: var(--selected-border);
+}
+
+.quick-access-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.quick-access-button.dragging {
+  opacity: 0.5;
+}
+
+/* ドラッグで落とす先の縦線 */
+.quick-access-button.drop-before::before,
+.quick-access-button.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.quick-access-button.drop-before::before {
+  left: -2px;
+}
+
+.quick-access-button.drop-after::after {
+  right: -2px;
 }
 
 .ribbon-tab {
