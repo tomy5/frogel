@@ -9,5 +9,6 @@ samples/large/*
 !samples/large/売上_10万行.csv
 *.tsbuildinfo
 
-# 利用者が Claude Code への次の指示などを書いておくメモ（git には入れない。実装したら Claude Code が消す）
-memo/
+# 利用者が Claude Code への次の指示などを書いておくメモ。git に入れるのは todo.md（やることの一覧）だけで、ほかは入れない（実装したら Claude Code が消す）
+memo/*
+!memo/todo.md
