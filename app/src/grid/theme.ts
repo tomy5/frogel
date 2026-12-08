@@ -8,12 +8,11 @@ import { CHOICE_COLORS, type ChoiceColor } from "../shared/schema";
 export const FONT_FAMILY = 'system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
 
 /**
- * 等幅（必須。英字と数字の混ざったコードでも桁がずれないように。2026-12-08 に利用者が決めた）。
- * 入っていれば BIZ UDゴシック（Windows 10 以降。英数字は半角、日本語は全角のちょうど2倍の幅で、Excel 形式の本文のフォントとも同じ）。
- * なければ英数字は各OSの等幅フォント、日本語はヒラギノ角ゴなど
+ * 等幅（必須。英字と数字の混ざったコードでも桁がずれないように）。英数字は各OSの等幅フォント、日本語は Windows では等幅の BIZ UDゴシック、Mac ではヒラギノ角ゴ。
+ * BIZ UDゴシックを先にすると英数字が細くなるので、英数字には使わない（2026-12-08 に利用者が決めた）
  */
 export const MONO_FAMILY =
-  '"BIZ UDGothic", "BIZ UDゴシック", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
+  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
 
 /** 明るい画面の表の色 */
 export const LIGHT_COLORS = {
