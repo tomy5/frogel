@@ -275,6 +275,16 @@ export const ColumnStripesIcon = (p: Props) => (
   </Icon>
 );
 
+/** 行と列を入れ替え：縦から横へ曲がる、両端に矢じりの付いた矢印 */
+export const TransposeIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 4v8a4 4 0 0 0 4 4h9" />
+    <path d="M4 7l3-3 3 3" />
+    <path d="M17 13l3 3-3 3" />
+    <rect x="13" y="3" width="8" height="8" rx="1.5" strokeWidth={1.5} />
+  </Icon>
+);
+
 /** 昇順で並べ替え：下向きの矢印と、上から短い→長い線 */
 export const SortAscendingIcon = (p: Props) => (
   <Icon {...p}>

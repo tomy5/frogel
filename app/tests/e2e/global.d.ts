@@ -27,6 +27,8 @@ declare global {
         typeIconName(col: number): string | null;
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
+        isTransposed: boolean;
+        cellBox(row: number, col: number): { x: number; y: number; width: number; height: number } | null;
         focus(): void;
       } | null;
       lastFrame?: { missingCells: number; drawMs: number };

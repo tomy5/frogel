@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
+import { transposeTsv } from "../shared/tsv";
 import {
   AddColumnIcon,
   AddColumnLeftIcon,
@@ -32,6 +33,7 @@ import {
   HideRepeatsAllIcon,
   RowStripesIcon,
   ColumnStripesIcon,
+  TransposeIcon,
   TextPanelIcon,
   SunIcon,
   MoonIcon,
@@ -209,6 +211,39 @@ const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` :
 
 /** ソースコードを公開している GitHub のページ */
 const GITHUB_URL = "https://github.com/tomy5/inoshika";
+/** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとしたときの理由と戻し方 */
+const TRANSPOSED_MESSAGE = "行と列を入れ替えて表示しているあいだは変更できません。表示タブの「行と列を入れ替え」をもう一度押すと元に戻ります";
+/** 行と列を入れ替えた表示のあいだ止める操作（値・列・並び・絞り込みの条件・表の設定を変えるもの） */
+const TRANSPOSED_BLOCKED = new Set([
+  "undo",
+  "redo",
+  "cut",
+  "paste",
+  "insertToday",
+  "insertNow",
+  "addRows",
+  "addRowsAbove",
+  "deleteRows",
+  "addColumns",
+  "addColumnsLeft",
+  "deleteColumns",
+  "moveColumnsLeft",
+  "moveColumnsRight",
+  "renameColumn",
+  "hideRepeats",
+  "hideRepeatsAll",
+  "sortAscending",
+  "sortDescending",
+  "filter",
+  "filterByCell",
+  "clearFilter",
+  "reapplyFilter",
+  "replace",
+  "columnSettings",
+  "textPanel",
+  "rowStripes",
+  "columnStripes",
+]);
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
@@ -283,6 +318,8 @@ export function App() {
   const [help, setHelp] = useState<"about" | "shortcuts" | null>(null);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
+  /** 行と列を入れ替えて表示しているか（読み取りのみ）。テーブルごとには覚えず、ブックを開き直すと元の表示に戻る */
+  const [transposed, setTransposed] = useState(false);
   /** テーマ（ライト・ダーク） */
   const [colorScheme, setColorScheme] = useState<ColorScheme>(loadColorScheme);
   /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
@@ -734,6 +771,7 @@ export function App() {
       setNotice(null);
       apply(next.workbook, next.activeTableId ?? undefined);
       setBook(next.book);
+      setTransposed(false);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
       // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
       requestAnimationFrame(() => {
@@ -1081,11 +1119,12 @@ export function App() {
           .request({ type: "clearCells", tableId, range })
           .then((r) => apply(r.workbook), fail);
       },
-      copyCells: (tableId, range, cut) => {
+      copyCells: (tableId, range, cut, transposed) => {
         const cells = (range.rowEnd - range.rowStart) * (range.colEnd - range.colStart);
+        // 行と列を入れ替えた表示では、見えているとおりの並びでコピーする
         const text = need()
           .request({ type: "copyCells", tableId, range })
-          .then((r) => r.text);
+          .then((r) => (transposed ? transposeTsv(r.text) : r.text));
         writeClipboard(text)
           .then(async () => {
             if (cut && blocked()) return;
@@ -1129,6 +1168,7 @@ export function App() {
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
+      readOnlyBlocked: () => setNotice(TRANSPOSED_MESSAGE),
       editInTextPanel: (draft) => {
         setSidePanel("text");
         if (draft) setTextDraft((d) => ({ ...draft, n: (d?.n ?? 0) + 1 }));
@@ -1828,6 +1868,20 @@ export function App() {
     else if (replace) findRef.current?.toggleReplace();
     else findRef.current?.focus(false);
   };
+  /** 行と列を入れ替えた表示にする・やめる。入れ替えるときは、値を変えるパネルやメニューを閉じる */
+  const toggleTranspose = () => {
+    const next = !transposed;
+    if (next) {
+      setSidePanel(null);
+      setMenu(null);
+      setFilterOpen(null);
+      setTypeMenu(null);
+      setRenamingColumn(null);
+    }
+    setTransposed(next);
+    setNotice(next ? "行と列を入れ替えて表示しました（読み取りのみ）" : "元の表示に戻しました");
+    grid.current?.focus();
+  };
   const closeFind = () => {
     setFindBar(null);
     grid.current?.focus();
@@ -2168,6 +2222,15 @@ export function App() {
       disabledReason: noTable,
       run: () => toggleTextPanel(),
     },
+    {
+      id: "transpose",
+      group: "表示",
+      label: transposed ? "行と列の入れ替えをやめる" : "行と列を入れ替えて表示",
+      keywords: "転置 縦横 縦と横 入れ替え 向き 回転 カード 読み取り",
+      shortcut: "transpose",
+      disabledReason: noTable,
+      run: toggleTranspose,
+    },
     ...(["rows", "columns"] as const).map((kind) => {
       const on = kind === "rows" ? !!activeTable?.rowStripes : !!activeTable?.columnStripes;
       const what = kind === "rows" ? "行" : "列";
@@ -2183,8 +2246,12 @@ export function App() {
       };
     }),
   ];
+  // 行と列を入れ替えた表示のあいだは、値などを変える操作を止める（ほかの理由で使えないときは、その理由のまま）
+  const viewCommands = transposed
+    ? allCommands.map((c) => (TRANSPOSED_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: TRANSPOSED_MESSAGE } : c))
+    : allCommands;
   // 手元のファイルに保存できるブラウザでは、形式は「名前を付けて保存」で選ぶので、ダウンロードは置かない
-  const commands = FILE_SAVE ? allCommands.filter((c) => !c.id.startsWith("download")) : allCommands;
+  const commands = FILE_SAVE ? viewCommands.filter((c) => !c.id.startsWith("download")) : viewCommands;
   const commandById = new Map(commands.map((c) => [c.id, c]));
   const cmd = (id: string): Command => commandById.get(id)!;
   const commandsRef = useRef(commands);
@@ -2395,6 +2462,15 @@ export function App() {
                   <span className="ribbon-label">テーマ</span>
                 </button>
               </RibbonGroup>
+              <RibbonGroup label="向き">
+                <RibbonCommand
+                  command={cmd("transpose")}
+                  icon={<TransposeIcon size={22} />}
+                  label="行と列を入れ替え"
+                  title="見せ方だけを入れ替える（データは変わりません。入れ替えたあいだは読み取りのみ）"
+                  pressed={transposed}
+                />
+              </RibbonGroup>
               <RibbonGroup label="文章">
                 <RibbonCommand
                   command={cmd("textPanel")}
@@ -2532,7 +2608,7 @@ export function App() {
         >
           <div className="table-body">
             <div className="grid-area">
-              <GridHost table={activeTable} actions={gridActions} onFrame={onFrame} onReady={onReady} />
+              <GridHost table={activeTable} transposed={transposed} actions={gridActions} onFrame={onFrame} onReady={onReady} />
               {findBar && activeTable && engine && (
                 <FindBar
                   key="find"
@@ -2540,6 +2616,7 @@ export function App() {
                   table={activeTable}
                   grid={getGrid}
                   initialReplace={findBar.replace}
+                  readOnly={transposed ? TRANSPOSED_MESSAGE : null}
                   handleRef={findRef}
                   commitEdit={() => grid.current?.commitEdit() ?? Promise.resolve(true)}
                   onReplaced={(r, all) => {
