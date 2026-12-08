@@ -706,7 +706,7 @@ input:focus-visible {
   border-radius: 0;
   background: var(--surface);
   /* セルと同じ等幅（src/grid/theme.ts の MONO_FAMILY） */
-  font: 13px "BIZ UDGothic", "BIZ UDゴシック", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
   line-height: 18px;
   color: var(--text);
   resize: none;
