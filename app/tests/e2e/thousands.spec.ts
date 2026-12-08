@@ -12,9 +12,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("数値の列は初めは区切らない。通貨の列はいつも区切る", async ({ page }) => {
-  expect(await cellText(page, 0, 0)).toBe("2026");
-  expect(await cellText(page, 0, 1)).toBe("1200");
-  expect(await cellText(page, 0, 2)).toBe("¥1,500");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("1200");
+  await expect.poll(() => cellText(page, 0, 2)).toBe("¥1,500");
 });
 
 test("表示タブの「桁区切り」で、選んだ数値の列の区切りを付け外しする。通貨・テキストの列では押せない", async ({ page }) => {
