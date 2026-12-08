@@ -22,10 +22,10 @@ type ScrollResult = {
   maxDrawMs: number;
 };
 
-/** 毎フレーム deltaY だけホイールを回し、durationMs のあいだのフレームの間隔を測る */
-async function measureScroll(page: Page, deltaY: number, durationMs: number): Promise<ScrollResult> {
+/** 毎フレーム deltaY（横なら deltaX）だけホイールを回し、durationMs のあいだのフレームの間隔を測る */
+async function measureScroll(page: Page, deltaY: number, durationMs: number, deltaX = 0): Promise<ScrollResult> {
   return page.evaluate(
-    ({ deltaY, durationMs }) =>
+    ({ deltaY, durationMs, deltaX }) =>
       new Promise<ScrollResult>((resolve) => {
         const debug = window.__inoshika!;
         const canvas = debug.grid!.canvas;
@@ -56,6 +56,7 @@ async function measureScroll(page: Page, deltaY: number, durationMs: number): Pr
           }
           canvas.dispatchEvent(
             new WheelEvent("wheel", {
+              deltaX,
               deltaY,
               clientX: rect.left + rect.width / 2,
               clientY: rect.top + rect.height / 2,
@@ -67,7 +68,7 @@ async function measureScroll(page: Page, deltaY: number, durationMs: number): Pr
         };
         requestAnimationFrame(tick);
       }),
-    { deltaY, durationMs },
+    { deltaY, durationMs, deltaX },
   );
 }
 
@@ -219,6 +220,25 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     await expect(b).toHaveAttribute("aria-pressed", "false");
   }
 
+  // 行と列を入れ替えた表示で、100万件を横に回す（1件は 120px。普通に回す・速く回す・一番縮小して速く回す）
+  const transposeButton = await ribbonButton(page, "行と列を入れ替え");
+  await transposeButton.click();
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
+  // 前の測定で下のほう（入れ替えると右端）までスクロールしているので、左端（1件目）から回す
+  await page.evaluate(() => (window.__inoshika!.grid as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
+  const transposedNormal = await measureScroll(page, 0, 3000, 120); // 毎秒約60件
+  const scrollXOf = () => page.evaluate(() => (window.__inoshika!.grid as unknown as { scrollX: number }).scrollX);
+  const beforeFast = await scrollXOf();
+  const transposedFast = await measureScroll(page, 0, 3000, 2000); // 毎秒約1,000件
+  // 横に動いたことを確かめる（入れ替えた表示では、横が元の行）
+  expect(await scrollXOf()).toBeGreaterThan(beforeFast + 100_000);
+  await page.getByRole("slider", { name: "表示倍率" }).fill("50");
+  const transposedZoomedOut = await measureScroll(page, 0, 3000, 2000);
+  await page.getByTestId("zoom-value").click();
+  await expect(page.getByTestId("zoom-value")).toHaveText("100%");
+  await transposeButton.click();
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(false);
+
   // 1セルの編集（数値の列）→ 再描画
   const edits = await measureEdits(page, EDIT_COLUMN, 20);
   await (await ribbonButton(page, "保存")).click();
@@ -298,6 +318,10 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
     jumpsHidingRepeats: hiddenJumps,
     /** 行と列の縞模様をオンにし、50% に縮小して速く回す */
     scrollZoomedOutStriped: stripedZoomedOut,
+    /** 行と列を入れ替えた表示で、横に普通に回す・速く回す・50% に縮小して速く回す */
+    scrollTransposedNormal: transposedNormal,
+    scrollTransposedFast: transposedFast,
+    scrollTransposedZoomedOut: transposedZoomedOut,
     edits,
     restoreSeconds,
     /** 開き直してから空の表が出るまで */
@@ -327,6 +351,9 @@ test("100万行×20列の読み込みとスクロール、編集・保存・復�
   expect.soft(normal.fps, "普通のスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(fast.fps, "速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(zoomedOut.fps, "50%に縮小したときの速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
+  expect.soft(transposedNormal.fps, "入れ替えた表示で横に普通に回すときの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
+  expect.soft(transposedFast.fps, "入れ替えた表示で横に速く回すときの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
+  expect.soft(transposedZoomedOut.fps, "入れ替えた表示で50%に縮小して横に速く回すときの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(edits.maxMs, "1セルの編集から再描画まで（ミリ秒、最大）").toBeLessThan(EDIT_TARGET_MS);
   expect.soft(restoreSeconds, "起動時の復元（秒）").toBeLessThan(RESTORE_TARGET_SECONDS);
 });
