@@ -10,6 +10,7 @@
 // - 絞り込みは ⇧⌘L（Excel・Google スプレッドシートと同じ）
 // - 検索は ⌘F、置換は ⌥⌘F（Windows は Ctrl+H）、次・前へは ⌘G・⇧⌘G（Windows は F3・Shift+F3）。VSCode と同じ
 // - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
+// - テーマの切り替えは ⇧⌥⌘D（D は Dark。⌥⌘D は Mac の Dock の表示・非表示なので Shift を足す）
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
 
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -62,6 +63,7 @@ export const SHORTCUTS = {
   zoomIn: { keys: ["Equal", "Semicolon", "NumpadAdd"], mod: true },
   zoomOut: { keys: ["Minus", "NumpadSubtract"], mod: true },
   zoomReset: { keys: ["Digit0", "Numpad0"], mod: true },
+  toggleTheme: { keys: ["KeyD"], mod: true, alt: true, shift: true },
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;

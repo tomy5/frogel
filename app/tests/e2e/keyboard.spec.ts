@@ -11,11 +11,14 @@ test.beforeEach(async ({ page }) => {
 
 const rowsOf = (page: import("@playwright/test").Page) => page.getByTestId("table-size");
 
-test("ボタンにマウスを当てると、ショートカットキーが出る", async ({ page }) => {
+test("ボタンにマウスを当てると、名前で分かるボタンはショートカットキーだけ、分からないことがあるボタンは説明も出る", async ({ page }) => {
   const isMac = await page.evaluate(() => /Mac/.test(navigator.platform));
-  await expect(await ribbonButton(page, "新規")).toHaveAttribute("title", isMac ? /（⌥⌘N）/ : /（Ctrl\+Alt\+N）/);
-  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? /（⌘S）/ : /（Ctrl\+S）/);
-  await expect(await ribbonButton(page, "下に行を追加")).toHaveAttribute("title", isMac ? /（⌥⌘G）/ : /（Ctrl\+Alt\+G）/);
+  await expect(await ribbonButton(page, "新規")).toHaveAttribute("title", isMac ? "⌥⌘N" : "Ctrl+Alt+N");
+  await expect(await ribbonButton(page, "下に行を追加")).toHaveAttribute("title", isMac ? "⌥⌘G" : "Ctrl+Alt+G");
+  // ショートカットキーのないボタンには何も出さない
+  await expect(await ribbonButton(page, "行の縞")).not.toHaveAttribute("title");
+  // 名前から分からないこと（保存先）は説明する
+  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）（⌘S）" : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）（Ctrl+S）");
   // 使えないときは理由を出す
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /元に戻す操作はありません/);
 });

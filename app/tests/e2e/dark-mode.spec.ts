@@ -22,7 +22,8 @@ test("「テーマ」のスイッチでライトとダークを切り替え、�
   const button = await ribbonButton(page, "テーマ");
   await expect(button).toHaveAttribute("role", "switch");
   await expect(button).toHaveAttribute("aria-checked", "false");
-  await expect(button).toHaveAttribute("title", "テーマ：今はライトです。押すとダークにします");
+  // マウスを当てると、ショートカットキーだけを出す（名前とマークで分かるので説明は出さない）
+  await expect(button).toHaveAttribute("title", /^(⇧⌥⌘D|Ctrl\+Shift\+Alt\+D)$/);
 
   // 押すとダーク：画面も表も暗くなる
   await button.click();
@@ -40,6 +41,13 @@ test("「テーマ」のスイッチでライトとダークを切り替え、�
   await expect(page.getByText("計算エンジン：準備完了")).toBeVisible();
   await waitForGridDrawn(page);
   await expect.poll(() => gridBackground(page)).toBe("34,39,46");
+
+  // ショートカットキー（⇧⌥⌘D / Ctrl+Shift+Alt+D）でも切り替えられる
+  await page.getByTestId("cell-editor").focus();
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyD");
+  await expect.poll(() => theme(page)).toBe("light");
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyD");
+  await expect.poll(() => theme(page)).toBe("dark");
 
   // 操作を探すからも切り替えられる
   await page.keyboard.press("ControlOrMeta+k");

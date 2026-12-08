@@ -1,0 +1,45 @@
+# ブランチに push したら（main も）、型チェック・単体テスト・E2E を流す。
+# スマホ・タブレットの Claude Code（クラウド）から作業したときも、ここで同じ条件で確かめられる。
+# 性能の測定（bench・bench:browser）と説明の写真は、マシンやフォントで結果が変わるので、ここでは流さない
+name: テスト
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じブランチで新しく push したら、古い実行は止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # 型チェックと単体テスト
+      - run: npm test
+      # E2E（本番ビルドを vite preview で開いて Chromium で確かめる）
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      # 失敗したときは、画面の写真と記録を取っておく（Actions の実行のページからダウンロードできる）
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: app/test-results/
+          retention-days: 7
