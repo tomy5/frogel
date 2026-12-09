@@ -89,18 +89,8 @@ import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
-import {
-  FORMAT_LABELS,
-  FileWriteError,
-  baseName,
-  canSaveToFiles,
-  formatOfName,
-  lastModifiedOf,
-  pickFileToOpen,
-  pickFileToSave,
-  writeToFile,
-  type OpenedFormat,
-} from "./localFile";
+import { FORMAT_LABELS, FileWriteError, baseName, formatOfName, type OpenedFormat } from "./localFile";
+import { browserFileAccess } from "./files/fileAccess";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -124,12 +114,6 @@ function isCsvFile(file: File): boolean {
 }
 
 /**
- * 手元のファイルに直接保存できるか（Chrome・Edge など）。できるときは「保存」は手元のファイルに書き、
- * できないとき（Safari・Firefox）は、INOSHIKA 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
- */
-const FILE_SAVE = canSaveToFiles();
-
-/**
  * 開いているブックの保存先のファイル。handle がないのは、選ぶ画面を使わずに開いたファイル（初めての保存で場所を選ぶ）。
  * overwriteChecked：Excel・CSV・TSV に上書きしてよいか、もう確かめた
  */
@@ -149,18 +133,6 @@ function isExcelFile(file: File): boolean {
 /** 専用ファイル（.ishk） */
 function isIshkFile(file: File): boolean {
   return /\.ishk$/i.test(file.name);
-}
-
-/** ダウンロードとして保存する（どのブラウザでも同じ動きにする） */
-function download(file: Blob, fileName: string): void {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** 終わったときの知らせに、Excel 形式に書き出すとき Excel の決まりに合わせて変えた名前の知らせを足す（なければそのまま） */
@@ -464,6 +436,12 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   /** 「開く」で使う（専用ファイル・Excel・CSV・TSV） */
   const openFileInput = useRef<HTMLInputElement>(null);
+  /**
+   * ファイルの出し入れ（ブラウザごとの違いはこの中）。Chrome・Edge は手元のファイルに直接保存し、
+   * Safari・Firefox は、INOSHIKA 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
+   */
+  const [access] = useState(() => browserFileAccess(() => openFileInput.current?.click()));
+  const FILE_SAVE = access.canWriteInPlace;
   /** 「開く」（下で決める） */
   const chooseFileRef = useRef<() => void>(() => {});
   const timing = useRef<LoadTiming | null>(null);
@@ -622,7 +600,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         if (!ok) return false;
       }
       if (!isNew && target.lastModified !== null) {
-        const now = await lastModifiedOf(handle);
+        const now = access.canWriteInPlace ? await access.lastModified(handle) : null;
         if (now !== null && now !== target.lastModified) {
           const ok = await askConfirm({
             title: msg.app.overwriteTitle(target.name),
@@ -644,7 +622,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             setError(r.message);
             return false;
           }
-          const lastModified = await writeToFile(handle, r.file);
+          if (!access.canWriteInPlace) return false;
+          const lastModified = await access.write(handle, r.file);
           const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
           setBook(done.book);
           const next = { handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? recommendedFontName() : target.font };
@@ -669,7 +648,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         setSavingInBackground(false);
       }
     },
-    [engine, askConfirm, fail, headerProgress],
+    [engine, askConfirm, fail, headerProgress, access],
   );
 
   /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls なら .xlsx、新しいブックなら .ishk）を出す */
@@ -677,8 +656,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const current = fileTargetRef.current?.format ?? null;
     const preferred: FileFormat = current === null ? "ishk" : current === "xls" ? "xlsx" : current;
     let handle: FileSystemFileHandle | null;
+    if (!access.canWriteInPlace) return false;
     try {
-      handle = await pickFileToSave(`${bookRef.current.name}.${preferred}`, preferred);
+      handle = await access.pickToSave(`${bookRef.current.name}.${preferred}`, preferred);
     } catch (e) {
       fail(e);
       return false;
@@ -690,7 +670,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return false;
     }
     return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: fileTargetRef.current?.font ?? null }, true);
-  }, [writeBook, fail]);
+  }, [writeBook, fail, access]);
 
   /**
    * ブックに名前が付いていなければ、ダウンロードの前に名前を聞いて付ける（ファイルの名前になり、上の帯にも出す）。
@@ -723,7 +703,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         return false;
       }
       const fileName = r.fileName;
-      download(r.file, fileName);
+      access.download(r.file, fileName);
       const done = await engine.request({ type: "fileSaved", revision: r.revision, name: bookRef.current.name });
       setBook(done.book);
       setDownloaded(true);
@@ -735,7 +715,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     } finally {
       busyView.done();
     }
-  }, [engine, fail, headerProgress, ensureBookName]);
+  }, [engine, fail, headerProgress, ensureBookName, access]);
 
   /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -973,7 +953,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           setError(r.message);
           return;
         }
-        download(r.file, r.fileName);
+        access.download(r.file, r.fileName);
         setNotice(withRenamed(msg.app.downloaded(r.fileName), renamed));
       } catch (e) {
         fail(e);
@@ -981,7 +961,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         busyView.done();
       }
     },
-    [engine, activeId, fail, headerProgress, ensureBookName],
+    [engine, activeId, fail, headerProgress, ensureBookName, access],
   );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
@@ -1121,12 +1101,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       setError(savingMessage());
       return;
     }
-    if (!FILE_SAVE) {
-      openFileInput.current?.click();
-      return;
-    }
     void (async () => {
-      const picked = await pickFileToOpen();
+      const picked = await access.pickToOpen();
       if (picked) await openFromFile(picked.file, picked.handle);
     })().catch(fail);
   };
@@ -2157,12 +2133,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    // 手元のファイルに保存できるなら、ファイルの場所も受け取る（ドロップの処理の中で頼む必要がある）
-    const item = event.dataTransfer.items?.[0] as (DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }) | undefined;
-    const handle = FILE_SAVE && item?.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null);
-    // 「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る）
-    if (file) void handle.then((h) => openFromFile(file, h?.kind === "file" ? (h as FileSystemFileHandle) : null));
+    // 手元のファイルに保存できるなら、ファイルの場所も受け取る。「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る）
+    void access.fromDrop(event.dataTransfer).then((opened) => opened && openFromFile(opened.file, opened.handle));
   };
 
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
