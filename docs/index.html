@@ -398,7 +398,6 @@
         <h3 id="features-future">v0.1 のあとに考えていること</h3>
         <div class="cards">
           <div class="card"><p class="card-title">自作の関数と、操作の自動化</p><p>Excel の LAMBDA・VBA にあたるもの。TypeScript だけで書き、型を確かめてから動かします。</p></div>
-          <div class="card"><p class="card-title">デスクトップ版</p><p>まずブラウザの「インストール」で使えるようにしました。本格的な版は Tauri が第一候補です。</p></div>
           <div class="card"><p class="card-title">帳票とグラフ</p><p>画面の右のサイドパネルで、見積書のような帳票のレイアウトや、棒・折れ線・円グラフを作る。表のデータはそのまま、見た目はパネルの側で作ります。</p></div>
           <div class="card"><p class="card-title">AI</p><p>ふつうの言葉で、数式や絞り込みの条件を作る。</p></div>
         </div>
@@ -1088,9 +1087,9 @@
           <p>v0.1 のあとに作る機能です。型を確かめてからでないと動かさず、エラーは画面の言葉で出します。</p>
         </div>
         <div class="decision">
-          <p class="decision-title">デスクトップ版は、まずブラウザの「インストール」で</p>
-          <p class="decision-why">理由：表と計算の部分がブラウザの標準の機能だけで動いているので、どの作り方にもそのまま使えるため</p>
-          <p>本格的なデスクトップ版を作るときは、Tauri を第一候補にします（アプリが小さく、パソコンのファイルを直接扱えるため）。</p>
+          <p class="decision-title">デスクトップ版は作らず、ブラウザ版と「インストール」（PWA）だけで提供する</p>
+          <p class="decision-why">理由：インストールすればアプリの窓で開け、オフラインでも使え、Chrome・Edge では手元のファイルに直接保存でき、.ishk のファイルをダブルクリックして開けるため。Tauri・Electron で別の版を作ると、OS ごとに性能を測り直し、同じものを2つ保つ手間がかかる</p>
+          <p>将来も作りません（開発者が決めました）。</p>
         </div>
         <div class="decision">
           <p class="decision-title">フォルダは、人が見るものと開発用に分ける</p>
