@@ -1,11 +1,11 @@
 // 画面側と Worker のあいだでやり取りするメッセージの型。
 // 両側から import されるので、DOM にも Worker 固有の API にも依存しない。
 
-import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } from "./schema";
+import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, SummaryKind } from "./schema";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 36;
+export const ENGINE_PROTOCOL_VERSION = 37;
 
 // ---- 絞り込み ----
 
@@ -93,8 +93,32 @@ export type TableInfo = {
 };
 
 /** 操作のたびに返す、ワークブック全体の状態 */
+/** 定数に使える型（選択肢は使わない） */
+export type ConstantType = Exclude<ColumnType, "choice">;
+
+export const CONSTANT_TYPES: readonly ConstantType[] = ["number", "currency", "date", "datetime", "text", "boolean"];
+
+/** ブックの定数（税率など、ブックに1つだけある値。数式では {名前} で使う） */
+export type ConstantInfo = {
+  id: string;
+  name: string;
+  type: ConstantType;
+  currency: CurrencyCode;
+  /** 入力欄に出す形の値（空なら ""） */
+  value: string;
+  /** 一覧に出す形の値（空なら ""） */
+  display: string;
+  memo: string;
+  /** この定数を使っている計算列（「テーブル名」の「列名」の形） */
+  usedBy: string[];
+};
+
+/** 定数の変更（渡したものだけ変える）。value は入力した文字（"" で空にする） */
+export type ConstantChanges = { name?: string; type?: ConstantType; currency?: CurrencyCode; value?: string; memo?: string };
+
 export type WorkbookInfo = {
   tables: TableInfo[];
+  constants: ConstantInfo[];
   undoLabel: string | null;
   redoLabel: string | null;
   /** ブックのすべてが空（値がなく、テーブル名・列名・型も作ったときのまま）。保存するものがない */
@@ -257,6 +281,11 @@ export type EngineRequestBody =
   | { type: "changeType"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "previewFormula"; tableId: string; columnId: string; formula: string }
   | { type: "setFormula"; tableId: string; columnId: string; formula: string | null }
+  /** 定数を1つ足す（名前は「定数N」、型は数値、値は空） */
+  | { type: "addConstant" }
+  | { type: "updateConstant"; constantId: string; changes: ConstantChanges }
+  /** 定数を消す（計算列で使っていれば消さずに理由を返す） */
+  | { type: "deleteConstant"; constantId: string }
   | { type: "setFrozen"; tableId: string; count: number }
   /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
@@ -376,6 +405,9 @@ export type EngineResultMap = {
   /** 数式を確かめた結果。正しければ結果の型の名前と、計算の結果で置き換わる今の値の数 */
   previewFormula: FormulaPreview;
   setFormula: EditResult;
+  addConstant: { ok: true; workbook: WorkbookInfo; constantId: string };
+  updateConstant: EditResult;
+  deleteConstant: EditResult;
   setFrozen: { workbook: WorkbookInfo };
   setStripes: { workbook: WorkbookInfo };
   setReadOnly: { workbook: WorkbookInfo };

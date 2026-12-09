@@ -51,6 +51,7 @@ export function GridHost({ table, transposed = false, actions, onFrame, onReady 
       fillDown: (t, range) => latest().fillDown?.(t, range),
       appendRow: (t, at) => latest().appendRow?.(t, at),
       summaryClicked: (c) => latest().summaryClicked?.(c),
+      formulaConstants: () => latest().formulaConstants?.() ?? [],
     };
     const grid = new GridView(containerRef.current!, proxy);
     gridRef.current = grid;

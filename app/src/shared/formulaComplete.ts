@@ -5,8 +5,8 @@ import { GUIDE_FUNCTIONS } from "./formulaGuide";
 
 /** 候補の1つ。text を from〜to（元の文字の位置）と置き換え、caret をその中のカーソルの位置にする */
 export type FormulaSuggestion = {
-  kind: "column" | "function";
-  /** 一覧に出す名前（列名なら [単価]、関数なら SUM） */
+  kind: "column" | "function" | "constant";
+  /** 一覧に出す名前（列名なら [単価]、関数なら SUM、定数なら {税率}） */
   label: string;
   /** 一覧で名前の右に出す説明（関数の書き方と説明） */
   detail: string;
@@ -37,6 +37,14 @@ function bracket(name: string): string {
   return `[${name.replaceAll("]", "]]")}]`;
 }
 
+/** 定数名を { } で囲む（} は }} と書く） */
+function brace(name: string): string {
+  return `{${name.replaceAll("}", "}}")}}`;
+}
+
+/** 候補に出す定数（名前と、一覧で名前の右に出す値） */
+export type ConstantHint = { name: string; display: string };
+
 /** 前から一致するものを先に、そのあと途中に含むものを、元の順のまま並べる */
 function rank<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
   const q = query.toLowerCase();
@@ -55,14 +63,26 @@ function rank<T>(items: readonly T[], key: (item: T) => string, query: string): 
  * - [ の後ろ（] で閉じる前）：列名。打った文字で絞る
  * - 英字を打っている途中：関数名（前から一致）と、その文字を含む列名
  * - 英字でない言葉（「単価」など）を [ ] なしで打っている途中：その文字を含む列名
+ * - { の後ろ（} で閉じる前）：定数名。言葉を打っている途中でも、その文字を含む定数を列名の後ろに出す
  * - " で囲んだ文字の中では出さない
  */
-/** 文字（" "）の中か、閉じていない列名（[ ）の中かを、前から順に見て決める。bracketAt は [ の位置（なければ -1） */
-function scan(before: string): { inString: boolean; bracketAt: number } {
+/**
+ * 文字（" "）の中か、閉じていない列名（[ ）・定数名（{ ）の中かを、前から順に見て決める。
+ * bracketAt は [ の位置、braceAt は { の位置（なければ -1）
+ */
+function scan(before: string): { inString: boolean; bracketAt: number; braceAt: number } {
   let inString = false;
   let bracketAt = -1;
+  let braceAt = -1;
   for (let i = 0; i < before.length; i++) {
     const c = halfWidth(before[i]!);
+    if (braceAt >= 0) {
+      if (c === "}") {
+        if (before[i + 1] === "}") i++;
+        else braceAt = -1;
+      }
+      continue;
+    }
     if (bracketAt >= 0) {
       if (c === "]") {
         if (before[i + 1] === "]") i++;
@@ -72,14 +92,27 @@ function scan(before: string): { inString: boolean; bracketAt: number } {
     }
     if (c === '"' || before[i] === "“" || before[i] === "”") inString = !inString;
     else if (!inString && c === "[") bracketAt = i;
+    else if (!inString && c === "{") braceAt = i;
   }
-  return { inString, bracketAt };
+  return { inString, bracketAt, braceAt };
 }
 
-export function formulaSuggestions(text: string, caret: number, columns: readonly string[]): FormulaSuggestions | null {
+export function formulaSuggestions(
+  text: string,
+  caret: number,
+  columns: readonly string[],
+  constants: readonly ConstantHint[] = [],
+): FormulaSuggestions | null {
   const before = text.slice(0, caret);
-  const { inString, bracketAt } = scan(before);
+  const { inString, bracketAt, braceAt } = scan(before);
   if (inString) return null;
+  if (braceAt >= 0) {
+    // { の後ろ（} で閉じる前）：定数名。打った文字で絞る
+    const query = halfWidth(before.slice(braceAt + 1)).trim();
+    const close = /^[}｝]/.test(text.slice(caret)) ? 1 : 0;
+    const items = rank(constants, (c) => c.name, query).slice(0, MAX_SUGGESTIONS).map(constantItem);
+    return items.length > 0 ? { from: braceAt, to: caret + close, items } : null;
+  }
   // ] がカーソルのすぐ後ろにあれば、一緒に置き換える（[単|] の | で選んでも ]] にならないように）
   const closeAfter = /^[\]］]/.test(text.slice(caret)) ? 1 : 0;
 
@@ -107,12 +140,21 @@ export function formulaSuggestions(text: string, caret: number, columns: readonl
     if (name.toLowerCase() !== query.toLowerCase() && !halfWidth(name).toLowerCase().includes(query.toLowerCase())) continue;
     items.push(columnItem(name));
   }
+  for (const c of rank(constants, (c) => c.name, query)) {
+    if (!halfWidth(c.name).toLowerCase().includes(query.toLowerCase())) continue;
+    items.push(constantItem(c));
+  }
   return items.length > 0 ? { from, to: caret, items: items.slice(0, MAX_SUGGESTIONS) } : null;
 }
 
 function columnItem(name: string): FormulaSuggestion {
   const text = bracket(name);
   return { kind: "column", label: text, detail: "列", text, caret: text.length };
+}
+
+function constantItem(c: ConstantHint): FormulaSuggestion {
+  const text = brace(c.name);
+  return { kind: "constant", label: text, detail: c.display === "" ? "定数（空）" : `定数　${c.display}`, text, caret: text.length };
 }
 
 /** 候補を選んだあとの文字とカーソルの位置 */
@@ -140,8 +182,8 @@ function valuePosition(before: string): boolean {
  */
 export function columnPickRange(text: string, start: number, end: number, last: ColumnPick | null): { from: number; to: number } | null {
   if (last && last.text === text && start === end && start === last.to) return { from: last.from, to: last.to };
-  const { inString, bracketAt } = scan(text.slice(0, start));
-  if (inString) return null;
+  const { inString, bracketAt, braceAt } = scan(text.slice(0, start));
+  if (inString || braceAt >= 0) return null;
   if (bracketAt >= 0) {
     if (!valuePosition(text.slice(0, bracketAt))) return null;
     // 閉じる ] まで（]] は列名の中の ]）。閉じていなければカーソルまで

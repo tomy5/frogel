@@ -54,6 +54,7 @@ import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
+import { ConstantPanel, type ConstantOps } from "./ConstantPanel";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { formulaCellMessage } from "../shared/formulaMessages";
 import { readOnlyMessage } from "../shared/readOnly";
@@ -108,7 +109,7 @@ type UnsavedChoice = "save" | "discard" | "cancel";
 type LoadTiming = { tableId: string; startedAt: number };
 
 const nf = new Intl.NumberFormat("ja-JP");
-const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: null, blank: true };
+const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], constants: [], undoLabel: null, redoLabel: null, blank: true };
 
 const SAVE_LABELS: Record<SaveStatus, string> = {
   saved: "保存済み",
@@ -305,8 +306,11 @@ export function App() {
   const [workbook, setWorkbook] = useState<WorkbookInfo>(EMPTY_WORKBOOK);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(single(0, 0));
-  /** 右に出すパネル（一度に1つ）：列の設定か、選んだセルの全文 */
-  const [sidePanel, setSidePanel] = useState<"column" | "text" | null>(null);
+  /** 右に出すパネル（一度に1つ）：列の設定か、選んだセルの全文か、定数の設定 */
+  const [sidePanel, setSidePanel] = useState<"column" | "text" | "constant" | null>(null);
+  /** 定数の設定で開いている定数の id */
+  const [constantId, setConstantId] = useState<string | null>(null);
+  const [constantFocus, setConstantFocus] = useState(0);
   const panelOpen = sidePanel === "column";
   const textPanelOpen = sidePanel === "text";
   /** 列の設定を開け閉めする（全文のパネルが開いていれば、開くときに入れ替える） */
@@ -373,6 +377,9 @@ export function App() {
   /** 最後の行で Enter を押したとき（App の state を見るので、描くたびに入れ替える） */
   const appendRow = useRef<(tableId: string, at: number) => Promise<void>>(async () => {});
   const summaryClicked = useRef<(col: number) => void>(() => {});
+  /** セルで数式を打つときの候補に出す定数（いつも最新のブックの定数） */
+  const constantsRef = useRef<WorkbookInfo["constants"]>([]);
+  constantsRef.current = workbook.constants;
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
@@ -1094,6 +1101,7 @@ export function App() {
       filterClicked: (col) => filterClicked.current(col),
       typeIconClicked: (col) => typeIconClicked.current(col),
       summaryClicked: (col) => summaryClicked.current(col),
+      formulaConstants: () => constantsRef.current,
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
@@ -1543,6 +1551,60 @@ export function App() {
         }
       : null;
 
+  /** 定数を足して、その定数の設定を開く（名前の欄にフォーカスする） */
+  const addConstant = async () => {
+    if (!engine) return;
+    try {
+      const r = await engine.request({ type: "addConstant" });
+      apply(r.workbook);
+      setConstantId(r.constantId);
+      setSidePanel("constant");
+      setConstantFocus((n) => n + 1);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const openConstant = (id: string) => {
+    // 一覧から開いたときは名前の欄に移らない（パネルを作り直すと、前に足したときの頼みが残っていて欄に移るため 0 に戻す）
+    setConstantFocus(0);
+    setConstantId(id);
+    setSidePanel("constant");
+  };
+  const constantOps: ConstantOps | null = engine
+    ? {
+        update: async (id, changes) => {
+          try {
+            const r = await engine.request({ type: "updateConstant", constantId: id, changes });
+            if (!r.ok) return r.message;
+            apply(r.workbook);
+            return null;
+          } catch (e) {
+            return message(e);
+          }
+        },
+        remove: async (id) => {
+          try {
+            const r = await engine.request({ type: "deleteConstant", constantId: id });
+            if (!r.ok) {
+              setError(r.message);
+              return;
+            }
+            apply(r.workbook);
+            setSidePanel((s) => (s === "constant" ? null : s));
+            grid.current?.focus();
+          } catch (e) {
+            fail(e);
+          }
+        },
+        confirm: setConfirm,
+      }
+    : null;
+  const openedConstant = sidePanel === "constant" ? workbook.constants.find((c) => c.id === constantId) : undefined;
+  // 元に戻すなどで開いている定数がなくなったら、定数の設定を閉じる
+  useEffect(() => {
+    if (sidePanel === "constant" && !openedConstant) setSidePanel(null);
+  }, [sidePanel, openedConstant]);
+
   /** 選んだ列（なければ今の列）の「上と同じ値を隠す」を切り替える。今の列に合わせて、全部オンか全部オフにする */
   const toggleHideRepeats = async () => {
     const meta = activeTable?.columns[activeCol];
@@ -1982,7 +2044,8 @@ export function App() {
     if (text) {
       // パネルの欄にフォーカスを移さない（前に「全文で書く」を頼んだ回数が残っていると、開いたときに欄へ移るため 0 に戻す）
       setTextPanelFocus(0);
-      setSidePanel("text");
+      // 定数の設定はセルを移っても開いたままにする（表を見ながら値を直せるように）
+      setSidePanel((s) => (s === "constant" ? s : "text"));
     } else setSidePanel((s) => (s === "text" ? null : s));
     // 選んだセル・開いているテーブル・ブックが変わったときだけ動かす（パネルを閉じたあとや型を変えたときには動かさない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2820,6 +2883,34 @@ export function App() {
           >
             <PlusIcon size={18} />
           </button>
+          <section className="constant-list" aria-label="定数">
+            <div className="sidebar-heading">
+              <h2>定数</h2>
+              <button
+                type="button"
+                className="btn icon add-constant"
+                aria-label="新しい定数"
+                title="新しい定数（数式で {名前} と書いて使う値）"
+                disabled={!ready || busy !== null}
+                onClick={() => void addConstant()}
+              >
+                <PlusIcon size={14} />
+              </button>
+            </div>
+            {workbook.constants.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                data-constant-id={c.id}
+                className={`constant-item${openedConstant?.id === c.id ? " active" : ""}`}
+                title={c.memo || `数式では {${c.name}} と書きます`}
+                onClick={() => openConstant(c.id)}
+              >
+                <span className="constant-name">{c.name}</span>
+                <span className="constant-value">{c.display === "" ? "（空）" : c.display}</span>
+              </button>
+            ))}
+          </section>
         </aside>
         <main
           className={`main${dragging ? " dragging" : ""}`}
@@ -2919,6 +3010,17 @@ export function App() {
                 onResize={setTextPanelWidth}
               />
             )}
+            {openedConstant && constantOps && (
+              <ConstantPanel
+                constant={openedConstant}
+                ops={constantOps}
+                focusRequest={constantFocus}
+                onClose={() => {
+                  setSidePanel(null);
+                  grid.current?.focus();
+                }}
+              />
+            )}
             {panelOpen && activeTable && panelOps && (
               <ColumnPanel
                 table={activeTable}
@@ -2928,6 +3030,7 @@ export function App() {
                 formulaRequest={formulaRequest}
                 onFormulaGuide={() => setHelp("formula")}
                 onColumnPicker={setColumnPicker}
+                constants={workbook.constants}
                 onClose={() => {
                   setPanelOpen(false);
                   grid.current?.focus();

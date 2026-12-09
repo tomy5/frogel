@@ -1,7 +1,7 @@
 // 数式の文字を種類ごとに分ける（入力欄で色を付けるため）。列の設定の数式の欄と、セルの入力欄の両方が使う。
 // 書きかけ（閉じていない [ や "）でも止まらずに分ける。式として正しいかは見ない（確かめるのは parse.ts）。DOM を使わない。
 
-export type FormulaPartKind = "column" | "function" | "string" | "number" | "plain";
+export type FormulaPartKind = "column" | "constant" | "function" | "string" | "number" | "plain";
 
 /** 文字のひと続きとその種類。text をつなげると元の文字になる */
 export type FormulaPart = { kind: FormulaPartKind; text: string };
@@ -38,6 +38,25 @@ export function highlightFormula(text: string): FormulaPart[] {
         j++;
       }
       push("column", text.slice(i, j));
+      i = j;
+      continue;
+    }
+    // 定数名。} は }} と書く。閉じていなければ最後まで
+    if (c === "{" || c === "｛") {
+      let j = i + 1;
+      while (j < n) {
+        const d = text[j]!;
+        if (d === "}" || d === "｝") {
+          if (text[j + 1] === "}") {
+            j += 2;
+            continue;
+          }
+          j++;
+          break;
+        }
+        j++;
+      }
+      push("constant", text.slice(i, j));
       i = j;
       continue;
     }

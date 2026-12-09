@@ -21,7 +21,7 @@ import {
 import type { ConfirmRequest } from "./Modal";
 import { renderFormulaHighlight } from "../grid/formulaHighlightDom";
 import { IS_MAC } from "./shortcuts";
-import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
@@ -75,10 +75,12 @@ type Props = {
   onFormulaGuide?: () => void;
   /** 数式の欄で打っているあいだ、表の列を押したら呼ぶもの（列名を入れたら true）を表に渡す。欄から離れたら null */
   onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
+  /** 数式の候補に出す定数 */
+  constants?: readonly ConstantHint[];
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide, onColumnPicker }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide, onColumnPicker, constants = [] }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -138,6 +140,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           column={column}
           columns={table.columns.filter((c) => c.id !== column.id).map((c) => c.name)}
           tableColumns={table.columns}
+          constants={constants}
           errorCount={table.formulaErrors?.[column.id] ?? 0}
           ops={ops}
           focusRequest={formulaFocus}
@@ -281,6 +284,7 @@ function FormulaField({
   column,
   columns,
   tableColumns,
+  constants,
   errorCount,
   ops,
   focusRequest,
@@ -293,6 +297,7 @@ function FormulaField({
   columns: string[];
   /** テーブルの列（表で押した列の名前を引く） */
   tableColumns: readonly ColumnMeta[];
+  constants: readonly ConstantHint[];
   onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
   errorCount: number;
   ops: PanelOps;
@@ -311,7 +316,7 @@ function FormulaField({
   const [focused, setFocused] = useState(false);
   /** カーソルの位置の言葉から候補を出し直す */
   const refreshSuggestions = (value = input.current?.value ?? "", caret = input.current?.selectionStart ?? 0) => {
-    const at = formulaSuggestions(value, caret, columns);
+    const at = formulaSuggestions(value, caret, columns, constants);
     setSuggest(at ? { at, index: 0 } : null);
   };
   const acceptSuggestion = (index: number) => {

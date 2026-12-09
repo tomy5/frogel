@@ -55,8 +55,8 @@ describe("テーブルのクリップボードの形", () => {
     const table = wb.table(tableId);
     wb.sortRows(tableId, table.columns[1]!.meta.id, "asc");
     const { html } = await tableToClipboard(table);
-    const back = await tableFromClipboardHtml(`<html><body>${html}</body></html>`);
-    expect(back).not.toBeNull();
+    const back = (await tableFromClipboardHtml(`<html><body>${html}</body></html>`))?.table;
+    expect(back).toBeDefined();
     expect(back!.name).toBe("売上");
     // autoType が false の列は、ファイルには書かない（ないのと同じ）
     const metas = (t: typeof table) => t.columns.map(({ meta: { autoType, ...rest } }) => ({ ...rest, autoType: autoType === true }));
@@ -76,8 +76,8 @@ describe("Workbook.pasteTable", () => {
     const { wb, tableId } = sample();
     const other = wb.createTable();
     const before = rowsOf(wb, tableId);
-    const source = (await tableFromClipboardHtml((await tableToClipboard(wb.table(tableId))).html))!;
-    const pasted = wb.pasteTable(source, tableId);
+    const source = (await tableFromClipboardHtml((await tableToClipboard(wb.table(tableId))).html))!.table;
+    const pasted = wb.pasteTable(source, tableId).tableId;
     expect(wb.tables.map((t) => t.id)).toEqual([tableId, pasted, other]);
     expect(pasted).not.toBe(tableId);
     expect(wb.table(pasted).name).toBe("売上 (2)");
@@ -91,7 +91,7 @@ describe("Workbook.pasteTable", () => {
     expect(wb.tables.map((t) => t.id)).toEqual([tableId, other]);
     // 貼るのは中身を変える操作。場所がなければ最後に置く
     wb.markSaved();
-    const last = wb.pasteTable((await tableFromClipboardHtml((await tableToClipboard(wb.table(tableId))).html))!, null);
+    const last = wb.pasteTable((await tableFromClipboardHtml((await tableToClipboard(wb.table(tableId))).html))!.table, null).tableId;
     expect(wb.tables.at(-1)!.id).toBe(last);
     expect(wb.contentChanged()).toBe(true);
   });

@@ -4,7 +4,7 @@
 
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
-import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
 import { renderFormulaHighlight } from "./formulaHighlightDom";
 
@@ -21,6 +21,8 @@ export interface EditorHost {
    * ならなければ null
    */
   formulaColumns(): string[] | null;
+  /** 数式の候補に出す定数 */
+  formulaConstants(): ConstantHint[];
   /** 選択中のセルを見える位置までスクロールする */
   revealActive(): void;
   loadText(): Promise<string>;
@@ -72,6 +74,7 @@ export class CellEditor {
   private readonly formulaList: HTMLDivElement;
   /** 「=」から打つと計算列になる列なら、候補に出す列名 */
   private formulaColumns: string[] | null = null;
+  private formulaConstants: ConstantHint[] = [];
   private suggestions: FormulaSuggestions | null = null;
   private suggestionIndex = 0;
   /** Esc で候補を閉じた（次に打つまで出さない） */
@@ -222,6 +225,7 @@ export class CellEditor {
     this.textarea.classList.remove("idle");
     this.choices = meta.type === "choice" ? meta.options : [];
     this.formulaColumns = this.host.formulaColumns();
+    this.formulaConstants = this.formulaColumns === null ? [] : this.host.formulaConstants();
     this.suggestionsDismissed = false;
     this.lastPick = null;
     const value = text ?? (await this.host.loadText());
@@ -410,7 +414,7 @@ export class CellEditor {
     const on = this.editing && this.formulaColumns !== null && FORMULA_START.test(ta.value.trimStart());
     this.updateHighlight(on);
     this.formulaAssist.hidden = !on;
-    this.suggestions = on && !this.suggestionsDismissed ? formulaSuggestions(ta.value, ta.selectionStart, this.formulaColumns!) : null;
+    this.suggestions = on && !this.suggestionsDismissed ? formulaSuggestions(ta.value, ta.selectionStart, this.formulaColumns!, this.formulaConstants) : null;
     this.suggestionIndex = 0;
     this.renderSuggestions();
   }

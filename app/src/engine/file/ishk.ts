@@ -6,6 +6,7 @@
 //   columns/<テーブル>/<列>.null   空値のビット配列（1 = 空値。行 r は r/8 バイト目の r%8 ビット目）
 //   columns/<テーブル>/<列>.dict   テキストの辞書列の値の一覧（JSON の文字列の配列）
 //   columns/<テーブル>/<列>.strings テキストの値をそのまま持つ列の値（JSON の文字列の配列）
+// ブックの定数は値が1つずつなので、manifest.json の constants に値ごと書く（ないブックでは書かない）
 
 import {
   CHOICE_COLORS,
@@ -28,6 +29,8 @@ import {
 import { TextColumn, TypedColumn, createColumn, storageFor, type Column, type Storage } from "../store/column";
 import { Table } from "../store/table";
 import type { Workbook } from "../workbook";
+import { CONSTANT_TYPES, type ConstantType } from "../../shared/protocol";
+import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "../store/constant";
 import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } from "./zip";
 
 export const FILE_FORMAT = "inoshika";
@@ -56,11 +59,16 @@ export type FileTable = {
   columns: FileColumn[];
 };
 
+/** 定数。value は型の値（テキストは文字、真偽値は 1・0、日付は日数、日時は秒数）。空なら null */
+export type FileConstant = { id: string; name: string; type: ConstantType; format: ColumnFormat; memo?: string; value: number | string | null };
+
 export type FileManifest = {
   format: typeof FILE_FORMAT;
   version: number;
   byteOrder: "little";
   tables: FileTable[];
+  /** ブックの定数（ないときは書かない） */
+  constants?: FileConstant[];
 };
 
 /** ファイルが読めない理由（そのまま画面に出す） */
@@ -125,7 +133,10 @@ function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntr
 }
 
 /** ワークブックを .ishk の中身（ZIP）にする */
-export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
+export async function writeIshk(
+  wb: Pick<Workbook, "tables"> & { constants?: readonly BookConstant[] },
+  options: { now?: Date; onProgress?: ZipProgress } = {},
+): Promise<Blob> {
   if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルに保存できません（バイトの並びが違います）");
   const data: ZipEntryInput[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({
@@ -139,7 +150,15 @@ export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: D
     nextColumnId: t.nextColumnId,
     columns: t.columns.map(({ meta, data: column }) => ({ ...meta, encoding: encodeColumn(t, meta, column, data) })),
   }));
-  const manifest: FileManifest = { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables };
+  const constants: FileConstant[] = (wb.constants ?? []).map((c) => ({
+    id: c.meta.id,
+    name: c.meta.name,
+    type: c.meta.type as ConstantType,
+    format: c.meta.format,
+    ...(c.memo !== "" && { memo: c.memo }),
+    value: c.data.isNull(0) ? null : c.data.get(0),
+  }));
+  const manifest: FileManifest = { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables, ...(constants.length > 0 && { constants }) };
   // manifest を先頭に置く（ZIP を開いたときに最初に見える）
   return writeZip([{ name: MANIFEST_NAME, data: encoder.encode(JSON.stringify(manifest, null, 2)) }, ...data], options);
 }
@@ -279,7 +298,41 @@ function checkManifest(raw: unknown): FileManifest {
       columns,
     };
   });
-  return { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables };
+  const constants = raw.constants === undefined ? [] : checkConstants(raw.constants);
+  return { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables, ...(constants.length > 0 && { constants }) };
+}
+
+function checkConstants(raw: unknown): FileConstant[] {
+  if (!Array.isArray(raw) || raw.length > MAX_COLUMNS) throw new FileFormatError("定数の一覧が正しくありません");
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  return raw.map((c, i): FileConstant => {
+    const where = `${i + 1}つ目の定数`;
+    if (!isObject(c)) throw new FileFormatError(`${where}の定義が正しくありません`);
+    if (typeof c.id !== "string" || !ID_PATTERN.test(c.id) || ids.has(c.id)) throw new FileFormatError(`${where}の ID が正しくないか、重なっています`);
+    if (typeof c.name !== "string" || c.name.trim() === "" || names.has(c.name)) throw new FileFormatError(`${where}の名前が空か、重なっています`);
+    const named = `定数「${c.name}」`;
+    if (!CONSTANT_TYPES.includes(c.type as ConstantType)) throw new FileFormatError(`${named}の型が正しくありません`);
+    const type = c.type as ConstantType;
+    if (c.memo !== undefined && (typeof c.memo !== "string" || c.memo.length > MAX_CONSTANT_MEMO)) throw new FileFormatError(`${named}のメモが正しくありません`);
+    const value = c.value;
+    const valueOk =
+      value === null ||
+      (type === "text" ? typeof value === "string" && value !== "" : typeof value === "number" && Number.isFinite(value) && (type !== "boolean" || value === 0 || value === 1));
+    if (!valueOk) throw new FileFormatError(`${named}の値が型と合いません`);
+    ids.add(c.id);
+    names.add(c.name);
+    return { id: c.id, name: c.name, type, format: checkFormat(c.format, named), ...(typeof c.memo === "string" && c.memo !== "" && { memo: c.memo }), value: value as number | string | null };
+  });
+}
+
+/** ファイルの定数を、ブックの定数にする */
+export function constantsFromFile(file: readonly FileConstant[]): BookConstant[] {
+  return file.map((c) => {
+    const constant = makeConstant(c.id, c.name, c.type, c.format, c.memo ?? "");
+    constant.data.set(0, c.value);
+    return constant;
+  });
 }
 
 const BYTES: Record<Exclude<Storage, "text">, number> = { f64: 8, i32: 4, u8: 1, u16: 2 };
@@ -406,6 +459,8 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
     }
     wb.tables = tables;
     wb.nextTableId = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0) + 1), 1);
+    wb.constants = constantsFromFile(manifest.constants ?? []);
+    wb.nextConstantId = wb.constants.reduce((n, c) => Math.max(n, Number(/^k(\d+)$/.exec(c.meta.id)?.[1] ?? 0) + 1), 1);
     wb.history.clear();
   } catch (e) {
     if (e instanceof ZipError) throw new FileFormatError(`ファイルが壊れています（${e.message}）`);

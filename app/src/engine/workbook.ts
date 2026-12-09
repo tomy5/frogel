@@ -2,7 +2,8 @@
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
 import { formulaCellMessage, FORMULA_IN_CELL, FORMULA_START } from "../shared/formulaMessages";
-import type { CellRange, ColumnChanges, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
+import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantType, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
+import { CONSTANT_TYPES } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
   DEFAULT_FORMAT,
@@ -12,6 +13,7 @@ import {
   MIN_COLUMN_WIDTH,
   TYPE_LABELS,
   summaryKindsFor,
+  type ColumnFormat,
   type ColumnMeta,
   type ColumnType,
   type SummaryKind,
@@ -21,12 +23,13 @@ import { allSummaries } from "./query/summary";
 import { toTsv } from "../shared/tsv";
 import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
+import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "./store/constant";
 import { Table, type SortDirection, type TableColumn } from "./store/table";
 import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
 import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/compile";
-import { closeParens, renameColumnInFormula } from "./formula/parse";
+import { closeParens, referencedConstants, renameColumnInFormula, renameConstantInFormula } from "./formula/parse";
 import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
@@ -111,6 +114,7 @@ export { formulaCellMessage, FORMULA_IN_CELL };
 /** 操作の1つの手順。いくつかをまとめて1つの「元に戻す」にする */
 type Step = { undo(): void; redo(): void };
 
+
 function combine(steps: readonly Step[]): Step {
   return {
     undo: () => {
@@ -156,6 +160,9 @@ function range(start: number, end: number): number[] {
 export class Workbook {
   tables: Table[] = [];
   nextTableId = 1;
+  /** ブックの定数（税率など、ブックに1つだけある値。どのテーブルの数式からも {名前} で使う） */
+  constants: BookConstant[] = [];
+  nextConstantId = 1;
   readonly history = new History();
   /** 変更があったときに呼ぶ（保存していない変更があるかを知らせるのに使う） */
   onChange: (() => void) | null = null;
@@ -170,6 +177,7 @@ export class Workbook {
   info(): WorkbookInfo {
     return {
       tables: this.tables.map((t) => t.info(this.staleCounter)),
+      constants: this.constants.map((c) => this.constantInfo(c)),
       undoLabel: this.history.undoLabel,
       redoLabel: this.history.redoLabel,
       blank: this.isBlank(),
@@ -231,7 +239,7 @@ export class Workbook {
 
   /** ブックのすべてが空（保存するものがない） */
   isBlank(): boolean {
-    return this.tables.every((t) => this.isBlankTable(t));
+    return this.constants.length === 0 && this.tables.every((t) => this.isBlankTable(t));
   }
 
   /**
@@ -294,7 +302,7 @@ export class Workbook {
   /** 計算列をすべて計算し直す（値を変える操作のあと・開いたあと）。計算列がなければ何もしない */
   recalc(): void {
     const today = todayDays();
-    for (const t of this.tables) recalcTable(t, today);
+    for (const t of this.tables) recalcTable(t, today, this.constants);
   }
 
   /** table：中身を変えたテーブル（読み取り専用にしたあとは、その操作を元に戻す・やり直すことを止める） */
@@ -366,7 +374,7 @@ export class Workbook {
    * クリップボードから読んだテーブルを、afterTableId のテーブルのすぐ下に貼る（なければ最後）。
    * id はこのブックで新しく付け、名前が重なれば「売上 (2)」にする。貼ったテーブルの id を返す
    */
-  pasteTable(source: Table, afterTableId: string | null): string {
+  pasteTable(source: Table, afterTableId: string | null, constants: readonly BookConstant[] = []): { tableId: string; notice: string | null } {
     const table = new Table(this.newTableId(), source.name);
     table.columns = source.columns;
     table.nextColumnId = source.nextColumnId;
@@ -377,8 +385,46 @@ export class Workbook {
     table.loadOrder(order, source.slotCount);
     for (const c of table.columns) c.data.ensureLength(table.slotCount);
     const after = afterTableId === null ? null : (this.tables.find((t) => t.id === afterTableId) ?? null);
-    this.addTable(table, "テーブルの貼り付け", after);
-    return table.id;
+    // 計算列で使っている定数：このブックに同じ名前の定数がなければ足す。あれば、このブックの値を使う（値が違えば知らせる）
+    const added: BookConstant[] = [];
+    const differs: string[] = [];
+    for (const c of constants) {
+      const here = this.constants.find((x) => x.meta.name === c.meta.name);
+      if (here) {
+        const same =
+          here.meta.type === c.meta.type &&
+          here.meta.format.currency === c.meta.format.currency &&
+          (here.data.isNull(0) ? null : here.data.get(0)) === (c.data.isNull(0) ? null : c.data.get(0));
+        if (!same) differs.push(c.meta.name);
+        continue;
+      }
+      let id = `k${this.nextConstantId++}`;
+      while (this.constants.some((x) => x.meta.id === id) || added.some((x) => x.meta.id === id)) id = `k${this.nextConstantId++}`;
+      added.push({ ...c, meta: { ...c.meta, id } });
+    }
+    if (added.length === 0) {
+      this.addTable(table, "テーブルの貼り付け", after);
+    } else {
+      table.name = this.uniqueTableName(table.name);
+      const add = () => {
+        const index = after ? this.tables.indexOf(after) : -1;
+        if (index >= 0) this.tables.splice(index + 1, 0, table);
+        else this.tables.push(table);
+        this.constants.push(...added);
+      };
+      const remove = () => {
+        this.tables = this.tables.filter((t) => t !== table);
+        this.constants = this.constants.filter((c) => !added.includes(c));
+      };
+      add();
+      this.commit({ label: "テーブルの貼り付け", undo: remove, redo: add });
+    }
+    const notices: string[] = [];
+    if (added.length > 0) notices.push(`数式で使っている定数（${added.map((c) => `{${c.meta.name}}`).join("・")}）も足しました`);
+    if (differs.length > 0) {
+      notices.push(`定数 ${differs.map((n) => `{${n}}`).join("・")} は、コピーしたブックと値（か型）が違うので、このブックの値で計算しています`);
+    }
+    return { tableId: table.id, notice: notices.length > 0 ? notices.join("。") : null };
   }
 
   /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
@@ -1190,7 +1236,7 @@ export class Workbook {
     for (const id of dependentsOf(table, column.meta.id)) {
       const user = table.columns.find((c) => c.meta.id === id)!;
       try {
-        checkFormula(table, user, user.meta.formula!, today);
+        checkFormula(table, user, user.meta.formula!, today, this.constants);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         apply(before);
@@ -1208,7 +1254,7 @@ export class Workbook {
     const table = this.table(tableId);
     const { column } = this.column(table, columnId);
     try {
-      const compiled = checkFormula(table, column, closeParens(formula), todayDays());
+      const compiled = checkFormula(table, column, closeParens(formula), todayDays(), this.constants);
       let replaced = 0;
       if (column.meta.formula === undefined) {
         for (let r = 0; r < table.rowCount; r++) if (!column.data.isNull(table.slot(r))) replaced++;
@@ -1229,6 +1275,145 @@ export class Workbook {
     const { column } = this.column(table, columnId);
     const change = this.formulaChange(table, column, formula);
     if (change) this.commit(change, table);
+  }
+
+  // ---- 定数 ----
+
+  private constantInfo(c: BookConstant): ConstantInfo {
+    const raw = c.data.isNull(0) ? null : c.data.get(0);
+    return {
+      id: c.meta.id,
+      name: c.meta.name,
+      type: c.meta.type as ConstantType,
+      currency: c.meta.format.currency,
+      value: raw === null ? "" : editText(c.meta, raw),
+      display: raw === null ? "" : formatValue(c.meta, raw),
+      memo: c.memo,
+      usedBy: this.constantUsers(c.meta.name).map(({ table, column }) => `「${table.name}」の「${column.meta.name}」`),
+    };
+  }
+
+  /** 名前が name の定数を使っている計算列（すべてのテーブル） */
+  private constantUsers(name: string): { table: Table; column: TableColumn }[] {
+    const out: { table: Table; column: TableColumn }[] = [];
+    for (const table of this.tables) {
+      for (const column of table.columns) {
+        if (column.meta.formula !== undefined && referencedConstants(column.meta.formula).includes(name)) out.push({ table, column });
+      }
+    }
+    return out;
+  }
+
+  private constant(id: string): BookConstant {
+    const c = this.constants.find((x) => x.meta.id === id);
+    if (!c) throw new EditError("定数が見つかりません");
+    return c;
+  }
+
+  /** 定数を足す（名前は重ならない「定数N」、型は数値、値は空）。足した定数の id を返す */
+  addConstant(): string {
+    let n = 1;
+    while (this.constants.some((c) => c.meta.name === `定数${n}`)) n++;
+    let id = `k${this.nextConstantId++}`;
+    while (this.constants.some((c) => c.meta.id === id)) id = `k${this.nextConstantId++}`;
+    const constant = makeConstant(id, `定数${n}`, "number");
+    const add = () => this.constants.push(constant);
+    const remove = () => (this.constants = this.constants.filter((c) => c !== constant));
+    add();
+    this.commit({ label: "定数の追加", undo: remove, redo: add });
+    return id;
+  }
+
+  /**
+   * 定数の名前・型・通貨・値・メモを変える。名前を変えたら、すべてのテーブルの数式の中の名前も書き換える。
+   * 型を変えて今の値が読めないときや、使っている数式が成り立たなくなるときは、何も変えずに EditError
+   */
+  updateConstant(id: string, changes: ConstantChanges): void {
+    const constant = this.constant(id);
+    const before = { meta: constant.meta, data: constant.data, memo: constant.memo };
+    const meta: ColumnMeta = { ...before.meta, format: { ...before.meta.format } };
+    if (changes.name !== undefined) {
+      const name = changes.name.trim();
+      if (name === "") throw new EditError("定数名を入力してください");
+      if (/[\r\n]/.test(name)) throw new EditError("定数名に改行は使えません");
+      if (this.constants.some((c) => c !== constant && c.meta.name === name)) throw new EditError(`同じ名前の定数がすでにあります：「${name}」`);
+      meta.name = name;
+    }
+    if (changes.type !== undefined) {
+      if (!CONSTANT_TYPES.includes(changes.type)) throw new EditError("定数には選べない型です");
+      meta.type = changes.type;
+    }
+    if (changes.currency !== undefined) meta.format.currency = changes.currency;
+    let memo = before.memo;
+    if (changes.memo !== undefined) {
+      if (changes.memo.length > MAX_CONSTANT_MEMO) throw new EditError(`メモは${MAX_CONSTANT_MEMO.toLocaleString("ja-JP")}字までです`);
+      memo = changes.memo;
+    }
+    // 値：入れた文字か、型を変えたなら今の値を新しい型で読み直す
+    let data = before.data;
+    const typeChanged = meta.type !== before.meta.type;
+    if (changes.value !== undefined || typeChanged) {
+      const text = changes.value ?? (before.data.isNull(0) ? "" : editText(before.meta, before.data.get(0)));
+      data = createColumn(meta.type);
+      data.ensureLength(1);
+      if (text.trim() === "") data.set(0, null);
+      else {
+        const parsed = parseInput(meta, text, this.context());
+        if (!parsed.ok) {
+          throw new EditError(
+            changes.value === undefined ? `今の値「${text}」は${TYPE_LABELS[meta.type]}にできません。値を直すか消してから型を変えてください` : parsed.message,
+          );
+        }
+        data.set(0, parsed.value);
+      }
+    }
+    // 名前を変えたら、使っている数式の中の名前も書き換える（すべてのテーブル）
+    const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
+    if (meta.name !== before.meta.name) {
+      for (const { column } of this.constantUsers(before.meta.name)) {
+        const formula = renameConstantInFormula(column.meta.formula!, before.meta.name, meta.name);
+        if (formula !== column.meta.formula) rewritten.push({ column, before: column.meta, after: { ...column.meta, formula } });
+      }
+    }
+    const after = { meta, data, memo };
+    const apply = (state: typeof before, forward: boolean) => {
+      constant.meta = state.meta;
+      constant.data = state.data;
+      constant.memo = state.memo;
+      for (const r of rewritten) r.column.meta = forward ? r.after : r.before;
+    };
+    apply(after, true);
+    // 型・通貨を変えて、使っている数式が成り立たなくなるなら変えない
+    if (typeChanged || meta.format.currency !== before.meta.format.currency) {
+      const today = todayDays();
+      for (const { table, column } of this.constantUsers(meta.name)) {
+        try {
+          checkFormula(table, column, column.meta.formula!, today, this.constants);
+        } catch (e) {
+          if (!(e instanceof FormulaError)) throw e;
+          apply(before, false);
+          throw new EditError(`「${meta.name}」は「${table.name}」の「${column.meta.name}」の数式で使っているので、${TYPE_LABELS[meta.type]}にはできません（${e.message}）`);
+        }
+      }
+    }
+    this.commit({ label: "定数の変更", undo: () => apply(before, false), redo: () => apply(after, true) });
+  }
+
+  /** 定数を消す。計算列で使っていれば消さずに EditError */
+  deleteConstant(id: string): void {
+    const constant = this.constant(id);
+    const users = this.constantUsers(constant.meta.name);
+    if (users.length > 0) {
+      const names = users.slice(0, 3).map(({ table, column }) => `「${table.name}」の「${column.meta.name}」`).join("・");
+      throw new EditError(
+        `「${constant.meta.name}」は${users.length}つの計算列（${names}${users.length > 3 ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
+      );
+    }
+    const index = this.constants.indexOf(constant);
+    const remove = () => (this.constants = this.constants.filter((c) => c !== constant));
+    const add = () => this.constants.splice(index, 0, constant);
+    remove();
+    this.commit({ label: "定数の削除", undo: add, redo: remove });
   }
 
   /** 型がまだ決まっていない列か（作ったときの「自動」のままで、値がない） */
@@ -1269,7 +1454,7 @@ export class Workbook {
       const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
       let compiled;
       try {
-        compiled = checkFormula(table, column, source, todayDays());
+        compiled = checkFormula(table, column, source, todayDays(), this.constants);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         throw new EditError(e.message);

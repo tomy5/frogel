@@ -4,7 +4,8 @@
 // 値が変わらない行は書かないので、保存が要る印も付かない）。計算列が計算列を使うときは、使われる方を先に計算する。
 
 import { MAX_TEXT_LENGTH } from "../../shared/textLimit";
-import { createColumn } from "../store/column";
+import type { ColumnMeta } from "../../shared/schema";
+import { createColumn, type Column } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
 import type { CellRaw } from "../types/values";
 import { RowError, columnShapeOf, compileFormula, type Compiled, type FormulaColumn, type FormulaEnv } from "./compile";
@@ -21,9 +22,13 @@ export function errorAt(column: TableColumn, slot: number): string | null {
   return i === 0 ? null : e.messages[i - 1]!;
 }
 
-function envFor(table: Table, today: number): FormulaEnv {
+/** ブックの定数（値は data の 0 番目に1つだけ持つ） */
+export type FormulaConstants = readonly { meta: ColumnMeta; data: Column }[];
+
+function envFor(table: Table, today: number, constants: FormulaConstants): FormulaEnv {
   return {
     today,
+    constant: (name) => constants.find((c) => c.meta.name === name) ?? null,
     column: (name) => {
       const c = table.columns.find((x) => x.meta.name === name);
       if (!c) return null;
@@ -38,9 +43,9 @@ function envFor(table: Table, today: number): FormulaEnv {
  * 数式を確かめる（書き方・型・循環参照）。正しければ型と参照を返し、正しくなければ FormulaError。
  * column：数式を付ける列（その列自身や、その列を使う計算列を参照すると循環になる）
  */
-export function checkFormula(table: Table, column: TableColumn, source: string, today: number): Compiled {
+export function checkFormula(table: Table, column: TableColumn, source: string, today: number, constants: FormulaConstants = []): Compiled {
   if (referencedNames(source).includes(column.meta.name)) throw new FormulaError("数式の中で、この列自身は使えません");
-  const compiled = compileFormula(source, envFor(table, today));
+  const compiled = compileFormula(source, envFor(table, today, constants));
   // この列を（計算列を通して）使っている列を参照していれば循環になる
   const users = dependentsOf(table, column.meta.id);
   for (const id of compiled.refs) {
@@ -104,12 +109,12 @@ function order(table: Table): TableColumn[] {
 }
 
 /** テーブルの計算列をすべて計算する。計算列がなければ何もしない */
-export function recalcTable(table: Table, today: number): void {
+export function recalcTable(table: Table, today: number, constants: FormulaConstants = []): void {
   if (!table.columns.some((c) => c.meta.formula !== undefined)) return;
-  for (const column of order(table)) recalcColumn(table, column, today);
+  for (const column of order(table)) recalcColumn(table, column, today, constants);
 }
 
-function recalcColumn(table: Table, column: TableColumn, today: number): void {
+function recalcColumn(table: Table, column: TableColumn, today: number, constants: FormulaConstants): void {
   const n = table.rowCount;
   const messages: string[] = [];
   const index = new Map<string, number>();
@@ -129,7 +134,7 @@ function recalcColumn(table: Table, column: TableColumn, today: number): void {
   let compiled: Compiled | null = null;
   let problem: string | null = null;
   try {
-    compiled = checkFormula(table, column, column.meta.formula!, today);
+    compiled = checkFormula(table, column, column.meta.formula!, today, constants);
   } catch (e) {
     if (!(e instanceof FormulaError)) throw e;
     problem = `数式が正しくありません：${e.message}`;

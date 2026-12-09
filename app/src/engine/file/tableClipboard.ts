@@ -9,6 +9,8 @@
 import { toTsv } from "../../shared/tsv";
 import { Table } from "../store/table";
 import { defaultContext, editText } from "../types/values";
+import type { BookConstant } from "../store/constant";
+import { referencedConstants } from "../formula/parse";
 import { Workbook } from "../workbook";
 import { FileFormatError, readIshkInto, writeIshk } from "./ishk";
 
@@ -33,7 +35,7 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 }
 
 /** テーブルの全部の行（絞り込みで隠れた行も）を、表示順にクリップボードの2つの形にする */
-export async function tableToClipboard(table: Table): Promise<{ text: string; html: string }> {
+export async function tableToClipboard(table: Table, constants: readonly BookConstant[] = []): Promise<{ text: string; html: string }> {
   const names = table.columns.map((c) => c.meta.name);
   const rows: string[][] = [names];
   const html: string[] = [];
@@ -44,7 +46,9 @@ export async function tableToClipboard(table: Table): Promise<{ text: string; ht
     rows.push(line);
     html.push(`<tr>${line.map((v) => `<td>${escapeHtml(v)}</td>`).join("")}</tr>`);
   }
-  const file = await writeIshk({ tables: [table] });
+  // 計算列で使っている定数も一緒に持っていく（貼り付け先のブックになければ足す）
+  const used = new Set(table.columns.flatMap((c) => (c.meta.formula === undefined ? [] : referencedConstants(c.meta.formula))));
+  const file = await writeIshk({ tables: [table], constants: constants.filter((c) => used.has(c.meta.name)) });
   const payload = toBase64(new Uint8Array(await file.arrayBuffer()));
   return {
     text: toTsv(rows),
@@ -56,7 +60,7 @@ export async function tableToClipboard(table: Table): Promise<{ text: string; ht
  * クリップボードの HTML に INOSHIKA のテーブルが入っていれば、それを読んで返す（id は仮のもの）。入っていなければ null。
  * 壊れていれば FileFormatError
  */
-export async function tableFromClipboardHtml(html: string): Promise<Table | null> {
+export async function tableFromClipboardHtml(html: string): Promise<{ table: Table; constants: BookConstant[] } | null> {
   const match = new RegExp(`${ATTRIBUTE}="([A-Za-z0-9+/=]+)"`).exec(html);
   if (!match) return null;
   let bytes: Uint8Array<ArrayBuffer>;
@@ -69,5 +73,5 @@ export async function tableFromClipboardHtml(html: string): Promise<Table | null
   await readIshkInto(holder, new Blob([bytes]));
   const table = holder.tables[0];
   if (!table || holder.tables.length !== 1) throw new FileFormatError("コピーしたテーブルのデータが正しくありません");
-  return table;
+  return { table, constants: holder.constants };
 }

@@ -27,6 +27,7 @@ import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFr
 import { XlsxError, writeXlsx } from "./file/xlsx";
 import { FILE_EXTENSION, FileFormatError, readIshkInto, writeIshk } from "./file/ishk";
 import { ZipError } from "./file/zip";
+import type { BookConstant } from "./store/constant";
 import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
 import type { Table } from "./store/table";
 import { defaultContext } from "./types/values";
@@ -269,7 +270,7 @@ export function createEngine(options: EngineOptions = {}) {
     const table = wb.tables.find((t) => t.id === tableId);
     if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
     try {
-      const { text, html } = await tableToClipboard(table);
+      const { text, html } = await tableToClipboard(table, wb.constants);
       return { ok: true, text, html, rows: table.rowCount };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
@@ -281,8 +282,11 @@ export function createEngine(options: EngineOptions = {}) {
   async function pasteTable(afterTableId: string | null, html: string, text: string, truncateLongText = false): Promise<EngineResult> {
     let notice: string | null = null;
     let source: Table | null;
+    let constants: BookConstant[] = [];
     try {
-      source = await tableFromClipboardHtml(html);
+      const copied = await tableFromClipboardHtml(html);
+      source = copied?.table ?? null;
+      constants = copied?.constants ?? [];
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
       return { ok: false, message: `貼り付けられませんでした。${e.message}` };
@@ -298,8 +302,8 @@ export function createEngine(options: EngineOptions = {}) {
         return { ok: false, message: `貼り付けられませんでした。${e.message}` };
       }
     }
-    const tableId = wb.pasteTable(source, afterTableId);
-    return { ok: true, tableId, workbook: wb.info(), notice };
+    const pasted = wb.pasteTable(source, afterTableId, constants);
+    return { ok: true, tableId: pasted.tableId, workbook: wb.info(), notice: [notice, pasted.notice].filter((n) => n !== null).join("。") || null };
   }
 
   /** 専用ファイルを新しいブックとして開く。開けなければ今のブックのまま、理由を返す */
@@ -320,7 +324,7 @@ export function createEngine(options: EngineOptions = {}) {
     try {
       if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
       // 空のテーブル・行・列は、ファイルにだけ入れない（ブックの中身は変えない）
-      const file = await writeIshk({ tables: wb.tablesWithoutBlanks() }, { onProgress });
+      const file = await writeIshk({ tables: wb.tablesWithoutBlanks(), constants: wb.constants }, { onProgress });
       return { ok: true, file, fileName: `${safeFileName(bookName)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
@@ -349,7 +353,7 @@ export function createEngine(options: EngineOptions = {}) {
         const { file, renamed } = await writeXlsx(tables, { onProgress });
         return { ok: true, file, fileName, revision: at, renamed };
       }
-      return { ok: true, file: await writeIshk({ tables }, { onProgress }), fileName, revision: at, renamed: [] };
+      return { ok: true, file: await writeIshk({ tables, constants: wb.constants }, { onProgress }), fileName, revision: at, renamed: [] };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof XlsxError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };
@@ -611,6 +615,14 @@ export function createEngine(options: EngineOptions = {}) {
         return wb.previewFormula(request.tableId, request.columnId, request.formula);
       case "setFormula":
         return tryEdit(() => wb.setFormula(request.tableId, request.columnId, request.formula));
+      case "addConstant": {
+        const constantId = wb.addConstant();
+        return { ok: true, workbook: wb.info(), constantId };
+      }
+      case "updateConstant":
+        return tryEdit(() => wb.updateConstant(request.constantId, request.changes));
+      case "deleteConstant":
+        return tryEdit(() => wb.deleteConstant(request.constantId));
       case "setStripes":
         wb.setStripes(request.tableId, request);
         return { workbook: wb.info() };

@@ -49,6 +49,32 @@ test("計算列", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/formula.png` });
 });
 
+test("定数", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  // 定数「税率」を足し、それを使う計算列を一番右に足してから、定数の設定を開く
+  await page.getByRole("button", { name: "新しい定数" }).click();
+  const panel = page.getByTestId("constant-panel");
+  await expect(panel.locator("[data-field=name]")).toHaveValue("定数1");
+  await panel.locator("[data-field=name]").fill("税率");
+  await panel.locator("[data-field=name]").press("Enter");
+  await panel.locator("[data-field=value]").fill("0.1");
+  await panel.locator("[data-field=value]").press("Enter");
+  await panel.locator("[data-field=memo]").fill("消費税の標準税率。変わったらここだけ直す");
+  await panel.locator("[data-field=memo]").blur();
+  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
+  await (await ribbonButton(page, "計算列を追加")).click();
+  const input = page.getByRole("textbox", { name: "数式" });
+  await input.fill("ROUND([金額] * (1 + {税率}), 0)");
+  await input.press("ControlOrMeta+Enter");
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 9))).not.toBe("");
+  await page.locator(".constant-item", { hasText: "税率" }).click();
+  await expect(panel.getByTestId("constant-users")).toBeVisible();
+  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await waitForGridDrawn(page);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/constant.png` });
+});
+
 test("集計行", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   const clickSummary = async (col: number) => {

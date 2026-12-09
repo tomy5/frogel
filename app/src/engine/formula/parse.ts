@@ -18,6 +18,8 @@ export type Node =
   | { k: "str"; v: string; at: number }
   | { k: "bool"; v: boolean; at: number }
   | { k: "col"; name: string; at: number; end: number }
+  /** 定数 {名前} */
+  | { k: "const"; name: string; at: number; end: number }
   | { k: "un"; op: "-" | "+" | "NOT"; x: Node; at: number }
   | { k: "bin"; op: BinaryOp; a: Node; b: Node; at: number }
   | { k: "call"; name: string; args: Node[]; at: number };
@@ -28,6 +30,7 @@ type Token =
   | { t: "num"; v: number; at: number }
   | { t: "str"; v: string; at: number }
   | { t: "col"; v: string; at: number; end: number }
+  | { t: "const"; v: string; at: number; end: number }
   | { t: "ident"; v: string; at: number }
   | { t: "op"; v: string; at: number }
   | { t: "end"; at: number };
@@ -121,7 +124,29 @@ export function tokenize(source: string): Token[] {
       tokens.push({ t: "str", v: text, at });
       continue;
     }
-    if (c === "{") throw new FormulaError("定数（{名前}）はまだ使えません。準備中です", at);
+    if (c === "{") {
+      // 定数。} は }} と書く
+      let name = "";
+      i++;
+      for (;;) {
+        if (i >= n) throw new FormulaError("定数名の終わりの } がありません", at);
+        const ch = source[i]!;
+        if (ch === "}" || ch === "｝") {
+          if (source[i + 1] === "}") {
+            name += "}";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        name += ch;
+        i++;
+      }
+      if (name.trim() === "") throw new FormulaError("{ } の中に定数名を書いてください", at);
+      tokens.push({ t: "const", v: name, at, end: i });
+      continue;
+    }
     if (/[0-9.]/.test(c)) {
       let text = "";
       while (i < n && /[0-9.]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
@@ -204,7 +229,17 @@ export function parse(source: string): Node {
     return t.t === "ident" && t.v === v && !(tokens[p + 1]?.t === "op" && (tokens[p + 1] as { v: string }).v === "(");
   };
   const describe = (t: Token) =>
-    t.t === "end" ? "数式の終わり" : t.t === "num" ? `「${t.v}」` : t.t === "str" ? `「"${t.v}"」` : t.t === "col" ? `「[${t.v}]」` : `「${t.v}」`;
+    t.t === "end"
+      ? "数式の終わり"
+      : t.t === "num"
+        ? `「${t.v}」`
+        : t.t === "str"
+          ? `「"${t.v}"」`
+          : t.t === "col"
+            ? `「[${t.v}]」`
+            : t.t === "const"
+              ? `「{${t.v}}」`
+              : `「${t.v}」`;
 
   const orExpr = (): Node => {
     let a = andExpr();
@@ -298,6 +333,9 @@ export function parse(source: string): Node {
       case "col":
         p++;
         return { k: "col", name: t.v, at: t.at, end: t.end };
+      case "const":
+        p++;
+        return { k: "const", name: t.v, at: t.at, end: t.end };
       case "ident": {
         p++;
         if (isOp("(")) {
@@ -365,6 +403,33 @@ export function renameColumnInFormula(source: string, from: string, to: string):
 export function referencedNames(source: string): string[] {
   try {
     return [...new Set(tokenize(source).flatMap((t) => (t.t === "col" ? [t.v] : [])))];
+  } catch {
+    return [];
+  }
+}
+
+/** 数式の中の定数名を書き換える（定数の名前を変えたとき）。from の定数を使っていなければ、元の文字のまま */
+export function renameConstantInFormula(source: string, from: string, to: string): string {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(source);
+  } catch {
+    return source;
+  }
+  let out = "";
+  let last = 0;
+  for (const t of tokens) {
+    if (t.t !== "const" || t.v !== from) continue;
+    out += source.slice(last, t.at) + `{${to.replaceAll("}", "}}")}}`;
+    last = t.end;
+  }
+  return last === 0 ? source : out + source.slice(last);
+}
+
+/** 数式が使っている定数名（重なりは1つに） */
+export function referencedConstants(source: string): string[] {
+  try {
+    return [...new Set(tokenize(source).flatMap((t) => (t.t === "const" ? [t.v] : [])))];
   } catch {
     return [];
   }

@@ -108,3 +108,35 @@ describe("表を押して列名を入れる", () => {
     expect(columnPickRange(typed, typed.length, typed.length, first.pick)).toBeNull();
   });
 });
+
+describe("定数の候補", () => {
+  const CONSTANTS = [
+    { name: "税率", display: "0.1" },
+    { name: "送料", display: "¥500" },
+    { name: "a}b", display: "" },
+  ];
+  const sug = (text: string, caret = text.length) => formulaSuggestions(text, caret, COLUMNS, CONSTANTS);
+
+  it("{ の後ろで定数名を出し、打った文字で絞る", () => {
+    expect(sug("[単価] * {")?.items.map((i) => i.label)).toEqual(["{税率}", "{送料}", "{a}}b}"]);
+    const r = sug("[単価] * {税")!;
+    expect(r.items.map((i) => `${i.label} ${i.detail}`)).toEqual(["{税率} 定数　0.1"]);
+    expect(applySuggestion("[単価] * {税", r, r.items[0]!).text).toBe("[単価] * {税率}");
+  });
+
+  it("閉じる } がすぐ後ろにあれば一緒に置き換える。空の値は「（空）」と出す", () => {
+    const r = sug("{税}", 2)!;
+    expect(applySuggestion("{税}", r, r.items[0]!)).toEqual({ text: "{税率}", caret: 4 });
+    expect(sug("{a")?.items[0]?.detail).toBe("定数（空）");
+  });
+
+  it("{ } なしで打っている途中でも、その文字を含む定数を列名の後ろに出す", () => {
+    expect(sug("1 + 送")?.items.map((i) => i.label)).toEqual(["{送料}"]);
+  });
+
+  it("閉じた { } の後ろや、文字の中では { の候補を出さない。{ の中では表の列名を入れない", () => {
+    expect(sug("{税率} * [")?.items.map((i) => i.kind)).toEqual(["column", "column", "column", "column", "column"]);
+    expect(sug('"{')).toBeNull();
+    expect(columnPickRange("{税", 2, 2, null)).toBeNull();
+  });
+});

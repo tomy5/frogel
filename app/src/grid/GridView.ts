@@ -1,4 +1,5 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
+import type { ConstantHint } from "../shared/formulaComplete";
 import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
@@ -129,6 +130,8 @@ export interface GridActions {
   formulaBlocked?(columnName: string): void;
   /** 集計行のセル（集計を選ぶメニューを出す） */
   summaryClicked?(col: number): void;
+  /** 数式の候補に出す定数（ブックの定数） */
+  formulaConstants?(): ConstantHint[];
 }
 
 type Drag =
@@ -2940,6 +2943,7 @@ export class GridView {
       if (meta ? meta.formula === undefined && !table.undecided.includes(meta.id) : col !== table.columns.length) return null;
       return table.columns.filter((_, i) => i !== col).map((c) => c.name);
     },
+    formulaConstants: () => this.actions.formulaConstants?.() ?? [],
     revealActive: () => this.reveal(this.sel.anchor),
     loadText: async () => {
       const table = this.table;

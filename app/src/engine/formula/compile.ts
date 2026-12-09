@@ -40,6 +40,8 @@ export type FormulaColumn = {
 export type FormulaEnv = {
   /** 名前で列を探す（同じテーブルの列だけ） */
   column(name: string): FormulaColumn | null;
+  /** 名前で定数を探す（ブックの定数。値は data の 0 番目に1つだけ持つ） */
+  constant?(name: string): FormulaColumn | null;
   /** 今日（TODAY()）の日数 */
   today: number;
 };
@@ -50,6 +52,8 @@ export type Compiled = {
   evaluate: Eval;
   /** 参照している列の id */
   refs: Set<string>;
+  /** 使っている定数の id */
+  constRefs: Set<string>;
   /** TODAY() を使うか（日付が変わると値が変わる） */
   volatile: boolean;
 };
@@ -169,11 +173,18 @@ export function todayDays(now = new Date()): number {
 export function compileFormula(source: string, env: FormulaEnv): Compiled {
   const tree = parse(source);
   const refs = new Set<string>();
+  const constRefs = new Set<string>();
   let volatile = false;
 
   /** 空の値のときの理由（列なら列名を出す） */
   const emptyError = (node: Node) =>
-    new RowError(node.k === "col" ? `[${node.name}] が空のため計算できません` : "空の値があるため計算できません");
+    new RowError(
+      node.k === "col"
+        ? `[${node.name}] が空のため計算できません`
+        : node.k === "const"
+          ? `{${node.name}} が空のため計算できません（定数の値を入れてください）`
+          : "空の値があるため計算できません",
+    );
 
   const compile = (node: Node): { type: ValueType; e: Eval } => {
     switch (node.k) {
@@ -188,6 +199,14 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         if (!c) throw new FormulaError(`「${node.name}」という列はありません`, node.at);
         refs.add(c.meta.id);
         return { type: columnValueType(c.meta), e: readColumn(c, node.name) };
+      }
+      case "const": {
+        const c = env.constant?.(node.name) ?? null;
+        if (!c) throw new FormulaError(`「${node.name}」という定数はありません`, node.at);
+        constRefs.add(c.meta.id);
+        // 定数の値は1つだけ（どの行でも同じ）
+        const read = readColumn(c, node.name);
+        return { type: columnValueType(c.meta), e: () => read(0) };
       }
       case "un": {
         const x = compile(node.x);
@@ -425,7 +444,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   };
 
   const result = compile(tree);
-  return { type: result.type, evaluate: result.e, refs, volatile };
+  return { type: result.type, evaluate: result.e, refs, constRefs, volatile };
 }
 
 // ---- 関数 ----

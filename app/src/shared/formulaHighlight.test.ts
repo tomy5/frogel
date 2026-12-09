@@ -71,3 +71,11 @@ describe("空白を見えるようにする", () => {
     expect(splitWhitespace("")).toEqual([]);
   });
 });
+
+describe("定数の色分け", () => {
+  it("{ } で囲んだ定数名（}} は名前の中の }、全角の ｛ ｝ も）を分ける。閉じていなければ最後まで", () => {
+    expect(kinds("[単価] * {税率}")).toEqual(["column:[単価]", "plain: * ", "constant:{税率}"]);
+    expect(kinds("{a}}b} + ｛送料｝")).toEqual(["constant:{a}}b}", "plain: + ", "constant:｛送料｝"]);
+    expect(kinds("1 + {税")).toEqual(["number:1", "plain: + ", "constant:{税"]);
+  });
+});

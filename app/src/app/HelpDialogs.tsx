@@ -118,7 +118,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </tr>
             <tr>
               <td>税率などを1つのセルに置いて参照する</td>
-              <td>名前の付いた定数（準備中）</td>
+              <td>左の一覧の「定数」に名前を付けて置き、数式で {"{税率}"} のように使う</td>
             </tr>
           </tbody>
         </table>
@@ -308,12 +308,16 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
     <Modal title="数式の書き方" wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="formula-guide">
         <p className="help-lead">
-          計算列の数式は、列の設定の「数式」に書きます。型がまだ決まっていない空の列なら、セルに「=」から打っても計算列になります。1つの式が、その列のすべての行にかかります。打っている途中で、列名と関数名の候補を出します（↑↓で選び、Enter か Tab で入れる）。打っている途中に表のセルや見出しを押すと、その列名が入ります。
+          計算列の数式は、列の設定の「数式」に書きます。型がまだ決まっていない空の列なら、セルに「=」から打っても計算列になります。1つの式が、その列のすべての行にかかります。打っている途中で、列名・定数・関数名の候補を出します（↑↓で選び、Enter か Tab で入れる）。打っている途中に表のセルや見出しを押すと、その列名が入ります。
         </p>
         <h3>決まり</h3>
         <ul>
           <li>
             列は <code>[列名]</code> と角かっこで囲みます（例：<code>[単価] * [数量]</code>）。列名に <code>]</code> があるときは <code>]]</code> と書きます。
+          </li>
+          <li>
+            税率のようにブックに1つだけ持つ値は、左の一覧の「定数」で作り、<code>{"{定数名}"}</code> と波かっこで囲んで使います（例：
+            <code>{"[単価] * (1 + {税率})"}</code>）。どのテーブルの数式からも使えます。定数の名前を変えると、使っている数式も書き換わります。値を変えると、使っている計算列を計算し直します。
           </li>
           <li>
             文字は <code>"…"</code> で囲みます。<code>"</code> そのものは <code>""</code> と書きます。改行は <code>\n</code>、タブは <code>\t</code>、見えない文字は文字の番号で <code>\u00A0</code> のように書きます（<code>\</code> の代わりに <code>¥</code> でもかまいません。<code>\</code> そのものは <code>\\</code>）。真偽値は <code>TRUE</code>・<code>FALSE</code>。
