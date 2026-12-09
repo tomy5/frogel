@@ -101,7 +101,7 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   const about = page.getByRole("dialog", { name: "INOSHIKA について" });
   await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
   // 版（package.json の version）・ビルドした日・コミットと、変更の履歴へのリンク
-  await expect(about.getByTestId("app-version")).toHaveText(/^版 0\.1\.0-dev（\d{4}-\d{2}-\d{2} にビルド(・[0-9a-f]{7,})?）。変更の履歴$/);
+  await expect(about.getByTestId("app-version")).toHaveText(/^版 \d+\.\d+\.\d+(-dev)?（\d{4}-\d{2}-\d{2} にビルド(・[0-9a-f]{7,})?）。変更の履歴$/);
   await expect(about.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md");
   await expect(about.getByRole("heading", { level: 3 })).toHaveText([
     "大事にしていること",

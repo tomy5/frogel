@@ -752,6 +752,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 - **版の番号**：package.json の version。0.1.0 のような3つの数で、git のタグは v0.1.0。1.0.0（正式リリース）までは、機能を足したら真ん中、直しだけなら右を上げる。次の版を作っているあいだは末尾に -dev を付ける（今は 0.1.0-dev。v0.1.0 は「企業で使ってもらう準備」が済んでから出す。2026-12-10 に開発者が決めた）
 - **アプリに出す**：vite.config.ts の buildInfo が、ビルドのときに版・ビルドしたコミット（git rev-parse --short HEAD。git がなければ空）・ビルドした日を define の __APP_BUILD__（型は src/app/build.d.ts）に埋める。ヘルプの「INOSHIKA について」の初めに「版 0.1.0-dev（2026-12-10 にビルド・6dc0fdf）。変更の履歴」と出す（help.version。変更の履歴は GitHub の docs/CHANGELOG.md を開く）。社内に置いたものが、どの版のどのコミットかを見分けられるように
 - **変更の履歴**：docs/CHANGELOG.md（人が読むもの。一番上に増やさないため docs/ に置いた。2026-12-10 に開発者が決めた）。版の番号の付け方と、版ごとの変更を書く。次の版を作っているあいだは「（まだ出していません）」の見出しに足していく。**.ishk の形（ishk.ts の FILE_VERSION）が変わるときは必ず書く**。正式リリースまでは .ishk の互換性は守らない（企業向けの説明にも「正式リリースまでは形が変わることがある」と事実だけを書く。2026-12-10 に開発者が決めた）
+- **出した版**：v0.1.0（2026-12-10。GitHub の Releases に inoshika-0.1.0.zip）
 - **版を出す手順**（開発者が指示したときだけ。push と同じ）：(1) package.json と package-lock.json の version から -dev を外す (2) CHANGELOG の見出しを「0.1.0（2026-12-xx）」にする (3) 全件のテストを流してコミットし、main に push する (4) git tag v0.1.0 を付けて push する (5) npm run package で zip を作り、gh release create v0.1.0 release/inoshika-0.1.0.zip で GitHub の Releases に載せる（説明は CHANGELOG のその版の節） (6) version を次の版の -dev（0.2.0-dev）にし、CHANGELOG に次の版の見出しを足す
 
 ### セキュリティの方針（2026-12-10 に作った）
