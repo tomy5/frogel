@@ -320,6 +320,13 @@ export function App() {
   const suppressTableClick = useRef(false);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
+  /**
+   * テキストの列のセルを押したときに全文のパネルを自動で開くか。パネルを自分で閉じたら（×・「全文」・⌥⌘P）、
+   * そのブックを開いているあいだは開かない。自分で開き直すか、別のブックを開くと、また自動で開く
+   */
+  const textPanelAuto = useRef(true);
+  /** テキストの列のセルを押したとき（App の state を見るので、描くたびに入れ替える） */
+  const cellClicked = useRef<(row: number, col: number) => void>(() => {});
   const [save, setSave] = useState<SaveStatus>("saved");
   /** 開いているブックを、このページで保存（ダウンロード）したか。保存先のファイルがないブックでも、保存したあとは「保存済み」を出す */
   const [downloaded, setDownloaded] = useState(false);
@@ -773,6 +780,7 @@ export function App() {
       setBook(next.book);
       setDownloaded(false);
       setTransposed(false);
+      textPanelAuto.current = true;
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
       // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
       requestAnimationFrame(() => {
@@ -1076,6 +1084,7 @@ export function App() {
       undo: () => void undo(),
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
+      cellClicked: (row, col) => cellClicked.current(row, col),
       headerClicked: () => {
         // 読み取り専用のテーブルでは列の設定（値を変えるパネル）を開かない
         if (!lockRef.current) setPanelOpen(true);
@@ -1932,10 +1941,25 @@ export function App() {
     if (textPanelOpen) {
       if (!(await textPanel.current?.commit()) && textPanel.current) return;
       setSidePanel(null);
+      textPanelAuto.current = false;
       grid.current?.focus();
     } else {
       setSidePanel("text");
+      textPanelAuto.current = true;
     }
+  };
+  /**
+   * テキストの列のセルを押したら、全文のパネルを開く（改行や文字数にかかわらず。2026-12-09 に利用者が決めた）。
+   * 開かないとき：計算列・型がまだ決まっていない列・右端の空の列、列の設定のパネルを開いているとき、
+   * 自分で閉じたあと、行と列を入れ替えた表示・読み取り専用のテーブル。表のフォーカスは動かさない（押してそのまま打てばセルに入る）
+   */
+  cellClicked.current = (_row: number, col: number) => {
+    const meta = activeTable?.columns[col];
+    if (!activeTable || !meta || meta.type !== "text" || meta.formula !== undefined || activeTable.undecided.includes(meta.id)) return;
+    if (sidePanel !== null || !textPanelAuto.current || lockMessage !== null) return;
+    // パネルの欄にフォーカスを移さない（前に「全文で書く」を頼んだ回数が残っていると、開いたときに欄へ移るため 0 に戻す）
+    setTextPanelFocus(0);
+    setSidePanel("text");
   };
   /** 検索の欄を開く（開いていれば、その欄にフォーカスする） */
   /** 検索の欄を開く。replace（置換のショートカット）なら、開いている欄の置換の段を開け閉めする */

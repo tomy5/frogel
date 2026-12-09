@@ -21,9 +21,9 @@ test("表の中では改行を「↵」にして1行で見せ、「全文」の�
   await expect.poll(() => drawn(page, 2, 1)).toBe("上↵中↵下");
 
   // 「全文」で開くと、選んでいるセルの全文が出る。上下に移ると中身も変わる
+  // テキストの列のセルを押すと開く（「全文」のボタンも押した見た目になる）
   await clickCell(page, 0, 1, W);
   const button = await ribbonButton(page, "全文");
-  await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await expect(panelInput(page)).toHaveValue("1行目\n2行目");
   await clickCell(page, 1, 1, W);
@@ -117,7 +117,6 @@ test("入力中の Alt+Enter は右のパネルに移って続きを書く。改
 
 test("右のパネルは一度に1つ。列の設定を開くと全文のパネルと入れ替わる", async ({ page }) => {
   await clickCell(page, 0, 1, W);
-  await (await ribbonButton(page, "全文")).click();
   await expect(panel(page)).toBeVisible();
   await (await ribbonButton(page, "列の設定")).click();
   await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
@@ -129,7 +128,6 @@ test("右のパネルは一度に1つ。列の設定を開くと全文のパネ�
 
 test("左の境界線を引っ張ると、全文のパネルの幅が変わる", async ({ page }) => {
   await clickCell(page, 0, 1, W);
-  await (await ribbonButton(page, "全文")).click();
   // 見出しに「全文」や「1行目・メモ」の文字は出さない（閉じるボタンだけ）
   await expect(panel(page).getByRole("heading")).toHaveCount(0);
   const before = (await panel(page).boundingBox())!;
@@ -158,4 +156,54 @@ test("左の境界線を引っ張ると、全文のパネルの幅が変わる",
   await expect(panel(page)).toBeHidden();
   await (await ribbonButton(page, "全文")).click();
   await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(256);
+});
+
+test("テキストの列のセルを押すと、改行や長さにかかわらず全文のパネルが開く。表のフォーカスはそのままで、打てばセルに入る", async ({ page }) => {
+  await expect(panel(page)).toBeHidden();
+  // 数値の列では開かない
+  await clickCell(page, 1, 2, W);
+  await expect(panel(page)).toBeHidden();
+  // 改行のない短い値でも開く
+  await clickCell(page, 1, 0, W);
+  await expect(panelInput(page)).toHaveValue("請求");
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
+  // ほかの型の列を押しても閉じない（表の幅が変わらないように）
+  await clickCell(page, 1, 2, W);
+  await expect(panel(page)).toBeVisible();
+  // キーボードで動いても中身は変わる
+  await page.keyboard.press("ArrowLeft");
+  await expect(panelInput(page)).toHaveValue("短いメモ");
+});
+
+test("×で閉じたら、押しても開かない。「全文」で開き直すと、また押すと開く", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole("button", { name: /閉じる/ }).click();
+  await expect(panel(page)).toBeHidden();
+  await clickCell(page, 1, 0, W);
+  await expect(panel(page)).toBeHidden();
+
+  await (await ribbonButton(page, "全文")).click();
+  await expect(panelInput(page)).toHaveValue("請求");
+  await (await ribbonButton(page, "全文")).click();
+  await expect(panel(page)).toBeHidden();
+  // 「全文」で閉じたときも、押しても開かない
+  await clickCell(page, 0, 0, W);
+  await expect(panel(page)).toBeHidden();
+});
+
+test("キーボードで移ったとき・列の設定を開いているとき・右端の空の列では開かない", async ({ page }) => {
+  await clickCell(page, 1, 2, W);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(panel(page)).toBeHidden();
+  // 右端の空の列
+  await clickCell(page, 0, 3, [...W, 120]);
+  await expect(panel(page)).toBeHidden();
+  // 列の設定を開いているときは、列の設定のまま
+  await (await ribbonButton(page, "列の設定")).click();
+  await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
+  await clickCell(page, 0, 0, W);
+  await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
+  await expect(panel(page)).toBeHidden();
 });

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { ColumnChanges, FormulaPreview, TableInfo, TypeChangePreview } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -306,11 +307,10 @@ function FormulaField({
     const item = suggest?.at.items[index];
     if (!ta || !suggest || !item) return;
     const next = applySuggestion(text, suggest.at, item);
-    setText(next.text);
-    requestAnimationFrame(() => {
-      ta.setSelectionRange(next.caret, next.caret);
-      refreshSuggestions(next.text, next.caret);
-    });
+    // 欄の中身をすぐ書き換えてからカーソルを置く（あとの描画を待つと、そのあいだに打った文字の途中にカーソルが戻ってしまう）
+    flushSync(() => setText(next.text));
+    ta.setSelectionRange(next.caret, next.caret);
+    refreshSuggestions(next.text, next.caret);
   };
   // 元に戻すなどで数式が変わったら、欄も合わせる
   useEffect(() => setText(saved), [saved]);
