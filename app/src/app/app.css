@@ -1173,6 +1173,40 @@ body.resizing-panel {
   pointer-events: none;
 }
 
+/* 数式の中の空白の印（VS Code と同じく、空白は「·」、タブは「→」、全角の空白は四角）。文字の上に重ねて描き、幅は変えない */
+.ws {
+  position: relative;
+}
+
+.ws::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  color: var(--muted);
+  opacity: 0.55;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ws-space::before {
+  content: "·";
+}
+
+.ws-tab::before {
+  content: "→";
+  text-align: left;
+}
+
+.ws-wide::before {
+  content: "";
+  top: 0.2em;
+  bottom: 0.2em;
+  left: 0.15em;
+  right: 0.15em;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+}
+
 .fx-column {
   color: var(--formula-column);
 }

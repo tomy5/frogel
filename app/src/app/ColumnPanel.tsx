@@ -19,7 +19,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
-import { highlightFormula } from "../shared/formulaHighlight";
+import { renderFormulaHighlight } from "../grid/formulaHighlightDom";
 import { IS_MAC } from "./shortcuts";
 import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
@@ -630,23 +630,12 @@ function indentLines(ta: HTMLTextAreaElement, outdent: boolean): void {
   ta.setSelectionRange(newStart, Math.max(newStart, newEnd));
 }
 
-/** 数式の欄の上に重ねる、色を付けた文字（欄の文字は透明にしてある） */
+/** 数式の欄の上に重ねる、色を付けた文字（欄の文字は透明にしてある）。空白には印を重ねる */
 function FormulaHighlight({ text, ref }: { text: string; ref: RefObject<HTMLDivElement | null> }) {
-  return (
-    <div className="formula-highlight" aria-hidden="true" ref={ref} data-testid="formula-highlight">
-      {highlightFormula(text).map((p, i) =>
-        p.kind === "plain" ? (
-          p.text
-        ) : (
-          <span key={i} className={`fx-${p.kind}`}>
-            {p.text}
-          </span>
-        ),
-      )}
-      {/* 最後が改行なら、その次の行の高さを入力欄とそろえる */}
-      {text.endsWith("\n") && " "}
-    </div>
-  );
+  useLayoutEffect(() => {
+    if (ref.current) renderFormulaHighlight(ref.current, text);
+  }, [text, ref]);
+  return <div className="formula-highlight" aria-hidden="true" ref={ref} data-testid="formula-highlight" />;
 }
 
 function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {

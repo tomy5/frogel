@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { highlightFormula } from "./formulaHighlight";
+import { highlightFormula, splitWhitespace } from "./formulaHighlight";
 
 const kinds = (text: string) => highlightFormula(text).map((p) => `${p.kind}:${p.text}`);
 
@@ -46,5 +46,28 @@ describe("数式の色分け", () => {
 
   it("空なら何もない", () => {
     expect(highlightFormula("")).toEqual([]);
+  });
+});
+
+describe("空白を見えるようにする", () => {
+  it("半角の空白・タブ・全角の空白を1文字ずつ分け、つなげると元に戻る", () => {
+    const text = "IF( [a]  >\t1,　\"大 口\")";
+    const parts = splitWhitespace(text);
+    expect(parts.map((p) => `${p.ws ?? "-"}:${p.text}`)).toEqual([
+      "-:IF(",
+      "space: ",
+      "-:[a]",
+      "space: ",
+      "space: ",
+      "-:>",
+      "tab:\t",
+      "-:1,",
+      "wide:　",
+      '-:"大',
+      "space: ",
+      '-:口")',
+    ]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(splitWhitespace("")).toEqual([]);
   });
 });

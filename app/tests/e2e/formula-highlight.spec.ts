@@ -13,7 +13,7 @@ const editor = (page: Page) => page.getByTestId("cell-editor");
 const parts = (page: Page, scope: "panel" | "cell") =>
   page.evaluate((s) => {
     const root = s === "panel" ? document.querySelector("aside .formula-highlight") : document.querySelector(".cell-editor-highlight");
-    return [...(root?.querySelectorAll("span") ?? [])].map((e) => `${e.className.replace("fx-", "")}:${e.textContent}`);
+    return [...(root?.querySelectorAll("span[class^=fx-]") ?? [])].map((e) => `${e.className.replace("fx-", "")}:${e.textContent}`);
   }, scope);
 
 /** 重ねた文字と入力欄の位置・大きさが同じか、入力欄の文字が透明か */
@@ -61,4 +61,18 @@ test("セルで「=」から打つ数式は色分けし、ふつうの値を打�
   await page.keyboard.type("[単価] 100");
   expect((await aligned(page, ".cell-editor", ".cell-editor-highlight")).hidden).toBe(true);
   expect((await aligned(page, ".cell-editor", ".cell-editor-highlight")).transparent).toBe(false);
+});
+
+test("数式の中の空白・タブ・全角の空白には印を重ねる（文字はそのまま）", async ({ page }) => {
+  await page.getByRole("grid", { name: "表" }).press("ArrowRight");
+  await page.getByRole("grid", { name: "表" }).press("ArrowRight");
+  await (await ribbonButton(page, "計算列を追加")).click();
+  await formulaInput(page).fill('[単価] *\t[数量] & "大　口 "');
+  const marks = await page.evaluate(() =>
+    [...document.querySelectorAll("aside .formula-highlight .ws")].map((e) => `${e.className.replace("ws ws-", "")}=${getComputedStyle(e, "::before").content}`),
+  );
+  // 「] *」「*→[」「] &」「& "」の空白とタブ、「大　口」の全角の空白、「口 "」の空白
+  expect(marks).toEqual(['space="·"', 'tab="→"', 'space="·"', 'space="·"', 'wide=""', 'space="·"']);
+  // 重ねた文字は欄の中身と同じ
+  expect(await page.locator("aside .formula-highlight").textContent()).toBe('[単価] *\t[数量] & "大　口 "');
 });

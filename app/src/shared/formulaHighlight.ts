@@ -91,3 +91,26 @@ export function highlightFormula(text: string): FormulaPart[] {
   }
   return parts;
 }
+
+/** 見えるようにする空白の種類：半角の空白・タブ・全角の空白 */
+export type WhitespaceKind = "space" | "tab" | "wide";
+
+const WHITESPACE: Record<string, WhitespaceKind> = { " ": "space", "\t": "tab", "　": "wide" };
+
+/** 文字を、空白（1文字ずつ）とそれ以外のひと続きに分ける。text をつなげると元の文字になる */
+export function splitWhitespace(text: string): { ws: WhitespaceKind | null; text: string }[] {
+  const out: { ws: WhitespaceKind | null; text: string }[] = [];
+  let run = "";
+  for (const c of text) {
+    const ws = WHITESPACE[c];
+    if (!ws) {
+      run += c;
+      continue;
+    }
+    if (run !== "") out.push({ ws: null, text: run });
+    run = "";
+    out.push({ ws, text: c });
+  }
+  if (run !== "") out.push({ ws: null, text: run });
+  return out;
+}

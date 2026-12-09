@@ -5,8 +5,8 @@
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
 import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
-import { highlightFormula } from "../shared/formulaHighlight";
 import { FORMULA_START } from "../shared/formulaMessages";
+import { renderFormulaHighlight } from "./formulaHighlightDom";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
@@ -400,16 +400,7 @@ export class CellEditor {
       this.highlight.replaceChildren();
       return;
     }
-    const nodes: Node[] = highlightFormula(ta.value).map((p) => {
-      if (p.kind === "plain") return document.createTextNode(p.text);
-      const span = document.createElement("span");
-      span.className = `fx-${p.kind}`;
-      span.textContent = p.text;
-      return span;
-    });
-    // 最後が改行なら、その次の行の高さを入力欄とそろえる
-    if (ta.value.endsWith("\n")) nodes.push(document.createTextNode(" "));
-    this.highlight.replaceChildren(...nodes);
+    renderFormulaHighlight(this.highlight, ta.value);
     this.placeHighlight();
   }
 
