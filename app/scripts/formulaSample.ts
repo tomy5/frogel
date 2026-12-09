@@ -107,7 +107,7 @@ export const FORMULA_SAMPLE: SampleTable[] = [
       { name: "入社年", formula: "YEAR([入社日])", width: 70, errors: 1 },
       { name: "社員コード", formula: '"E-" & [社員番号]', width: 90, errors: 0 },
       { name: "表示名", formula: '[氏名] & "（" & [部署] & "）"', width: 150, errors: 0 },
-      { name: "アカウント", formula: 'UPPER(SUBSTITUTE([メール], "@example.com", ""))', width: 130, errors: 0 },
+      { name: "アカウント", formula: 'UPPER(REPLACE([メール], "@example.com", ""))', width: 130, errors: 0 },
     ],
   },
 ];

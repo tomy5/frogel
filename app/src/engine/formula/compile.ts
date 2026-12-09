@@ -410,6 +410,12 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const fn = FUNCTIONS[name];
     if (!fn) throw new FormulaError(`「${name}」という関数はありません`, node.at);
     const n = node.args.length;
+    if (name === "REPLACE" && n === 4) {
+      throw new FormulaError(
+        "REPLACE は文字で探して置き換えます（REPLACE(テキスト, 探す文字, 置き換える文字)）。位置で置き換えるときは LEFT・MID・RIGHT と & を使ってください",
+        node.at,
+      );
+    }
     if (n < fn.min || n > fn.max) {
       const want = fn.min === fn.max ? `${fn.min}つ` : fn.max === Infinity ? `${fn.min}つ以上` : `${fn.min}〜${fn.max}つ`;
       throw new FormulaError(`${name} の引数は${want}です（${n}つあります）。書き方：${fn.usage}`, node.at);
@@ -698,39 +704,14 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     },
   },
   REPLACE: {
-    min: 4,
-    max: 4,
-    usage: "REPLACE(テキスト, 何文字目から, 文字数, 置き換える文字)（文字で探して置き換えるときは SUBSTITUTE）",
-    compile(node, [t, st, n, nw], h) {
-      textArg("REPLACE", t!, node.args[0]!, "1つ目");
-      numberArg("REPLACE", st!, node.args[1]!, "2つ目");
-      numberArg("REPLACE", n!, node.args[2]!, "3つ目");
-      textArg("REPLACE", nw!, node.args[3]!, "4つ目");
-      return {
-        type: TEXT,
-        e: all([t!, st!, n!, nw!], node.args, h, ([x, a, b, y]) => {
-          const from = count(a!, "REPLACE の何文字目", 1);
-          if (from instanceof RowError) return from;
-          const len = count(b!, "REPLACE の文字数", 0);
-          if (len instanceof RowError) return len;
-          const cs = chars(x as string);
-          return [...cs.slice(0, from - 1), y as string, ...cs.slice(from - 1 + len)].join("");
-        }),
-      };
-    },
-  },
-  SUBSTITUTE: {
     min: 3,
     max: 3,
-    usage: "SUBSTITUTE(テキスト, 探す文字, 置き換える文字)",
+    usage: "REPLACE(テキスト, 探す文字, 置き換える文字)",
     compile(node, [t, a, b], h) {
-      textArg("SUBSTITUTE", t!, node.args[0]!, "1つ目");
-      textArg("SUBSTITUTE", a!, node.args[1]!, "2つ目");
-      textArg("SUBSTITUTE", b!, node.args[2]!, "3つ目");
-      return {
-        type: TEXT,
-        e: all([t!, a!, b!], node.args, h, ([x, from, to]) => ((from as string) === "" ? (x as string) : (x as string).replaceAll(from as string, to as string))),
-      };
+      textArg("REPLACE", t!, node.args[0]!, "1つ目");
+      textArg("REPLACE", a!, node.args[1]!, "2つ目");
+      textArg("REPLACE", b!, node.args[2]!, "3つ目");
+      return { type: TEXT, e: all([t!, a!, b!], node.args, h, ([x, from, to]) => replaceAllText(x as string, from as string, to as string)) };
     },
   },
   TODAY: {
@@ -903,6 +884,24 @@ function datePart(name: string, index: 0 | 1 | 2): FunctionDef {
   };
 }
 
+/** 探す文字の改行（\n）が当たる改行。Windows の改行（CR+LF）と CR だけの改行にも当てる */
+const LINE_BREAK = "(?:\r\n|\r|\n)";
+let lastFind: { from: string; re: RegExp } | null = null;
+
+/** 探す文字をすべて置き換える。探す文字が空なら何もしない。探す文字の改行は、どの形の改行にも当てる */
+export function replaceAllText(text: string, from: string, to: string): string {
+  if (from === "") return text;
+  if (!from.includes("\n")) return text.replaceAll(from, () => to);
+  if (lastFind?.from !== from) {
+    const pattern = from
+      .split("\n")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(LINE_BREAK);
+    lastFind = { from, re: new RegExp(pattern, "g") };
+  }
+  return text.replace(lastFind.re, () => to);
+}
+
 /** 集計の関数（計算列では使えない） */
 const AGGREGATES = new Set(["SUM", "AVERAGE", "COUNT", "COUNTIF", "SUMIF", "AVERAGEIF", "COUNTA"]);
 
@@ -925,6 +924,7 @@ const ALIASES: Record<string, string> = {
   DATEDIF: "DATEDIF ではなく DATEDIFF(始め, 終わり, \"day\") と書いてください",
   EDATE: "EDATE ではなく DATEADD(日付, 月数, \"month\") と書いてください",
   NOW: "NOW はまだありません。今日の日付は TODAY() です",
+  SUBSTITUTE: "SUBSTITUTE ではなく REPLACE(テキスト, 探す文字, 置き換える文字) と書いてください",
 };
 
 /** 使える関数の名前（入力の候補やヘルプに使う） */

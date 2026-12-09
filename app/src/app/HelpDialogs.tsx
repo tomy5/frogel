@@ -316,7 +316,7 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
             列は <code>[列名]</code> と角かっこで囲みます（例：<code>[単価] * [数量]</code>）。列名に <code>]</code> があるときは <code>]]</code> と書きます。
           </li>
           <li>
-            文字は <code>"…"</code> で囲みます。<code>"</code> そのものは <code>""</code> と書きます。真偽値は <code>TRUE</code>・<code>FALSE</code>。
+            文字は <code>"…"</code> で囲みます。<code>"</code> そのものは <code>""</code> と書きます。改行は <code>\n</code>、タブは <code>\t</code>、見えない文字は文字の番号で <code>\u00A0</code> のように書きます（<code>\</code> の代わりに <code>¥</code> でもかまいません。<code>\</code> そのものは <code>\\</code>）。真偽値は <code>TRUE</code>・<code>FALSE</code>。
           </li>
           <li>
             日付と比べるときは <code>[納期] &lt; "2026-12-31"</code> のように書けます。

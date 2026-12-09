@@ -76,8 +76,7 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "LOWER", usage: "LOWER(テキスト)", description: "英字を小文字にする", example: 'LOWER("ABC")', result: "abc" },
       { name: "TRIM", usage: "TRIM(テキスト)", description: "前後の空白を取り、続いた空白を1つにする", example: 'TRIM("  りんご  ")', result: "りんご" },
       { name: "CONTAINS", usage: "CONTAINS(テキスト, 探す文字)", description: "探す文字が含まれていれば TRUE（大文字と小文字は区別する）", example: 'CONTAINS([商品], "ジュース")', result: "TRUE" },
-      { name: "SUBSTITUTE", usage: "SUBSTITUTE(テキスト, 探す文字, 置き換える文字)", description: "探す文字をすべて置き換える", example: 'SUBSTITUTE([コード], "-", "")', result: "ab012" },
-      { name: "REPLACE", usage: "REPLACE(テキスト, 何文字目から, 文字数, 置き換える文字)", description: "位置を決めて置き換える（文字で探すときは SUBSTITUTE）", example: 'REPLACE([コード], 1, 2, "XY")', result: "XY-012" },
+      { name: "REPLACE", usage: "REPLACE(テキスト, 探す文字, 置き換える文字)", description: '探す文字をすべて置き換える。"" に置き換えると消える。改行は \\n、タブは \\t と書く（\\n は Windows の改行にも当たる）', example: 'REPLACE([コード], "-", "")', result: "ab012" },
     ],
   },
   {

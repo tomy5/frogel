@@ -93,6 +93,28 @@ export function tokenize(source: string): Token[] {
           i++;
           break;
         }
+        // \n（改行）・\t（タブ）・\uXXXX（文字の番号）・\\（\ そのもの）。¥ も \ と同じに扱う
+        // （日本語のキーボードでは \ が ¥ で入ることがあるため）。それ以外の \・¥ はそのままの文字
+        if (ch === "\\" || ch === "¥") {
+          const next = source[i + 1];
+          if (next === "n" || next === "t") {
+            text += next === "n" ? "\n" : "\t";
+            i += 2;
+            continue;
+          }
+          if (next === ch) {
+            text += ch;
+            i += 2;
+            continue;
+          }
+          if (next === "u") {
+            const hex = source.slice(i + 2, i + 6);
+            if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new FormulaError(`${ch}u の後ろには文字の番号を16進数の4桁で書いてください（例：${ch}u00A0）`, i);
+            text += String.fromCharCode(parseInt(hex, 16));
+            i += 6;
+            continue;
+          }
+        }
         text += ch;
         i++;
       }

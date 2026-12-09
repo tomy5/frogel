@@ -128,6 +128,35 @@ describe("閉じかっこを足す", () => {
   });
 });
 
+describe("文字の中のエスケープ", () => {
+  it("\\n・\\t・\\uXXXX・\\\\ を読む。¥ も \\ と同じ", () => {
+    expect(value('"a\\nb"')).toBe("a\nb");
+    expect(value('"a\\tb"')).toBe("a\tb");
+    expect(value('"a\\u00A0b"')).toBe("a\u00A0b");
+    expect(value('"a\\\\nb"')).toBe("a\\nb");
+    expect(value('"a¥nb"')).toBe("a\nb");
+    expect(value('"a¥¥nb"')).toBe("a¥nb");
+  });
+
+  it("決めた文字が続かない \\・¥ はそのまま", () => {
+    expect(value('"C:\\data"')).toBe("C:\\data");
+    expect(value('"¥1,000"')).toBe("¥1,000");
+    expect(value('"末尾\\"')).toBe("末尾\\");
+  });
+
+  it("\\u の後ろが4桁の16進数でなければ理由を出す", () => {
+    expect(compileError('"\\u12"')).toContain("16進数の4桁");
+    expect(compileError('"¥uxyz1"')).toContain("¥u00A0");
+  });
+
+  it("REPLACE で改行を探すと、Windows の改行や CR だけの改行にも当たる", () => {
+    expect(value('REPLACE("1\\n2", "\\n", "")')).toBe("12");
+    expect(value('REPLACE("1" & "\\u000D\\u000A" & "2" & "\\u000D" & "3", "\\n", "/")')).toBe("1/2/3");
+    expect(value('REPLACE("a.b\\nc", ".b\\n", "-")')).toBe("a-c");
+    expect(value('REPLACE("a\\tb", "\\t", " ")')).toBe("a b");
+  });
+});
+
 describe("型", () => {
   it("通貨×数値は通貨、通貨÷通貨は数値、日付−日付は数値", () => {
     expect(run("[単価] * [数量]")).toMatchObject({ value: 3600, type: "通貨（¥）" });
@@ -230,8 +259,13 @@ describe("関数", () => {
     expect(value('LOWER("ABC")')).toBe("abc");
     expect(value('TRIM("  a   b  ")')).toBe("a b");
     expect(value('CONTAINS([名前], "山")')).toBe(true);
-    expect(value('REPLACE("abcdef", 2, 3, "X")')).toBe("aXef");
-    expect(value('SUBSTITUTE("a-b-c", "-", "/")')).toBe("a/b/c");
+    expect(value('REPLACE("a-b-c", "-", "/")')).toBe("a/b/c");
+    expect(value('REPLACE("a-b-c", "-", "")')).toBe("abc");
+    expect(value('REPLACE("a-b", "", "x")')).toBe("a-b");
+    // 置き換える文字の $ はそのまま（正規表現の $1 などにはならない）
+    expect(value('REPLACE("a.b", ".", "$&")')).toBe("a$&b");
+    expect(compileError('REPLACE("abcdef", 2, 3, "X")')).toContain("LEFT・MID・RIGHT");
+    expect(compileError('SUBSTITUTE("a-b-c", "-", "/")')).toContain("REPLACE(テキスト, 探す文字, 置き換える文字)");
     expect(errorOf('LEFT("abc", -1)')).toContain("0以上の整数");
     expect(compileError("LEN([数量])")).toContain("テキストが要ります");
   });
