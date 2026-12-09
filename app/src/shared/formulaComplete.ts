@@ -57,9 +57,8 @@ function rank<T>(items: readonly T[], key: (item: T) => string, query: string): 
  * - 英字でない言葉（「単価」など）を [ ] なしで打っている途中：その文字を含む列名
  * - " で囲んだ文字の中では出さない
  */
-export function formulaSuggestions(text: string, caret: number, columns: readonly string[]): FormulaSuggestions | null {
-  const before = text.slice(0, caret);
-  // 文字（" "）と列名（[ ]）の中かを、前から順に見て決める
+/** 文字（" "）の中か、閉じていない列名（[ ）の中かを、前から順に見て決める。bracketAt は [ の位置（なければ -1） */
+function scan(before: string): { inString: boolean; bracketAt: number } {
   let inString = false;
   let bracketAt = -1;
   for (let i = 0; i < before.length; i++) {
@@ -74,6 +73,12 @@ export function formulaSuggestions(text: string, caret: number, columns: readonl
     if (c === '"' || before[i] === "“" || before[i] === "”") inString = !inString;
     else if (!inString && c === "[") bracketAt = i;
   }
+  return { inString, bracketAt };
+}
+
+export function formulaSuggestions(text: string, caret: number, columns: readonly string[]): FormulaSuggestions | null {
+  const before = text.slice(0, caret);
+  const { inString, bracketAt } = scan(before);
   if (inString) return null;
   // ] がカーソルのすぐ後ろにあれば、一緒に置き換える（[単|] の | で選んでも ]] にならないように）
   const closeAfter = /^[\]］]/.test(text.slice(caret)) ? 1 : 0;
@@ -113,4 +118,43 @@ function columnItem(name: string): FormulaSuggestion {
 /** 候補を選んだあとの文字とカーソルの位置 */
 export function applySuggestion(text: string, at: FormulaSuggestions, item: FormulaSuggestion): { text: string; caret: number } {
   return { text: text.slice(0, at.from) + item.text + text.slice(at.to), caret: at.from + item.caret };
+}
+
+/** 表を押して入れた列名の場所（続けて押したら、ここを置き換える）。text は入れたあとの欄の中身 */
+export type ColumnPick = { from: number; to: number; text: string };
+
+/** before の後ろに値（列名）を置けるか：先頭（「=」だけも）、( , 計算の記号、AND・OR・NOT のあと */
+function valuePosition(before: string): boolean {
+  const s = halfWidth(before).trimEnd();
+  if (s === "") return true;
+  if ("(,+-*/^&=<>、".includes(s[s.length - 1]!)) return true;
+  return /(?:^|[^A-Za-z0-9_])(?:AND|OR|NOT)$/i.test(s);
+}
+
+/**
+ * 数式を打っている途中で表の列を押したときに、列名を入れる場所（start〜end は欄で選んでいる範囲）。入れられなければ null。
+ * - 押して列名を入れた直後（そのあと何も打っていない）なら、その列名と置き換える
+ * - 閉じていない [ の中なら、[ から閉じる ] までを置き換える
+ * - 値を置ける位置（valuePosition）なら、選んでいる範囲と置き換える
+ * - 文字（" "）の中や、[単価] の直後のような値を置けない位置では入れない
+ */
+export function columnPickRange(text: string, start: number, end: number, last: ColumnPick | null): { from: number; to: number } | null {
+  if (last && last.text === text && start === end && start === last.to) return { from: last.from, to: last.to };
+  const { inString, bracketAt } = scan(text.slice(0, start));
+  if (inString) return null;
+  if (bracketAt >= 0) {
+    if (!valuePosition(text.slice(0, bracketAt))) return null;
+    // 閉じる ] まで（]] は列名の中の ]）。閉じていなければカーソルまで
+    const close = /^(?:[^\]］]|\]\])*[\]］]/.exec(text.slice(end));
+    return { from: bracketAt, to: end + (close ? close[0].length : 0) };
+  }
+  return valuePosition(text.slice(0, start)) ? { from: start, to: end } : null;
+}
+
+/** columnPickRange の場所に列名を入れたあとの欄の中身・カーソルの位置・入れた場所 */
+export function applyColumnPick(text: string, at: { from: number; to: number }, name: string): { text: string; caret: number; pick: ColumnPick } {
+  const ref = bracket(name);
+  const next = text.slice(0, at.from) + ref + text.slice(at.to);
+  const caret = at.from + ref.length;
+  return { text: next, caret, pick: { from: at.from, to: caret, text: next } };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySuggestion, FORMULA_FUNCTIONS, formulaSuggestions } from "./formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, FORMULA_FUNCTIONS, formulaSuggestions, type ColumnPick } from "./formulaComplete";
 
 const COLUMNS = ["商品", "単価", "数量", "売上単価", "Status"];
 const at = (text: string, columns = COLUMNS) => formulaSuggestions(text, text.length, columns);
@@ -59,5 +59,52 @@ describe("数式の入力の候補", () => {
   it("候補は8つまで", () => {
     const many = Array.from({ length: 20 }, (_, i) => `列${i + 1}`);
     expect(at("=[", many)!.items).toHaveLength(8);
+  });
+});
+
+describe("表を押して列名を入れる", () => {
+  const pick = (text: string, start = text.length, end = start, last: ColumnPick | null = null) => {
+    const at = columnPickRange(text, start, end, last);
+    return at ? applyColumnPick(text, at, "単価") : null;
+  };
+
+  it("値を置ける位置なら、カーソルの位置に [列名] を入れる", () => {
+    expect(pick("")?.text).toBe("[単価]");
+    expect(pick("=")?.text).toBe("=[単価]");
+    expect(pick("[数量] * ")?.text).toBe("[数量] * [単価]");
+    expect(pick("ROUND(")?.text).toBe("ROUND([単価]");
+    expect(pick("IF([a] > 0, ")?.text).toBe("IF([a] > 0, [単価]");
+    expect(pick("[a] > 0 AND ")?.text).toBe("[a] > 0 AND [単価]");
+    expect(pick("[a] ＊ ")?.text).toBe("[a] ＊ [単価]");
+    const r = pick("[数量] *  + 1", 7);
+    expect(r?.text).toBe("[数量] * [単価] + 1");
+    expect(r?.caret).toBe(11);
+  });
+
+  it("値を置けない位置や、文字の中では入れない", () => {
+    expect(pick("[数量]")).toBeNull();
+    expect(pick("[数量] * 2")).toBeNull();
+    expect(pick('"abc')).toBeNull();
+    expect(pick("ROUND")).toBeNull();
+    expect(pick("[a] > 0 ANDY")).toBeNull();
+  });
+
+  it("閉じていない [ の中なら、[ から閉じる ] までを置き換える", () => {
+    expect(pick("[数量] * [単")?.text).toBe("[数量] * [単価]");
+    expect(pick("1 + [単]", 5)?.text).toBe("1 + [単価]");
+    expect(pick("[単 + 1", 2)?.text).toBe("[単価] + 1");
+  });
+
+  it("選んでいる範囲は置き換える", () => {
+    expect(pick("[数量] * 2", 7, 8)?.text).toBe("[数量] * [単価]");
+  });
+
+  it("入れた直後に続けて押すと、いま入れた列名と置き換える", () => {
+    const first = pick("[数量] * ")!;
+    const at = columnPickRange(first.text, first.caret, first.caret, first.pick)!;
+    expect(applyColumnPick(first.text, at, "a]b").text).toBe("[数量] * [a]]b]");
+    // 何か打ったあとは置き換えない
+    const typed = first.text + " ";
+    expect(columnPickRange(typed, typed.length, typed.length, first.pick)).toBeNull();
   });
 });

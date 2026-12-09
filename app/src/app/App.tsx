@@ -421,6 +421,10 @@ export function App() {
   const chooseFileRef = useRef<() => void>(() => {});
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
+  /** 列の設定の数式の欄で打っているあいだ、表の列を押したら列名を入れる */
+  const setColumnPicker = useCallback((picker: ((col: number) => boolean) | null) => {
+    if (grid.current) grid.current.columnPicker = picker;
+  }, []);
 
   const tables = workbook.tables;
   const activeTable = tables.find((t) => t.id === activeId) ?? null;
@@ -2923,6 +2927,7 @@ export function App() {
                 focusRequest={panelFocus}
                 formulaRequest={formulaRequest}
                 onFormulaGuide={() => setHelp("formula")}
+                onColumnPicker={setColumnPicker}
                 onClose={() => {
                   setPanelOpen(false);
                   grid.current?.focus();

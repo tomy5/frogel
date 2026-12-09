@@ -19,7 +19,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
-import { applySuggestion, formulaSuggestions, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
@@ -71,10 +71,12 @@ type Props = {
   formulaRequest?: number;
   /** ヘルプの「数式の書き方」を開く */
   onFormulaGuide?: () => void;
+  /** 数式の欄で打っているあいだ、表の列を押したら呼ぶもの（列名を入れたら true）を表に渡す。欄から離れたら null */
+  onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide, onColumnPicker }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -133,11 +135,13 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           key={`formula-${column.id}`}
           column={column}
           columns={table.columns.filter((c) => c.id !== column.id).map((c) => c.name)}
+          tableColumns={table.columns}
           errorCount={table.formulaErrors?.[column.id] ?? 0}
           ops={ops}
           focusRequest={formulaFocus}
           onCancel={() => setFormulaFor(null)}
           {...(onFormulaGuide && { onGuide: onFormulaGuide })}
+          {...(onColumnPicker && { onColumnPicker })}
         />
       )}
       <FormatFields column={column} ops={ops} />
@@ -274,15 +278,20 @@ const FORMULA_EXAMPLE = "[単価] * [数量]";
 function FormulaField({
   column,
   columns,
+  tableColumns,
   errorCount,
   ops,
   focusRequest,
   onCancel,
   onGuide,
+  onColumnPicker,
 }: {
   column: ColumnMeta;
   /** 候補に出す列名（この列は除く） */
   columns: string[];
+  /** テーブルの列（表で押した列の名前を引く） */
+  tableColumns: readonly ColumnMeta[];
+  onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
   errorCount: number;
   ops: PanelOps;
   focusRequest: number;
@@ -312,6 +321,37 @@ function FormulaField({
     ta.setSelectionRange(next.caret, next.caret);
     refreshSuggestions(next.text, next.caret);
   };
+  /** 表を押して入れた列名（続けて押したら置き換える） */
+  const lastPick = useRef<ColumnPick | null>(null);
+  /**
+   * 打っている途中に表の列を押したとき：値を置ける位置ならその列名を入れて true（選んだセルは動かさない）。
+   * 置けない位置なら、書きかけを捨てて false（Excel と同じく、欄から抜けて押したセルを選ぶ）
+   */
+  const pickColumn = (col: number): boolean => {
+    const ta = input.current;
+    if (!ta) return false;
+    const at = columnPickRange(ta.value, ta.selectionStart, ta.selectionEnd, lastPick.current);
+    if (!at) {
+      setText(saved);
+      return false;
+    }
+    const target = tableColumns[col];
+    if (target?.id === column.id) {
+      setError("この列自身は数式で使えません。ほかの列を押してください");
+      return true;
+    }
+    if (!target) return true;
+    const next = applyColumnPick(ta.value, at, target.name);
+    flushSync(() => setText(next.text));
+    ta.setSelectionRange(next.caret, next.caret);
+    lastPick.current = next.pick;
+    setSuggest(null);
+    return true;
+  };
+  const pickRef = useRef(pickColumn);
+  pickRef.current = pickColumn;
+  const pickerRef = useRef((col: number) => pickRef.current(col));
+  useEffect(() => () => onColumnPicker?.(null), [onColumnPicker]);
   // 元に戻すなどで数式が変わったら、欄も合わせる
   useEffect(() => setText(saved), [saved]);
   useEffect(() => {
@@ -403,10 +443,14 @@ function FormulaField({
               setText(e.target.value);
               refreshSuggestions(e.target.value, e.target.selectionStart);
             }}
-            onFocus={() => setFocused(true)}
+            onFocus={() => {
+              setFocused(true);
+              onColumnPicker?.(pickerRef.current);
+            }}
             onBlur={() => {
               setFocused(false);
               setSuggest(null);
+              onColumnPicker?.(null);
             }}
             onKeyUp={(e) => {
               if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) refreshSuggestions();
@@ -466,7 +510,7 @@ function FormulaField({
       </label>
       {status}
       <p className="panel-note">
-        列は [列名] で使います。すべての行に同じ式がかかります。
+        列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。
         {onGuide && (
           <>
             {" "}

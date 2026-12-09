@@ -4,7 +4,7 @@
 
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
-import { applySuggestion, formulaSuggestions, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -71,6 +71,8 @@ export class CellEditor {
   private suggestionIndex = 0;
   /** Esc で候補を閉じた（次に打つまで出さない） */
   private suggestionsDismissed = false;
+  /** 表を押して入れた列名（続けて押したら置き換える） */
+  private lastPick: ColumnPick | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -201,6 +203,7 @@ export class CellEditor {
     this.choices = meta.type === "choice" ? meta.options : [];
     this.formulaColumns = this.host.formulaColumns();
     this.suggestionsDismissed = false;
+    this.lastPick = null;
     const value = text ?? (await this.host.loadText());
     if (!this.editing) return;
     // 改行を含む値は、セルの中では1行に縮めて見せているので、右のパネルで編集する
@@ -381,6 +384,29 @@ export class CellEditor {
       list.append(el);
     });
     list.hidden = items.length === 0;
+  }
+
+  /**
+   * 「=」から数式を打っている途中に表の列を押したとき、その列名を入れる（Excel でセルを押すと A1 が入るのと同じ）。
+   * name は押した列の名前（右端の空の列なら null）、self は入力中の列そのものか。
+   * 入れたとき（入れずに理由を出したときも）は true。数式でない・値を置けない位置なら false（ふつうに押したことにする）
+   */
+  pickColumn(name: string | null, self: boolean): boolean {
+    const ta = this.textarea;
+    if (!this.editing || this.formulaColumns === null || !FORMULA_START.test(ta.value.trimStart())) return false;
+    const at = columnPickRange(ta.value, ta.selectionStart, ta.selectionEnd, this.lastPick);
+    if (!at) return false;
+    if (self) {
+      this.showError("この列自身は数式で使えません。ほかの列を押してください", null);
+      return true;
+    }
+    if (name === null) return true;
+    const next = applyColumnPick(ta.value, at, name);
+    ta.value = next.text;
+    ta.setSelectionRange(next.caret, next.caret);
+    this.onInput();
+    this.lastPick = next.pick;
+    return true;
   }
 
   /** 候補を入れる（打っていた言葉と置き換える） */

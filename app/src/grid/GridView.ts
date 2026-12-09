@@ -157,6 +157,23 @@ type Hit =
   | { kind: "summary"; col: number }
   | { kind: "none" };
 
+/** 押した場所の列（セル・見出しとそのボタン・集計行）。列でなければ null */
+function pickableColumn(hit: Hit): number | null {
+  switch (hit.kind) {
+    case "cell":
+    case "header":
+    case "sortButton":
+    case "hideButton":
+    case "filterButton":
+    case "typeIcon":
+      return hit.col;
+    case "summary":
+      return hit.col >= 0 ? hit.col : null;
+    default:
+      return null;
+  }
+}
+
 /** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
 const SORT_BUTTON = 20;
 const SORT_MARGIN = 4;
@@ -208,6 +225,11 @@ export class GridView {
   private hoverButton: HeaderButton | null = null;
   /** 表が広くなったときに残した、右の端より先のスクロール位置（0 ならない）。左へスクロールすると詰まる */
   private slackX = 0;
+  /**
+   * 右のパネルの数式の欄で打っている途中に、表の列（col）を押したときに呼ぶ。列名を入れたら（押したことを使ったら）true。
+   * false なら、ふつうに押したことにする。数式の欄にカーソルがないときは null
+   */
+  columnPicker: ((col: number) => boolean) | null = null;
   /** マウスを乗せている集計行の列（なければ -1）。集計を選んでいない列なら、薄く「集計」と出す */
   private summaryHoverCol = -1;
   /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
@@ -2286,6 +2308,15 @@ export class GridView {
     }
     const hit = this.hitTest(x, y);
     if (hit.kind === "none") return;
+    // 数式を打っている途中に列を押したら、選択は動かさず、数式にその列名を入れる（入れられない位置なら、ふつうに押したことにする）
+    const pickCol = this.transposed ? null : pickableColumn(hit);
+    if (pickCol !== null) {
+      if (this.editor.isEditing) {
+        if (this.editor.pickColumn(table.columns[pickCol]?.name ?? null, pickCol === this.sel.anchor.col)) return;
+      } else if (this.columnPicker?.(pickCol)) {
+        return;
+      }
+    }
     // 入力中なら先に確定する（型に合わなければ選択を動かさない）
     if (this.editor.isEditing) {
       void this.editor.commit("none").then((ok) => ok && this.onPointerDown(event));
