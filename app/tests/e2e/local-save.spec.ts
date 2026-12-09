@@ -63,7 +63,7 @@ const setFs = (page: Page, patch: Partial<FakeFs>) =>
   page.evaluate((p) => Object.assign((window as unknown as { __fs: FakeFs }).__fs, p), patch);
 const fileText = async (page: Page, name: string) => Buffer.from((await fs(page)).files[name]!.bytes).toString("utf8");
 
-/** ファイル（中身は文字かバイト）を置き、「開く」の「ファイルから開く…」で選ぶ */
+/** ファイル（中身は文字かバイト）を置き、「開く」で選ぶ */
 async function openLocalFile(page: Page, name: string, content: string | Buffer) {
   const data = typeof content === "string" ? Buffer.from(content, "utf8") : content;
   await page.evaluate(
@@ -75,7 +75,6 @@ async function openLocalFile(page: Page, name: string, content: string | Buffer)
     { name, bytes: [...data] },
   );
   await (await ribbonButton(page, "開く")).click();
-  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await expect(page.getByText(`「${name}」を開きました`)).toBeVisible();
   await waitForGridDrawn(page);
   // 開いたあと、表にフォーカスが移ってから打つ（移る前に打つと、入力が別のセルに入ることがある）
@@ -206,7 +205,6 @@ test("Excel 形式で開いたファイルは Excel 形式で上書きし、開�
 
   await setFs(page, { nextOpen: "売上.xlsx" });
   await (await ribbonButton(page, "開く")).click();
-  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await expect(page.getByText("「売上.xlsx」を開きました")).toBeVisible();
   await waitForGridDrawn(page);
   await expect(page.getByTestId("cell-editor")).toBeFocused();
@@ -218,7 +216,6 @@ test("Excel 形式で開いたファイルは Excel 形式で上書きし、開�
   await expect(status(page)).toHaveAttribute("data-status", "saved");
 
   await (await ribbonButton(page, "開く")).click();
-  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
   await waitForGridDrawn(page);
   await expect.poll(() => cellText(page, 0, 0)).toBe("大阪");
 });

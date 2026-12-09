@@ -7,7 +7,7 @@ import {
   clickCell,
   importCsv,
   openApp,
-  openBook,
+  openSaved,
   saveBook,
   selection,
   waitForGridDrawn,
@@ -220,19 +220,18 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
   const list = page.getByRole("navigation", { name: "テーブル" }).getByRole("button");
   await importCsv(page, SMALL_CSV);
   await expect(list).toHaveText([/sales-small/]);
-  await saveBook(page, "ブック1");
+  const saved = await saveBook(page);
 
   await page.reload();
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  // 「ブック1」は使っているので、新しいブックは「ブック2」
-  await expect(page.getByTestId("book-name")).toHaveText("ブック2");
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(list).toHaveText([/テーブル1/]);
   // 起動したときの空の表は変更に数えない
   await expect(page.getByTestId("save-status")).toBeEmpty();
 
-  // 保存したブックには、置き換えた空の表は残っていない
-  await openBook(page, "ブック1");
+  // 保存したファイルには、置き換えた空の表は残っていない
+  await openSaved(page, saved);
   await expect(list).toHaveText([/sales-small/]);
 });
 
@@ -298,7 +297,7 @@ test("左の一覧にはテーブル名だけを出し、行数は出さない",
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText(["sales-small"]);
 });
 
-test("名前を変える入力欄に変わっても、テーブル名・ブック名・保存の状態の位置と大きさは変わらない", async ({ page }) => {
+test("テーブル名を変える入力欄に変わっても、位置と大きさは変わらない。保存の状態はブック名のすぐ右", async ({ page }) => {
   // 保存の状態は変更があると出る
   await clickCell(page, 0, 0, W);
   await page.keyboard.type("1");
@@ -314,13 +313,8 @@ test("名前を変える入力欄に変わっても、テーブル名・ブッ�
   expect(await plus.boundingBox()).toEqual(plusBox);
   await page.keyboard.press("Escape");
 
-  // 保存の状態はブック名のすぐ右にあり、名前を変え始めても動かない
-  const bookName = page.getByTestId("book-name");
-  const status = page.getByTestId("save-status");
-  const bookBox = (await bookName.boundingBox())!;
-  const statusBox = (await status.boundingBox())!;
+  // 保存の状態はブック名のすぐ右
+  const bookBox = (await page.getByTestId("book-name").boundingBox())!;
+  const statusBox = (await page.getByTestId("save-status").boundingBox())!;
   expect(statusBox.x - (bookBox.x + bookBox.width)).toBeLessThan(16);
-  await bookName.click();
-  expect(await page.getByRole("textbox", { name: "ブック名の変更" }).boundingBox()).toEqual(bookBox);
-  expect(await status.boundingBox()).toEqual(statusBox);
 });

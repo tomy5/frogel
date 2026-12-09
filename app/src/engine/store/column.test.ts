@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_ROWS, createColumn, DICT_MIN_SIZE_TO_GIVE_UP, TextColumn, TypedColumn } from "./column";
+import { createColumn, DICT_MIN_SIZE_TO_GIVE_UP, TextColumn, TypedColumn } from "./column";
 
 describe("TypedColumn", () => {
   it("値と空値を区別して保持する", () => {
@@ -22,25 +22,23 @@ describe("TypedColumn", () => {
     expect(col.value(4998)).toBeNull();
   });
 
-  it("書き換えた値と、変更のあったチャンクを記録する", () => {
+  it("書き換えた値を読み戻せ、書くたびに版番号が増える", () => {
     const col = new TypedColumn("f64");
-    col.ensureLength(CHUNK_ROWS * 2);
-    col.dirtyChunks.clear();
+    col.ensureLength(70_000);
+    const version = col.version;
     col.set(5, 42);
-    col.set(CHUNK_ROWS + 1, null);
+    col.set(65_537, null);
     expect(col.value(5)).toBe(42);
-    expect(col.value(CHUNK_ROWS + 1)).toBeNull();
-    expect([...col.dirtyChunks].sort()).toEqual([0, 1]);
+    expect(col.value(65_537)).toBeNull();
+    expect(col.version).toBe(version + 2);
   });
 
-  it("伸ばした分は空値になり、保存の対象になる", () => {
+  it("伸ばした分は空値になる", () => {
     const col = new TypedColumn("u8");
     col.push(1);
-    col.dirtyChunks.clear();
     col.ensureLength(10);
     expect(col.value(0)).toBe(1);
     expect(col.value(9)).toBeNull();
-    expect([...col.dirtyChunks]).toEqual([0]);
   });
 
   it("型ごとに合った配列を使う", () => {
@@ -84,14 +82,13 @@ describe("TextColumn", () => {
     expect(col.value(99_999)).toBe("支店7");
   });
 
-  it("書き換えで新しい値が増えたら、辞書を保存の対象にする", () => {
+  it("書き換えで新しい値が増えたら、辞書に足す", () => {
     const col = new TextColumn();
     col.push("a");
-    col.dictDirty = false;
     col.set(0, "a");
-    expect(col.dictDirty).toBe(false);
+    expect(col.dictionary()).toEqual(["", "a"]);
     col.set(0, "b");
-    expect(col.dictDirty).toBe(true);
+    expect(col.dictionary()).toEqual(["", "a", "b"]);
     expect(col.value(0)).toBe("b");
   });
 });

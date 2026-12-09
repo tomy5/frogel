@@ -314,7 +314,6 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   if (meta.encoding === "formula") {
     const data = createColumn(meta.type);
     data.ensureLength(n);
-    data.markAllDirty();
     return data;
   }
   const read = async (ext: string) => {
@@ -361,7 +360,6 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   }
   data.loadNullBytes(0, nulls);
   data.ensureLength(n);
-  data.markAllDirty();
   return data;
 }
 
@@ -406,8 +404,6 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
     wb.tables = tables;
     wb.nextTableId = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0) + 1), 1);
     wb.history.clear();
-    wb.metaDirty = true;
-    wb.pendingDeletes = [];
   } catch (e) {
     if (e instanceof ZipError) throw new FileFormatError(`ファイルが壊れています（${e.message}）`);
     throw e;

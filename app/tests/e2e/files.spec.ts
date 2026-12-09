@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { ZipReader } from "../../src/engine/file/zip";
-import { SMALL_CSV, cellText, clickCell, importCsv, openApp, saveBook, activeTable, downloadAs, ribbonButton } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, importCsv, openApp, activeTable, downloadAs, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -9,32 +9,32 @@ test.beforeEach(async ({ page }) => {
   await openApp(page);
 });
 
-/** 「開く」→「ファイルから開く…」でファイルを選ぶ */
+/** 「開く」でファイルを選ぶ */
 async function openFromFile(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
-  await (await ribbonButton(page, "開く")).click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: "ファイルから開く…" }).click();
+  await (await ribbonButton(page, "開く")).click();
   await (await chooser).setFiles(file);
 }
 
-test("「ダウンロード」で .ishk をダウンロードし、「開く」からそのファイルを開ける", async ({ page }) => {
+test("「ダウンロード」で .ishk をダウンロードすると保存済みになり、「開く」からそのファイルを開ける", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
-  await saveBook(page, "12月の売上");
+  await expect(page.getByTestId("save-status")).toHaveText("保存していない変更があります");
 
-  // マウスを当てると形式のメニューが出る
+  // マウスを当てると形式のメニューが出る。INOSHIKA 形式は「保存」と同じ
   const download = await downloadAs(page, "INOSHIKA");
-  expect(download.suggestedFilename()).toBe("12月の売上.ishk");
-  await expect(page.getByTestId("notice")).toHaveText("「12月の売上.ishk」をダウンロードしました");
+  expect(download.suggestedFilename()).toBe("sales-small.ishk");
+  await expect(page.getByTestId("notice")).toHaveText("「sales-small.ishk」をダウンロードしました");
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
   const saved = await download.path();
 
   // 新しいブックにしてから、保存したファイルを開く
   await (await ribbonButton(page, "新規")).click();
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openFromFile(page, { name: "12月の売上.ishk", mimeType: "application/zip", buffer: readFileSync(saved) });
-  // ファイルの名前がブックの名前になる。ブラウザの中にはまだ保存していない
+  // ファイルの名前がブックの名前になる
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
   await expect(page.getByTestId("save-status")).toBeEmpty();
   await expect(activeTable(page)).toHaveText("sales-small");
@@ -62,7 +62,7 @@ test("「ダウンロード」で CSV を選ぶと、開いているテーブル
   expect(lines).toHaveLength(7);
   expect(text).toContain("9600");
   expect(text).not.toContain("9,600");
-  // 保存したのはファイルだけで、ブラウザの中の保存の状態は変わらない
+  // CSV・Excel 形式にしただけでは、保存の状態は変わらない
   await expect(page.getByTestId("save-status")).toBeEmpty();
 
   // 書き出した CSV を開き直すと、同じ表になる
@@ -130,7 +130,7 @@ test("Excel 形式でダウンロードすると、テーブルごとのシー�
   const table = await read("xl/tables/table1.xml");
   expect(table).toContain('displayName="sales_small" ref="A1:D6"');
   expect(await read("xl/worksheets/sheet1.xml")).toMatch(/<row r="2">(?:(?!<\/row>).)*<c s="\d+"><v>9600<\/v><\/c><\/row>/);
-  // 保存したのはファイルだけで、ブラウザの中の保存の状態は変わらない
+  // CSV・Excel 形式にしただけでは、保存の状態は変わらない
   await expect(page.getByTestId("save-status")).toBeEmpty();
 });
 
@@ -141,18 +141,15 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
 
   await openFromFile(page, SMALL_CSV);
   const ask = page.getByRole("dialog", { name: "保存していない変更があります" });
+  // 保存する：今のブックを .ishk でダウンロードしてから開く
+  const downloading = page.waitForEvent("download");
   await ask.getByRole("button", { name: "保存する" }).click();
-  const saveDialog = page.getByRole("dialog", { name: "ブックを保存" });
-  await saveDialog.getByRole("textbox", { name: "ブックの名前" }).fill("メモ帳");
-  await saveDialog.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await downloading).suggestedFilename()).toBe("ブック1.ishk");
 
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
   await expect(page.getByTestId("save-status")).toBeEmpty();
 
-  // 保存したブックは「開く」の一覧に残っている
-  await (await ribbonButton(page, "開く")).click();
-  await expect(page.getByRole("dialog", { name: "ブックを開く" }).getByRole("button", { name: /^メモ帳/ })).toBeVisible();
 });
 
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {
@@ -164,13 +161,4 @@ test("開けないファイルは、理由と選べるファイルを示す", as
   await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
   await expect(page.getByRole("alert")).toContainText("「壊れた.ishk」を開けませんでした。INOSHIKA のファイルとして読めません");
   await expect(page.getByTestId("book-name")).toHaveText("ブック1");
-});
-
-test("⌘O（Ctrl+O）で「開く」の画面を出す", async ({ page }) => {
-  await page.keyboard.press("ControlOrMeta+o");
-  const dialog = page.getByRole("dialog", { name: "ブックを開く" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "ファイルから開く…" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
 });

@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 30;
+export const ENGINE_PROTOCOL_VERSION = 31;
 
 // ---- 絞り込み ----
 
@@ -184,24 +184,19 @@ export type TypeChangePreview = {
 
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない
 
-/** saved：保存したときのまま、unsaved：保存していない変更がある、unavailable：このブラウザでは保存できない */
 // ---- ブック ----
 
-/** 開いているブック。id が null なら、まだ一度も保存していない新しいブック */
-export type BookInfo = { id: string | null; name: string };
+/** 開いているブック。名前は開いたファイル・保存したファイルの名前（拡張子を除く）。新しいブックは「ブック1」 */
+export type BookInfo = { name: string };
 
 /** 手元のファイルに保存できる形式 */
 export type FileFormat = "ishk" | "xlsx" | "csv" | "tsv";
 
-/** ブラウザの中に保存してあるブック */
-export type SavedBook = { id: string; name: string; savedAt: number };
-
-export type BookListResult = { ok: true; books: SavedBook[]; book: BookInfo } | { ok: false; message: string };
-
 /** Excel 形式に書き出すとき、Excel の決まりに合わせて変えた名前 */
 export type RenamedName = { kind: "sheet" | "table"; from: string; to: string };
 
-export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "unavailable";
+/** saved：保存したときのまま、unsaved：保存していない変更がある */
+export type SaveStatus = "saved" | "unsaved";
 
 // ---- 検索と置換 ----
 
@@ -274,16 +269,7 @@ export type EngineRequestBody =
    * html に INOSHIKA のテーブルが入っていればそれを、なければ text を表（1行目は列名、型は値から決める）として読む
    */
   | { type: "pasteTable"; afterTableId: string | null; html: string; text: string; truncateLongText?: boolean }
-  /** name は新しいブックを初めて保存するときの名前 */
-  /** asNew：名前を付けて保存（保存してあるブックでも、name の名前で新しいブックとして保存し、以後はそちらを開いている） */
-  /** removeBlanks：空のテーブル・行・列を消してから保存する（利用者が確かめたあと） */
-  | { type: "save"; name?: string; asNew?: boolean; removeBlanks?: boolean }
   | { type: "newBook" }
-  | { type: "listBooks" }
-  | { type: "openBook"; bookId: string }
-  /** bookId が null なら、開いている保存前のブック（名前は保存するときに使う） */
-  | { type: "renameBook"; bookId: string | null; name: string }
-  | { type: "deleteBook"; bookId: string }
   /** 今のブックを専用ファイル（.ishk）の中身にする */
   | { type: "saveFile" }
   /**
@@ -332,8 +318,7 @@ export type EngineRequest = EngineRequestBody & { id: number };
 export type EngineResultMap = {
   ping: { protocolVersion: number };
   /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
-  /** storage：ブラウザの中（IndexedDB）に保存できるか */
-  open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; warning: string | null; storage: boolean };
+  open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
   /**
    * needTruncate：10万字を超えるセルがあるので開いていない。message にどの列の何件かを書く。
    * 利用者が「切り詰めて開く」を選んだら truncateLongText を付けて頼み直す
@@ -389,24 +374,11 @@ export type EngineResultMap = {
   copyTable: { ok: true; text: string; html: string; rows: number } | { ok: false; message: string };
   /** needTruncate は openCsv と同じ */
   pasteTable: { ok: true; tableId: string; workbook: WorkbookInfo; notice: string | null } | { ok: false; message: string; needTruncate?: boolean };
-  /**
-   * needName：新しいブックなので名前が要る（名前が使えないときも）。
-   * needRemoveBlanks：空のテーブル・行・列があるので、消してよいか利用者に確かめてから removeBlanks で頼み直す。
-   * workbook：空のものを消したときの、消したあとのブック
-   */
-  save:
-    | { ok: true; book: BookInfo; workbook?: WorkbookInfo }
-    | { ok: false; message: string; needName?: boolean; needRemoveBlanks?: boolean; workbook?: WorkbookInfo };
   newBook: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
-  listBooks: { books: SavedBook[] };
-  openBook:
-    | { ok: true; workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo; restoredMs: number }
-    | { ok: false; message: string };
-  renameBook: BookListResult;
-  deleteBook: BookListResult;
   saveFile: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   /** renamed：Excel 形式のときの、Excel の決まりに合わせて変えた名前 */
-  fileContent: { ok: true; file: Blob; revision: number; renamed: RenamedName[] } | { ok: false; message: string };
+  /** fileName：ダウンロードするときのファイル名（ブックの名前から作る） */
+  fileContent: { ok: true; file: Blob; fileName: string; revision: number; renamed: RenamedName[] } | { ok: false; message: string };
   fileSaved: { ok: true; book: BookInfo; saved: boolean };
   exportCsv: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   /** renamed：Excel の決まりに合わせて変えたシート名・テーブル名 */
@@ -428,7 +400,7 @@ export type EngineResultMap = {
 export type EngineResult = EngineResultMap[keyof EngineResultMap];
 
 /** Worker から画面へ、リクエストと関係なく知らせること */
-export type EngineEvent = { type: "saveStatus"; status: SaveStatus; message?: string };
+export type EngineEvent = { type: "saveStatus"; status: SaveStatus };
 
 export type EngineMessage =
   | { id: number; kind: "result"; result: EngineResult }

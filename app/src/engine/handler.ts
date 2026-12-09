@@ -17,7 +17,6 @@ import {
   type FindResult,
   type ImportColumnSpec,
   type ReplaceResult,
-  type SavedBook,
 } from "../shared/protocol";
 import { readXlsx, SpreadsheetError, type ReadSheets } from "./file/xlsxReader";
 import { isCompoundFile, readXls } from "./file/xlsReader";
@@ -25,24 +24,11 @@ import { errorsIn, mergesIn, regionToTable } from "./file/sheetGrid";
 import { XmlError } from "./file/xml";
 import { importNotices, type ImportNoticePart } from "./io/importNotices";
 import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile, type DelimiterChoice } from "./io/csvLoader";
-import {
-  BOOKS_KEY,
-  MAX_BOOK_NAME,
-  PrefixedStore,
-  bookDeletePrefixes,
-  checkBookName,
-  newBookEntry,
-  readBookIndex,
-  type BookEntry,
-  type BookIndex,
-} from "./persist/books";
 import { XlsxError, writeXlsx } from "./file/xlsx";
 import { FILE_EXTENSION, FileFormatError, readIshkInto, writeIshk } from "./file/ishk";
 import { ZipError } from "./file/zip";
 import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
 import type { Table } from "./store/table";
-import { saveWorkbook } from "./persist/save";
-import { markAllUnsaved, RestoreError, restoreInto, type KeyValueStore } from "./persist/snapshot";
 import { defaultContext } from "./types/values";
 import { cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tableStamp, type MatchRunner } from "./search/find";
 import { compileSearch } from "./search/matcher";
@@ -54,8 +40,6 @@ import type { ColumnFilter, FilterCondition } from "../shared/protocol";
 export type Emit = (message: EngineMessage) => void;
 
 export type EngineOptions = {
-  /** 保存先を開く。ないとき（または開けないとき）は保存しない */
-  openStore?: () => Promise<KeyValueStore>;
   /** リクエストと関係なく画面へ知らせる */
   onEvent?: (event: EngineEvent) => void;
   /**
@@ -87,22 +71,20 @@ function safeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_");
 }
 
+/** 新しいブックの名前（保存するときにファイル名を付けると、その名前になる） */
+const NEW_BOOK_NAME = "ブック1";
+/** ブックの名前の長さの上限（長いファイル名は切る） */
+const MAX_BOOK_NAME = 100;
+
 export function createEngine(options: EngineOptions = {}) {
   /** 開いているブックの中身 */
   let wb = new Workbook(defaultContext);
-  /** 開いているブック。entry が null なら、まだ一度も保存していない新しいブック */
-  let book: { entry: BookEntry | null; name: string } = { entry: null, name: "ブック1" };
-  /** 保存先。開けなかったとき・保存を止めたときは null */
-  let store: KeyValueStore | null = null;
-  /** 保存してあるブックの一覧（store があるときだけ） */
-  let index: BookIndex | null = null;
+  /** 開いているブックの名前（開いたファイル・保存したファイルの名前から拡張子を除いたもの） */
+  let bookName = NEW_BOOK_NAME;
   /** 保存していない変更がある */
   let unsaved = false;
   /** 中身が変わるたびに増える番号（ファイルに書いているあいだに変わったかを見分ける） */
   let revision = 0;
-  /** 保存できない理由（store が null のとき） */
-  let unavailableReason = "このブラウザでは保存できません";
-  let opened = false;
   const notify = (event: EngineEvent) => options.onEvent?.(event);
 
   /** 型に合わない入力などを、エラーではなく結果として返す操作 */
@@ -116,23 +98,14 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
-  const bookInfo = () => ({ id: book.entry?.id ?? null, name: book.name });
-  const savedBooks = (): SavedBook[] =>
-    (index?.books ?? []).map((b) => ({ id: b.id, name: b.name, savedAt: b.savedAt })).sort((a, b) => b.savedAt - a.savedAt);
-
-  /** 新しいブックの名前（保存してあるブックと重ならない「ブックN」） */
-  function newBookName(): string {
-    let n = 1;
-    while (index?.books.some((b) => b.name === `ブック${n}`)) n++;
-    return `ブック${n}`;
-  }
+  const bookInfo = () => ({ name: bookName });
 
   /**
    * ブックを切り替え、最初のテーブルを開く。テーブルがなければ（新しいブック）空の表を1つ用意する。開いたところを「保存済み」とする
    */
-  function switchBook(next: Workbook, entry: BookEntry | null, name: string): string | null {
+  function switchBook(next: Workbook, name: string): string | null {
     wb = next;
-    book = { entry, name };
+    bookName = name;
     // 計算列は式だけを保存しているので、開いたら計算する（TODAY() も今日の日付になる）
     wb.recalc();
     const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
@@ -147,129 +120,30 @@ export function createEngine(options: EngineOptions = {}) {
       unsaved = now;
       notify({ type: "saveStatus", status: now ? "unsaved" : "saved" });
     };
-    // ブラウザの中に保存できなくても、手元のファイルには保存できるので、変更の有無はいつも知らせる
     notify({ type: "saveStatus", status: "saved" });
     return activeTableId;
   }
 
-  /** 起動したとき。保存先とブックの一覧を用意し、いつも新しいブックを開く */
-  async function open(): Promise<EngineResult> {
-    if (opened) return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo(), warning: null, storage: store !== null };
-    opened = true;
-    let warning: string | null = null;
-    if (options.openStore) {
-      try {
-        const opening = await options.openStore();
-        try {
-          index = await readBookIndex(opening);
-          store = opening;
-        } catch (e) {
-          // 壊れた一覧を上書きしないよう、保存もしない
-          const reason = e instanceof RestoreError ? e.message : "保存されているブックの一覧を読めませんでした";
-          unavailableReason = `${reason}。上書きして壊さないよう、保存を止めています`;
-          warning = `${reason}。保存を止めています`;
-        }
-      } catch {
-        warning = "このブラウザでは保存できません。閉じると内容は消えます";
-        unavailableReason = warning;
-      }
+  let opened = false;
+  /** 起動したとき。いつも新しいブックを開く（ブラウザの中には保存しないので、前の中身は持たない） */
+  function open(): EngineResult {
+    if (!opened) {
+      opened = true;
+      switchBook(new Workbook(defaultContext), NEW_BOOK_NAME);
     }
-    const activeTableId = switchBook(new Workbook(defaultContext), null, newBookName());
-    return { workbook: wb.info(), activeTableId, book: bookInfo(), warning, storage: store !== null };
+    return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo() };
   }
 
   /** 新しいブックにする（今のブックの変更を保存するかは、画面側で確かめてから呼ぶ） */
   function newBook(): EngineResult {
-    const activeTableId = switchBook(new Workbook(defaultContext), null, newBookName());
+    const activeTableId = switchBook(new Workbook(defaultContext), NEW_BOOK_NAME);
     return { workbook: wb.info(), activeTableId, book: bookInfo() };
-  }
-
-  /** 保存してあるブックを開く。開けなければ今のブックのまま、理由を返す */
-  async function openBook(bookId: string): Promise<EngineResult> {
-    const entry = index?.books.find((b) => b.id === bookId);
-    if (!store || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
-    const started = performance.now();
-    const next = new Workbook(defaultContext);
-    try {
-      await restoreInto(next, new PrefixedStore(store, entry.prefix));
-    } catch (e) {
-      const reason = e instanceof RestoreError ? e.message : "保存されているデータを読めませんでした";
-      return { ok: false, message: `「${entry.name}」を開けませんでした：${reason}` };
-    }
-    const restoredMs = performance.now() - started;
-    const activeTableId = switchBook(next, entry, entry.name);
-    return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), restoredMs };
-  }
-
-  /**
-   * 「保存」。保存してあるブックなら上書きし、新しいブックなら name の名前で一覧に足す。asNew（名前を付けて保存）なら、保存してあるブックでも name の名前で新しいブックとして足し、以後はそちらを開いている（元のブックは前の保存のまま）。
-   * 前の保存から変わったところと、ブックの一覧を1つのトランザクションで書く
-   */
-  async function save(name?: string, asNew = false, removeBlanks = false): Promise<EngineResult> {
-    if (!store || !index) return { ok: false, message: unavailableReason };
-    if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
-    // 空のテーブル・行・列は、利用者が確かめてから消して保存する（開いたときに空のものが出てこないように）
-    let removed = false;
-    if (wb.hasBlanks()) {
-      if (!removeBlanks) return { ok: false, message: "空のテーブル・行・列があります", needRemoveBlanks: true };
-      removed = wb.removeBlanks();
-    }
-    const withWorkbook = <T extends object>(result: T) => (removed ? { ...result, workbook: wb.info() } : result);
-    const now = Date.now();
-    let entry: BookEntry;
-    let nextIndex: BookIndex;
-    let restoreDeletes: (() => void) | null = null;
-    if (book.entry && !asNew) {
-      entry = { ...book.entry, savedAt: now };
-      nextIndex = { ...index, books: index.books.map((b) => (b.id === entry.id ? entry : b)) };
-    } else {
-      if (name === undefined) return withWorkbook({ ok: false, message: "ブックの名前を入力してください", needName: true });
-      const problem = checkBookName(index, name, null);
-      if (problem) return withWorkbook({ ok: false, message: problem, needName: true });
-      ({ entry, index: nextIndex } = newBookEntry(index, name, now));
-      // 保存してあるブックを別の名前で保存する：新しい場所には何もないので、全部を書く
-      if (book.entry) restoreDeletes = markAllUnsaved(wb);
-    }
-    notify({ type: "saveStatus", status: "saving" });
-    const result = await saveWorkbook(wb, store, { prefix: entry.prefix, extraPuts: [[BOOKS_KEY, nextIndex]] });
-    if (!result.ok) {
-      restoreDeletes?.();
-      notify({ type: "saveStatus", status: "error", message: result.message });
-      return withWorkbook(result);
-    }
-    index = nextIndex;
-    book = { entry, name: entry.name };
-    wb.markSaved();
-    unsaved = false;
-    notify({ type: "saveStatus", status: "saved" });
-    return withWorkbook({ ok: true, book: bookInfo() });
-  }
-
-  /** 保存してあるブックの名前を変える（開いているブックでもよい）。bookId が null なら、開いている保存前のブックの名前を変える */
-  async function renameBook(bookId: string | null, name: string): Promise<EngineResult> {
-    if (bookId === null) {
-      if (book.entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
-      const problem = index ? checkBookName(index, name, null) : name.trim() === "" ? "ブックの名前を入力してください" : null;
-      if (problem) return { ok: false, message: problem };
-      book = { entry: null, name: name.trim() };
-      return { ok: true, books: savedBooks(), book: bookInfo() };
-    }
-    const entry = index?.books.find((b) => b.id === bookId);
-    if (!store || !index || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
-    const problem = checkBookName(index, name, bookId);
-    if (problem) return { ok: false, message: problem };
-    const renamed = { ...entry, name: name.trim() };
-    const nextIndex = { ...index, books: index.books.map((b) => (b.id === bookId ? renamed : b)) };
-    await store.write([], [[BOOKS_KEY, nextIndex]]);
-    index = nextIndex;
-    if (book.entry?.id === bookId) book = { entry: renamed, name: renamed.name };
-    return { ok: true, books: savedBooks(), book: bookInfo() };
   }
 
   /** ファイル名から、新しいブックの名前を作る（拡張子を除く） */
   function bookNameFromFile(fileName: string): string {
     const base = fileName.replace(/\.[^.]*$/, "").trim().slice(0, MAX_BOOK_NAME);
-    return base === "" ? newBookName() : base;
+    return base === "" ? NEW_BOOK_NAME : base;
   }
 
   /**
@@ -292,7 +166,7 @@ export function createEngine(options: EngineOptions = {}) {
       next.addTable(table);
       // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
       next.history.clear();
-      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+      const activeTableId = switchBook(next, bookNameFromFile(fileName));
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
     } catch (e) {
       if (!(e instanceof CsvLoadError)) throw e;
@@ -382,7 +256,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (read.hiddenSheets > 0) list.push(`隠したシート${count(read.hiddenSheets)}枚は読みませんでした`);
       const opened = `「${fileName}」を開きました（${tables.map((t) => `「${t.name}」`).join("・")}）`;
       const notice = list.length > 0 ? `${opened}。${list.join("。")}` : null;
-      const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+      const activeTableId = switchBook(next, bookNameFromFile(fileName));
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice, font: read.font?.name ?? null };
     } catch (e) {
       if (e instanceof SpreadsheetError || e instanceof ZipError || e instanceof XmlError) return fail(e.message);
@@ -437,7 +311,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (!(e instanceof FileFormatError)) throw e;
       return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
     }
-    const activeTableId = switchBook(next, null, bookNameFromFile(fileName));
+    const activeTableId = switchBook(next, bookNameFromFile(fileName));
     return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo() };
   }
 
@@ -447,7 +321,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
       // 空のテーブル・行・列は、ファイルにだけ入れない（ブックの中身は変えない）
       const file = await writeIshk({ tables: wb.tablesWithoutBlanks() }, { onProgress });
-      return { ok: true, file, fileName: `${safeFileName(book.name)}${FILE_EXTENSION}` };
+      return { ok: true, file, fileName: `${safeFileName(bookName)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };
@@ -459,6 +333,7 @@ export function createEngine(options: EngineOptions = {}) {
     if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
     const at = revision;
     const tables = wb.tablesWithoutBlanks();
+    const fileName = `${safeFileName(bookName)}.${format}`;
     try {
       if (format === "csv" || format === "tsv") {
         const label = format === "csv" ? "CSV" : "TSV";
@@ -468,13 +343,13 @@ export function createEngine(options: EngineOptions = {}) {
             message: `${label} のファイルに入るのはテーブル1つだけです（今は${tables.length}つ）。「名前を付けて保存」で INOSHIKA 形式（.ishk）か Excel 形式（.xlsx）を選んで保存してください`,
           };
         }
-        return { ok: true, file: await writeCsv(tables[0]!, onProgress, format === "tsv" ? "\t" : ","), revision: at, renamed: [] };
+        return { ok: true, file: await writeCsv(tables[0]!, onProgress, format === "tsv" ? "\t" : ","), fileName, revision: at, renamed: [] };
       }
       if (format === "xlsx") {
         const { file, renamed } = await writeXlsx(tables, { onProgress });
-        return { ok: true, file, revision: at, renamed };
+        return { ok: true, file, fileName, revision: at, renamed };
       }
-      return { ok: true, file: await writeIshk({ tables }, { onProgress }), revision: at, renamed: [] };
+      return { ok: true, file: await writeIshk({ tables }, { onProgress }), fileName, revision: at, renamed: [] };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof XlsxError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };
@@ -483,7 +358,7 @@ export function createEngine(options: EngineOptions = {}) {
 
   /** 手元のファイルに書けた。書いているあいだに中身が変わっていなければ「保存済み」にする */
   function fileSaved(at: number, name: string): EngineResult {
-    book = { entry: null, name: name.trim().slice(0, MAX_BOOK_NAME) || book.name };
+    bookName = name.trim().slice(0, MAX_BOOK_NAME) || bookName;
     const saved = at === revision;
     if (saved) {
       wb.markSaved();
@@ -508,7 +383,7 @@ export function createEngine(options: EngineOptions = {}) {
     try {
       if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
       const { file, renamed } = await writeXlsx(wb.tablesWithoutBlanks(), { onProgress });
-      return { ok: true, file, fileName: `${safeFileName(book.name)}.xlsx`, renamed };
+      return { ok: true, file, fileName: `${safeFileName(bookName)}.xlsx`, renamed };
     } catch (e) {
       if (!(e instanceof XlsxError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };
@@ -619,19 +494,6 @@ export function createEngine(options: EngineOptions = {}) {
     return applyFilter(tableId, filters, onProgress);
   }
 
-  /** 保存してあるブックを消す。開いているブックは消せない */
-  async function deleteBook(bookId: string): Promise<EngineResult> {
-    const entry = index?.books.find((b) => b.id === bookId);
-    if (!store || !index || !entry) return { ok: false, message: "ブックが見つかりません。一覧を開き直してください" };
-    if (book.entry?.id === bookId) {
-      return { ok: false, message: "開いているブックは削除できません。別のブックを開くか、新しいブックにしてから削除してください" };
-    }
-    const nextIndex = { ...index, books: index.books.filter((b) => b.id !== bookId) };
-    await store.write(await bookDeletePrefixes(store, entry), [[BOOKS_KEY, nextIndex]]);
-    index = nextIndex;
-    return { ok: true, books: savedBooks(), book: bookInfo() };
-  }
-
   async function run(request: EngineRequest, emit: Emit): Promise<EngineResult> {
     const onProgress = (loaded: number, total: number) => emit({ id: request.id, kind: "progress", loaded, total });
     switch (request.type) {
@@ -641,14 +503,6 @@ export function createEngine(options: EngineOptions = {}) {
         return open();
       case "newBook":
         return newBook();
-      case "listBooks":
-        return { books: savedBooks() };
-      case "openBook":
-        return openBook(request.bookId);
-      case "renameBook":
-        return renameBook(request.bookId, request.name);
-      case "deleteBook":
-        return deleteBook(request.bookId);
       case "saveFile":
         return saveFile(onProgress);
       case "fileContent":
@@ -767,8 +621,6 @@ export function createEngine(options: EngineOptions = {}) {
       case "deleteTable":
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
-      case "save":
-        return save(request.name, request.asNew, request.removeBlanks);
       case "find":
         return find(request.tableId, request.query, onProgress);
       case "cancelFind":

@@ -238,7 +238,6 @@ export class CsvImportSink implements CsvSink {
     table.columns = this.columns.map((data, i) => ({ meta: this.metas[i]!, data }));
     table.nextColumnId = this.columns.length + 1;
     table.resetOrder(this.rowCount);
-    for (const c of table.columns) c.data.markAllDirty();
     const rounded = this.metas.map((m, i) => ({ columnName: m.name, count: this.rounded[i] ?? 0 })).filter((r) => r.count > 0);
     const tooLong = this.metas.map((m, i) => ({ columnName: m.name, count: this.tooLong[i] ?? 0 })).filter((r) => r.count > 0);
     return { table, failures: this.failures.filter((f) => f.count > 0), rounded, tooLong };

@@ -17,8 +17,8 @@ test("ボタンにマウスを当てると、名前で分かるボタンはシ�
   await expect(await ribbonButton(page, "下に行を追加")).toHaveAttribute("title", isMac ? "⌥⌘G" : "Ctrl+Alt+G");
   // ショートカットキーのないボタンには何も出さない
   await expect(await ribbonButton(page, "行の縞")).not.toHaveAttribute("title");
-  // 名前から分からないこと（保存先）は説明する
-  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）（⌘S）" : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）（Ctrl+S）");
+  // 名前から分からないこと（保存のしかた）は説明する
+  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "INOSHIKA 形式（.ishk）のファイルをダウンロード（⌘S）" : "INOSHIKA 形式（.ishk）のファイルをダウンロード（Ctrl+S）");
   // 使えないときは理由を出す
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /元に戻す操作はありません/);
 });

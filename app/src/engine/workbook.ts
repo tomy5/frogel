@@ -152,16 +152,7 @@ export class Workbook {
   tables: Table[] = [];
   nextTableId = 1;
   readonly history = new History();
-  /** テーブル一覧・列の定義などが変わり、まだ保存していない */
-  metaDirty = true;
-  /**
-   * 見た目だけの設定（列の幅・上と同じ値を隠す・列の固定）が変わり、まだ保存していない。
-   * データは変わっていないので「保存していない変更」には数えない（onChange も呼ばない）。次に保存するときにいっしょに書く
-   */
-  viewDirty = false;
-  /** 保存先から消すキーの接頭辞（テーブルや列を消したとき） */
-  pendingDeletes: string[] = [];
-  /** 変更があったときに呼ぶ（自動保存の予約に使う） */
+  /** 変更があったときに呼ぶ（保存していない変更があるかを知らせるのに使う） */
   onChange: (() => void) | null = null;
   /** 保存したときの、中身を変えた操作の印（History.contentMark） */
   private savedMark = 0;
@@ -196,10 +187,6 @@ export class Workbook {
     return id;
   }
 
-  /** 見た目だけの設定が変わった（保存していない変更には数えない） */
-  viewChanged(): void {
-    this.viewDirty = true;
-  }
 
   /** 今の状態を「保存したとき」とする */
   markSaved(): void {
@@ -237,7 +224,7 @@ export class Workbook {
   }
 
   /**
-   * 保存するときに消す、空のテーブル・行・列を探す。ブックのすべてが空なら、何も消さない（保存しないので）。
+   * ファイルに入れない、空のテーブル・行・列を探す。ブックのすべてが空なら、何も除かない（保存しないので）。
    * 残すテーブルの列がすべて空なら、左端の1列は残す（列のないテーブルは作れないので）
    */
   findBlanks(): Blanks {
@@ -256,32 +243,6 @@ export class Workbook {
       if (rows.length > 0 || columns.length > 0) inTables.push({ table, rows, columns });
     }
     return { tables, inTables };
-  }
-
-  /** 空のテーブル・行・列があるか */
-  hasBlanks(): boolean {
-    const blanks = this.findBlanks();
-    return blanks.tables.length > 0 || blanks.inTables.length > 0;
-  }
-
-  /**
-   * 空のテーブル・行・列を消す（1回の「元に戻す」にまとめる。中身は変えないので、保存していない変更には数えない）。
-   * 消したものがあれば true
-   */
-  removeBlanks(): boolean {
-    const { tables, inTables } = this.findBlanks();
-    if (tables.length === 0 && inTables.length === 0) return false;
-    const steps: Step[] = [];
-    for (const { table, rows, columns } of inTables) {
-      if (rows.length > 0) steps.push(this.removeRowsStep(table, rows));
-      if (columns.length > 0) {
-        const targets = columns.map((column) => ({ column, index: table.columns.indexOf(column) })).sort((a, b) => a.index - b.index);
-        steps.push(this.removeColumnsStep(table, targets));
-      }
-    }
-    for (const table of tables) steps.push(this.removeTableStep(table));
-    this.commit({ label: "空のテーブル・行・列の削除", neutral: true, ...combine(steps) });
-    return true;
   }
 
   /**
@@ -315,7 +276,6 @@ export class Workbook {
 
   /** 保存されていない変更があることを知らせる */
   changed(): void {
-    this.metaDirty = true;
     this.recalc();
     this.onChange?.();
   }
@@ -351,11 +311,9 @@ export class Workbook {
       const index = after ? this.tables.indexOf(after) : -1;
       if (index >= 0) this.tables.splice(index + 1, 0, table);
       else this.tables.push(table);
-      this.markTableDirty(table);
     };
     const remove = () => {
       this.tables = this.tables.filter((t) => t !== table);
-      this.pendingDeletes.push(`${table.id}/`);
     };
     add();
     this.commit({ label, undo: remove, redo: add, neutral: this.isBlankTable(table) });
@@ -397,7 +355,6 @@ export class Workbook {
       this.addTable(table, "テーブルの作成");
     } else {
       this.tables.push(table);
-      this.markTableDirty(table);
       this.changed();
     }
     return table.id;
@@ -423,11 +380,9 @@ export class Workbook {
     copy.resetOrder(source.rowCount);
     const add = () => {
       this.tables.splice(this.tables.indexOf(source) + 1, 0, copy);
-      this.markTableDirty(copy);
     };
     const remove = () => {
       this.tables = this.tables.filter((t) => t !== copy);
-      this.pendingDeletes.push(`${copy.id}/`);
     };
     add();
     this.commit({ label: "テーブルのコピー", undo: remove, redo: add, neutral: this.isBlankTable(copy) });
@@ -480,13 +435,11 @@ export class Workbook {
     const index = this.tables.indexOf(table);
     const remove = () => {
       this.tables.splice(this.tables.indexOf(table), 1);
-      this.pendingDeletes.push(`${table.id}/`);
     };
     remove();
     return {
       undo: () => {
         this.tables.splice(index, 0, table);
-        this.markTableDirty(table);
       },
       redo: remove,
     };
@@ -500,10 +453,6 @@ export class Workbook {
     return name;
   }
 
-  private markTableDirty(table: Table): void {
-    table.orderDirty = true;
-    for (const c of table.columns) c.data.markAllDirty();
-  }
 
   // ---- セル ----
 
@@ -601,8 +550,6 @@ export class Workbook {
     const apply = (state: { meta: ColumnMeta; data: Column }) => {
       column.meta = state.meta;
       column.data = state.data;
-      this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
-      state.data.markAllDirty();
     };
     apply(after);
     return { step: { undo: () => apply(before), redo: () => apply(after) }, decided };
@@ -894,7 +841,6 @@ export class Workbook {
     const add = () => {
       table.columns.splice(index, 0, ...columns);
       if (index < frozenBefore) table.frozenColumns = frozenBefore + count;
-      for (const c of columns) c.data.markAllDirty();
     };
     add();
     return {
@@ -903,7 +849,6 @@ export class Workbook {
         undo: () => {
           table.columns.splice(index, count);
           table.frozenColumns = frozenBefore;
-          for (const c of columns) this.pendingDeletes.push(`${table.id}/${c.meta.id}/`);
         },
         redo: add,
       },
@@ -941,14 +886,12 @@ export class Workbook {
     const remove = () => {
       for (let i = targets.length - 1; i >= 0; i--) table.columns.splice(targets[i]!.index, 1);
       table.frozenColumns = frozenAfter;
-      for (const t of targets) this.pendingDeletes.push(`${table.id}/${t.column.meta.id}/`);
     };
     remove();
     return {
       undo: () => {
         for (const t of targets) {
           table.columns.splice(t.index, 0, t.column);
-          t.column.data.markAllDirty();
         }
         table.frozenColumns = frozenBefore;
       },
@@ -1057,10 +1000,7 @@ export class Workbook {
     for (const r of rewritten) r.column.meta = r.after;
     // 幅と「上と同じ値を隠す」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
     const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
-    if (onlyView) {
-      this.viewChanged();
-      return;
-    }
+    if (onlyView) return;
     this.commit({
       label: Object.keys(changes).every((k) => k === "summary") ? "集計の変更" : "列の設定の変更",
       undo: () => {
@@ -1117,8 +1057,6 @@ export class Workbook {
     const apply = (state: { meta: ColumnMeta; data: Column }) => {
       column.meta = state.meta;
       column.data = state.data;
-      this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
-      state.data.markAllDirty();
     };
     apply(after);
     // この列を使っている数式が成り立たなくなるなら、型を変えない
@@ -1197,9 +1135,7 @@ export class Workbook {
       column.meta = state.meta;
       if (column.data !== state.data) {
         column.data = state.data;
-        this.pendingDeletes.push(`${table.id}/${column.meta.id}/`);
         state.data.ensureLength(table.slotCount);
-        state.data.markAllDirty();
       }
       if (state.meta.formula === undefined) column.errors = undefined;
     };
@@ -1212,7 +1148,6 @@ export class Workbook {
   setFrozen(tableId: string, count: number): void {
     const table = this.table(tableId);
     table.frozenColumns = Math.max(0, Math.min(Math.floor(count), table.columns.length));
-    this.viewChanged();
   }
 
   /** 行・列の縞模様を切り替える（列の固定と同じく、元に戻す記録にも保存していない変更にもしない） */
@@ -1220,13 +1155,11 @@ export class Workbook {
     const table = this.table(tableId);
     if (stripes.rows !== undefined) table.rowStripes = stripes.rows;
     if (stripes.columns !== undefined) table.columnStripes = stripes.columns;
-    this.viewChanged();
   }
 
   /** 表の下の集計行を出す・出さない（縞模様と同じく見た目だけの設定なので、元に戻す記録には残さない） */
   setSummaryRow(tableId: string, on: boolean): void {
     this.table(tableId).summaryRow = on;
-    this.viewChanged();
   }
 
   // ---- 元に戻す／やり直し ----

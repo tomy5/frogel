@@ -107,7 +107,6 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
     }
     if (value !== null) data.set(slot, value);
   }
-  data.markAllDirty();
   return { meta, data, failures, examples, timesDropped, rounded };
 }
 

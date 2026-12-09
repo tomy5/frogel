@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, clickCell, csv, importCsv, openApp, openBook, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, openSaved, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
 
 // 列幅（商品はテキストなので広い）
 const W = [160, 120, 120];
@@ -60,9 +60,9 @@ test("右端の空の列では並べ替えられず、理由を出す。並べ�
   await clickCell(page, 0, 1, W);
   await page.keyboard.press("ControlOrMeta+Alt+KeyO");
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
-  await saveBook(page, "並べ替え");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
-  await openBook(page, "並べ替え");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
 });

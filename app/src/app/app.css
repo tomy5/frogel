@@ -450,78 +450,15 @@ body,
   font-weight: 700;
 }
 
-/* ブック名。押すとその場で名前を変えられる（枠は当てたときだけ出す） */
+/* ブック名（開いたファイルか、保存したファイルの名前） */
 .book-title {
   min-width: 0;
-  height: 28px;
   max-width: 40vw;
   overflow: hidden;
-  margin-left: -4px;
-  padding: 3px 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  color: var(--text);
-  font: inherit;
   font-size: 14px;
   line-height: 20px;
-  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: text;
-}
-
-.book-title:hover:not(:disabled) {
-  border-color: var(--border);
-}
-
-.book-title:disabled {
-  cursor: default;
-}
-
-.book-title-edit {
-  position: relative;
-  display: inline-flex;
-  margin-left: -4px;
-}
-
-/* .book-title と同じ高さ・余白にする（変えるときに上の帯が動かないように） */
-.book-title-input {
-  /* 打った名前の長さに合わせる（右の保存の状態がなるべく動かないように）。使えないブラウザでは入力欄の決まった幅 */
-  field-sizing: content;
-  min-width: 3em;
-  max-width: 40vw;
-  height: 28px;
-  margin: 0;
-  padding: 3px 8px;
-  line-height: 20px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  outline: 2px solid var(--focus-ring);
-}
-
-.book-title-input[aria-invalid="true"] {
-  border-color: var(--danger);
-  outline-color: var(--danger-ring);
-}
-
-/* 使えない名前の理由。入力欄のすぐ下に出す */
-.book-title-error {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
-  width: max-content;
-  max-width: 420px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--danger);
-  color: var(--on-accent);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .workspace {
@@ -777,7 +714,7 @@ input:focus-visible {
 /* ブック名のすぐ右に置く */
 .save-target {
   flex: none;
-  margin-left: -8px;
+  margin-left: -6px;
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -788,15 +725,10 @@ input:focus-visible {
 
 .save-status {
   flex: none;
-  margin-left: -8px;
+  margin-left: -6px;
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
-}
-
-.save-status.error,
-.save-status.unavailable {
-  color: var(--danger-text);
 }
 
 .statusbar > * {
@@ -1494,118 +1426,6 @@ body.resizing-panel {
 /* ダイアログの下で、左に寄せるボタン（「保存しない」） */
 .modal-left {
   margin-right: auto;
-}
-
-.book-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-/* 一覧の1行：開くボタン（名前と日時）と、右端の削除ボタン */
-.book-list > li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.book-list > li > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
-.book-delete-button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.book-delete-button:hover {
-  background: var(--danger-bg);
-  color: var(--danger-strong);
-}
-
-.book-delete-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.book-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.book-item:hover {
-  background: var(--hover);
-}
-
-.book-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.book-name {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.book-current {
-  margin-left: 4px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.book-saved {
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.book-delete {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  background: var(--danger-bg);
-}
-
-.book-delete > span {
-  flex: 1;
-}
-
-.book-name-input {
-  width: 100%;
-  padding: 9px 11px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  font: inherit;
 }
 
 /* ---- 操作を探す（コマンドパレット、⌘K / Ctrl+K） ---- */

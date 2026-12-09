@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellHidden, cellText, clickCell, csv, importCsv, openApp, openBook, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
+import { cellHidden, cellText, clickCell, csv, importCsv, openApp, openSaved, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
 
 // 列幅（支店・担当者は値が重なるので選択肢の列になる）
 const W = [120, 120, 120];
@@ -61,9 +61,9 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   await check.click();
   await expect(check).toBeChecked();
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
-  await saveBook(page, "支店別");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
-  await openBook(page, "支店別");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
@@ -161,7 +161,7 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
 test("「同じ値を隠す」は見た目だけの設定なので、保存していない変更にしない。次に保存するときにいっしょに保存する", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
-  await saveBook(page, "支店別");
+  await saveBook(page);
   const status = page.getByTestId("save-status");
   await expect(status).toHaveAttribute("data-status", "saved");
 
@@ -171,10 +171,9 @@ test("「同じ値を隠す」は見た目だけの設定なので、保存し�
   await expect(status).toHaveAttribute("data-status", "saved");
 
   // 保存すれば、開き直しても残る
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(status).toHaveAttribute("data-status", "saved");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
-  await openBook(page, "支店別");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
 });

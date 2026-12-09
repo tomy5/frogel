@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, openBook, ribbonButton, saveBook, selection, waitForGridDrawn } from "./helpers";
+import { cellText, csv, importCsv, openApp, openSaved, ribbonButton, saveBook, selection, waitForGridDrawn } from "./helpers";
 
 // 行と列を入れ替えた表示：見せ方だけを変え、データは変えない。入れ替えたあいだは読み取りのみ
 const DATA = "支店,担当者,金額\n東京,佐藤,500\n大阪,鈴木,300\n名古屋,田中,200\n";
@@ -137,10 +137,10 @@ test("⇧⌥⌘X（Windows は Ctrl+Alt+Shift+X）で切り替えられる。開
   await page.keyboard.press("ControlOrMeta+Alt+Shift+x");
   await expect.poll(() => transposed(page)).toBe(true);
   // 保存して開き直すと、元の表示に戻る（テーブルごとには覚えない）
-  await saveBook(page, "入れ替え");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
   await expect.poll(() => transposed(page)).toBe(false);
-  await openBook(page, "入れ替え");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   expect(await transposed(page)).toBe(false);
   await expect(await ribbonButton(page, "行と列を入れ替え")).toHaveAttribute("aria-pressed", "false");

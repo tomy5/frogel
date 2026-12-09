@@ -41,9 +41,8 @@ describe("専用ファイル（.ishk）", () => {
     const back = await roundTrip(wb);
     expect(withoutRevision(back.info().tables)).toEqual(withoutRevision(wb.info().tables));
     expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
-    // 元に戻す操作の記録は持ち込まない。開いた中身はすべて保存の対象
+    // 元に戻す操作の記録は持ち込まない
     expect(back.history.undoLabel).toBeNull();
-    expect(back.table(tableId).columns.every((c) => c.data.dirtyChunks.size > 0)).toBe(true);
   });
 
   it("「上と同じ値を隠す」の設定も書いて読み戻す。true / false 以外なら開かない", async () => {

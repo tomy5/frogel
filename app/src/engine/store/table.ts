@@ -64,8 +64,6 @@ export class Table {
   /** 表の下の集計行を出すか（見た目だけの設定） */
   summaryRow = false;
   nextColumnId = 1;
-  /** 表示順が変わり、まだ保存していない */
-  orderDirty = true;
   /** 表示順が変わるたびに増える番号 */
   orderVersion = 0;
   /** 列ごとの「いちばん長い小数の桁数」と、求めたときの番号 */
@@ -185,7 +183,6 @@ export class Table {
     this.order = new Uint32Array(Math.max(INITIAL_ORDER, slotCount));
     for (let i = 0; i < slotCount; i++) this.order[i] = i;
     this.rowCount = slotCount;
-    this.orderDirty = true;
     this.orderVersion++;
   }
 
@@ -195,7 +192,6 @@ export class Table {
     this.order = new Uint32Array(Math.max(INITIAL_ORDER, order.length));
     this.order.set(order);
     this.rowCount = order.length;
-    this.orderDirty = false;
     this.orderVersion++;
   }
 
@@ -227,7 +223,6 @@ export class Table {
       this.shownVersion++;
     }
     this.rowCount += n;
-    this.orderDirty = true;
     this.orderVersion++;
   }
 
@@ -248,7 +243,6 @@ export class Table {
       }
     }
     this.rowCount -= rows.length;
-    this.orderDirty = true;
     this.orderVersion++;
     return removed;
   }
@@ -268,7 +262,6 @@ export class Table {
       else this.order[write] = this.order[read--]!;
     }
     this.rowCount = total;
-    this.orderDirty = true;
     this.orderVersion++;
   }
 
@@ -495,7 +488,6 @@ export class Table {
   /** 表示順をまるごと入れ替える（並べ替えと、その取り消し） */
   setOrder(order: Uint32Array): void {
     this.order.set(order);
-    this.orderDirty = true;
     this.orderVersion++;
   }
 

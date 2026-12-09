@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openBook, saveBook, waitForGridDrawn, activeTable, ribbonButton } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, csv, importCsv, openApp, openSaved, saveBook, waitForGridDrawn, activeTable, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -209,9 +210,9 @@ test("選択肢の色は、色の見本を押して選ぶ。キーボードで�
   await expect(tokyo).toHaveAccessibleName("「東京」の色：青緑");
 
   // 保存して開き直しても残る
-  await saveBook(page, "色");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
-  await openBook(page, "色");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   await clickHeader(page, 1);
   await expect(panel.getByRole("button", { name: /^「東京」の色：/ })).toHaveAccessibleName("「東京」の色：青緑");
@@ -259,28 +260,35 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await expect(page.getByRole("button", { name: /12月の売上$/ })).toBeVisible();
 });
 
-test("自動では保存せず、「保存」を押すと名前を付けて保存され、「開く」から開ける", async ({ page }) => {
+test("自動では保存せず、「保存」を押すと .ishk のファイルをダウンロードし、「開く」から開ける", async ({ page }) => {
   const status = page.getByTestId("save-status");
-  // CSV を新しいブックとして開いただけでは、ブラウザの中にはまだ保存していない
+  // CSV を新しいブックとして開いただけでは、保存していない変更はない
   await expect(status).toBeEmpty();
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
   await page.keyboard.press("Enter");
   await expect(status).toHaveText("保存していない変更があります");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
-  // 初めての保存では名前を聞く
-  await saveBook(page, "売上ブック");
+  // ブックの名前は開いたファイルの名前。押しても名前の入力にはならない
+  const bookName = page.getByTestId("book-name");
+  await expect(bookName).toHaveText("sales-small");
+  await bookName.click();
+  await expect(page.getByRole("textbox", { name: "ブック名の変更" })).toHaveCount(0);
+  const first = await saveBook(page);
+  expect(first.name).toBe("sales-small.ishk");
   await expect(status).toHaveText("保存済み");
-  await expect(page.getByTestId("book-name")).toHaveText("売上ブック");
 
-  // 保存したあとの変更は、⌘S（Ctrl+S）で上書きする。入力中のセルも確定してから保存する
+  // 保存したあとの変更は、⌘S（Ctrl+S）でもう一度ダウンロードする。入力中のセルも確定してから保存する
   await clickCell(page, 1, 1, W);
   await page.keyboard.type("札幌");
   await expect(status).toHaveText("保存済み");
+  const downloading = page.waitForEvent("download");
   await page.keyboard.press("ControlOrMeta+s");
+  const download = await downloading;
   await expect(status).toHaveText("保存済み");
   await expect.poll(() => cellText(page, 1, 1)).toBe("札幌");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  const saved = { name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: readFileSync(await download.path()) };
 
   // 保存しなかった変更は消える（ブラウザの再読み込みボタンでは、ブラウザが確かめる）
   await clickCell(page, 2, 1, W);
@@ -294,10 +302,9 @@ test("自動では保存せず、「保存」を押すと名前を付けて保�
   await reloaded;
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
 
-  // 開き直すと、いつも新しいブック。保存したブックは「開く」から開く
-  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
-  await openBook(page, "売上ブック");
-  await expect(page.getByTestId("restore-time")).toBeVisible();
+  // 開き直すと、いつも新しいブック。保存したファイルは「開く」から開く
+  await expect(bookName).toHaveText("ブック1");
+  await openSaved(page, saved);
   await expect(activeTable(page)).toHaveText("sales-small");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");
   expect(await cellText(page, 1, 1)).toBe("札幌");

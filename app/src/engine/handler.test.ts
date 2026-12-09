@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createEngine, type EngineOptions } from "./handler";
-import { MemoryStore } from "./persist/snapshot";
 import { importCsv, previewCsv } from "./io/csvLoader";
 import { writeXlsx } from "./file/xlsx";
 import { readXlsx } from "./file/xlsxReader";
@@ -53,7 +52,7 @@ describe("createEngine", () => {
     const { send, emitted } = setup();
     await send({ type: "open" });
     const { result, tableId } = await importSales(send);
-    expect(result.book).toEqual({ id: null, name: "売上" });
+    expect(result.book).toEqual({ name: "売上" });
     expect(result.notice).toBeNull();
     const table = result.workbook.tables.find((t) => t.id === tableId)!;
     expect([table.name, table.columns.map((c) => c.type)]).toEqual(["売上", ["text", "number"]]);
@@ -145,18 +144,11 @@ describe("createEngine", () => {
 });
 
 describe("ブックと保存", () => {
-  it("保存先がなければ、ブラウザの中に保存できないことを返す（画面は手元のファイルに保存できるかで決める）", async () => {
-    const { send } = setup();
-    expect((await send({ type: "open" })).storage).toBe(false);
-    expect(await send({ type: "save", name: "売上" })).toEqual({ ok: false, message: "このブラウザでは保存できません" });
-  });
-
   it("起動するといつも新しいブックを開き、自動では保存しない", async () => {
-    const store = new MemoryStore();
     const events: EngineEvent[] = [];
-    const { send } = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
+    const { send } = setup({ onEvent: (e) => events.push(e) });
     const opened = await send({ type: "open" });
-    expect(opened.book).toEqual({ id: null, name: "ブック1" });
+    expect(opened.book).toEqual({ name: "ブック1" });
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["テーブル1", 1]]);
     expect(opened.activeTableId).toBe(opened.workbook.tables[0]!.id);
     // 起動したときの空の表は、保存していない変更に数えない
@@ -164,118 +156,20 @@ describe("ブックと保存", () => {
     const { tableId } = await importSales(send);
     await send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "名古屋" });
     await send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
-    // CSV を開いただけでは変更に数えない。変更しても、知らせは「未保存」の1回だけ。保存先にはまだ書かない
+    // CSV を開いただけでは変更に数えない。変更しても、知らせは「未保存」の1回だけ
     expect(events.slice(1)).toEqual([
       { type: "saveStatus", status: "saved" },
       { type: "saveStatus", status: "unsaved" },
     ]);
-    expect(store.data.size).toBe(0);
-  });
-
-  it("新しいブックは名前を付けて保存し、次からは上書きする。開き直すと新しいブックで、一覧から開ける", async () => {
-    const store = new MemoryStore();
-    const events: EngineEvent[] = [];
-    const first = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
-    await first.send({ type: "open" });
-    const { tableId } = await importSales(first.send);
-
-    expect(await first.send({ type: "save" })).toEqual({ ok: false, message: "ブックの名前を入力してください", needName: true });
-    expect(await first.send({ type: "save", name: " 12月の売上 " })).toEqual({ ok: true, book: { id: "b1", name: "12月の売上" } });
-    expect(events.slice(-2)).toEqual([
-      { type: "saveStatus", status: "saving" },
-      { type: "saveStatus", status: "saved" },
-    ]);
-    await first.send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "名古屋" });
-    expect(await first.send({ type: "save" })).toEqual({ ok: true, book: { id: "b1", name: "12月の売上" } });
-    // 保存したあとの変更は残らない
-    await first.send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
-
-    const second = setup({ openStore: async () => store });
-    const opened = await second.send({ type: "open" });
-    expect(opened.book).toEqual({ id: null, name: "ブック1" });
-    const { books } = await second.send({ type: "listBooks" });
-    expect(books.map((b) => b.name)).toEqual(["12月の売上"]);
-    const reopened = await second.send({ type: "openBook", bookId: "b1" });
-    if (!reopened.ok) throw new Error(reopened.message);
-    expect(reopened.book).toEqual({ id: "b1", name: "12月の売上" });
-    expect(reopened.activeTableId).toBe(tableId);
-    expect(await second.send({ type: "getRows", tableId, start: 0, count: 2 })).toEqual({
-      start: 0,
-      columns: [
-        ["東京", "名古屋"],
-        ["1200", "300"],
-      ],
-    });
-    // 同じ名前では新しいブックを保存できない
-    await fillOne(second.send, await second.send({ type: "newBook" }));
-    expect(await second.send({ type: "save", name: "12月の売上" })).toMatchObject({ ok: false, needName: true });
-  });
-
-  it("名前を付けて保存すると、変更していないところも含めて別のブックとして保存し、元のブックは前の保存のまま", async () => {
-    const store = new MemoryStore();
-    const first = setup({ openStore: async () => store });
-    await first.send({ type: "open" });
-    const { tableId } = await importSales(first.send);
-    expect(await first.send({ type: "save", name: "元" })).toMatchObject({ ok: true, book: { id: "b1" } });
-    await first.send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
-    // 名前がなければ聞く。同じ名前は使えない
-    expect(await first.send({ type: "save", asNew: true })).toMatchObject({ ok: false, needName: true });
-    expect(await first.send({ type: "save", name: "元", asNew: true })).toMatchObject({ ok: false, needName: true });
-    expect(await first.send({ type: "save", name: "写し", asNew: true })).toEqual({ ok: true, book: { id: "b2", name: "写し" } });
-    // 以後の「保存」は写しへ上書きする
-    await first.send({ type: "setCell", tableId, row: 1, columnId: "c1", input: "仙台" });
-    expect(await first.send({ type: "save" })).toEqual({ ok: true, book: { id: "b2", name: "写し" } });
-
-    const second = setup({ openStore: async () => store });
-    await second.send({ type: "open" });
-    const rows = async (bookId: string) => {
-      const opened = await second.send({ type: "openBook", bookId });
-      if (!opened.ok) throw new Error(opened.message);
-      return second.send({ type: "getRows", tableId, start: 0, count: 2 });
-    };
-    expect(await rows("b1")).toEqual({ start: 0, columns: [["東京", "大阪"], ["1200", "300"]] });
-    expect(await rows("b2")).toEqual({ start: 0, columns: [["札幌", "仙台"], ["1200", "300"]] });
-  });
-
-  it("ブックの名前を変え、開いていないブックは消せる", async () => {
-    const store = new MemoryStore();
-    const { send } = setup({ openStore: async () => store });
-    await fillOne(send, await send({ type: "open" }));
-    await send({ type: "save", name: "A" });
-    await fillOne(send, await send({ type: "newBook" }));
-    await send({ type: "save", name: "B" });
-    expect(await send({ type: "renameBook", bookId: "b1", name: "B" })).toMatchObject({ ok: false });
-    expect(await send({ type: "renameBook", bookId: "b2", name: "C" })).toMatchObject({ ok: true, book: { id: "b2", name: "C" } });
-    expect(await send({ type: "deleteBook", bookId: "b2" })).toEqual({
-      ok: false,
-      message: "開いているブックは削除できません。別のブックを開くか、新しいブックにしてから削除してください",
-    });
-    const deleted = await send({ type: "deleteBook", bookId: "b1" });
-    expect(deleted).toMatchObject({ ok: true, books: [{ id: "b2", name: "C" }] });
-    expect([...store.data.keys()].filter((k) => k.startsWith("b1/"))).toEqual([]);
-  });
-
-  it("保存前のブックの名前も変えられ、その名前が保存のときの名前になる", async () => {
-    const store = new MemoryStore();
-    const { send } = setup({ openStore: async () => store });
-    await fillOne(send, await send({ type: "open" }));
-    await send({ type: "save", name: "A" });
-    await fillOne(send, await send({ type: "newBook" }));
-    expect(await send({ type: "renameBook", bookId: null, name: "A" })).toMatchObject({ ok: false });
-    expect(await send({ type: "renameBook", bookId: null, name: " " })).toMatchObject({ ok: false });
-    expect(await send({ type: "renameBook", bookId: null, name: " 12月 " })).toMatchObject({ ok: true, book: { id: null, name: "12月" } });
-    // 保存したブックを開いているときは、null では変えない
-    await send({ type: "save", name: "12月" });
-    expect(await send({ type: "renameBook", bookId: null, name: "C" })).toMatchObject({ ok: false });
+    // 新しいブックにすると、また「ブック1」
+    expect((await send({ type: "newBook" })).book).toEqual({ name: "ブック1" });
   });
 
   it("専用ファイルに書き出し、新しいブックとして開く。開いただけでは保存していない変更にしない", async () => {
-    const store = new MemoryStore();
     const events: EngineEvent[] = [];
-    const { send } = setup({ openStore: async () => store, onEvent: (e) => events.push(e) });
+    const { send } = setup({ onEvent: (e) => events.push(e) });
     await send({ type: "open" });
-    await importSales(send);
-    await send({ type: "save", name: "12月/売上?" });
+    await importSales(send, undefined, "12月/売上?.csv");
     const saved = await send({ type: "saveFile" });
     if (!saved.ok) throw new Error(saved.message);
     expect(saved.fileName).toBe("12月_売上_.ishk");
@@ -284,8 +178,8 @@ describe("ブックと保存", () => {
     events.length = 0;
     const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.ishk" });
     if (!opened.ok) throw new Error(opened.message);
-    expect(opened.book).toEqual({ id: null, name: "12月の売上" });
-    expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
+    expect(opened.book).toEqual({ name: "12月の売上" });
+    expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["12月/売上?", 2]]);
     expect(opened.workbook.undoLabel).toBeNull();
     expect(events).toEqual([{ type: "saveStatus", status: "saved" }]);
     expect(await send({ type: "getRows", tableId: opened.activeTableId!, start: 0, count: 2 })).toEqual({
@@ -295,16 +189,12 @@ describe("ブックと保存", () => {
         ["1200", "300"],
       ],
     });
-    // 開いたブックはブラウザの中にも保存できる（中身をすべて書く）
-    expect(await send({ type: "save", name: "12月の売上" })).toMatchObject({ ok: true, book: { id: "b2" } });
-    expect([...store.data.keys()].some((k) => k.startsWith("b2/"))).toBe(true);
 
     // 開けないファイルなら、今のブックのまま理由を返す
     expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.ishk" })).toMatchObject({
       ok: false,
       message: expect.stringContaining("「x.ishk」を開けませんでした。INOSHIKA のファイルとして読めません"),
     });
-    expect((await send({ type: "listBooks" })).books).toHaveLength(2);
   });
 
   it("開いているテーブルを CSV にする。ファイル名はテーブル名から作り、進み具合を知らせる", async () => {
@@ -320,19 +210,6 @@ describe("ブックと保存", () => {
     expect(emitted.filter((m) => m.kind === "progress").at(-1)).toMatchObject({ loaded: 2, total: 2 });
     // 見つからないテーブルなら、理由を返す
     expect(await send({ type: "exportCsv", tableId: "t99" })).toMatchObject({ ok: false, message: expect.stringContaining("テーブルが見つかりません") });
-  });
-
-  it("ブックの一覧が読めなければ、上書きしないよう保存を止める", async () => {
-    const store = new MemoryStore();
-    store.data.set("books", { version: 999, nextBookId: 1, books: [] });
-    const { send } = setup({ openStore: async () => store });
-    const opened = await send({ type: "open" });
-    expect(opened.warning).toContain("保存を止めています");
-    expect(opened.storage).toBe(false);
-    expect(await send({ type: "save", name: "A" })).toEqual({
-      ok: false,
-      message: "保存されているブックの一覧の形式が、このバージョンでは読めません。上書きして壊さないよう、保存を止めています",
-    });
   });
 
   it("空のテーブルを作り、右端の空の列への入力で列が増え、型の知らせが返る", async () => {
@@ -514,7 +391,7 @@ describe("絞り込み", () => {
 describe("空のテーブル・行・列と保存", () => {
   it("空の行・列・テーブルを足すだけなら「未保存」にしない。値を入れると「未保存」、元に戻すと「保存済み」に戻る", async () => {
     const events: EngineEvent[] = [];
-    const { send } = setup({ openStore: async () => new MemoryStore(), onEvent: (e) => events.push(e) });
+    const { send } = setup({ onEvent: (e) => events.push(e) });
     await send({ type: "open" });
     const { tableId } = await importSales(send);
     events.length = 0;
@@ -530,53 +407,18 @@ describe("空のテーブル・行・列と保存", () => {
     ]);
   });
 
-  it("空のテーブル・行・列があれば、消してよいか聞く。消して保存すると、消したあとのブックを返し、開き直しても出てこない", async () => {
-    const store = new MemoryStore();
-    const { send } = setup({ openStore: async () => store });
-    await send({ type: "open" });
-    const { tableId } = await importSales(send);
-    await send({ type: "addRows", tableId, at: 1 });
-    await send({ type: "createTable" });
-    expect(await send({ type: "save", name: "売上" })).toEqual({ ok: false, message: "空のテーブル・行・列があります", needRemoveBlanks: true });
-    const saved = await send({ type: "save", name: "売上", removeBlanks: true });
-    if (!saved.ok) throw new Error(saved.message);
-    expect(saved.workbook?.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
-    expect(saved.workbook?.undoLabel).toBe("空のテーブル・行・列の削除");
-    // 消したものがなければ workbook は返さない
-    expect(await send({ type: "save" })).toEqual({ ok: true, book: { id: "b1", name: "売上" } });
-
-    const second = setup({ openStore: async () => store });
-    await second.send({ type: "open" });
-    const reopened = await second.send({ type: "openBook", bookId: "b1" });
-    if (!reopened.ok) throw new Error(reopened.message);
-    expect(reopened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
-  });
-
-  it("名前が要るときも、先に空のものを消してよいか聞く（消したあとに名前を求める）", async () => {
-    const { send } = setup({ openStore: async () => new MemoryStore() });
-    await send({ type: "open" });
-    await importSales(send);
-    await send({ type: "createTable" });
-    expect(await send({ type: "save" })).toMatchObject({ ok: false, needRemoveBlanks: true });
-    const r = await send({ type: "save", removeBlanks: true });
-    expect(r).toMatchObject({ ok: false, needName: true });
-    expect(r.workbook?.tables).toHaveLength(1);
-  });
-
   it("ブックのすべてが空なら、保存もダウンロードもしない", async () => {
-    const { send } = setup({ openStore: async () => new MemoryStore() });
+    const { send } = setup();
     const opened = await send({ type: "open" });
     expect(opened.workbook.blank).toBe(true);
     const nothing = { ok: false, message: NOTHING_TO_SAVE };
-    expect(await send({ type: "save", name: "空" })).toEqual(nothing);
-    expect(await send({ type: "save", name: "空", removeBlanks: true })).toEqual(nothing);
     expect(await send({ type: "saveFile" })).toEqual(nothing);
     expect(await send({ type: "exportXlsx" })).toEqual(nothing);
     expect(await send({ type: "exportCsv", tableId: opened.activeTableId! })).toEqual({ ok: false, message: "このテーブルは空なので、書き出すものがありません" });
   });
 
   it("ダウンロードするファイルには空のテーブル・行・列を入れない。ブックの中身は変えない", async () => {
-    const { send } = setup({ openStore: async () => new MemoryStore() });
+    const { send } = setup();
     await send({ type: "open" });
     const { tableId } = await importSales(send);
     await send({ type: "addRows", tableId, at: 1 });
@@ -648,7 +490,7 @@ describe("Excel 形式を開く", () => {
     if (!exported.ok) throw new Error(exported.message);
     const opened = await send({ type: "openExcel", file: exported.file, fileName: "売上表.xlsx" });
     if (!opened.ok) throw new Error(opened.message);
-    expect(opened.book).toEqual({ id: null, name: "売上表" });
+    expect(opened.book).toEqual({ name: "売上表" });
     expect(opened.workbook.tables.map((t) => [t.name, t.columns.map((c) => c.type)])).toEqual([
       ["売上", ["date", "text", "number"]],
       ["売上のコピー", ["date", "text", "number"]],
@@ -719,7 +561,7 @@ describe("手元のファイルに保存する", () => {
     if (!ishk.ok) throw new Error(ishk.message);
 
     const done = await send({ type: "fileSaved", revision: ishk.revision, name: "四半期" });
-    expect(done).toMatchObject({ ok: true, saved: true, book: { id: null, name: "四半期" } });
+    expect(done).toMatchObject({ ok: true, saved: true, book: { name: "四半期" } });
     expect(events.at(-1)).toEqual({ type: "saveStatus", status: "saved" });
 
     // 書き出したものは開き直せる

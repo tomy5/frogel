@@ -49,7 +49,7 @@ import {
   FilterIcon,
   FilterOffIcon,
 } from "./icons";
-import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
 import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
@@ -75,7 +75,7 @@ import {
   saveQuickAccess,
   saveRibbonCollapsed,
 } from "./quickAccess";
-import { OpenBookDialog, SaveAsDialog, UnsavedDialog } from "./BookDialogs";
+import { UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
 import { FindBar, type FindBarHandle } from "./FindBar";
@@ -110,9 +110,6 @@ const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], undoLabel: null, redoLabel: n
 const SAVE_LABELS: Record<SaveStatus, string> = {
   saved: "保存済み",
   unsaved: "保存していない変更があります",
-  saving: "保存中…",
-  error: "保存できませんでした",
-  unavailable: "保存されません",
 };
 
 /** CSV・TSV（区切りは計算エンジンがファイル名と中身から決める） */
@@ -122,7 +119,7 @@ function isCsvFile(file: File): boolean {
 
 /**
  * 手元のファイルに直接保存できるか（Chrome・Edge など）。できるときは「保存」は手元のファイルに書き、
- * できないとき（Safari・Firefox）は、今までどおりブラウザの中に保存し、ファイルはダウンロードで作る
+ * できないとき（Safari・Firefox）は、INOSHIKA 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
  */
 const FILE_SAVE = canSaveToFiles();
 
@@ -289,10 +286,10 @@ export function App() {
   const suppressTableClick = useRef(false);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
-  const [save, setSave] = useState<{ status: SaveStatus; message?: string }>({ status: "saved" });
-  /** ブラウザの中（IndexedDB）に保存できるか。できないときの理由 */
-  const [storage, setStorage] = useState<{ ok: boolean; reason: string | null }>({ ok: true, reason: null });
-  /** 開いているブックの保存先のファイル（手元のファイルに保存できるブラウザだけ）。null はブラウザの中のブックか、新しいブック */
+  const [save, setSave] = useState<SaveStatus>("saved");
+  /** 開いているブックを、このページで保存（ダウンロード）したか。保存先のファイルがないブックでも、保存したあとは「保存済み」を出す */
+  const [downloaded, setDownloaded] = useState(false);
+  /** 開いているブックの保存先のファイル（手元のファイルに保存できるブラウザだけ）。null は新しいブック */
   const [fileTarget, setFileTarget] = useState<FileTarget | null>(null);
   const fileTargetRef = useRef(fileTarget);
   fileTargetRef.current = fileTarget;
@@ -315,7 +312,6 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadSeconds, setLoadSeconds] = useState<number | null>(null);
-  const [restoreSeconds, setRestoreSeconds] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ kind: ContextMenuKind; x: number; y: number } | null>(null);
   /** 集計行の集計を選ぶメニュー（列の id と、出す位置） */
@@ -337,7 +333,6 @@ export function App() {
   const typeIconClicked = useRef<(col: number) => void>(() => {});
   /** 見出しのドラッグで列を移す */
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
-  const [renamingBook, setRenamingBook] = useState(false);
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
   /** リボンを隠しているか（タブの行だけを出す）。ブラウザに覚えさせる */
   const [ribbonCollapsed, setRibbonCollapsed] = useState(() => loadRibbonCollapsed());
@@ -355,13 +350,8 @@ export function App() {
   const [transposed, setTransposed] = useState(false);
   /** テーマ（ライト・ダーク） */
   const [colorScheme, setColorScheme] = useState<ColorScheme>(loadColorScheme);
-  /** 開いているブック（id が null なら、まだ保存していない新しいブック） */
-  const [book, setBook] = useState<BookInfo>({ id: null, name: "" });
-  /** 「開く」の一覧（books が null なら読み込み中） */
-  const [bookList, setBookList] = useState<{ books: SavedBook[] | null } | null>(null);
-  /** 新しいブックを初めて保存するときの名前の入力 */
-  /** 名前を聞く画面。asNew は「名前を付けて保存」（保存してあるブックでも、別の名前の新しいブックとして保存する） */
-  const [saveAs, setSaveAs] = useState<{ resolve: (saved: boolean) => void; asNew: boolean } | null>(null);
+  /** 開いているブック（名前は、開いたファイルか、保存したファイルの名前。新しいブックは「ブック1」） */
+  const [book, setBook] = useState<BookInfo>({ name: "" });
   /** 「ダウンロード」のメニューを開く（ショートカットキーから。リボンのファイルのタブに切り替えてから開く） */
   const [downloadOpen, setDownloadOpen] = useState(false);
   /** 操作を探す画面（コマンドパレット） */
@@ -379,9 +369,9 @@ export function App() {
   const [formulaRequest, setFormulaRequest] = useState(0);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
-  /** 「開く」の「ファイルから開く…」で使う（専用ファイル・Excel・CSV・TSV） */
+  /** 「開く」で使う（専用ファイル・Excel・CSV・TSV） */
   const openFileInput = useRef<HTMLInputElement>(null);
-  /** 「ファイルから開く…」（下で決める） */
+  /** 「開く」（下で決める） */
   const chooseFileRef = useRef<() => void>(() => {});
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
@@ -403,18 +393,14 @@ export function App() {
     let active = true;
     setEngine(client);
     const off = client.onEvent((event) => {
-      if (event.type === "saveStatus") setSave(event.message ? { status: event.status, message: event.message } : { status: event.status });
+      if (event.type === "saveStatus") setSave(event.status);
     });
-    void navigator.storage?.persist?.().catch(() => false);
     (async () => {
       await client.request({ type: "ping" });
       const opened = await client.request({ type: "open" });
       if (!active) return;
       apply(opened.workbook, opened.activeTableId ?? undefined);
       setBook(opened.book);
-      setStorage({ ok: opened.storage, reason: opened.warning });
-      // 手元のファイルに保存できるなら、ブラウザの中に保存できなくても困らないので知らせない
-      if (opened.warning && !(FILE_SAVE && !opened.storage)) setError(opened.warning);
       setStatus({ kind: "ready" });
       // 起動したら、すぐ1つ目のセルに打てるようにする（ほかを押していなければ）
       requestAnimationFrame(() => {
@@ -461,21 +447,6 @@ export function App() {
 
   // ---- 保存（自動では保存しない） ----
 
-  /** 空のテーブル・行・列を消して保存してよいか聞く */
-  const askRemoveBlanks = useCallback(
-    () =>
-      new Promise<boolean>((resolve) =>
-        setConfirm({
-          title: "保存",
-          message: <p>空のテーブル・行・列は自動で削除されます。「元に戻す」で取り消せます。</p>,
-          confirmLabel: "削除して保存",
-          onConfirm: () => resolve(true),
-          onCancel: () => resolve(false),
-        }),
-      ),
-    [],
-  );
-
   /** 10万字を超えるセルがあるとき、切り詰めて開く（貼り付ける）か聞く。message はどの列の何件か */
   const askTruncate = useCallback(
     (title: string, message: string, confirmLabel: string) =>
@@ -494,24 +465,6 @@ export function App() {
         }),
       ),
     [],
-  );
-
-  /**
-   * 保存を頼む。空のテーブル・行・列があれば、消してよいか聞いてから、消して頼み直す。
-   * 聞いてやめたら null。空のものを消したら、消したあとのブックを画面に出す
-   */
-  const requestSave = useCallback(
-    async (params: { name?: string; asNew?: boolean }) => {
-      if (!engine) return null;
-      let r = await engine.request({ type: "save", ...params });
-      if (!r.ok && r.needRemoveBlanks) {
-        if (!(await askRemoveBlanks())) return null;
-        r = await engine.request({ type: "save", ...params, removeBlanks: true });
-      }
-      if (r.workbook) apply(r.workbook);
-      return r;
-    },
-    [engine, askRemoveBlanks, apply],
   );
 
   /** ブックのすべてが空なら保存しない（保存のボタンも使えなくしてある。⌘S のときに理由を出す） */
@@ -617,7 +570,36 @@ export function App() {
     return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: fileTargetRef.current?.font ?? null }, true);
   }, [writeBook, fail]);
 
-  /** 保存する。新しいブックなら名前（手元のファイルに保存するなら保存先）を聞く。保存できたら true */
+  /**
+   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：INOSHIKA 形式（.ishk）のファイルをダウンロードする。
+   * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
+   */
+  const downloadBook = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false;
+    const label = "ファイルを作っています（圧縮しています）…";
+    setBusy({ label, loaded: 0, total: 0 });
+    try {
+      const r = await engine.request({ type: "fileContent", format: "ishk" }, (loaded, total) => setBusy({ label, loaded, total }));
+      if (!r.ok) {
+        setError(r.message);
+        return false;
+      }
+      const fileName = r.fileName;
+      download(r.file, fileName);
+      const done = await engine.request({ type: "fileSaved", revision: r.revision, name: bookRef.current.name });
+      setBook(done.book);
+      setDownloaded(true);
+      setNotice(`「${fileName}」をダウンロードしました${renamedNotice(r.renamed)}`);
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }, [engine, fail]);
+
+  /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
     // 入力中のセルは先に確定する。型に合わなければ保存しない
@@ -629,60 +611,21 @@ export function App() {
       setNotice(`保存：${NOTHING_TO_SAVE}`);
       return false;
     }
-    // 手元のファイルに保存する（前にブラウザの中に保存したブックは、ブラウザの中に保存し続ける）
-    if (FILE_SAVE && bookRef.current.id === null) {
-      const target = fileTargetRef.current;
-      // 開いたファイルに上書きする（.xls には書けないので、保存先を選んでもらう）
-      if (target?.handle && target.format !== null && target.format !== "xls") return writeBook({ ...target, handle: target.handle, format: target.format }, false);
-      return saveAsFile();
-    }
-    try {
-      const r = await requestSave({});
-      if (!r) return false;
-      if (r.ok) {
-        setBook(r.book);
-        return true;
-      }
-      if (!r.needName) {
-        setError(r.message);
-        return false;
-      }
-      // 新しいブック：名前を聞いてから保存する（SaveAsDialog が resolve する）
-      return await new Promise<boolean>((resolve) => setSaveAs({ resolve, asNew: false }));
-    } catch (e) {
-      fail(e);
-      return false;
-    }
-  }, [engine, fail, requestSave, writeBook, saveAsFile]);
+    if (!FILE_SAVE) return downloadBook();
+    const target = fileTargetRef.current;
+    // 開いたファイルに上書きする（.xls には書けないので、保存先を選んでもらう）
+    if (target?.handle && target.format !== null && target.format !== "xls") return writeBook({ ...target, handle: target.handle, format: target.format }, false);
+    return saveAsFile();
+  }, [engine, writeBook, saveAsFile, downloadBook]);
 
-  /** 名前を付けて保存する。使えない名前なら理由を返し、入力を続けてもらう */
-  const saveWithName = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (!engine || !saveAs) return null;
-      try {
-        const r = await requestSave({ name, asNew: saveAs.asNew });
-        if (r && !r.ok && r.needName) return r.message;
-        setSaveAs(null);
-        if (!r) {
-          saveAs.resolve(false);
-          return null;
-        }
-        if (r.ok) setBook(r.book);
-        else setError(r.message);
-        saveAs.resolve(r.ok);
-      } catch (e) {
-        setSaveAs(null);
-        fail(e);
-        saveAs.resolve(false);
-      }
-      return null;
-    },
-    [engine, saveAs, fail, requestSave],
-  );
-
-  /** 「名前を付けて保存」。名前を聞いて、新しいブックとして保存する（以後はそちらを開いている）。保存できたら true */
+  /** 「名前を付けて保存」。場所・名前・形式を選んで保存する。手元のファイルに保存できないブラウザでは、ダウンロードの形式を選ぶ */
   const saveAsNew = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
+    if (!FILE_SAVE) {
+      setRibbonTab("file");
+      setDownloadOpen(true);
+      return false;
+    }
     if (grid.current && !(await grid.current.commitEdit())) {
       setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
       return false;
@@ -691,26 +634,8 @@ export function App() {
       setNotice(`名前を付けて保存：${NOTHING_TO_SAVE}`);
       return false;
     }
-    if (FILE_SAVE) return saveAsFile();
-    // 名前を聞く前に、空のテーブル・行・列を消してよいか聞く（名前がないので、消したあと名前を求められる）
-    try {
-      const r = await requestSave({ asNew: true });
-      if (!r) return false;
-      if (!r.ok && !r.needName) {
-        setError(r.message);
-        return false;
-      }
-    } catch (e) {
-      fail(e);
-      return false;
-    }
-    return new Promise<boolean>((resolve) => setSaveAs({ resolve, asNew: true }));
-  }, [engine, fail, requestSave, saveAsFile]);
-
-  const cancelSaveAs = useCallback(() => {
-    saveAs?.resolve(false);
-    setSaveAs(null);
-  }, [saveAs]);
+    return saveAsFile();
+  }, [engine, saveAsFile]);
 
   // テーマ
   useLayoutEffect(() => {
@@ -737,7 +662,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [saveNow]);
 
-  const hasUnsaved = save.status === "unsaved" || save.status === "error";
+  const hasUnsaved = save === "unsaved";
   const hasUnsavedRef = useRef(hasUnsaved);
   hasUnsavedRef.current = hasUnsaved;
   /** 「保存しない」を選んで画面を読み込み直すときは、ブラウザの確認を出さない */
@@ -779,7 +704,7 @@ export function App() {
       if (!reload || !hasUnsavedRef.current) return;
       e.preventDefault();
       e.stopPropagation();
-      if (unsavedAsk || saveAs) return;
+      if (unsavedAsk) return;
       void confirmDiscard().then((ok) => {
         if (!ok) return;
         leaving.current = true;
@@ -788,7 +713,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [confirmDiscard, unsavedAsk, saveAs]);
+  }, [confirmDiscard, unsavedAsk]);
 
   // ---- ブック ----
 
@@ -806,6 +731,7 @@ export function App() {
       setNotice(null);
       apply(next.workbook, next.activeTableId ?? undefined);
       setBook(next.book);
+      setDownloaded(false);
       setTransposed(false);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
       // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
@@ -814,52 +740,6 @@ export function App() {
       });
     },
     [apply],
-  );
-
-  const showBookList = useCallback(async () => {
-    if (!engine) return;
-    setBookList({ books: null });
-    try {
-      const r = await engine.request({ type: "listBooks" });
-      setBookList((current) => (current ? { books: r.books } : current));
-    } catch (e) {
-      setBookList(null);
-      fail(e);
-    }
-  }, [engine, fail]);
-
-  const openBook = useCallback(
-    async (target: SavedBook) => {
-      if (!engine) return;
-      setBookList(null);
-      if (target.id === book.id && !hasUnsavedRef.current) return;
-      if (grid.current && !(await grid.current.commitEdit())) {
-        setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
-        return;
-      }
-      switching.current = true;
-      if (!(await confirmDiscard())) {
-        switching.current = false;
-        return;
-      }
-      setBusy({ label: `「${target.name}」を開いています…`, loaded: 0, total: 0 });
-      try {
-        const r = await engine.request({ type: "openBook", bookId: target.id });
-        if (!r.ok) {
-          setError(r.message);
-          return;
-        }
-        showBook(r);
-        setFileTarget(null);
-        setRestoreSeconds(r.restoredMs / 1000);
-      } catch (e) {
-        fail(e);
-      } finally {
-        switching.current = false;
-        setBusy(null);
-      }
-    },
-    [engine, book.id, confirmDiscard, showBook, fail],
   );
 
   const newBook = useCallback(async () => {
@@ -873,7 +753,6 @@ export function App() {
       if (!(await confirmDiscard())) return;
       showBook(await engine.request({ type: "newBook" }));
       setFileTarget(null);
-      setRestoreSeconds(null);
     } catch (e) {
       fail(e);
     } finally {
@@ -881,56 +760,21 @@ export function App() {
     }
   }, [engine, confirmDiscard, showBook, fail]);
 
-  /** 開いているブックの名前を変える（上の帯のブック名から）。使えない名前なら理由を返す */
-  const renameBook = useCallback(
-    async (name: string): Promise<string | null> => {
-      if (!engine) return null;
-      const r = await engine.request({ type: "renameBook", bookId: book.id, name });
-      if (!r.ok) return r.message;
-      setBook(r.book);
-      return null;
-    },
-    [engine, book.id],
-  );
-
-  const bookOps = useMemo(
-    () => ({
-      open: (b: SavedBook) => void openBook(b),
-      chooseFile: () => chooseFileRef.current(),
-      rename: async (b: SavedBook, name: string) => {
-        if (!engine) return null;
-        const r = await engine.request({ type: "renameBook", bookId: b.id, name });
-        if (!r.ok) return r.message;
-        setBookList({ books: r.books });
-        setBook(r.book);
-        return null;
-      },
-      remove: async (b: SavedBook) => {
-        if (!engine) return null;
-        const r = await engine.request({ type: "deleteBook", bookId: b.id });
-        if (!r.ok) return r.message;
-        setBookList({ books: r.books });
-        return null;
-      },
-    }),
-    [engine, openBook],
-  );
-
   useEffect(() => {
     if (book.name) document.title = `${book.name} - INOSHIKA`;
   }, [book.name]);
 
-  // ⌘O / Ctrl+O で「開く」（ブラウザの「ファイルを開く」は出さない）
+  // ⌘O / Ctrl+O で「開く」：ファイルを選ぶ画面を出す（ブラウザの「ファイルを開く」は出さない）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "o") return;
       e.preventDefault();
       if (document.querySelector("[role=dialog]") || status.kind !== "ready" || busy) return;
-      void showBookList();
+      chooseFileRef.current();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [showBookList, status.kind, busy]);
+  }, [status.kind, busy]);
 
   /** 選んだ形式でファイルを作り、ダウンロードする。CSV・TSV は開いているテーブルだけ */
   const saveToFile = useCallback(
@@ -1043,12 +887,11 @@ export function App() {
   // ---- ファイルから開く ----
 
   /**
-   * ファイルを新しいブックとして開く（「開く」の「ファイルから開く…」と、ドラッグ＆ドロップ）。
+   * ファイルを新しいブックとして開く（「開く」と、ドラッグ＆ドロップ）。
    * CSV・TSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
    */
   const openFromFile = async (file: File, handle: FileSystemFileHandle | null = null) => {
     if (!engine || busy) return;
-    setBookList(null);
     const excel = isExcelFile(file);
     const csv = !excel && isCsvFile(file);
     if (!csv && !excel && !isIshkFile(file)) {
@@ -1092,7 +935,6 @@ export function App() {
       showBook(r);
       // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
       setFileTarget(FILE_SAVE ? { handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false, font: "font" in r && typeof r.font === "string" ? r.font : null } : null);
-      setRestoreSeconds(null);
       if (kind && r.activeTableId) {
         // 読み込みを始めてから、表が描けるまでを測る
         timing.current = { tableId: r.activeTableId, startedAt };
@@ -1108,7 +950,7 @@ export function App() {
     }
   };
 
-  /** 「ファイルから開く…」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
+  /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
   const chooseFile = () => {
     if (!FILE_SAVE) {
       openFileInput.current?.click();
@@ -2006,24 +1848,16 @@ export function App() {
   const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
   /** ブックのすべてが空なら、保存もダウンロードもしない */
   const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
-  /** 保存できない（手元のファイルに保存できるときは、ブラウザの中のブックで、ブラウザの中に保存できないときだけ） */
-  const saveUnavailable = FILE_SAVE ? book.id !== null && !storage.ok : !storage.ok;
   const allCommands: Command[] = [
-    { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く 一覧", shortcut: "open", disabledReason: noBook, run: () => void showBookList() },
-    { id: "openFile", group: "ブック", label: "ファイルから開く…", keywords: "csv tsv excel xlsx xls エクセル ishk inoshika 読み込み インポート", disabledReason: noBook, run: () => chooseFile() },
+    { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く ファイルから開く csv tsv excel xlsx xls エクセル ishk inoshika 読み込み インポート", shortcut: "open", disabledReason: noBook, run: () => chooseFile() },
     { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook, run: () => void newBook() },
     {
       id: "save",
       group: "ブック",
       label: "保存",
-      keywords: "ファイルに保存 上書き保存 ブラウザに保存",
+      keywords: "ファイルに保存 上書き保存",
       shortcut: "save",
-      disabledReason:
-        !ready || saveUnavailable
-          ? (storage.reason ?? "このブラウザでは保存できません")
-          : save.status === "saving"
-            ? "保存しています"
-            : nothingToSave,
+      disabledReason: noBook ?? nothingToSave,
       run: () => void saveNow(),
     },
     {
@@ -2032,15 +1866,9 @@ export function App() {
       label: "名前を付けて保存",
       keywords: "別名で保存 コピー 複製 ファイルに保存 形式 書き出し エクスポート excel xlsx csv tsv ishk",
       shortcut: "saveAs",
-      disabledReason:
-        !ready || saveUnavailable
-          ? (storage.reason ?? "このブラウザでは保存できません")
-          : save.status === "saving"
-            ? "保存しています"
-            : (noBook ?? nothingToSave),
+      disabledReason: noBook ?? nothingToSave,
       run: () => void saveAsNew(),
     },
-    { id: "renameBook", group: "ブック", label: "ブックの名前を変更", keywords: "名前を変更", disabledReason: noBook, run: () => setRenamingBook(true) },
     {
       id: "download",
       group: "ブック",
@@ -2053,7 +1881,7 @@ export function App() {
         setDownloadOpen(true);
       },
     },
-    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("ishk") },
+    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
     { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
     { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
     { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
@@ -2426,12 +2254,12 @@ export function App() {
     save: {
       command: cmd("save"),
       icon: SaveIcon,
-      title: FILE_SAVE ? "手元のファイルに保存（開いたファイルには上書き）" : "このブラウザの中に保存（ほかのブラウザやパソコンでは開けません）",
+      title: FILE_SAVE ? "手元のファイルに保存（開いたファイルには上書き）" : "INOSHIKA 形式（.ishk）のファイルをダウンロード",
     },
     saveAs: {
       command: cmd("saveAs"),
       icon: SaveAsIcon,
-      title: FILE_SAVE ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存" : "別の名前の新しいブックとして、このブラウザの中に保存",
+      title: FILE_SAVE ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存" : "形式（INOSHIKA・Excel・CSV・TSV）を選んでダウンロード",
     },
     undo: { command: cmd("undo"), icon: UndoIcon, label: "元に戻す", title: workbook.undoLabel ? cmd("undo").label : undefined },
     redo: { command: cmd("redo"), icon: RedoIcon, label: "やり直す", title: workbook.redoLabel ? cmd("redo").label : undefined },
@@ -2543,48 +2371,21 @@ export function App() {
             <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
             INOSHIKA
           </h1>
-          {book.name &&
-            (renamingBook ? (
-              <BookNameEditor
-                name={book.name}
-                onRename={renameBook}
-                onDone={(problem) => {
-                  setRenamingBook(false);
-                  if (problem) setNotice(`ブックの名前は変えていません：${problem}`);
-                  else grid.current?.focus();
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                className="book-title"
-                data-testid="book-name"
-                title="押すと名前を変更できます"
-                disabled={!ready || busy !== null}
-                onClick={() => setRenamingBook(true)}
-              >
-                {book.name}
-              </button>
-            ))}
+          {book.name && (
+            <span className="book-title" data-testid="book-name" title="ブックの名前（開いたファイルか、保存したファイルの名前）">
+              {book.name}
+            </span>
+          )}
           {status.kind === "ready" && (
             <>
-              {FILE_SAVE && (book.id !== null || fileTarget?.handle) && (
-                <span
-                  className="save-target"
-                  data-testid="save-target"
-                  title={book.id !== null ? "このブラウザの中に保存しているブック" : `保存先のファイル：${fileTarget?.name ?? ""}`}
-                >
-                  {book.id !== null ? "ブラウザの中" : fileTarget?.name}
+              {FILE_SAVE && fileTarget?.handle && (
+                <span className="save-target" data-testid="save-target" title={`保存先のファイル：${fileTarget.name}`}>
+                  {fileTarget.name}
                 </span>
               )}
-              <span
-                className={`save-status ${saveUnavailable ? "unavailable" : save.status}`}
-                data-testid="save-status"
-                data-status={saveUnavailable ? "unavailable" : save.status}
-                title={saveUnavailable ? (storage.reason ?? "閉じると内容は消えます") : save.message}
-              >
-                {/* 保存前のブックで変更がなければ何も出さない */}
-                {saveUnavailable ? SAVE_LABELS.unavailable : save.status === "saved" && book.id === null && !fileTarget?.handle ? "" : SAVE_LABELS[save.status]}
+              <span className={`save-status ${save}`} data-testid="save-status" data-status={save}>
+                {/* 保存先のファイルがなく、まだ保存（ダウンロード）していないブックで、変更がなければ何も出さない */}
+                {save === "saved" && !fileTarget?.handle && !downloaded ? "" : SAVE_LABELS[save]}
               </span>
             </>
           )}
@@ -2610,7 +2411,7 @@ export function App() {
               </RibbonGroup>
               <RibbonGroup label="保存">
                 {R("save")}
-                {R("saveAs")}
+                {FILE_SAVE && R("saveAs")}
                 {!FILE_SAVE && (
                   <DownloadMenu
                     icon={<DownloadIcon size={22} />}
@@ -2620,7 +2421,7 @@ export function App() {
                     tableName={activeTable?.name ?? null}
                     openNow={downloadOpen}
                     onOpened={() => setDownloadOpen(false)}
-                    onChoose={(format) => void saveToFile(format)}
+                    onChoose={(format) => void (format === "ishk" ? saveNow() : saveToFile(format))}
                   />
                 )}
               </RibbonGroup>
@@ -2981,11 +2782,6 @@ export function App() {
             読み込み：{loadSeconds.toFixed(1)}秒
           </span>
         )}
-        {restoreSeconds !== null && (
-          <span data-testid="restore-time" data-seconds={restoreSeconds.toFixed(3)}>
-            前回の内容を復元：{restoreSeconds.toFixed(1)}秒
-          </span>
-        )}
         <span className="spacer" />
         {/* ふだん（準備完了）は何も出さない。起動中とエラーのときだけ出す */}
         <span role="status" data-engine-status={status.kind} className={status.kind === "failed" ? "engine-error" : undefined}>
@@ -2996,9 +2792,6 @@ export function App() {
       </footer>
 
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
-      {bookList && (
-        <OpenBookDialog books={bookList.books} currentId={book.id} ops={bookOps} onClose={() => setBookList(null)} />
-      )}
       {unsavedAsk && (
         <UnsavedDialog
           bookName={book.name}
@@ -3017,19 +2810,6 @@ export function App() {
             setPaletteOpen(false);
             grid.current?.focus();
           }}
-        />
-      )}
-      {saveAs && (
-        <SaveAsDialog
-          title={saveAs.asNew ? "名前を付けて保存" : "ブックを保存"}
-          lead={
-            saveAs.asNew
-              ? "今の内容を、別の名前の新しいブックとしてこのブラウザの中に保存します。このあとは新しいブックを開いた状態になり、元のブックは前に保存したときのまま残ります。"
-              : undefined
-          }
-          initialName={book.name}
-          onSave={saveWithName}
-          onCancel={cancelSaveAs}
         />
       )}
       {renamingColumn && activeTable?.columns.some((c) => c.id === renamingColumn) && (
@@ -3288,68 +3068,6 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
         {percent}%
       </button>
     </div>
-  );
-}
-
-/** 左の一覧でテーブル名を変える入力欄。Enter か外を押すと確定（onDone に名前）、Esc でやめる（null） */
-/**
- * 上の帯でブックの名前を変える入力欄。Enter で確定、Esc でやめる。
- * 使えない名前（空、同じ名前のブックがある）なら理由を出して入力を続ける。ほかを押して離れたときは、使えない名前なら元に戻す
- */
-function BookNameEditor({
-  name,
-  onRename,
-  onDone,
-}: {
-  name: string;
-  onRename: (name: string) => Promise<string | null>;
-  /** 終わったとき。使えない名前のまま離れたときは、その理由 */
-  onDone: (problem: string | null) => void;
-}) {
-  const [value, setValue] = useState(name);
-  const [problem, setProblem] = useState<string | null>(null);
-  const done = useRef(false);
-  const finish = async (result: string | null, leaving: boolean) => {
-    if (done.current) return;
-    if (result === null || result.trim() === name) {
-      done.current = true;
-      onDone(null);
-      return;
-    }
-    const message = await onRename(result);
-    if (message === null || leaving) {
-      done.current = true;
-      onDone(message);
-    } else {
-      setProblem(message);
-    }
-  };
-  return (
-    <span className="book-title-edit">
-      <input
-        className="book-title-input"
-        aria-label="ブック名の変更"
-        aria-invalid={problem !== null}
-        value={value}
-        autoFocus
-        onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setProblem(null);
-        }}
-        onBlur={() => void finish(value, true)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter") void finish(value, false);
-          if (e.key === "Escape") void finish(null, false);
-        }}
-      />
-      {problem && (
-        <span className="book-title-error" role="alert">
-          {problem}
-        </span>
-      )}
-    </span>
   );
 }
 

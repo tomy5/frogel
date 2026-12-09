@@ -15,7 +15,7 @@
 - TypeScript（strict）、Vite、ReactはUIの外枠だけ。グリッドはCanvasで自前描画
 - app/src/engine はWeb Workerで動く。DOMやReactをimportしない
 - 列データは型付き配列。行オブジェクトの配列を作らない
-- 保存はIndexedDB。列単位で差分保存
+- 保存は手元のファイル（Chrome・Edge は File System Access API、Safari・Firefox は .ishk のダウンロード）。ブラウザの中（IndexedDB）には保存しない
 - CSV解析とWorkerとのやり取りは自作（Papa Parse・Comlink は使わない）。メッセージの型は app/src/shared/protocol.ts
 - 画面は「左にテーブル一覧、右に表」。フォントはシステム標準。ただし表の値は等幅が必須（英字と数字の混ざったコードで桁がずれないように。英数字は各OSの等幅フォント）。app/src/grid/theme.ts と app/src/app/app.css で揃える。Excel 形式の本文のフォントも等幅の BIZ UDゴシック
 

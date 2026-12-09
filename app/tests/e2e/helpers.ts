@@ -10,7 +10,7 @@ export const ROW_HEIGHT = 28;
 /** アプリを開き、計算エンジンの起動を待つ。ページのエラーを集める */
 /**
  * アプリを開く。初めは、手元のファイルに保存できないブラウザ（Safari・Firefox）と同じにする
- * （ファイルを選ぶ画面の関数を消し、ブラウザの中への保存とダウンロードで確かめる）。
+ * （ファイルを選ぶ画面の関数を消し、保存は .ishk のダウンロードで確かめる）。
  * fileSave を付けると、Chrome のまま開く（選ぶ画面は、テストの中で置き換える）
  */
 export async function openApp(page: Page, { fileSave = false }: { fileSave?: boolean } = {}): Promise<string[]> {
@@ -40,7 +40,7 @@ export async function withoutFilePickers(page: Page): Promise<void> {
 
 type FileInput = string | { name: string; mimeType: string; buffer: Buffer };
 
-/** 「開く」の「ファイルから開く…」で選んだことにする（新しいブックとして開く） */
+/** 「開く」でファイルを選んだことにする（新しいブックとして開く） */
 export async function chooseFileToOpen(page: Page, file: FileInput): Promise<void> {
   await page.getByTestId("open-file-input").setInputFiles(file);
 }
@@ -110,25 +110,22 @@ export async function clickCell(page: Page, row: number, col: number, widths: nu
   await page.mouse.click(x, y);
 }
 
-/** 上の「保存」を押す。新しいブックなら名前を入れて保存する */
-export async function saveBook(page: Page, name?: string): Promise<void> {
+/** 保存したファイル（手元のファイルに保存できないブラウザでは、「保存」で .ishk をダウンロードする） */
+export type SavedFile = { name: string; mimeType: string; buffer: Buffer };
+
+/** 上の「保存」を押す（.ishk のダウンロード）。保存済みになるのを待ち、ダウンロードしたファイルを返す */
+export async function saveBook(page: Page): Promise<SavedFile> {
+  const downloading = page.waitForEvent("download", { timeout: 120_000 });
   await (await ribbonButton(page, "保存")).click();
-  if (name !== undefined) {
-    const dialog = page.getByRole("dialog", { name: "ブックを保存" });
-    await dialog.getByRole("textbox", { name: "ブックの名前" }).fill(name);
-    await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await expect(dialog).toBeHidden();
-  }
+  const download = await downloading;
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
+  return { name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: readFileSync(await download.path()) };
 }
 
-/** 「開く」の一覧から、保存してあるブックを開く */
-export async function openBook(page: Page, name: string): Promise<void> {
-  await (await ribbonButton(page, "開く")).click();
-  const dialog = page.getByRole("dialog", { name: "ブックを開く" });
-  await dialog.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByTestId("book-name")).toHaveText(name);
+/** 保存したファイルを「開く」で開き直す */
+export async function openSaved(page: Page, file: SavedFile): Promise<void> {
+  await chooseFileToOpen(page, file);
+  await expect(page.getByTestId("book-name")).toHaveText(file.name.replace(/\.ishk$/, ""));
 }
 
 /** リボンのボタンがあるタブ */

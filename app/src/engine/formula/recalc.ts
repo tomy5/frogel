@@ -144,7 +144,6 @@ function recalcColumn(table: Table, column: TableColumn, today: number): void {
       if (meta.type !== shape.type) {
         column.data = createColumn(shape.type);
         column.data.ensureLength(table.slotCount);
-        column.data.markAllDirty();
       }
     }
   }

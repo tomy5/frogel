@@ -1,15 +1,11 @@
 // 列ストア：列ごとに型付き配列で値を持つ。行オブジェクトは作らない。
 // 値は「スロット」（行の置き場所）の番号で引く。行の並び（表示順）はテーブルが別に持つ。
 // 空値は値の配列とは別のビット配列（1 = 空値）で持ち、0 や空文字と区別する。
-// 保存のため、変更のあったスロットを CHUNK_ROWS 行ごとの区切り（チャンク）で記録する。
 
 import type { ColumnType } from "../../shared/schema";
 import type { CellRaw } from "../types/values";
 
 export type { ColumnType } from "../../shared/schema";
-
-/** 保存の単位になる行数（8 の倍数にして、空値のビット配列をバイトの境目で切れるようにする） */
-export const CHUNK_ROWS = 65_536;
 
 export type Storage = "f64" | "i32" | "u8" | "u16" | "text";
 
@@ -48,8 +44,6 @@ export abstract class Column {
   /** 値が変わるたびに増える番号（列から求めた値を覚えておき、変わったかを見分けるため） */
   version = 0;
   protected nullBits = new Uint8Array(INITIAL_CAPACITY >>> 3);
-  /** 保存していない変更があるチャンク */
-  readonly dirtyChunks = new Set<number>();
 
   abstract readonly storage: Storage;
   /** スロットの値（空値のスロットで呼んだときの値は決まっていない） */
@@ -74,7 +68,6 @@ export abstract class Column {
       this.setValue(slot, value);
     }
     this.version++;
-    this.dirtyChunks.add(Math.floor(slot / CHUNK_ROWS));
   }
 
   /** 末尾に値を足す（読み込み用。変更の記録はしない） */
@@ -87,21 +80,13 @@ export abstract class Column {
     else this.setValue(slot, value);
   }
 
-  /** 長さを n まで伸ばす。増えたスロットは空値で、保存の対象になる */
+  /** 長さを n まで伸ばす。増えたスロットは空値 */
   ensureLength(n: number): void {
     if (n <= this.length) return;
     this.ensureCapacity(n);
     this.version++;
     for (let s = this.length; s < n; s++) this.nullBits[s >>> 3]! |= 1 << (s & 7);
-    const firstChunk = Math.floor(this.length / CHUNK_ROWS);
-    const lastChunk = Math.floor((n - 1) / CHUNK_ROWS);
-    for (let c = firstChunk; c <= lastChunk; c++) this.dirtyChunks.add(c);
     this.length = n;
-  }
-
-  markAllDirty(): void {
-    const chunks = Math.ceil(this.length / CHUNK_ROWS);
-    for (let c = 0; c < chunks; c++) this.dirtyChunks.add(c);
   }
 
   /** 空値のビット配列のうち、スロット from から to の手前まで（from は 8 の倍数） */
@@ -204,8 +189,6 @@ export class TextColumn extends Column {
   private dict: string[] = [""];
   private lookup: Map<string, number> | null = new Map([["", 0]]);
   private plain: string[] | null = null;
-  /** 辞書に値が増え、まだ保存していない */
-  dictDirty = true;
 
   get encoding(): "dict" | "plain" {
     return this.plain ? "plain" : "dict";
@@ -239,7 +222,6 @@ export class TextColumn extends Column {
     this.codes ??= new Uint32Array(INITIAL_CAPACITY);
     this.dict = dict;
     this.lookup = new Map(dict.map((v, i) => [v, i]));
-    this.dictDirty = false;
   }
 
   loadCodes(from: number, codes: Uint32Array): void {
@@ -259,11 +241,6 @@ export class TextColumn extends Column {
     this.length = Math.max(this.length, from + strings.length);
   }
 
-  override markAllDirty(): void {
-    super.markAllDirty();
-    this.dictDirty = true;
-  }
-
   protected setValue(slot: number, value: CellRaw): void {
     const s = value as string;
     if (this.plain) {
@@ -275,7 +252,6 @@ export class TextColumn extends Column {
       code = this.dict.length;
       this.dict.push(s);
       this.lookup!.set(s, code);
-      this.dictDirty = true;
       if (code >= DICT_MIN_SIZE_TO_GIVE_UP && code * 2 > this.length) {
         this.switchToPlain();
         this.plain![slot] = s;
@@ -301,7 +277,6 @@ export class TextColumn extends Column {
     this.codes = null;
     this.lookup = null;
     this.dict = [];
-    this.markAllDirty();
   }
 }
 

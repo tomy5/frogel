@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, clickCell, csv, importCsv, openApp, openBook, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, openSaved, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
 
 // 支店・担当者・金額。支店と担当者は値が重なるので選択肢の列になる
 const W = [120, 120, 120];
@@ -49,9 +49,9 @@ test("「行の縞」「列の縞」で1行おき・1列おきに色を付ける
   expect(await striped(page, "row", [1], 2)).toEqual([false]);
 
   // 保存して開き直しても残る
-  await saveBook(page, "縞");
+  const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
-  await openBook(page, "縞");
+  await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect(await ribbonButton(page, "列の縞")).toHaveAttribute("aria-pressed", "true");
   await expect(await ribbonButton(page, "行の縞")).toHaveAttribute("aria-pressed", "false");

@@ -1,6 +1,5 @@
 /// <reference lib="webworker" />
 import { createEngine } from "./handler";
-import { IdbStore } from "./persist/idbStore";
 import { WorkerRunner } from "./search/runner";
 import type { EngineMessage, EngineRequest } from "../shared/protocol";
 
@@ -9,7 +8,6 @@ declare const self: DedicatedWorkerGlobalScope;
 const post = (message: EngineMessage) => self.postMessage(message);
 
 const engine = createEngine({
-  openStore: () => IdbStore.open(),
   onEvent: (event) => post({ id: 0, kind: "event", event }),
   // 正規表現は検索用の Worker で照らし合わせ、時間がかかりすぎたら Worker ごと止める（このエンジンは待たされない）
   createRegexRunner: () => new WorkerRunner(() => new Worker(new URL("./search/regexWorker.ts", import.meta.url), { type: "module" })),

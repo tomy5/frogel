@@ -1,5 +1,5 @@
 // 手元のファイルへの保存（ブラウザの File System Access API）。
-// Chrome・Edge などにあり、Safari・Firefox にはない。ないブラウザでは、今までどおりブラウザの中への保存とダウンロードにする。
+// Chrome・Edge などにあり、Safari・Firefox にはない。ないブラウザでは、保存は .ishk のダウンロードにする。
 // 開いたファイルの場所（FileSystemFileHandle）は、開いているあいだだけ覚える（最近使ったファイルの一覧は作らない）。
 
 import type { FileFormat } from "../shared/protocol";
