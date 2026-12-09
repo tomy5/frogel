@@ -758,7 +758,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 ### セキュリティの方針（2026-12-10 に作った）
 
 - **.github/SECURITY.md**：一番上に増やさないため .github/ に置いた（GitHub はここでも認識する。2026-12-10 に開発者が決めた）。日本語と英語。脆弱性は公開の Issue に書かず、GitHub の Private vulnerability reporting で知らせてもらう。直すのは最新の版だけ。データを外へ送らない・ブラウザの中に業務データを残さない・実行時のライブラリが少ないことも書く
-- **GitHub の設定**（開発者が入れる）：Private vulnerability reporting（Settings → Code security → Private vulnerability reporting）と、Dependabot alerts（同じ画面。脆弱性の知らせだけで、更新のプルリクエスト（Dependabot version updates）は入れない。実行時のライブラリが React だけなので、手間のわりに得るものが少ないため。2026-12-10 に開発者が決めた）
+- **GitHub の設定**（2026-12-10 に開発者が入れた）：Private vulnerability reporting（Settings → Code security → Private vulnerability reporting）と、Dependabot alerts（同じ画面。脆弱性の知らせだけで、更新のプルリクエスト（Dependabot version updates）は入れない。実行時のライブラリが React だけなので、手間のわりに得るものが少ないため。2026-12-10 に開発者が決めた）
 - **依存ライブラリとライセンスの一覧**：npm run licenses（app/scripts/licenses.ts）が package-lock.json から、配るアプリに入るもの（dev でないもの）と開発だけで使うものに分けて Markdown の表を出す。いま配るアプリに入るのは react・react-dom・scheduler（MIT）と Noto Sans Mono（OFL 1.1）だけ。開発だけのものは 92個（MIT 52・Apache-2.0 26・MPL-2.0 12・ISC 1・BSD-3-Clause 1）。単体テスト tests/unit/licenses.test.ts で、配るアプリに入るものが React の3つだけであること（変わったら説明書・NOTICE・SECURITY.md を直す合図）と、ライセンスが決めた中のもの（実行時は MIT・Apache-2.0・BSD・ISC・0BSD だけで、コピーレフトなし）であることを確かめる
 - **NOTICE**：Apache-2.0 の NOTICE に、配るものに入っている React（MIT）と Noto Sans Mono（OFL 1.1）の著作権の表示を書いた。全文はアプリの licenses.txt（ビルドで作る）にある
 
@@ -772,7 +772,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 - ひとことで「どんなデータでも、速く・見やすく・壊さずに見られる」。紹介ページの見出しは「どんなデータも、速く・見やすく・壊さずに。」（英語版 Any data — fast, clear and intact.）。100万行は eyebrow（見出しの上の小さな札）に残す
 - 最初は「見る道具」として入ってもらう（紹介ページの「まずは「見る」ところから」：Excel では重い大きな CSV・列の多いデータ（行と列を入れ替え）・長い文章の混ざったデータ（全文のパネル））。「Excel に取って代わる」とは書かず、「Excel と行き来できる」「Excel だとつらいところを受け持つ」と書く
 - 「壊さない」の具体例は、今の動きと単体テストで確かめたものだけを書く：先頭の 0 が消えない・「1-2」「3/4」が日付にならない・15桁を超える番号を丸めない（テキストの列にする。parseNumber.test.ts・values.test.ts）・重複データ非表示で結合したように見せても行ごとの値で動く・絞り込み中の貼り付けは見えている行だけ
-- Excel のセル結合の表と、重複データ非表示の表を並べて並べ替えるデモは、Excel 側の写真・動画を開発者が撮ってから紹介ページに載せる（memo/todo.md）
+- Excel のセル結合の表と、重複データ非表示の表を並べて並べ替えるデモは保留（memo/not-todo.md。2026-12-10 に開発者が決めた）
 
 ### 確かめること（今のコードとの違い）
 
