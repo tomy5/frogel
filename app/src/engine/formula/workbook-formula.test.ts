@@ -79,6 +79,16 @@ describe("計算列", () => {
     expect(shown("計")).toEqual(["¥1,000", "¥2,000", ""]);
   });
 
+  it("終わりの「)」が足りなければ足して付ける（確かめるときも同じ）。セルに「=」から打ったときも同じ", () => {
+    expect(wb.previewFormula("t1", "c4", "ROUND([単価] * 1.1, 0")).toMatchObject({ ok: true });
+    wb.setFormula("t1", "c4", "=IF([数量] > 2, ROUND([単価] * 1.1, 0), 0  ");
+    expect(col("計").meta.formula).toBe("IF([数量] > 2, ROUND([単価] * 1.1, 0), 0)");
+    wb.setFormula("t1", "c4", "ROUND([単価] * 1.1, 0");
+    expect(col("計").meta.formula).toBe("ROUND([単価] * 1.1, 0)");
+    // 「)」が多すぎるときは足さずに理由を出す
+    expect(wb.previewFormula("t1", "c4", "[単価])")).toMatchObject({ ok: false });
+  });
+
   it("正しくない数式は付けない", () => {
     expect(wb.previewFormula("t1", "c4", "[単価] + [商品]")).toMatchObject({ ok: false });
     expect(editError(() => wb.setFormula("t1", "c4", "[ない列]"))).toBe("「ない列」という列はありません");

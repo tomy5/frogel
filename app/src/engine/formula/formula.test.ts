@@ -3,7 +3,7 @@ import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/s
 import { createColumn, type Column } from "../store/column";
 import { SECONDS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
 import { RowError, compileFormula, typeName, type FormulaColumn } from "./compile";
-import { FormulaError, parse, referencedNames, renameColumnInFormula } from "./parse";
+import { FormulaError, closeParens, parse, referencedNames, renameColumnInFormula } from "./parse";
 
 const day = (y: number, m: number, d: number) => daysFromYmd(y, m, d)!;
 const TODAY = day(2026, 12, 9);
@@ -109,6 +109,22 @@ describe("読み方", () => {
     expect(renameColumnInFormula('"[単価]" & [名前]', "単価", "価格")).toBe('"[単価]" & [名前]');
     expect(renameColumnInFormula("[a]", "a", "x]y")).toBe("[x]]y]");
     expect(referencedNames("[a] + [b] * [a]")).toEqual(["a", "b"]);
+  });
+});
+
+describe("閉じかっこを足す", () => {
+  it("終わりの「)」が足りなければ、足りない数だけ後ろに足す", () => {
+    expect(closeParens("ROUND([a] * 1.1")).toBe("ROUND([a] * 1.1)");
+    expect(closeParens('IF([a] > 1, "x", LEFT([b], 2  ')).toBe('IF([a] > 1, "x", LEFT([b], 2))');
+    expect(closeParens("=SUM（[a]")).toBe("=SUM（[a])");
+    expect(closeParens("[a] + 1")).toBe("[a] + 1");
+  });
+  it("文字や列名の中のかっこは数えない。閉じていない \" や ]、「)」が多すぎるときはそのまま", () => {
+    expect(closeParens('LEN("(((") + LEN([(列)]')).toBe('LEN("(((") + LEN([(列)])');
+    expect(closeParens('LEN("abc')).toBe('LEN("abc');
+    expect(closeParens("LEN([a")).toBe("LEN([a");
+    expect(closeParens("ROUND([a]))")).toBe("ROUND([a]))");
+    expect(closeParens("([a]) + ROUND(1")).toBe("([a]) + ROUND(1)");
   });
 });
 

@@ -24,7 +24,7 @@ import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
 import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/compile";
-import { renameColumnInFormula } from "./formula/parse";
+import { closeParens, renameColumnInFormula } from "./formula/parse";
 import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
@@ -1195,7 +1195,7 @@ export class Workbook {
     const table = this.table(tableId);
     const { column } = this.column(table, columnId);
     try {
-      const compiled = checkFormula(table, column, formula, todayDays());
+      const compiled = checkFormula(table, column, closeParens(formula), todayDays());
       let replaced = 0;
       if (column.meta.formula === undefined) {
         for (let r = 0; r < table.rowCount; r++) if (!column.data.isNull(table.slot(r))) replaced++;
@@ -1252,7 +1252,8 @@ export class Workbook {
       delete meta.formula;
       after = { meta, data: column.data };
     } else {
-      const source = formula.trim().replace(/^[=＝]\s*/, "");
+      // 終わりの「)」が足りなければ足す
+      const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
       let compiled;
       try {
         compiled = checkFormula(table, column, source, todayDays());

@@ -143,6 +143,27 @@ export function tokenize(source: string): Token[] {
   return tokens;
 }
 
+/**
+ * 終わりの「)」が足りなければ、足りない数だけ後ろに足す（Excel と同じ。2026-12-09 に利用者が決めた）。
+ * 足すのは式の終わりだけ。字句に分けられない（閉じていない " や ] がある）ときや、「)」が多すぎるときは、そのまま返す
+ * （読むときに理由を出すため）
+ */
+export function closeParens(source: string): string {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(source);
+  } catch {
+    return source;
+  }
+  let depth = 0;
+  for (const t of tokens) {
+    if (t.t !== "op") continue;
+    if (t.v === "(") depth++;
+    else if (t.v === ")" && --depth < 0) return source;
+  }
+  return depth > 0 ? source.trimEnd() + ")".repeat(depth) : source;
+}
+
 const COMPARE = new Set(["=", "<>", "<", "<=", ">", ">="]);
 
 /** 数式を構文木にする。書き方が正しくなければ FormulaError */

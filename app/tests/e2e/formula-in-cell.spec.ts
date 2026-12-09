@@ -116,3 +116,22 @@ test("CSV で値がひとつもない列は型がまだ決まっていない列�
   expect(await cellText(page, 0, 7)).toBe("3300");
   expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(7))).toBe("数式（結果は数値）");
 });
+
+test("終わりの「)」を書かなくても、確定すると足して計算列にする（セルでも列の設定でも）", async ({ page }) => {
+  // セルに「=」から打つ
+  await selectColumn(page, 3);
+  await page.keyboard.type("=ROUND([単価] * 1.5, 0");
+  await expect(suggestions(page)).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("150");
+
+  // 列の設定の「数式」の欄で直す。確定すると、欄には「)」を足した形が出る
+  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await (await ribbonButton(page, "列の設定")).click();
+  const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
+  await input.fill("IF([数量] > 1, ROUND([単価] * 2, 0), 0");
+  await expect(page.getByRole("complementary", { name: "列の設定" }).getByRole("alert")).toHaveCount(0);
+  await input.press("Enter");
+  await expect(input).toHaveValue("IF([数量] > 1, ROUND([単価] * 2, 0), 0)");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("200");
+});
