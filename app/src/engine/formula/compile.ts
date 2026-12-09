@@ -8,6 +8,7 @@ import type { Column } from "../store/column";
 import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
 import { FormulaError, parse, type BinaryOp, type Node } from "./parse";
 import { msg } from "../../shared/i18n";
+import { aggregateUsage, functionUsage } from "../../shared/formulaGuide";
 
 /** 式の値の型。通貨は通貨の種類まで持つ */
 export type ValueType =
@@ -436,7 +437,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
 
   const call = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
     const name = node.name;
-    const alias = ALIASES[name];
+    const alias = Object.hasOwn(msg.formulaAliases, name) ? msg.formulaAliases[name as keyof typeof msg.formulaAliases] : undefined;
     if (alias) throw new FormulaError(alias, node.at);
     const n0 = node.args.length;
     // MIN・MAX は、引数が1つ（MIN([単価])）か、2つ目が条件（MAX([単価], [支店] = "東京")）なら集計。値を並べたら行ごとの関数
@@ -447,11 +448,11 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     if (!fn) throw new FormulaError(msg.formulaCheck.noSuchFunction(name), node.at);
     const n = node.args.length;
     if (name === "REPLACE" && n === 4) {
-      throw new FormulaError(msg.formulaCheck.replaceByPosition(fn.usage), node.at);
+      throw new FormulaError(msg.formulaCheck.replaceByPosition(functionUsage(name)), node.at);
     }
     if (n < fn.min || n > fn.max) {
       const want = fn.min === fn.max ? msg.formulaCheck.wantExact(fn.min) : fn.max === Infinity ? msg.formulaCheck.wantAtLeast(fn.min) : msg.formulaCheck.wantRange(fn.min, fn.max);
-      throw new FormulaError(msg.formulaCheck.argCount(name, want, n, fn.usage), node.at);
+      throw new FormulaError(msg.formulaCheck.argCount(name, want, n, functionUsage(name)), node.at);
     }
     if (name === "TODAY") volatile = true;
     return fn.compile(node, node.args.map(compile), { need, strict1, emptyError, today: env.today });
@@ -475,7 +476,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   /** 集計の関数：集める行の値を1つにまとめる。どの行でも同じ値になるので、初めに1回だけ計算する */
   const aggregate = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
     const name = node.name;
-    const usage = AGGREGATE_USAGE[name]!;
+    const usage = aggregateUsage(name);
     const rows = env.rows;
     if (!rows) throw new FormulaError(msg.formulaCheck.notHere(name), node.at);
     const n = node.args.length;
@@ -581,7 +582,6 @@ type Helpers = {
 type FunctionDef = {
   min: number;
   max: number;
-  usage: string;
   compile(node: Extract<Node, { k: "call" }>, args: Arg[], h: Helpers): { type: ValueType; e: Eval };
 };
 
@@ -664,7 +664,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   IF: {
     min: 2,
     max: 3,
-    usage: "IF(条件, 当てはまるとき, 当てはまらないとき)",
     compile(node, [c, t, f], h) {
       h.need(c!.type, BOOLEAN, node.args[0]!, msg.formulaCheck.ifCondition);
       const other = f ?? { type: EMPTY, e: () => null };
@@ -684,7 +683,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   IFS: {
     min: 2,
     max: Infinity,
-    usage: "IFS(条件1, 値1, 条件2, 値2, …)",
     compile(node, args, h) {
       if (args.length % 2 !== 0) throw new FormulaError(msg.formulaCheck.ifsOdd, node.at);
       let type: ValueType = EMPTY;
@@ -711,7 +709,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   AND: {
     min: 1,
     max: Infinity,
-    usage: "AND(条件1, 条件2, …)",
     compile(node, args, h) {
       args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, msg.formulaCheck.fnArgs("AND")));
       return { type: BOOLEAN, e: all(args, node.args, h, (vs) => vs.every(Boolean)) };
@@ -720,7 +717,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   OR: {
     min: 1,
     max: Infinity,
-    usage: "OR(条件1, 条件2, …)",
     compile(node, args, h) {
       args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, msg.formulaCheck.fnArgs("OR")));
       return { type: BOOLEAN, e: all(args, node.args, h, (vs) => vs.some(Boolean)) };
@@ -729,7 +725,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   NOT: {
     min: 1,
     max: 1,
-    usage: "NOT(条件)",
     compile(node, [a], h) {
       h.need(a!.type, BOOLEAN, node.args[0]!, msg.formulaCheck.fnArgs("NOT"));
       return { type: BOOLEAN, e: h.strict1(a!.e, node.args[0]!, (v) => !v) };
@@ -738,7 +733,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   ISBLANK: {
     min: 1,
     max: 1,
-    usage: "ISBLANK(値)",
     compile(_node, [a]) {
       return {
         type: BOOLEAN,
@@ -752,7 +746,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   IFBLANK: {
     min: 2,
     max: 2,
-    usage: "IFBLANK(値, 空のときの値)",
     compile(node, [a, b]) {
       const type = unify(a!.type, b!.type);
       if (!type) throw new FormulaError(msg.formulaCheck.ifblankTypes(typeName(a!.type), typeName(b!.type)), node.at);
@@ -769,7 +762,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   ROUND: {
     min: 2,
     max: 2,
-    usage: "ROUND(数, 小数の桁数)",
     compile(node, [a, d], h) {
       numberArg("ROUND", a!, node.args[0]!, msg.formulaCheck.argN(1));
       numberArg("ROUND", d!, node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelDigits));
@@ -791,7 +783,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   ABS: {
     min: 1,
     max: 1,
-    usage: "ABS(数)",
     compile(node, [a], h) {
       numberArg("ABS", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: a!.type, e: h.strict1(a!.e, node.args[0]!, (v) => Math.abs(v as number)) };
@@ -800,7 +791,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   PI: {
     min: 0,
     max: 0,
-    usage: "PI()",
     compile() {
       // 円周率。ここでは丸めない（先に小数10桁にすると、PI() * 9 などで最後の桁がずれる）。計算の結果を入れるときに丸める
       return { type: NUMBER, e: () => Math.PI };
@@ -809,7 +799,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   SQRT: {
     min: 1,
     max: 1,
-    usage: "SQRT(数)",
     compile(node, [a], h) {
       numberArg("SQRT", a!, node.args[0]!, msg.formulaCheck.theArg);
       return {
@@ -821,7 +810,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   EXP: {
     min: 1,
     max: 1,
-    usage: "EXP(数)",
     compile(node, [a], h) {
       numberArg("EXP", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => finish(Math.exp(v as number))) };
@@ -830,7 +818,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   LN: {
     min: 1,
     max: 1,
-    usage: "LN(数)",
     compile(node, [a], h) {
       numberArg("LN", a!, node.args[0]!, msg.formulaCheck.theArg);
       return {
@@ -844,7 +831,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   LEN: {
     min: 1,
     max: 1,
-    usage: "LEN(テキスト)",
     compile(node, [a], h) {
       textArg("LEN", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => chars(v as string).length) };
@@ -855,7 +841,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   MID: {
     min: 3,
     max: 3,
-    usage: "MID(テキスト, 何文字目から, 文字数)",
     compile(node, [t, st, n], h) {
       textArg("MID", t!, node.args[0]!, msg.formulaCheck.argN(1));
       numberArg("MID", st!, node.args[1]!, msg.formulaCheck.argN(2));
@@ -879,7 +864,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   CONTAINS: {
     min: 2,
     max: 2,
-    usage: "CONTAINS(テキスト, 探す文字)",
     compile(node, [a, b], h) {
       textArg("CONTAINS", a!, node.args[0]!, msg.formulaCheck.argN(1));
       textArg("CONTAINS", b!, node.args[1]!, msg.formulaCheck.argN(2));
@@ -889,7 +873,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   REPLACE: {
     min: 3,
     max: 3,
-    usage: "REPLACE(テキスト, 探す文字, 置き換える文字)",
     compile(node, [t, a, b], h) {
       textArg("REPLACE", t!, node.args[0]!, msg.formulaCheck.argN(1));
       textArg("REPLACE", a!, node.args[1]!, msg.formulaCheck.argN(2));
@@ -900,7 +883,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   TODAY: {
     min: 0,
     max: 0,
-    usage: "TODAY()",
     compile(_node, _args, h) {
       const today = h.today;
       return { type: DATE, e: () => today };
@@ -909,7 +891,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   MOD: {
     min: 2,
     max: 2,
-    usage: "MOD(数, 割る数)",
     compile(node, [a, b], h) {
       numberArg("MOD", a!, node.args[0]!, msg.formulaCheck.argN(1));
       numberArg("MOD", b!, node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelDivisor));
@@ -924,7 +905,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   DATE: {
     min: 3,
     max: 3,
-    usage: "DATE(年, 月, 日)",
     compile(node, args, h) {
       args.forEach((a, i) => numberArg("DATE", a, node.args[i]!, msg.formulaCheck.argNamed(i + 1, [msg.formulaCheck.labelYear, msg.formulaCheck.labelMonth, msg.formulaCheck.labelDay][i]!)));
       return {
@@ -939,7 +919,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   WEEKDAY: {
     min: 1,
     max: 1,
-    usage: "WEEKDAY(日付)",
     compile(node, [a], h) {
       timeArg("WEEKDAY", a!, node.args[0]!, msg.formulaCheck.theArg);
       const datetime = a!.type.kind === "datetime";
@@ -959,7 +938,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   TEXT: {
     min: 2,
     max: 2,
-    usage: 'TEXT(値, "形")',
     compile(node, [a, f], h) {
       const patternNode = node.args[1]!;
       if (patternNode.k !== "str") throw new FormulaError(msg.formulaCheck.textPatternQuote, patternNode.at);
@@ -1004,7 +982,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   DATEADD: {
     min: 3,
     max: 3,
-    usage: 'DATEADD(日付, 足す数, "day")（単位は "year"・"month"・"day"。日時なら "hour"・"minute"・"second" も）',
     compile(node, [d, n], h) {
       timeArg("DATEADD", d!, node.args[0]!, msg.formulaCheck.argN(1));
       numberArg("DATEADD", n!, node.args[1]!, msg.formulaCheck.argN(2));
@@ -1042,7 +1019,6 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   DATEDIFF: {
     min: 3,
     max: 3,
-    usage: 'DATEDIFF(始め, 終わり, "day")（終わり − 始め を単位で数える。単位は "year"・"month"・"day"。日時なら "hour"・"minute"・"second" も）',
     compile(node, [a, b], h) {
       timeArg("DATEDIFF", a!, node.args[0]!, msg.formulaCheck.argN(1));
       timeArg("DATEDIFF", b!, node.args[1]!, msg.formulaCheck.argN(2));
@@ -1076,7 +1052,6 @@ function roundTo(name: string, f: (v: number) => number): FunctionDef {
   return {
     min: 1,
     max: 2,
-    usage: `${name}(数, 単位)（単位を省くと 1）`,
     compile(node, args, h) {
       numberArg(name, args[0]!, node.args[0]!, msg.formulaCheck.argN(1));
       if (args[1]) numberArg(name, args[1], node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelUnit));
@@ -1096,7 +1071,6 @@ function minMax(name: string, f: (...v: number[]) => number): FunctionDef {
   return {
     min: 1,
     max: Infinity,
-    usage: `${name}(値1, 値2, …)`,
     compile(node, args, h) {
       let type: ValueType = EMPTY;
       args.forEach((a, i) => {
@@ -1115,7 +1089,6 @@ function side(name: string, f: (cs: string[], n: number) => string[]): FunctionD
   return {
     min: 1,
     max: 2,
-    usage: `${name}(テキスト, 文字数)（文字数を省くと 1）`,
     compile(node, args, h) {
       textArg(name, args[0]!, node.args[0]!, msg.formulaCheck.argN(1));
       if (args[1]) numberArg(name, args[1], node.args[1]!, msg.formulaCheck.argN(2));
@@ -1135,7 +1108,6 @@ function textMap(name: string, f: (s: string) => string): FunctionDef {
   return {
     min: 1,
     max: 1,
-    usage: `${name}(テキスト)`,
     compile(node, [a], h) {
       textArg(name, a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: TEXT, e: h.strict1(a!.e, node.args[0]!, (v) => f(v as string)) };
@@ -1147,7 +1119,6 @@ function datePart(name: string, index: 0 | 1 | 2): FunctionDef {
   return {
     min: 1,
     max: 1,
-    usage: `${name}(日付)`,
     compile(node, [a], h) {
       timeArg(name, a!, node.args[0]!, msg.formulaCheck.theArg);
       const datetime = a!.type.kind === "datetime";
@@ -1164,7 +1135,6 @@ function timePart(name: string, part: "h" | "m" | "s"): FunctionDef {
   return {
     min: 1,
     max: 1,
-    usage: `${name}(日時)`,
     compile(node, [a], h) {
       if (a!.type.kind !== "datetime" && a!.type.kind !== "empty") {
         throw new FormulaError(msg.formulaCheck.needDateTime(name, typeName(a!.type)), node.args[0]!.at);
@@ -1192,49 +1162,12 @@ export function replaceAllText(text: string, from: string, to: string): string {
   return text.replace(lastFind.re, () => to);
 }
 
-/** 集計の関数（列全体を1つの値にまとめる）の書き方。MIN・MAX は引数の形で、行ごとの関数と分ける */
-const AGGREGATE_USAGE: Record<string, string> = {
-  SUM: "SUM(値[, 条件])",
-  AVERAGE: "AVERAGE(値[, 条件])",
-  MEDIAN: "MEDIAN(値[, 条件])",
-  COUNT: "COUNT(値[, 条件])",
-  MIN: "MIN(値[, 条件])",
-  MAX: "MAX(値[, 条件])",
-};
+/** 集計の関数（列全体を1つの値にまとめる）。MIN・MAX は引数の形で、行ごとの関数と分ける */
+const AGGREGATE_NAMES = ["SUM", "AVERAGE", "MEDIAN", "COUNT", "MIN", "MAX"];
 const AGGREGATES = new Set(["SUM", "AVERAGE", "MEDIAN", "COUNT"]);
 
-/** よくある別の名前。1つの関数に名前は1つだけにし、正しい名前を出す */
-const ALIASES: Record<string, string> = {
-  AVG: "AVG ではなく AVERAGE と書いてください",
-  COUNTIF: 'COUNTIF ではなく COUNT(条件) と書いてください（例：COUNT([状態] = "完了")）',
-  COUNTIFS: 'COUNTIFS ではなく COUNT(条件) と書き、条件は AND でつないでください（例：COUNT([状態] = "完了" AND [支店] = "東京")）',
-  SUMIF: 'SUMIF ではなく SUM(値, 条件) と書いてください（例：SUM([金額], [支店] = "東京")）',
-  SUMIFS: 'SUMIFS ではなく SUM(値, 条件) と書き、条件は AND でつないでください（例：SUM([金額], [支店] = "東京" AND [月] = 12)）',
-  AVERAGEIF: 'AVERAGEIF ではなく AVERAGE(値, 条件) と書いてください（例：AVERAGE([金額], [支店] = "東京")）',
-  AVERAGEIFS: 'AVERAGEIFS ではなく AVERAGE(値, 条件) と書き、条件は AND でつないでください',
-  COUNTA: "COUNTA ではなく COUNT と書いてください（空でない行を数えます）",
-  SUMPRODUCT: "SUMPRODUCT ではなく SUM([単価] * [数量]) のように書いてください（行ごとに掛けて足します）",
-  COALESCE: "COALESCE ではなく IFBLANK(値, 空のときの値) と書いてください",
-  IFNULL: "IFNULL ではなく IFBLANK(値, 空のときの値) と書いてください",
-  NVL: "NVL ではなく IFBLANK(値, 空のときの値) と書いてください",
-  ISNULL: "ISNULL ではなく ISBLANK と書いてください",
-  ISEMPTY: "ISEMPTY ではなく ISBLANK と書いてください",
-  LENGTH: "LENGTH ではなく LEN と書いてください",
-  SUBSTR: "SUBSTR ではなく MID(テキスト, 何文字目から, 文字数) と書いてください",
-  SUBSTRING: "SUBSTRING ではなく MID(テキスト, 何文字目から, 文字数) と書いてください",
-  CONCAT: "文字をつなぐときは CONCAT ではなく & を使ってください（例：[姓] & \" \" & [名]）",
-  CONCATENATE: "文字をつなぐときは CONCATENATE ではなく & を使ってください（例：[姓] & \" \" & [名]）",
-  UCASE: "UCASE ではなく UPPER と書いてください",
-  LCASE: "LCASE ではなく LOWER と書いてください",
-  CEIL: "CEIL ではなく CEILING と書いてください",
-  DATEDIF: "DATEDIF ではなく DATEDIFF(始め, 終わり, \"day\") と書いてください",
-  EDATE: "EDATE ではなく DATEADD(日付, 月数, \"month\") と書いてください",
-  NOW: "NOW はまだありません。今日の日付は TODAY() です",
-  SUBSTITUTE: "SUBSTITUTE ではなく REPLACE(テキスト, 探す文字, 置き換える文字) と書いてください",
-};
-
 /** 使える関数の名前（入力の候補やヘルプに使う） */
-export const FUNCTION_NAMES: readonly string[] = [...new Set([...Object.keys(FUNCTIONS), ...Object.keys(AGGREGATE_USAGE)])].sort();
+export const FUNCTION_NAMES: readonly string[] = [...new Set([...Object.keys(FUNCTIONS), ...AGGREGATE_NAMES])].sort();
 
 /** 式の結果の型に合う、列の型と書式の通貨 */
 export function columnShapeOf(t: ValueType): { type: ColumnType; currency?: CurrencyCode } {

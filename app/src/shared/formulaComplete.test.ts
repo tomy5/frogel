@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyColumnPick, applySuggestion, columnPickRange, FORMULA_FUNCTIONS, formulaSuggestions, type ColumnPick, argumentHint } from "./formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, formulaFunctions, formulaSuggestions, type ColumnPick, argumentHint } from "./formulaComplete";
 
 const COLUMNS = ["商品", "単価", "数量", "売上単価", "Status"];
 const at = (text: string, columns = COLUMNS) => formulaSuggestions(text, text.length, columns);
@@ -7,7 +7,7 @@ const labels = (text: string, columns = COLUMNS) => at(text, columns)?.items.map
 
 describe("数式の入力の候補", () => {
   it("関数の一覧は、数式の書き方のヘルプと同じ（名前の順）", () => {
-    const names = FORMULA_FUNCTIONS.map((f) => f.name);
+    const names = formulaFunctions().map((f) => f.name);
     expect(names).toContain("ROUND");
     expect(names).toContain("IF");
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
@@ -30,7 +30,7 @@ describe("数式の入力の候補", () => {
 
   it("英字を打つと関数名（前から一致）と、その文字を含む列名を出す。関数は ( まで入れる", () => {
     const s = at("=i")!;
-    expect(s.items.filter((i) => i.kind === "function").map((i) => i.label)).toEqual(FORMULA_FUNCTIONS.map((f) => f.name).filter((n) => n.startsWith("I")).slice(0, 8));
+    expect(s.items.filter((i) => i.kind === "function").map((i) => i.label)).toEqual(formulaFunctions().map((f) => f.name).filter((n) => n.startsWith("I")).slice(0, 8));
     const round = at("=ROU")!;
     const item = round.items.find((i) => i.label === "ROUND")!;
     expect(item.detail).toContain("ROUND(数, 小数の桁数)");

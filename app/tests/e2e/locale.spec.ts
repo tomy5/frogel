@@ -58,3 +58,18 @@ test("英語の画面では、リボン・操作を探す・表の読み上げ�
   await page.getByRole("tab", { name: "ホーム" }).click();
   await expect(page.getByRole("button", { name: "並べ替え", exact: true })).toBeVisible();
 });
+
+test("英語の画面では、ヘルプ（数式の書き方・INOSHIKA について）も英語。例は英語の列名で書き、新しいテーブルの名前も英語", async ({ page }) => {
+  await page.goto("/?debug&lang=en");
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  await expect(page.getByRole("complementary", { name: "Tables" })).toContainText("Table1");
+  await page.getByRole("tab", { name: "Help" }).click();
+  await page.getByRole("button", { name: "Formula guide" }).click();
+  const guide = page.getByRole("dialog", { name: "Formula guide" });
+  await expect(guide.getByRole("table").filter({ hasText: "ROUND(number, decimal places)" })).toBeVisible();
+  await expect(guide).toContainText("[Price] * [Qty]");
+  await guide.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "About INOSHIKA" }).click();
+  const about = page.getByRole("dialog", { name: "About INOSHIKA" });
+  await expect(about.getByRole("link", { name: "introduction page" })).toHaveAttribute("href", /\/about\/en\/$/);
+});

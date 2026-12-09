@@ -20,11 +20,11 @@ describe("画面の言葉", () => {
     }
   });
 
-  it("空の文言がない", async () => {
+  it("空の文言がない（数式の書き方の例の行で、わざと空にした値は除く）", async () => {
     for (const id of ["ja", "en", "zh", "fr"] as const) {
       await setLocale(id);
       const empty = shape(msg).filter((key) => !key.endsWith(")") && key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], msg) === "");
-      expect(empty, id).toEqual([]);
+      expect(empty.filter((key) => !/^guide\.sample\.\d+\.value$/.test(key)), id).toEqual([]);
     }
   });
 

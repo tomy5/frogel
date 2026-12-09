@@ -1,7 +1,7 @@
 // 数式の入力の候補（予測変換）。セルの入力欄と、列の設定の「数式」の欄の両方が使う。
 // 打っている途中の言葉（カーソルの前）から、列名と関数名の候補を作る。DOM を使わない（単体テストで確かめる）。
 
-import { GUIDE_FUNCTIONS } from "./formulaGuide";
+import { guideFunctions } from "./formulaGuide";
 import { msg } from "./i18n";
 
 /** 候補の1つ。text を from〜to（元の文字の位置）と置き換え、caret をその中のカーソルの位置にする */
@@ -22,11 +22,13 @@ const MAX_SUGGESTIONS = 8;
 
 type FunctionInfo = { name: string; usage: string; description: string };
 
-/** 関数の一覧（数式の書き方のヘルプと同じもの。名前の順） */
-export const FORMULA_FUNCTIONS: readonly FunctionInfo[] = GUIDE_FUNCTIONS.flatMap((g) => g.entries)
-  .filter((e) => /^[A-Z][A-Z0-9_.]*$/.test(e.name))
-  .map((e) => ({ name: e.name, usage: e.usage, description: e.description }))
-  .sort((a, b) => a.name.localeCompare(b.name));
+/** 関数の一覧（数式の書き方のヘルプと同じもの。名前の順。今の言語の表から引く） */
+export const formulaFunctions = (): readonly FunctionInfo[] =>
+  guideFunctions()
+    .flatMap((g) => g.entries)
+    .filter((e) => /^[A-Z][A-Z0-9_.]*$/.test(e.name))
+    .map((e) => ({ name: e.name, usage: e.usage, description: e.description }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
 /** 全角の英数字・記号を半角にする（日本語入力のまま打った SUM なども関数として探せるように） */
 function halfWidth(text: string): string {
@@ -133,7 +135,7 @@ export function formulaSuggestions(
   const items: FormulaSuggestion[] = [];
   if (/^[A-Za-z_]/.test(query)) {
     const q = query.toUpperCase();
-    for (const f of FORMULA_FUNCTIONS) {
+    for (const f of formulaFunctions()) {
       if (f.name.startsWith(q)) items.push({ kind: "function", label: f.name, detail: `${f.usage}　${f.description}`, text: `${f.name}(`, caret: f.name.length + 1 });
     }
   }
@@ -243,7 +245,7 @@ export function argumentHint(text: string, caret: number): ArgumentHint | null {
   if (inString && stack.length === 0) return null;
   const top = stack.at(-1);
   if (!top?.name) return null;
-  const fn = FORMULA_FUNCTIONS.find((f) => f.name === top.name);
+  const fn = formulaFunctions().find((f) => f.name === top.name);
   if (!fn) return null;
   const m = /^([A-Z0-9_.]+)\((.*)\)$/.exec(fn.usage);
   if (!m) return { name: fn.name, description: fn.description, parts: [{ text: fn.usage, active: false }] };
