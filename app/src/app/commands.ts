@@ -8,6 +8,8 @@ export type Command = {
   label: string;
   /** 名前のほかに、探すときに当たる言葉（「けす」「削除」など） */
   keywords?: string;
+  /** マウスを乗せたときに出す、どういう処理か（使えないときは使えない理由を出す） */
+  description?: string;
   shortcut?: ShortcutId;
   /** 今は使えない理由。あれば一覧で薄く出し、選べない */
   disabledReason?: string | null;

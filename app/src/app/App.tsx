@@ -295,6 +295,9 @@ const READ_ONLY_BLOCKED = new Set([
   "columnSettings",
   "textPanel",
 ]);
+/** 「デコード」の説明（マウスを乗せたときに出す） */
+const DECODE_DESCRIPTION =
+  "選んだセルの http・https のアドレスで、%E7%8C%AA のような形になった日本語などを読める文字に戻します（…/wiki/%E7%8C%AA → …/wiki/猪）。/ ? & # や空白（%2F・%20 など）は、戻すとアドレスの意味が変わるのでそのまま残します。「元に戻す」で戻せます";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
@@ -1372,7 +1375,7 @@ export function App() {
       disabled: !canDeleteColumns,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
-    const decodeItem: MenuItem = { kind: "item", label: "デコード", disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
+    const decodeItem: MenuItem = { kind: "item", label: "デコード", title: DECODE_DESCRIPTION, disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
     const filterOffItems: MenuItem[] = activeTable?.filter
       ? [{ kind: "item", label: "絞り込みをやめる（すべて表示）", onSelect: () => void clearFilter() }]
       : [];
@@ -2037,6 +2040,7 @@ export function App() {
       id: "decodeUrls",
       group: "編集",
       label: "デコード",
+      description: DECODE_DESCRIPTION,
       keywords: "URL アドレス リンク 読める形に戻す パーセント エンコード %E3 日本語 文字化け",
       disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "戻すセルを選んでください"),
       run: () => void decodeUrls(),

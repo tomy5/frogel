@@ -26,7 +26,10 @@ test("列を選んで右クリックで戻す。記号と空白は残し、読�
   const canvas = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 選んだ範囲の中で右クリックすると、選択はそのまま
   await page.mouse.click(canvas.x + box.x + box.width / 2, canvas.y + box.y + box.height / 2, { button: "right" });
-  await page.getByRole("menu", { name: "セルのメニュー" }).getByRole("menuitem", { name: "デコード" }).click();
+  const item = page.getByRole("menu", { name: "セルのメニュー" }).getByRole("menuitem", { name: "デコード" });
+  // マウスを乗せると、どういう処理かが出る
+  await expect(item).toHaveAttribute("title", /%E7%8C%AA のような形になった日本語などを読める文字に戻します/);
+  await item.click();
 
   await expect.poll(() => urls(page)).toEqual([
     "https://ja.wikipedia.org/wiki/猪",
@@ -46,6 +49,7 @@ test("「操作を探す」からも戻せる。戻すものがなければそ�
   const palette = page.getByRole("dialog", { name: "操作を探す" });
   await page.keyboard.type("デコード");
   await expect(palette.getByRole("option", { selected: true })).toContainText("デコード");
+  await expect(palette.getByRole("option", { selected: true })).toHaveAttribute("title", /読める文字に戻します.*「元に戻す」で戻せます/);
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("https://ja.wikipedia.org/wiki/猪");
 

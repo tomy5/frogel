@@ -76,7 +76,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
                 role="option"
                 aria-selected={c === current}
                 aria-disabled={disabled || undefined}
-                title={c.disabledReason ?? undefined}
+                title={c.disabledReason ?? c.description}
                 className={`palette-item${c === current ? " active" : ""}${disabled ? " disabled" : ""}`}
                 onMouseMove={() => !disabled && setActive(enabled.indexOf(c))}
                 onClick={() => !disabled && run(c)}

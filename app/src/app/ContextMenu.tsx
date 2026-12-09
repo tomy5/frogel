@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export type MenuItem =
-  /** checked を渡すと、選んでいるものに印が付く（3つから1つを選ぶメニューなど） */
-  | { kind: "item"; label: string; shortcut?: string; disabled?: boolean; danger?: boolean; checked?: boolean; onSelect: () => void }
+  /** checked を渡すと、選んでいるものに印が付く（3つから1つを選ぶメニューなど）。title はマウスを乗せたときに出す説明 */
+  | { kind: "item"; label: string; shortcut?: string; disabled?: boolean; danger?: boolean; checked?: boolean; title?: string; onSelect: () => void }
   | { kind: "separator" };
 
 type Props = {
@@ -96,6 +96,7 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
             aria-checked={item.checked}
             className={`menu-item${item.danger ? " danger" : ""}`}
             disabled={item.disabled}
+            title={item.title}
             onClick={() => {
               onClose();
               item.onSelect();
