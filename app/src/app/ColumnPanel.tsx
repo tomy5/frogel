@@ -19,6 +19,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
+import { highlightFormula } from "../shared/formulaHighlight";
 import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
@@ -303,6 +304,7 @@ function FormulaField({
   const [preview, setPreview] = useState<FormulaPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const highlight = useRef<HTMLDivElement>(null);
   /** 列名・関数名の候補（index は選んでいるもの） */
   const [suggest, setSuggest] = useState<{ at: FormulaSuggestions; index: number } | null>(null);
   const [focused, setFocused] = useState(false);
@@ -433,8 +435,12 @@ function FormulaField({
           </span>
           <textarea
             ref={input}
+            className="highlighted"
             value={text}
             rows={3}
+            onScroll={(e) => {
+              if (highlight.current) highlight.current.scrollTop = e.currentTarget.scrollTop;
+            }}
             spellCheck={false}
             aria-label="数式"
             placeholder={FORMULA_EXAMPLE}
@@ -488,6 +494,7 @@ function FormulaField({
               }
             }}
           />
+          <FormulaHighlight text={text} ref={highlight} />
           {focused && suggest && (
             <div className="formula-assist" onMouseDown={(e) => e.preventDefault()}>
               <div className="formula-suggestions" role="listbox" aria-label="数式の候補">
@@ -545,6 +552,25 @@ function FormulaField({
         </p>
       )}
     </section>
+  );
+}
+
+/** 数式の欄の上に重ねる、色を付けた文字（欄の文字は透明にしてある） */
+function FormulaHighlight({ text, ref }: { text: string; ref: RefObject<HTMLDivElement | null> }) {
+  return (
+    <div className="formula-highlight" aria-hidden="true" ref={ref} data-testid="formula-highlight">
+      {highlightFormula(text).map((p, i) =>
+        p.kind === "plain" ? (
+          p.text
+        ) : (
+          <span key={i} className={`fx-${p.kind}`}>
+            {p.text}
+          </span>
+        ),
+      )}
+      {/* 最後が改行なら、その次の行の高さを入力欄とそろえる */}
+      {text.endsWith("\n") && " "}
+    </div>
   );
 }
 

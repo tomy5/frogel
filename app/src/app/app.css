@@ -68,10 +68,19 @@
   --choice-teal-text: #134e4a;
   --choice-pink-bg: #fce7f3;
   --choice-pink-text: #831843;
+  /* 数式の色分け（列名・関数名・文字・数。src/shared/formulaHighlight.ts） */
+  --formula-column: #1d4ed8;
+  --formula-function: #7e22ce;
+  --formula-string: #15803d;
+  --formula-number: #c2410c;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --formula-column: #8ab4ff;
+  --formula-function: #d2a8ff;
+  --formula-string: #7ee787;
+  --formula-number: #ffa657;
   --surface: #22272e;
   --on-accent: #ffffff;
   --text: #dce3ea;
@@ -1099,6 +1108,7 @@ body.resizing-panel {
 }
 
 .formula-input textarea {
+  display: block;
   box-sizing: border-box;
   width: 100%;
   padding: 6px 8px 6px 22px;
@@ -1110,6 +1120,73 @@ body.resizing-panel {
   line-height: 1.5;
   color: inherit;
   resize: vertical;
+}
+
+/*
+ * 数式の色分け：色を付けた文字（.formula-highlight）を入力欄の上に重ね、入力欄の文字は透明にする
+ * （カーソルと選んだ範囲は入力欄のものが見える）。重ねる文字は入力欄と同じ字・余白・折り返しにして位置をそろえる
+ */
+.formula-input textarea,
+.formula-input .formula-highlight {
+  scrollbar-gutter: stable;
+}
+
+.formula-input textarea.highlighted,
+.cell-editor.highlighted {
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.formula-input textarea::placeholder {
+  color: var(--muted);
+}
+
+.formula-input .formula-highlight {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 6px 8px 6px 22px;
+  border: 1px solid transparent;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cell-editor-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px 9px;
+  border: 2px solid transparent;
+  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  line-height: 18px;
+  color: var(--text);
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fx-column {
+  color: var(--formula-column);
+}
+
+.fx-function {
+  color: var(--formula-function);
+}
+
+.fx-string {
+  color: var(--formula-string);
+}
+
+.fx-number {
+  color: var(--formula-number);
 }
 
 .panel-note .link-button {
