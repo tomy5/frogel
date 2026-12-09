@@ -192,8 +192,8 @@
         </div>
         <div class="gallery" style="margin-top: 88px">
           <figure>
-            <img src="../../images/hide-repeats-on.png" alt="A table where values repeated from the row above are hidden in the branch and staff columns" width="410" height="384" loading="lazy">
-            <figcaption><strong>Hide repeated values</strong>Hide values that repeat the row above so groups stand out. The values themselves stay.</figcaption>
+            <img src="../../images/hide-repeats-on.png" alt="A table with Hide duplicates turned on for the branch and staff columns, so values that repeat the row above are not shown" width="410" height="384" loading="lazy">
+            <figcaption><strong>Hide duplicates</strong>Don’t show values that repeat the row above, so groups stand out. The values themselves stay.</figcaption>
           </figure>
           <figure>
             <img src="../../images/stripes.png" alt="A table with every other row shaded light gray" width="650" height="328" loading="lazy">
@@ -201,7 +201,7 @@
           </figure>
           <figure>
             <img src="../../images/dark.png" alt="The INOSHIKA window in dark colors" width="1280" height="760" loading="lazy">
-            <figcaption><strong>Dark mode</strong>One “Theme” switch turns everything dark, down to the table itself. The first time you open it, it matches your OS.</figcaption>
+            <figcaption><strong>Dark theme</strong>One “Theme” switch turns everything dark, down to the table itself. The first time you open it, it matches your OS.</figcaption>
           </figure>
         </div>
       </div>
@@ -247,10 +247,11 @@
               <li>A summary row below the table (sum, average, median, count and more; only the visible rows while filtering). Write your own with a formula such as <code>SUM([Amount], [Branch] = "Tokyo")</code>, and use aggregates inside calculated columns too, like <code>[Sales] / SUM([Sales])</code> for a share of the total</li>
               <li>Named constants such as a tax rate (<code>{TaxRate}</code>). Change the value and every column that uses it recalculates; rename it and the formulas follow</li>
               <li>Sort (by several columns too), filter, find and replace</li>
-              <li>Full-text side panel, hide repeated values, stripes, transposed view (rows and columns swapped, read-only), dark mode, Ctrl+click to open web and email addresses (and turn percent-encoded URLs back into readable text), a Quick Access Toolbar for your favorite buttons, and a collapsible ribbon for more room</li>
+              <li>Full-text side panel, hide duplicates, stripes, transposed view (rows and columns swapped, read-only), dark theme, Ctrl+click to open web and email addresses (and turn percent-encoded URLs back into readable text), a Quick Access Toolbar for your favorite buttons, and a collapsible ribbon for more room</li>
               <li>Double-click the handle at the bottom-right of a selection to fill down to the last row (1, 2 → 3, 4…, dates, A-001 → A-002…)</li>
               <li>Make a table read-only so it cannot be changed by mistake (turn it off any time)</li>
               <li>Undo and redo</li>
+              <li>For organizations: no data sent anywhere (enforced with a Content-Security-Policy), a zip to host on your internal server at any path, and a version number and changelog</li>
               <li>Interface in English, Japanese, Simplified Chinese and French (follows your browser’s language; switch at the top right)</li>
             </ul>
           </div>
@@ -260,6 +261,33 @@
               <li>Report layouts such as quotes and invoices, and charts</li>
             </ul>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="enterprise">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="kicker">For organizations</p>
+          <h2>Ready for your IT team to approve</h2>
+          <p>Everything your IT and security staff need to decide is in one place: <a href="https://tomy5.github.io/inoshika/docs/#enterprise">“Using INOSHIKA at work” in the manual</a> (Japanese).</p>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+            <h3>No data leaves the browser</h3>
+            <p>The app talks only to the place it is served from, and a Content-Security-Policy makes the browser enforce it. Nothing is stored in the browser either — only in files on your computer.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></div>
+            <h3>Host it on your own server</h3>
+            <p>Just static files: put the release zip on any internal web server, at any path. No server program or database. Works with no internet connection.</p>
+          </article>
+          <article class="feature">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/></svg></div>
+            <h3>Versions you can track</h3>
+            <p>Apache License 2.0, free for business use, with the full source on GitHub. The version is shown in the app, every change goes in the changelog, and only React and one font ship inside.</p>
+          </article>
         </div>
       </div>
     </section>

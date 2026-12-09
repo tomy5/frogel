@@ -53,6 +53,8 @@
     h2 + .lead { color: var(--muted); margin: 0 0 24px; }
     h3 { font-size: 22px; line-height: 1.5; margin: 44px 0 12px; }
     h4 { font-size: 17.5px; line-height: 1.55; margin: 30px 0 10px; }
+    /* 左の列が項目の名前の表（「企業で使うとき」）。名前を折り返さない */
+    table.row-heads td:first-child { white-space: nowrap; }
     p { margin: 0 0 14px; }
     ul, ol { margin: 0 0 16px; padding-left: 1.4em; }
     li { margin: 4px 0; }
@@ -165,6 +167,7 @@
           <li class="toc-sub"><a href="#about-alternatives">できないようにしていることと、代わりの方法</a></li>
           <li class="toc-sub"><a href="#about-non-goals">作らないもの</a></li>
           <li class="toc-sub"><a href="#about-data">データの置き場所</a></li>
+          <li class="toc-sub"><a href="#enterprise">企業で使うとき</a></li>
           <li class="toc-sub"><a href="#about-position">ほかの道具との違い</a></li>
           <li class="toc-top"><a href="#features">機能と進み具合</a></li>
           <li class="toc-sub"><a href="#features-phases">段階ごとの進み具合</a></li>
@@ -258,6 +261,65 @@
           <li><strong>Safari・Firefox</strong>：ブラウザがファイルへの直接の保存を許さないので、「保存」を押すと INOSHIKA 形式（.ishk）のファイルをダウンロードします。続きは「開く」でそのファイルを選びます。Excel 形式・CSV・TSV にするときは「ダウンロード」を使います。</li>
         </ul>
         <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>保存せずに閉じると、変更は消えます</strong><p>ブラウザの中には何も残しません。閉じる前に「保存」してください（保存していない変更があれば、閉じる前にブラウザが確かめます）。開き直すと、いつも空の新しいブックから始まります。</p></div></div>
+
+        <h3 id="enterprise">企業で使うとき</h3>
+        <p>情報システムやセキュリティの担当の方が、社内で使ってよいかを判断するための材料をまとめます（2026-12-10）。</p>
+
+        <h4>データの置き場所</h4>
+        <ul>
+          <li><strong>手元のファイルだけ</strong>：開いたデータも保存したデータも、使う人のパソコンのファイルにだけあります。サーバーには送らず、ブラウザの中（IndexedDB など）にも置きません。閉じると、ブラウザの中には何も残りません。</li>
+          <li><strong>アカウントは要らない</strong>：ログインも、使う人の登録もありません。</li>
+        </ul>
+
+        <h4>通信</h4>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th>通信</th><th>中身</th></tr></thead>
+          <tbody>
+            <tr><td>アプリを配るための取得</td><td>アプリを置いた場所（公開版なら <code>tomy5.github.io</code>、社内に置いたらそのサーバー）から、画面・計算エンジンのプログラム、フォント、アイコンを読み込むだけです。外のフォント・アクセス解析・エラーの報告は使っていません。</td></tr>
+            <tr><td>使う人が押したときだけの移動</td><td>「INOSHIKA について」の紹介ページ、「GitHub」、セルの値の Web のアドレス（⌘・Ctrl+クリック）。新しいタブで開くだけで、データは送りません。</td></tr>
+            <tr><td>データを送る通信</td><td><strong>ありません。</strong></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><strong>ブラウザにも守らせている</strong>：アプリのページに Content-Security-Policy を付け、置いた場所以外へは通信できないようにしています（<code>connect-src 'self'</code>）。万一アプリの中に外へ送るコードが入っても、ブラウザが止めます。</li>
+          <li><strong>確かめ方</strong>：ブラウザの開発者ツールのネットワークのタブを開いたまま、ファイルを開く・直す・保存すると、置いた場所以外への通信がないことを見られます。開発でも、同じことを自動のテストで毎回確かめています。</li>
+        </ul>
+
+        <h4>使い方の形</h4>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th></th><th>公開版を使う</th><th>社内のサーバーに置く</th></tr></thead>
+          <tbody>
+            <tr><td>場所</td><td><code>https://tomy5.github.io/inoshika/</code></td><td>社内の Web サーバーの好きな場所（<a href="#screens-intranet">置き方</a>）</td></tr>
+            <tr><td>準備</td><td>要りません</td><td>zip の中身を置くだけ（サーバーのプログラムやデータベースは要りません。HTTPS が要ります）</td></tr>
+            <tr><td>版</td><td>いつも最新。開発者が更新するたびに変わります</td><td>置いた版のまま。更新する時期を自分で決められます</td></tr>
+            <tr><td>ネット</td><td>一度開けば、つながらなくても使えます</td><td>インターネットにつながらない社内でも使えます</td></tr>
+            <tr><td>気をつけること</td><td>アプリのプログラムは GitHub から届きます。届くものが変わっても、データを外へ送らないことは Content-Security-Policy で守られます</td><td>新しい版で直ったことを取り込むには、置き直しが要ります（<a href="https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md">変更の履歴</a>）</td></tr>
+          </tbody>
+        </table></div>
+
+        <h4>ブラウザごとの違い</h4>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th></th><th>Chrome・Edge</th><th>Safari・Firefox</th></tr></thead>
+          <tbody>
+            <tr><td>表を開く・直す・書き出す</td><td>できます</td><td>できます</td></tr>
+            <tr><td>保存</td><td>手元のファイルに直接保存し、上書きできます</td><td>INOSHIKA 形式（.ishk）のファイルをダウンロードします</td></tr>
+            <tr><td>アプリとしてインストール</td><td>アドレス欄のインストールのボタンから。.ishk をダブルクリックで開けます</td><td>Safari（Mac）は「ファイル」→「Dock に追加」。Firefox はブラウザのタブで使います</td></tr>
+          </tbody>
+        </table></div>
+        <p>どのブラウザも、最新の版で使うことを前提にしています。自動のテストは Chromium（Chrome・Edge のもと）で流しています。</p>
+
+        <h4>ライセンスと費用</h4>
+        <ul>
+          <li><strong>Apache License 2.0</strong>：費用はかからず、会社の仕事でも使えます。ソースコードはすべて <a href="https://github.com/tomy5/inoshika">GitHub</a> で読めます。</li>
+          <li><strong>中に入っているもの</strong>：配るアプリに入るのは、React（MIT License）とフォントの Noto Sans Mono（SIL Open Font License 1.1）だけです。全文は「ヘルプ」→「INOSHIKA について」のライセンスの一覧にあります。開発だけで使うものも含めた一覧は、ソースから <code>npm run licenses</code> で出せます。</li>
+        </ul>
+
+        <h4>版と、続けていく体制</h4>
+        <ul>
+          <li><strong>版</strong>：使っている版は「ヘルプ」→「INOSHIKA について」の初めに出ます。版ごとの変更は<a href="https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md">変更の履歴</a>に書きます。</li>
+          <li><strong>ファイルの形</strong>：正式リリース（1.0.0）までは、INOSHIKA 形式（.ishk）の形が変わることがあり、前の版で保存した .ishk を新しい版で開けなくなることがあります。形が変わるときは、変更の履歴に必ず書きます。長く残すデータは、Excel 形式や CSV でも書き出しておくと安心です。</li>
+          <li><strong>体制</strong>：個人で開発しています。不具合や要望は <a href="https://github.com/tomy5/inoshika/issues">GitHub の Issues</a> へ。脆弱性は公開の Issue に書かず、<a href="https://github.com/tomy5/inoshika/security/policy">セキュリティの方針</a>のとおり非公開で知らせてください。直すのは最新の版だけです。</li>
+        </ul>
 
         <h3 id="about-position">ほかの道具との違い</h3>
         <p>INOSHIKA がいちばん役に立つのは、「行数が多くて、ほかのツールでは重いか入らない。でも Excel に入れると壊れやすい」データを、1人で正しく扱う作業です（2026-12-07 に調べました。上限や価格は変わりやすいので、各社の公式ページで確かめてください）。</p>
