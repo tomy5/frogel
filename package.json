@@ -14,6 +14,7 @@
     "test:e2e": "npm --prefix app run test:e2e",
     "bench": "npm --prefix app run bench",
     "bench:browser": "npm --prefix app run bench:browser",
-    "docs:screenshots": "npm --prefix app run docs:screenshots"
+    "docs:screenshots": "npm --prefix app run docs:screenshots",
+    "stats": "npm --prefix app run stats"
   }
 }
