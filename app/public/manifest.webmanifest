@@ -1,7 +1,7 @@
 {
   "name": "INOSHIKA",
   "short_name": "INOSHIKA",
-  "description": "型付きの列を持つテーブルで作る表計算",
+  "description": "A spreadsheet built on tables with typed columns",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

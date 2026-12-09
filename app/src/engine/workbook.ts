@@ -12,6 +12,7 @@ import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
   TYPE_LABELS,
+  headerFitWidth,
   summaryKindsFor,
   type ColumnFormat,
   type ColumnMeta,
@@ -139,7 +140,7 @@ function typeNotice(decided: readonly Decided[]): string | null {
   return msg.workbook.typeDecidedMany(decided.length, list, tail);
 }
 
-/** 新しく作る列の幅 */
+/** 新しく作る列の幅（名前が収まらなければ広げる。headerFitWidth） */
 const NEW_COLUMN_WIDTH = 120;
 
 
@@ -1005,7 +1006,7 @@ export class Workbook {
         type: "text",
         format: { ...DEFAULT_FORMAT },
         options: [],
-        width: NEW_COLUMN_WIDTH,
+        width: headerFitWidth(defaultColumnName(n), NEW_COLUMN_WIDTH),
         autoType: true,
       };
       const data = createColumn(meta.type);

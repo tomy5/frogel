@@ -81,3 +81,20 @@ describe("計算エンジンの言葉", () => {
     expect(wb.history.undoLabel).toBe("Add 2 Rows");
   });
 });
+
+describe("新しく作る列の幅", () => {
+  it("名前が見出しに収まる幅にする。日本語の「列1」は今までどおり 120px", async () => {
+    const wb = new Workbook(() => ({ currentYear: 2026 }));
+    const width = (tableId: string) => wb.table(tableId).columns.map((c) => c.meta.width);
+    expect(width(wb.createTable())).toEqual([120]);
+    for (const [id, name] of [["en", "Column1"], ["fr", "Colonne1"], ["zh", "列1"]] as const) {
+      await setLocale(id);
+      const tableId = wb.createTable();
+      const column = wb.table(tableId).columns[0]!.meta;
+      expect(column.name).toBe(name);
+      // 見出し：左の余白と型のアイコン 34px ＋ 列名 ＋ 右のボタン 53px
+      if (id === "zh") expect(column.width).toBe(120);
+      else expect(column.width).toBeGreaterThanOrEqual(34 + name.length * 8 + 53);
+    }
+  });
+});
