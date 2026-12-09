@@ -298,6 +298,9 @@ const READ_ONLY_BLOCKED = new Set([
 ]);
 /** 「デコード」の説明（マウスを乗せたときに出す） */
 const DECODE_DESCRIPTION = "URL の %E7%8C%AA のような部分を、読める日本語に戻します";
+/** 裏で上書き保存しているとき、この時間を過ぎても終わらなければ「保存しています…」の表示を出す */
+const BACKGROUND_SAVE_SHOW_AFTER_MS = 500;
+const SAVING_MESSAGE = "保存しているところです。保存が終わってから、もう一度開いてください";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
@@ -337,6 +340,14 @@ export function App() {
   const [fileTarget, setFileTarget] = useState<FileTarget | null>(null);
   const fileTargetRef = useRef(fileTarget);
   fileTargetRef.current = fileTarget;
+  /**
+   * 裏で行っている上書き保存（⌘S・保存ボタン）。保存中も入力を続けられ、上の帯には「保存中…」と出す。
+   * 0.5秒を過ぎても終わらないときだけ「保存しています…」の表示を出す（2026-12-09 に利用者が決めた）
+   */
+  const [savingInBackground, setSavingInBackground] = useState(false);
+  const savingRef = useRef<Promise<boolean> | null>(null);
+  /** 保存中にもう一度保存を頼まれたら、今の保存が終わってから1回だけ続けて保存する */
+  const queuedSaveRef = useRef<Promise<boolean> | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
   const [focusTableItem, setFocusTableItem] = useState<string | null>(null);
@@ -587,25 +598,54 @@ export function App() {
         }
       }
       const label = `「${handle.name}」に保存しています…`;
-      setBusy({ label, loaded: 0, total: 0 });
-      try {
-        const r = await engine.request({ type: "fileContent", format }, (loaded, total) => setBusy({ label, loaded, total }));
-        if (!r.ok) {
-          setError(r.message);
+      // 上書き保存は裏で行う：表を覆う表示は 0.5秒を過ぎたときだけ出す。名前を付けて保存は、いままでどおりすぐ出す
+      const background = !isNew;
+      let shown = !background;
+      let progress = { loaded: 0, total: 0 };
+      if (shown) setBusy({ label, ...progress });
+      const timer = background
+        ? setTimeout(() => {
+            shown = true;
+            setBusy({ label, ...progress });
+          }, BACKGROUND_SAVE_SHOW_AFTER_MS)
+        : undefined;
+      if (background) setSavingInBackground(true);
+      const run = (async () => {
+        try {
+          // 保存する中身は、ここで頼んだ時点のもの（このあとの入力は次の保存に入る）
+          const r = await engine.request({ type: "fileContent", format }, (loaded, total) => {
+            progress = { loaded, total };
+            if (shown) setBusy({ label, loaded, total });
+          });
+          if (!r.ok) {
+            setError(r.message);
+            return false;
+          }
+          const lastModified = await writeToFile(handle, r.file);
+          const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
+          setBook(done.book);
+          const next = { handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? RECOMMENDED_FONT : target.font };
+          // 続けて保存するときに、書き換えられたと見誤らないよう、すぐ覚え直す（画面を描き直すのを待たない）
+          fileTargetRef.current = next;
+          setFileTarget(next);
+          setNotice(`「${handle.name}」に保存しました${renamedNotice(r.renamed)}`);
+          return true;
+        } catch (e) {
+          if (e instanceof FileWriteError) setError(e.message);
+          else fail(e);
           return false;
+        } finally {
+          clearTimeout(timer);
+          if (shown) setBusy(null);
         }
-        const lastModified = await writeToFile(handle, r.file);
-        const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
-        setBook(done.book);
-        setFileTarget({ handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? RECOMMENDED_FONT : target.font });
-        setNotice(`「${handle.name}」に保存しました${renamedNotice(r.renamed)}`);
-        return true;
-      } catch (e) {
-        if (e instanceof FileWriteError) setError(e.message);
-        else fail(e);
-        return false;
+      })();
+      if (!background) return run;
+      savingRef.current = run;
+      try {
+        return await run;
       } finally {
-        setBusy(null);
+        savingRef.current = null;
+        setSavingInBackground(false);
       }
     },
     [engine, askConfirm, fail],
@@ -663,6 +703,14 @@ export function App() {
   /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
+    // 裏で保存しているあいだに頼まれたら、終わってから1回だけ続けて保存する（何回押しても1回）
+    if (savingRef.current) {
+      queuedSaveRef.current ??= savingRef.current.then(() => {
+        queuedSaveRef.current = null;
+        return saveNowRef.current();
+      });
+      return queuedSaveRef.current;
+    }
     // 入力中のセルは先に確定する。型に合わなければ保存しない
     if (grid.current && !(await grid.current.commitEdit())) {
       setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
@@ -678,6 +726,8 @@ export function App() {
     if (target?.handle && target.format !== null && target.format !== "xls") return writeBook({ ...target, handle: target.handle, format: target.format }, false);
     return saveAsFile();
   }, [engine, writeBook, saveAsFile, downloadBook]);
+  const saveNowRef = useRef(saveNow);
+  saveNowRef.current = saveNow;
 
   /** 「名前を付けて保存」。場所・名前・形式を選んで保存する。手元のファイルに保存できないブラウザでは、ダウンロードの形式を選ぶ */
   const saveAsNew = useCallback(async (): Promise<boolean> => {
@@ -746,9 +796,9 @@ export function App() {
     setUnsavedAsk(null);
   };
 
-  // 保存していない変更があるまま閉じようとしたら、ブラウザの確認を出す（文言は変えられない）
+  // 保存していない変更があるまま（裏で保存している途中も）閉じようとしたら、ブラウザの確認を出す（文言は変えられない）
   useEffect(() => {
-    if (!hasUnsaved) return;
+    if (!hasUnsaved && !savingInBackground) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (leaving.current) return;
       e.preventDefault();
@@ -756,7 +806,7 @@ export function App() {
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [hasUnsaved]);
+  }, [hasUnsaved, savingInBackground]);
 
   // ⌘R / Ctrl+R / F5 で読み込み直すときは、ブラウザの確認の代わりに保存するかを聞く
   useEffect(() => {
@@ -945,6 +995,10 @@ export function App() {
    */
   const openFromFile = async (file: File, handle: FileSystemFileHandle | null = null) => {
     if (!engine || busy) return;
+    if (savingRef.current) {
+      setError(SAVING_MESSAGE);
+      return;
+    }
     const excel = isExcelFile(file);
     const csv = !excel && isCsvFile(file);
     if (!csv && !excel && !isIshkFile(file)) {
@@ -1005,6 +1059,10 @@ export function App() {
 
   /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
   const chooseFile = () => {
+    if (savingRef.current) {
+      setError(SAVING_MESSAGE);
+      return;
+    }
     if (!FILE_SAVE) {
       openFileInput.current?.click();
       return;
@@ -2646,9 +2704,9 @@ export function App() {
                   {fileTarget.name}
                 </span>
               )}
-              <span className={`save-status ${save}`} data-testid="save-status" data-status={save}>
+              <span className={`save-status ${savingInBackground ? "saving" : save}`} data-testid="save-status" data-status={savingInBackground ? "saving" : save}>
                 {/* 保存先のファイルがなく、まだ保存（ダウンロード）していないブックで、変更がなければ何も出さない */}
-                {save === "saved" && !fileTarget?.handle && !downloaded ? "" : SAVE_LABELS[save]}
+                {savingInBackground ? "保存中…" : save === "saved" && !fileTarget?.handle && !downloaded ? "" : SAVE_LABELS[save]}
               </span>
             </>
           )}

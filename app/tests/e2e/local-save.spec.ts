@@ -14,6 +14,10 @@ type FakeFs = {
   nextSave: string | null;
   nextOpen: string | null;
   savePickers: { suggestedName: string; first: string }[];
+  /** 書き込みの最後（close）にかける時間（Chrome の書き込みの確かめのまね） */
+  closeDelay?: number;
+  /** 書き込みを終えた回数 */
+  writes?: number;
 };
 
 async function installFakeFs(page: Page): Promise<void> {
@@ -39,7 +43,9 @@ async function installFakeFs(page: Page): Promise<void> {
             data = blob;
           },
           async close() {
+            await new Promise((r) => setTimeout(r, fs.closeDelay ?? 0));
             fs.files[name] = { bytes: [...new Uint8Array(await data.arrayBuffer())], lastModified: ++clock };
+            fs.writes = (fs.writes ?? 0) + 1;
           },
         };
       },
@@ -276,4 +282,59 @@ test("ほかのフォントの Excel のファイルに上書きするときは�
   await expect(confirm2).not.toContainText("本文のフォントは");
   await confirm2.getByRole("button", { name: "上書き保存" }).click();
   await expect(status(page)).toHaveAttribute("data-status", "saved");
+});
+
+test("上書き保存は裏で行い、保存中も入力できる。0.5秒を過ぎたときだけ「保存しています…」を出し、保存中にもう一度押すと終わってから1回だけ続けて保存する", async ({ page }) => {
+  await typeFirstCell(page, "1");
+  await setFs(page, { nextSave: "裏.ishk" });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  const busy = page.getByText("「裏.ishk」に保存しています…");
+
+  // すぐ終わる保存：表を覆う表示は出さず、上の帯だけ「保存中…」
+  await typeFirstCell(page, "2");
+  await setFs(page, { closeDelay: 300 });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveText("保存中…");
+  // 保存中も入力できる。その入力は今回の保存には入らず、終わったら「保存していない変更があります」
+  const editor = page.getByTestId("cell-editor");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.type("3");
+  await page.keyboard.press("Enter");
+  await expect(editor).toHaveClass(/\bidle\b/);
+  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible();
+  await expect(status(page)).toHaveAttribute("data-status", "unsaved");
+  await expect(busy).toHaveCount(0);
+  expect(await cellText(page, 1, 0)).toBe("3");
+
+  // 時間のかかる保存：0.5秒を過ぎたら表示を出す。保存中に何回押しても、終わってから1回だけ続けて保存する
+  await setFs(page, { closeDelay: 1200, writes: 0 });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveText("保存中…");
+  await expect(busy).toBeVisible({ timeout: 1000 });
+  await expect(busy).toHaveCount(0, { timeout: 5000 });
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  await setFs(page, { closeDelay: 300, writes: 0 });
+  await typeFirstCell(page, "4");
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("ControlOrMeta+s");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect.poll(async () => (await fs(page)).writes, { timeout: 5000 }).toBe(2);
+  await page.waitForTimeout(500);
+  expect((await fs(page)).writes).toBe(2);
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+});
+
+test("裏で保存しているあいだは、ほかのファイルを開かずに理由を出す", async ({ page }) => {
+  await typeFirstCell(page, "1");
+  await setFs(page, { nextSave: "裏.ishk" });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  await typeFirstCell(page, "2");
+  await setFs(page, { closeDelay: 1500, nextOpen: "裏.ishk" });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveText("保存中…");
+  await (await ribbonButton(page, "開く")).click();
+  await expect(page.getByTestId("error")).toContainText("保存しているところです。保存が終わってから、もう一度開いてください");
+  await expect(status(page)).toHaveAttribute("data-status", "saved", { timeout: 5000 });
 });
