@@ -152,6 +152,7 @@ function fakeLocal(options: { saveAs?: (string | null)[]; modified?: number | nu
     canWriteInPlace: true,
     pickToOpen: async (): Promise<OpenedFile | null> => null,
     fromDrop: async () => null,
+    onLaunch: () => {},
     download: (_data, name) => downloads.push(name),
     pickToSave: async (suggestedName, preferred) => {
       picks.push({ suggestedName, preferred });
@@ -174,6 +175,7 @@ function fakeDownloadOnly() {
     canWriteInPlace: false,
     pickToOpen: async () => null,
     fromDrop: async () => null,
+    onLaunch: () => {},
     download: (_data, name) => downloads.push(name),
   };
   return { access, downloads };
@@ -446,5 +448,19 @@ describe("BookFiles：開く", () => {
     await files.chooseToOpen();
     await files.openDropped({} as DataTransfer);
     expect(u.notices).toEqual(["「a.csv」を開きました", "「b.tsv」を開きました"]);
+  });
+
+  it("インストールしたアプリでダブルクリックして開いたファイル（launchQueue）は、受け取り始めてから開き、保存先として覚える", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine);
+    const f = fakeLocal();
+    let launch: ((file: OpenedFile) => void) | null = null;
+    f.access.onLaunch = (open) => (launch = open);
+    const files = new BookFiles(f.access, u.ui);
+    expect(launch).toBeNull();
+    files.listenLaunch();
+    launch!({ file: file("見積.ishk"), handle: handle("見積.ishk") });
+    await expect.poll(() => u.notices).toEqual(["「見積.ishk」を開きました"]);
+    expect(files.getState().target).toMatchObject({ name: "見積.ishk", format: "ishk" });
   });
 });

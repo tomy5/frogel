@@ -170,6 +170,14 @@ export class BookFiles {
     }
   };
 
+  /**
+   * インストールしたアプリで .ishk をダブルクリックして開いたファイルを受け取り始める（エンジンの準備ができてから1回だけ呼ぶ）。
+   * manifest の launch_handler を navigate-new にしてあるので、ダブルクリックのたびに新しい窓で開く
+   */
+  listenLaunch(): void {
+    this.access.onLaunch((file) => void this.open(file));
+  }
+
   /** ドロップされたファイルを開く。「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る） */
   openDropped = async (data: DataTransfer): Promise<void> => {
     const dropped = await this.access.fromDrop(data);

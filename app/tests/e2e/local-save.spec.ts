@@ -52,6 +52,8 @@ async function installFakeFs(page: Page): Promise<void> {
     });
     const abort = () => new DOMException("キャンセル", "AbortError");
     const w = window as unknown as Record<string, unknown>;
+    // ファイルの場所を作る（インストールしたアプリでダブルクリックして開いたときのまね）
+    w["__fsHandle"] = handle;
     w["showSaveFilePicker"] = async (options: { suggestedName: string; types: { accept: Record<string, string[]> }[] }) => {
       fs.savePickers.push({ suggestedName: options.suggestedName, first: Object.values(options.types[0]!.accept)[0]![0]! });
       if (fs.nextSave === null) throw abort();
@@ -362,4 +364,50 @@ test("確定を待たずに ⌘S を押しても、確定し終えてから保�
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   await expect(page.getByTestId("error")).toHaveCount(0);
   await expect.poll(() => cellText(page, 1, 0)).toBe("1500");
+});
+
+test("インストールしたアプリで .ishk をダブルクリックして開くと（file_handlers）、そのファイルを開き、⌘S でそのファイルに上書きする", async ({ page, request }) => {
+  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as { file_handlers: { accept: Record<string, string[]> }[]; launch_handler: { client_mode: string } };
+  expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"]]);
+  // ダブルクリックのたびに新しい窓で開く（開いている窓のブックを入れ替えない）
+  expect(manifest.launch_handler.client_mode).toBe("navigate-new");
+
+  // 開くファイルを作る
+  await typeFirstCell(page, "1200");
+  await setFs(page, { nextSave: "見積.ishk" });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  const saved = (await fs(page)).files["見積.ishk"]!;
+
+  // ブラウザの launchQueue のまね。受け取り手（setConsumer）が決まるまでファイルを預かる
+  await page.addInitScript(() => {
+    const w = window as unknown as { __launchConsumer?: (params: { files: unknown[] }) => void };
+    // Chromium にはもともと launchQueue があるので、置き換える
+    Object.defineProperty(window, "launchQueue", {
+      configurable: true,
+      value: { setConsumer: (c: (params: { files: unknown[] }) => void) => (w.__launchConsumer = c) },
+    });
+  });
+  await page.reload();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  // エンジンの準備ができてから受け取り始める
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __launchConsumer?: unknown }).__launchConsumer)).toBe("function");
+  await page.evaluate((file) => {
+    const w = window as unknown as { __fs: FakeFs; __fsHandle: (name: string) => unknown; __launchConsumer: (params: { files: unknown[] }) => void };
+    w.__fs.files["見積.ishk"] = file;
+    w.__launchConsumer({ files: [w.__fsHandle("見積.ishk")] });
+  }, saved);
+  await expect(page.getByText("「見積.ishk」を開きました")).toBeVisible();
+  await expect(page.getByTestId("book-name")).toHaveText("見積");
+  await expect(page.getByTestId("save-target")).toHaveText("見積.ishk");
+  await waitForGridDrawn(page);
+  expect(await cellText(page, 0, 0)).toBe("1200");
+
+  // 開いたファイルに、選ばずに上書きする
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
+  await typeFirstCell(page, "1500");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("「見積.ishk」に保存しました")).toBeVisible();
+  expect((await fs(page)).savePickers).toEqual([]);
+  expect((await fs(page)).files["見積.ishk"]!.lastModified).toBeGreaterThan(500);
 });

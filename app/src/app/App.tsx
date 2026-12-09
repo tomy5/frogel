@@ -589,6 +589,10 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const fileTarget = filesState.target;
   const downloaded = filesState.downloaded;
   const savingInBackground = filesState.saving;
+  // インストールしたアプリで .ishk をダブルクリックしたときのファイルは、エンジンの準備ができてから受け取る（それまではブラウザが預かる）
+  useEffect(() => {
+    if (status.kind === "ready") files.listenLaunch();
+  }, [status.kind, files]);
   const saveNow = files.save;
   const saveAsNew = files.saveAs;
   const saveToFile = files.download;

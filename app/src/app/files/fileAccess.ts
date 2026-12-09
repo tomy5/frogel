@@ -20,6 +20,11 @@ interface CommonFileAccess {
   fromDrop(data: DataTransfer): Promise<OpenedFile | null>;
   /** ダウンロードとして渡す（どのブラウザでも同じ動き） */
   download(data: Blob, fileName: string): void;
+  /**
+   * インストールしたアプリ（PWA）で .ishk をダブルクリックして開いたときのファイルを受け取る（manifest の file_handlers と launchQueue）。
+   * ブラウザは受け取り手が決まるまでファイルを預かるので、エンジンの準備ができてから呼ぶ。launchQueue のないブラウザでは何もしない
+   */
+  onLaunch(open: (file: OpenedFile) => void): void;
 }
 
 /** Chrome・Edge：手元のファイルに直接保存できる */
@@ -52,6 +57,20 @@ function download(data: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+type LaunchParams = { files: readonly FileSystemHandle[] };
+type LaunchQueue = { setConsumer(consumer: (params: LaunchParams) => void): void };
+
+/** launchQueue からファイルを受け取る。keepHandle なら、あとで上書きできるようファイルの場所も渡す */
+function listenLaunch(open: (file: OpenedFile) => void, keepHandle: boolean): void {
+  const queue = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
+  queue?.setConsumer((params) => {
+    // 1回の起動で開くのは1つ目のファイルだけ（ブックは1つの窓に1つ）
+    const handle = params.files.find((h): h is FileSystemFileHandle => h.kind === "file");
+    if (!handle) return;
+    void handle.getFile().then((file) => open({ file, handle: keepHandle ? handle : null }));
+  });
+}
+
 type DropItem = DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> };
 
 /** Chrome・Edge：手元のファイルを選んで開き、そのファイルに上書きする */
@@ -71,6 +90,9 @@ class BrowserLocalFileAccess implements LocalFileAccess {
   }
   pickToSave(suggestedName: string, preferred: FileFormat) {
     return pickFileToSave(suggestedName, preferred);
+  }
+  onLaunch(open: (file: OpenedFile) => void) {
+    listenLaunch(open, true);
   }
   write(handle: FileSystemFileHandle, data: Blob) {
     return writeToFile(handle, data);
@@ -94,6 +116,9 @@ class DownloadFileAccess implements DownloadOnlyFileAccess {
   async fromDrop(data: DataTransfer): Promise<OpenedFile | null> {
     const file = data.files[0];
     return file ? { file, handle: null } : null;
+  }
+  onLaunch(open: (file: OpenedFile) => void) {
+    listenLaunch(open, false);
   }
   download(data: Blob, fileName: string) {
     download(data, fileName);
