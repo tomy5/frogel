@@ -91,8 +91,9 @@ test("% の列で「バーを出す」を付けると、0〜100% のバーをセ
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("150%");
   // 確定すると選んだセルが下へ移り、選んだ色が消えるので、同じセルの左の端と比べる
+  // （描き直しを待つため、2か所を毎回読み直して比べる）
+  await expect.poll(async () => (await cellPixel(page, 0, 1, 0.9)) === (await cellPixel(page, 0, 1, 0.05))).toBe(true);
   const left = await cellPixel(page, 0, 1, 0.05);
-  await expect.poll(() => cellPixel(page, 0, 1, 0.9)).toBe(left);
   const end = await cellPixel(page, 0, 1, 0.999);
   expect(end).not.toBe(left);
 });

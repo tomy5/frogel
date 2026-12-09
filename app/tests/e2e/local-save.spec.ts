@@ -284,9 +284,9 @@ test("ほかのフォントの Excel のファイルに上書きするときは�
   await expect(status(page)).toHaveAttribute("data-status", "saved");
 });
 
-test("保存は裏で行い、保存中も入力できる。0.5秒を過ぎたときだけ「保存しています…」を出し、保存中にもう一度押すと終わってから1回だけ続けて保存する", async ({ page }) => {
+test("保存は裏で行い、保存中も入力できる。表の真ん中には何も出さず上の帯に「保存中…」と出し、保存中にもう一度押すと終わってから1回だけ続けて保存する", async ({ page }) => {
   await typeFirstCell(page, "1");
-  const busy = page.getByText("「裏.ishk」に保存しています…");
+  const busy = page.getByText(/に保存しています…/);
   // 新しいブックの初めの保存（保存先を選ぶ）も同じ：すぐ終われば真ん中の表示は出さない
   await setFs(page, { nextSave: "裏.ishk", closeDelay: 300 });
   await page.keyboard.press("ControlOrMeta+s");
@@ -311,12 +311,14 @@ test("保存は裏で行い、保存中も入力できる。0.5秒を過ぎた�
   await expect(busy).toHaveCount(0);
   expect(await cellText(page, 1, 0)).toBe("3");
 
-  // 時間のかかる保存：0.5秒を過ぎたら表示を出す。保存中に何回押しても、終わってから1回だけ続けて保存する
+  // 時間のかかる保存：0.5秒を過ぎても表の真ん中には出さず、上の帯の「保存中…」のまま。保存中に何回押しても、終わってから1回だけ続けて保存する
   await setFs(page, { closeDelay: 1200, writes: 0 });
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(status(page)).toHaveText("保存中…");
-  await expect(busy).toBeVisible({ timeout: 1000 });
-  await expect(busy).toHaveCount(0, { timeout: 5000 });
+  await expect(status(page)).toHaveText(/^保存中…/);
+  await page.waitForTimeout(800);
+  await expect(status(page)).toHaveText(/^保存中…/);
+  await expect(busy).toHaveCount(0);
+  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible({ timeout: 5000 });
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   await setFs(page, { closeDelay: 300, writes: 0 });
   await typeFirstCell(page, "4");

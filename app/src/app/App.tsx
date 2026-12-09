@@ -298,8 +298,6 @@ const READ_ONLY_BLOCKED = new Set([
 ]);
 /** 「デコード」の説明（マウスを乗せたときに出す） */
 const DECODE_DESCRIPTION = "URL の %E7%8C%AA のような部分を、読める日本語に戻します";
-/** 裏で上書き保存しているとき、この時間を過ぎても終わらなければ「保存しています…」の表示を出す */
-const BACKGROUND_SAVE_SHOW_AFTER_MS = 500;
 const SAVING_MESSAGE = "保存しているところです。保存が終わってから、もう一度開いてください";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
@@ -342,31 +340,27 @@ export function App() {
   fileTargetRef.current = fileTarget;
   /**
    * 裏で行っている上書き保存（⌘S・保存ボタン）。保存中も入力を続けられ、上の帯には「保存中…」と出す。
-   * 0.5秒を過ぎても終わらないときだけ「保存しています…」の表示を出す（2026-12-09 に利用者が決めた）
+   * 表の真ん中には何も出さない（進み具合は上の帯に出す。2026-12-09 に利用者が決めた）
    */
   const [savingInBackground, setSavingInBackground] = useState(false);
   const savingRef = useRef<Promise<boolean> | null>(null);
   /** 保存中にもう一度保存を頼まれたら、今の保存が終わってから1回だけ続けて保存する */
   const queuedSaveRef = useRef<Promise<boolean> | null>(null);
   /**
-   * 保存・ダウンロードの「〜しています…」の表示。0.5秒を過ぎても終わらないときだけ、表の真ん中に（進み具合つきで）出す。
-   * それまでは何も出さず、入力も止めない（保存する中身は頼んだ時点のもの。エンジンは頼まれた順に1つずつ処理する）
+   * 保存・ダウンロードの進み具合。表の真ん中には出さず、上の帯（ブック名の右）に「保存中… 45%」のように出す
+   * （2026-12-09 に利用者が決めた）。そのあいだも入力は止めない（保存する中身は頼んだ時点のもの。エンジンは頼まれた順に1つずつ処理する）
    */
-  const delayedBusy = useCallback((label: string) => {
-    let shown = false;
-    let progress = { loaded: 0, total: 0 };
-    const timer = setTimeout(() => {
-      shown = true;
-      setBusy({ label, ...progress });
-    }, BACKGROUND_SAVE_SHOW_AFTER_MS);
+  const [headerTask, setHeaderTask] = useState<{ label: string; loaded: number; total: number } | null>(null);
+  const headerTaskIdRef = useRef(0);
+  const headerProgress = useCallback((label: string) => {
+    const id = ++headerTaskIdRef.current;
+    setHeaderTask({ label, loaded: 0, total: 0 });
     return {
       progress: (loaded: number, total: number) => {
-        progress = { loaded, total };
-        if (shown) setBusy({ label, loaded, total });
+        if (headerTaskIdRef.current === id) setHeaderTask({ label, loaded, total });
       },
       done: () => {
-        clearTimeout(timer);
-        if (shown) setBusy(null);
+        if (headerTaskIdRef.current === id) setHeaderTask(null);
       },
     };
   }, []);
@@ -619,8 +613,8 @@ export function App() {
           if (!ok) return false;
         }
       }
-      // 保存は裏で行う：表の真ん中の表示は 0.5秒を過ぎたときだけ出す（上書き保存も名前を付けて保存も）
-      const busyView = delayedBusy(`「${handle.name}」に保存しています…`);
+      // 保存は裏で行う：表の真ん中には何も出さず、上の帯に「保存中… 45%」と出す（上書き保存も名前を付けて保存も）
+      const busyView = headerProgress("保存中…");
       setSavingInBackground(true);
       const run = (async () => {
         try {
@@ -655,7 +649,7 @@ export function App() {
         setSavingInBackground(false);
       }
     },
-    [engine, askConfirm, fail, delayedBusy],
+    [engine, askConfirm, fail, headerProgress],
   );
 
   /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls なら .xlsx、新しいブックなら .ishk）を出す */
@@ -684,7 +678,7 @@ export function App() {
    */
   const downloadBook = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
-    const busyView = delayedBusy("ファイルを作っています（圧縮しています）…");
+    const busyView = headerProgress("保存中…");
     try {
       const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
       if (!r.ok) {
@@ -704,7 +698,7 @@ export function App() {
     } finally {
       busyView.done();
     }
-  }, [engine, fail, delayedBusy]);
+  }, [engine, fail, headerProgress]);
 
   /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -899,12 +893,8 @@ export function App() {
         setError(`${format.toUpperCase()} にするテーブルがありません。左の一覧でテーブルを選んでください`);
         return;
       }
-      const label = table
-        ? `${format.toUpperCase()} を作っています…`
-        : format === "xlsx"
-          ? "Excel 形式のファイルを作っています…"
-          : "ファイルを作っています（圧縮しています）…";
-      const busyView = delayedBusy(label);
+      // 表の真ん中には出さず、上の帯に「書き出し中… 45%」と出す（ブックのダウンロードは「保存中…」）
+      const busyView = headerProgress(table || format === "xlsx" ? "書き出し中…" : "保存中…");
       try {
         const onProgress = busyView.progress;
         let renamed: RenamedName[] = [];
@@ -929,7 +919,7 @@ export function App() {
         busyView.done();
       }
     },
-    [engine, activeId, fail, delayedBusy],
+    [engine, activeId, fail, headerProgress],
   );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
@@ -2710,9 +2700,15 @@ export function App() {
                   {fileTarget.name}
                 </span>
               )}
-              <span className={`save-status ${savingInBackground ? "saving" : save}`} data-testid="save-status" data-status={savingInBackground ? "saving" : save}>
+              <span className={`save-status ${headerTask || savingInBackground ? "saving" : save}`} data-testid="save-status" data-status={headerTask || savingInBackground ? "saving" : save}>
                 {/* 保存先のファイルがなく、まだ保存（ダウンロード）していないブックで、変更がなければ何も出さない */}
-                {savingInBackground ? "保存中…" : save === "saved" && !fileTarget?.handle && !downloaded ? "" : SAVE_LABELS[save]}
+                {headerTask
+                  ? headerTask.label + (headerTask.total > 0 && headerTask.loaded < headerTask.total ? ` ${Math.floor((headerTask.loaded / headerTask.total) * 100)}%` : "")
+                  : savingInBackground
+                    ? "保存中…"
+                    : save === "saved" && !fileTarget?.handle && !downloaded
+                      ? ""
+                      : SAVE_LABELS[save]}
               </span>
             </>
           )}
