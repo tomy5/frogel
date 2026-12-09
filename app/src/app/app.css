@@ -1373,8 +1373,9 @@ body.resizing-panel {
   font-size: 16px;
 }
 
+/* 下に 6px の余白を置く（最後の入力欄のフォーカスの枠が、スクロールの枠で切れないように。その分 .modal-footer の上を減らす） */
 .modal-body {
-  padding: 0 20px;
+  padding: 0 20px 6px;
   overflow-y: auto;
 }
 
@@ -1388,7 +1389,7 @@ body.resizing-panel {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 16px 20px;
+  padding: 10px 20px 16px;
 }
 
 .modal-note {
