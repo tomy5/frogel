@@ -22,7 +22,7 @@ import {
   visibleRows,
   type Thumb,
 } from "./geometry";
-import { linkTarget } from "./links";
+import { linkTarget } from "../shared/links";
 import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { FONT_FAMILY, choiceColor, theme } from "./theme";

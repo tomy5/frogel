@@ -8,6 +8,7 @@ Northwind Trading,取引先,j.smith@example.com,https://example.org/en/,
 問い合わせ窓口,取引先,Help.Desk+inoshika@example.co.jp,,メールアドレスの + や大文字もそのまま
 Google,参考サイト,,https://www.google.com/,
 Wikipedia（日本語版）,参考サイト,,https://ja.wikipedia.org/wiki/表計算ソフト,日本語を含むアドレス
+Wikipedia（エンコードされた形）,参考サイト,,https://ja.wikipedia.org/wiki/%E7%8C%AA%E9%B9%BF%E8%9D%B6,日本語が %xx の形になったアドレス。右クリックの「URL を読める形に戻す」で …/wiki/猪鹿蝶 になる
 GitHub,参考サイト,,https://github.com/,
 MDN Web Docs,参考サイト,,https://developer.mozilla.org/ja/,
 INOSHIKA（アプリ）,INOSHIKA,,https://tomy5.github.io/inoshika/,

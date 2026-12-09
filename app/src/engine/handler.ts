@@ -561,6 +561,11 @@ export function createEngine(options: EngineOptions = {}) {
       case "clearCells":
         wb.clearCells(request.tableId, request.range);
         return { workbook: wb.info() };
+      case "decodeUrls": {
+        // 先に戻してから、変えたあとのブックの情報を返す
+        const done = wb.decodeUrls(request.tableId, request.range);
+        return { workbook: wb.info(), ...done };
+      }
       case "fillDown":
         try {
           const done = wb.fillDown(request.tableId, request.range, request.overwrite ?? false);

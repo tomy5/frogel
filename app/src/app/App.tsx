@@ -239,6 +239,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "insertToday",
   "insertNow",
   "fillDown",
+  "decodeUrls",
   "addRows",
   "addRowsAbove",
   "deleteRows",
@@ -276,6 +277,7 @@ const READ_ONLY_BLOCKED = new Set([
   "insertToday",
   "insertNow",
   "fillDown",
+  "decodeUrls",
   "addRows",
   "addRowsAbove",
   "deleteRows",
@@ -1313,6 +1315,18 @@ export function App() {
     }
   };
 
+  /** 選んだ範囲の Web のアドレスの %xx（日本語などの部分だけ）を読める形に戻す */
+  const decodeUrls = async () => {
+    if (!engine || !activeTable || !dataRange || switching.current) return;
+    const r = await tableOp(engine.request({ type: "decodeUrls", tableId: activeTable.id, range: dataRange }));
+    if (!r) return;
+    if (r.failed > 0) {
+      setError(`${nf.format(r.failed)}セルは UTF-8 として読めないため、戻しませんでした（${r.firstFailed ?? ""}。Shift_JIS などで作られたアドレスかもしれません）`);
+    }
+    if (r.decoded > 0) setNotice(`${nf.format(r.decoded)}セルの URL を読める形に戻しました`);
+    else if (r.failed === 0) setNotice("読める形に戻せる URL はありません（日本語などが %E7%8C%AA のような形になった http・https のアドレスを戻します）");
+  };
+
   const pasteFromClipboard = () => {
     navigator.clipboard
       .readText()
@@ -1358,6 +1372,7 @@ export function App() {
       disabled: !canDeleteColumns,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
+    const decodeItem: MenuItem = { kind: "item", label: "URL を読める形に戻す", disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
     const filterOffItems: MenuItem[] = activeTable?.filter
       ? [{ kind: "item", label: "絞り込みをやめる（すべて表示）", onSelect: () => void clearFilter() }]
       : [];
@@ -1376,6 +1391,7 @@ export function App() {
             onSelect: () => void toggleHideRepeats(),
           },
           { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
+          decodeItem,
           { kind: "separator" },
           { kind: "item", label: "列を左へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsLeft), disabled: moveLeftReason !== null, onSelect: () => moveSelectedColumns(-1) },
           { kind: "item", label: "列を右へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsRight), disabled: moveRightReason !== null, onSelect: () => moveSelectedColumns(1) },
@@ -1392,6 +1408,7 @@ export function App() {
           ...clipboard,
           { kind: "item", label: "この値で絞り込む", disabled: noSortColumn || selection.anchor.row >= (activeTable?.rowCount ?? 0), onSelect: () => void filterByCell() },
           ...filterOffItems,
+          decodeItem,
           { kind: "separator" },
           ...rowItems,
           ...columnItems,
@@ -2016,6 +2033,14 @@ export function App() {
     { id: "cut", group: "編集", label: "切り取り", shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
     { id: "copy", group: "編集", label: "コピー", shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
     { id: "paste", group: "編集", label: "貼り付け", keywords: "ペースト", shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
+    {
+      id: "decodeUrls",
+      group: "編集",
+      label: "URL を読める形に戻す（デコード）",
+      keywords: "URL アドレス リンク デコード パーセント エンコード %E3 日本語 文字化け",
+      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "戻すセルを選んでください"),
+      run: () => void decodeUrls(),
+    },
     {
       id: "insertToday",
       group: "編集",

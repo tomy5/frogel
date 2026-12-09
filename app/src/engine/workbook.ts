@@ -29,6 +29,7 @@ import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
 import { READ_ONLY_UNLOCK, readOnlyMessage } from "../shared/readOnly";
+import { decodeWebAddress } from "../shared/links";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
 export class EditError extends Error {
@@ -740,6 +741,36 @@ export class Workbook {
     }
     if (changes.size === 0) return;
     this.commit({ label: "セルの消去", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+  }
+
+  /**
+   * 選んだ範囲のテキストの列で、値の全体が Web のアドレスのセルの %xx（日本語など ASCII 以外の文字だけ）を読める形に戻す
+   * （shared/links.ts の decodeWebAddress）。UTF-8 として読めないセルは変えずに数える。1回で元に戻せる
+   */
+  decodeUrls(tableId: string, cellRange: CellRange): { decoded: number; failed: number; firstFailed: string | null } {
+    const table = this.editable(tableId);
+    const r = this.clampRange(table, cellRange);
+    const changes = new CellChanges(table);
+    let failed = 0;
+    let firstFailed: string | null = null;
+    for (let c = r.colStart; c < r.colEnd; c++) {
+      const { meta, data } = table.columns[c]!;
+      if (meta.type !== "text" || meta.formula !== undefined) continue;
+      for (let row = r.rowStart; row < r.rowEnd; row++) {
+        const slot = table.viewSlot(row);
+        if (data.isNull(slot)) continue;
+        const result = decodeWebAddress(data.get(slot) as string);
+        if (result === "unchanged") continue;
+        if (result === "failed") {
+          failed++;
+          firstFailed ??= `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`;
+          continue;
+        }
+        changes.record(data, slot, result);
+      }
+    }
+    if (changes.size > 0) this.commit({ label: "URL を読める形に戻す", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    return { decoded: changes.size, failed, firstFailed };
   }
 
   /**

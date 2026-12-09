@@ -85,7 +85,7 @@ test("行と列を入れ替えた表示でも Ctrl+クリックで開ける", as
 test("サンプル（samples/16_リンクとメールアドレス.csv）：h で始まるメールアドレスも開き、mailto: 付きや https:// のないアドレスは開かない", async ({ page }) => {
   await chooseFileToOpen(page, "../samples/16_リンクとメールアドレス.csv");
   await expect(page.getByTestId("book-name")).toHaveText("16_リンクとメールアドレス");
-  await expect(page.getByTestId("table-size")).toHaveText("14行 × 5列");
+  await expect(page.getByTestId("table-size")).toHaveText("15行 × 5列");
   await waitForGridDrawn(page);
   await recordOpens(page);
   // 7行目のメール（Help.Desk+inoshika@…）と、9行目の日本語を含むアドレス

@@ -957,3 +957,27 @@ describe("読み取り専用のテーブル", () => {
     expect(wb.table(id).readOnly).toBe(false);
   });
 });
+
+describe("URL を読める形に戻す", () => {
+  const texts = () => wb.table("t1").readRows(0, wb.table("t1").rowCount)[0];
+
+  it("範囲の中の Web のアドレスだけを戻し、1回の「元に戻す」で戻る。読めないものは数える", () => {
+    wb.setCell("t1", 0, "c1", "https://ja.wikipedia.org/wiki/%E7%8C%AA");
+    wb.setCell("t1", 1, "c1", "https://example.com/%82%A0");
+    wb.setCell("t1", 2, "c1", "%E7%8C%AA");
+    wb.history.clear();
+    const all = { rowStart: 0, rowEnd: 3, colStart: 0, colEnd: 3 };
+    expect(wb.decodeUrls("t1", all)).toEqual({ decoded: 1, failed: 1, firstFailed: "2行目の「商品」" });
+    expect(texts()).toEqual(["https://ja.wikipedia.org/wiki/猪", "https://example.com/%82%A0", "%E7%8C%AA"]);
+    expect(wb.info().undoLabel).toBe("URL を読める形に戻す");
+    wb.undo();
+    expect(texts()![0]).toBe("https://ja.wikipedia.org/wiki/%E7%8C%AA");
+  });
+
+  it("戻すものがなければ、元に戻す記録に残さない。読み取り専用なら止める", () => {
+    expect(wb.decodeUrls("t1", { rowStart: 0, rowEnd: 3, colStart: 0, colEnd: 3 })).toEqual({ decoded: 0, failed: 0, firstFailed: null });
+    expect(wb.info().undoLabel).toBeNull();
+    wb.setReadOnly("t1", true);
+    expect(() => wb.decodeUrls("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toThrow("読み取り専用");
+  });
+});
