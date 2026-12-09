@@ -310,6 +310,14 @@ export const SortAscendingIcon = (p: Props) => (
   </Icon>
 );
 
+/** 複数の列で並べ替え：下向きの矢印と、まとまりの中にさらに並ぶ線（1つ目の列の中を2つ目の列で並べる） */
+export const SortMultiIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M7 4v16M3.5 16.5 7 20l3.5-3.5" />
+    <path d="M13 5h8M16 9.5h5M13 14.5h8M16 19h5" />
+  </Icon>
+);
+
 /** 絞り込み：じょうご */
 export const FilterIcon = (p: Props) => (
   <Icon {...p}>

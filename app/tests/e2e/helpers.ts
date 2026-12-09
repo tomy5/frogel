@@ -142,6 +142,7 @@ export async function openSaved(page: Page, file: SavedFile): Promise<void> {
 
 /** リボンのボタンがあるタブ */
 const RIBBON_TAB: Record<string, string> = {
+  並べ替え: "ホーム",
   新規: "ファイル",
   開く: "ファイル",
   保存: "ファイル",

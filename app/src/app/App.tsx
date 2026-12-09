@@ -45,6 +45,7 @@ import {
   MoonIcon,
   CodeIcon,
   SortAscendingIcon,
+  SortMultiIcon,
   SortDescendingIcon,
   FilterIcon,
   FilterOffIcon,
@@ -2662,6 +2663,12 @@ export function App() {
     find: { command: cmd("find"), icon: SearchIcon },
     deleteRows: { command: cmd("deleteRows"), icon: DeleteRowIcon },
     deleteColumns: { command: cmd("deleteColumns"), icon: DeleteColumnIcon },
+    sortMulti: {
+      command: cmd("sortMulti"),
+      icon: SortMultiIcon,
+      label: "並べ替え",
+      title: "複数の列を順に使って並べ替える（1列だけなら、列の見出しの ▲▼ でも並べ替えられます）",
+    },
     columnSettings: {
       command: cmd("columnSettings"),
       icon: ColumnSettingsIcon,
@@ -2843,6 +2850,9 @@ export function App() {
               <RibbonGroup label="削除">
                 {R("deleteRows")}
                 {R("deleteColumns")}
+              </RibbonGroup>
+              <RibbonGroup label="並べ替え">
+                {R("sortMulti")}
               </RibbonGroup>
               <RibbonGroup label="列">
                 {R("columnSettings")}
@@ -3369,7 +3379,7 @@ type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
-  "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
+  "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
   "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);

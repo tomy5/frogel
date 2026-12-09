@@ -161,6 +161,12 @@ test("複数の列で並べ替える窓：上の列から順に並べ、同じ�
   await expect(page.getByTestId("notice")).toHaveText("元に戻しました：「商品」（昇順）→「金額」（昇順）で並べ替え");
   await expect.poll(() => column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
 
+  // リボンの「ホーム」→「並べ替え」でも開ける
+  await (await ribbonButton(page, "並べ替え")).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
   // Esc で閉じると何もしない
   await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyS");
   await page.keyboard.press("Escape");
