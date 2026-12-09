@@ -14,6 +14,8 @@ import {
   type EngineRequest,
   type EngineResult,
   type FileFormat,
+  type FindFirst,
+  type FindFrom,
   type FindQuery,
   type FindResult,
   type ImportColumnSpec,
@@ -422,7 +424,13 @@ export function createEngine(options: EngineOptions = {}) {
    * テーブルを探す。順番待ちの外で呼ばれ、少しずつ進めてほかのメッセージに順番を譲る。
    * 新しい検索が来た・ブックが替わった・表が変わったときはやめて "stopped" を返す（画面は新しい表で探し直す）
    */
-  async function find(tableId: string, query: FindQuery, onProgress: (done: number, total: number) => void): Promise<FindResult> {
+  async function find(
+    tableId: string,
+    query: FindQuery,
+    from: FindFrom | undefined,
+    onProgress: (done: number, total: number) => void,
+    onFirst: (cell: FindFirst) => void,
+  ): Promise<FindResult> {
     const generation = ++findGeneration;
     const compiled = compileSearch(query);
     if (!compiled.ok) return { status: "error", message: compiled.message };
@@ -436,7 +444,7 @@ export function createEngine(options: EngineOptions = {}) {
       onProgress,
     };
     try {
-      const found = await findInTable(table, query, runnerFor(query), control);
+      const found = await findInTable(table, query, runnerFor(query), control, undefined, from && { ...from, onFirst: (cell) => !control.shouldStop() && onFirst(cell) });
       if (!found || control.shouldStop()) return { status: "stopped" };
       return { status: "done", ...found };
     } catch (e) {
@@ -673,7 +681,7 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteTable(request.tableId);
         return { workbook: wb.info() };
       case "find":
-        return find(request.tableId, request.query, onProgress);
+        return find(request.tableId, request.query, request.from, onProgress, (data) => emit({ id: request.id, kind: "partial", data }));
       case "cancelFind":
         findGeneration++;
         return {};

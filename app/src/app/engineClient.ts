@@ -1,4 +1,4 @@
-import type { EngineEvent, EngineMessage, EngineRequestBody, EngineResult, EngineResultMap } from "../shared/protocol";
+import type { EngineEvent, EngineMessage, EngineRequestBody, EngineResult, EngineResultMap, FindFirst } from "../shared/protocol";
 import { msg } from "../shared/i18n";
 
 export type Progress = (loaded: number, total: number) => void;
@@ -7,6 +7,7 @@ type Pending = {
   resolve: (value: EngineResult) => void;
   reject: (reason: Error) => void;
   onProgress: Progress | undefined;
+  onPartial: ((data: FindFirst) => void) | undefined;
 };
 
 // 計算エンジン（Web Worker）を起動し、リクエストを Promise で扱えるようにする
@@ -32,6 +33,9 @@ export class EngineClient {
         case "progress":
           entry.onProgress?.(message.loaded, message.total);
           return;
+        case "partial":
+          entry.onPartial?.(message.data);
+          return;
         case "result":
           this.pending.delete(message.id);
           entry.resolve(message.result);
@@ -49,10 +53,11 @@ export class EngineClient {
     });
   }
 
-  request<T extends EngineRequestBody>(body: T, onProgress?: Progress): Promise<EngineResultMap[T["type"]]> {
+  /** onPartial：結果より先に届く途中の結果（検索の最初の1件） */
+  request<T extends EngineRequestBody>(body: T, onProgress?: Progress, onPartial?: (data: FindFirst) => void): Promise<EngineResultMap[T["type"]]> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as Pending["resolve"], reject, onProgress });
+      this.pending.set(id, { resolve: resolve as Pending["resolve"], reject, onProgress, onPartial });
       this.worker.postMessage({ ...body, id });
     });
   }

@@ -8,13 +8,18 @@
 // 列ごとの照らし合わせ方：
 // - 辞書化したテキストの列・選択肢・真偽値は、違う値の一覧（辞書・選択肢の名前・TRUE / FALSE）を一度だけ照らし合わせ、行には番号で当てはめる
 // - ほかの列（数値・通貨・日付・日時・辞書化していないテキスト）は、行ごとに編集用の文字にして照らし合わせる
+// 速くするための工夫（2026-12-10）：
+// - 数値・通貨・日付・日時の編集用の文字に出てくる字は決まっている（数字と - . % : と空白）。ふつうの検索で、探す文字にほかの字があれば、その列は探さない
+// - 数値・通貨・日付・日時の編集用の文字は半角の英字を含まないので、ふつうの検索は全角を半角にそろえずに includes で照らし合わせる
+// - 日付（日時の日付の部分）は、違う日ごとに1回だけ文字にする
+// - 起点（今選んでいるセル）を渡されたら、起点から下へ（端まで行ったら上から）探し、最初に見つけたセルを先に知らせる
 // 空のセルは探さない。絞り込み中は、見えている行だけを探し・置き換える（行の番号も見えている行の番号）。
 
 import { TextColumn, type TypedColumn } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
-import { editText } from "../types/values";
+import { editText, partsFromDatetime, ymdFromDays } from "../types/values";
 import { MAX_FIND_RESULTS } from "../../shared/protocol";
-import type { SearchOptions } from "./matcher";
+import { foldWidth, type SearchOptions } from "./matcher";
 import { msg } from "../../shared/i18n";
 
 /** 照らし合わせの受け持ち。正規表現は別の Worker で行い、時間がかかりすぎたら SearchTimeoutError で止める */
@@ -61,8 +66,29 @@ export function tableStamp(table: Table): () => boolean {
 type ColumnSource =
   /** 違う値の一覧があり、行は番号で引く（code が -1 なら空のセル） */
   | { kind: "domain"; values: string[]; code: (slot: number) => number }
-  /** 行ごとに編集用の文字にする（null なら空のセル） */
-  | { kind: "rows"; text: (slot: number) => string | null };
+  /**
+   * 行ごとに編集用の文字にする（null なら空のセル）。
+   * chars：数値・通貨・日付・日時の列で、編集用の文字に出てくる字の全部（英字を含まない）。ほかの列は null
+   */
+  | { kind: "rows"; text: (slot: number) => string | null; chars: string | null };
+
+const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
+
+/** 日（1970-01-01 からの日数）を ISO の形の文字にする。同じ日は1回だけ作る（日付の列は違う日が少ない） */
+function dayFormatter(): (days: number) => string {
+  const cache = new Map<number, string>();
+  return (days) => {
+    let text = cache.get(days);
+    if (text === undefined) {
+      const [y, m, d] = ymdFromDays(days);
+      text = `${y}-${pad2(m)}-${pad2(d)}`;
+      // 違う日が多すぎる列で取り置きが大きくなりすぎないように
+      if (cache.size >= 100_000) cache.clear();
+      cache.set(days, text);
+    }
+    return text;
+  };
+}
 
 function sourceOf({ meta, data }: TableColumn): ColumnSource {
   if (data instanceof TextColumn && data.encoding === "dict") {
@@ -82,7 +108,37 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
     const values = (data as TypedColumn).values;
     return { kind: "domain", values: ["FALSE", "TRUE"], code: (slot) => (data.isNull(slot) ? -1 : values[slot]!) };
   }
-  return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : editText(meta, data.get(slot))) };
+  const values = (data as TypedColumn).values;
+  if (meta.type === "date") {
+    const day = dayFormatter();
+    return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : day(values[slot]!)), chars: "0123456789-" };
+  }
+  if (meta.type === "datetime") {
+    // editText と同じ形（秒は 0 でなければ出す）。日付の部分は違う日ごとに1回だけ作る
+    const day = dayFormatter();
+    return {
+      kind: "rows",
+      text: (slot) => {
+        if (data.isNull(slot)) return null;
+        const { days, h, m, s } = partsFromDatetime(values[slot]!);
+        return `${day(days)} ${pad2(h)}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
+      },
+      chars: "0123456789-: ",
+    };
+  }
+  const chars = meta.type === "number" || meta.type === "currency" ? "0123456789-.%" : null;
+  return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : editText(meta, data.get(slot))), chars };
+}
+
+/**
+ * ふつうの検索で、編集用の文字に出てくる字が決まっている列（数値・日付など）の照らし合わせ方。
+ * 探す文字にその列に出てこない字があれば "skip"（その列は探さない）。正規表現なら null（いつもの照らし合わせ）
+ */
+function plainMatch(source: ColumnSource, options: SearchOptions): "skip" | ((text: string) => boolean) | null {
+  if (options.regex || source.kind !== "rows" || source.chars === null) return null;
+  const needle = foldWidth(options.query);
+  for (const ch of needle) if (!source.chars.includes(ch)) return "skip";
+  return (text) => text.includes(needle);
 }
 
 /** 時間を見て、たまにほかのメッセージに順番を譲る */
@@ -119,9 +175,12 @@ export type FoundCells = {
   capped: boolean;
 };
 
+/** 起点から最初に見つけたセルを先に知らせるとき（after なら起点のセルは含めない） */
+export type FindStart = { row: number; col: number; after?: boolean; onFirst: (cell: { row: number; col: number }) => void };
+
 /**
- * テーブル全体を、表示順の上の行から探す。途中でやめたら null。
- * 結果は MAX_FIND_RESULTS 件まで
+ * テーブル全体を探す。結果は表示順の上の行から MAX_FIND_RESULTS 件まで。途中でやめたら null。
+ * start を渡すと、起点の行のかたまりから下へ（端まで行ったら上から）探し、起点から最初に見つけたセルを start.onFirst で先に知らせる
  */
 export async function findInTable(
   table: Table,
@@ -129,9 +188,11 @@ export async function findInTable(
   runner: MatchRunner,
   control: JobControl,
   limit = MAX_FIND_RESULTS,
+  start?: FindStart,
 ): Promise<FoundCells | null> {
   const step = pacer(control);
   const columns = table.columns.map(sourceOf);
+  const plain = columns.map((source) => plainMatch(source, options));
   const domainHits: (Uint8Array | null)[] = [];
   for (const source of columns) {
     if (source.kind !== "domain") {
@@ -143,27 +204,37 @@ export async function findInTable(
     domainHits.push(hits);
   }
   const width = columns.length;
-  const rows: number[] = [];
-  const cols: number[] = [];
-  let capped = false;
   const rowCount = table.viewCount();
-  for (let start = 0; start < rowCount && !capped; start += BLOCK_ROWS) {
-    const end = Math.min(rowCount, start + BLOCK_ROWS);
-    /** このブロックで見つけたセル（行 × 列の数 + 列） */
+  const blockCount = Math.ceil(rowCount / BLOCK_ROWS);
+
+  /** 1つのかたまりで見つけたセル（行 × 列の数 + 列。小さい順）。やめたら null */
+  const scanBlock = async (block: number): Promise<number[] | null> => {
+    const first = block * BLOCK_ROWS;
+    const end = Math.min(rowCount, first + BLOCK_ROWS);
     const keys: number[] = [];
     for (let c = 0; c < width; c++) {
       const source = columns[c]!;
       if (source.kind === "domain") {
         const hits = domainHits[c]!;
-        for (let r = start; r < end; r++) {
+        for (let r = first; r < end; r++) {
           const code = source.code(table.viewSlot(r));
           if (code >= 0 && hits[code] === 1) keys.push(r * width + c);
         }
         continue;
       }
+      const match = plain[c];
+      if (match === "skip") continue;
+      if (match) {
+        for (let r = first; r < end; r++) {
+          const text = source.text(table.viewSlot(r));
+          if (text !== null && text !== "" && match(text)) keys.push(r * width + c);
+        }
+        if (await step()) return null;
+        continue;
+      }
       const texts: string[] = [];
       const at: number[] = [];
-      for (let r = start; r < end; r++) {
+      for (let r = first; r < end; r++) {
         const text = source.text(table.viewSlot(r));
         if (text === null || text === "") continue;
         texts.push(text);
@@ -176,6 +247,53 @@ export async function findInTable(
       if (await step()) return null;
     }
     keys.sort((a, b) => a - b);
+    return keys;
+  };
+
+  // 起点のかたまりから下へ、端まで行ったら上から探す（起点がなければ上から）
+  const startBlock = start ? Math.max(0, Math.min(blockCount - 1, Math.floor(start.row / BLOCK_ROWS))) : 0;
+  const anchor = start ? start.row * width + start.col + (start.after ? 1 : 0) : 0;
+  const found: (number[] | undefined)[] = new Array(blockCount);
+  let total = 0;
+  let firstSent = !start;
+  let done = 0;
+  for (let i = 0; i < blockCount; i++) {
+    const block = (startBlock + i) % blockCount;
+    const keys = await scanBlock(block);
+    if (!keys) return null;
+    found[block] = keys;
+    total += keys.length;
+    if (!firstSent && keys.length > 0) {
+      // 起点のかたまりでは起点より後ろのセルだけ。端を回ったあとは、そのかたまりの最初のセル
+      const first = block === startBlock && i === 0 ? keys.find((k) => k >= anchor) : keys[0];
+      if (first !== undefined) {
+        firstSent = true;
+        start!.onFirst({ row: Math.floor(first / width), col: first % width });
+      }
+    }
+    done += Math.min(rowCount, (block + 1) * BLOCK_ROWS) - block * BLOCK_ROWS;
+    control.onProgress?.(done, rowCount);
+    // 上限を超えたら、残りは探さない（結果は上の行から上限までにするので、足りなければ下で上のかたまりを探す）
+    if (total > limit) break;
+    if (await step()) return null;
+  }
+  // 起点のかたまりの、起点より前のセルしか当たらなかったとき
+  if (!firstSent && found[startBlock]?.length) start!.onFirst({ row: Math.floor(found[startBlock]![0]! / width), col: found[startBlock]![0]! % width });
+
+  const rows: number[] = [];
+  const cols: number[] = [];
+  let capped = false;
+  for (let block = 0; block < blockCount && !capped; block++) {
+    let keys = found[block];
+    if (!keys) {
+      // 上限を超えて止めたあと、まだ探していないかたまり（ほかに見つけたセルがあるので、上限に届いていれば打ち切り）
+      if (rows.length >= limit) {
+        capped = true;
+        break;
+      }
+      keys = (await scanBlock(block)) ?? undefined;
+      if (!keys) return null;
+    }
     for (const key of keys) {
       if (rows.length >= limit) {
         capped = true;
@@ -184,8 +302,6 @@ export async function findInTable(
       rows.push(Math.floor(key / width));
       cols.push(key % width);
     }
-    control.onProgress?.(end, rowCount);
-    if (await step()) return null;
   }
   return { rows: Uint32Array.from(rows), cols: Uint32Array.from(cols), total: rows.length, capped };
 }
@@ -211,6 +327,12 @@ export async function replacementsInTable(
   let done = 0;
   for (let c = 0; c < table.columns.length; c++) {
     const source = sourceOf(table.columns[c]!);
+    // 探す文字に出てこない字がある数値・日付の列は、置き換える所がない
+    if (plainMatch(source, options) === "skip") {
+      done += rowCount;
+      control.onProgress?.(done, total);
+      continue;
+    }
     if (source.kind === "domain") {
       // 違う値ごとに一度だけ置き換え、行には番号で当てはめる
       const next: (string | null)[] = [];

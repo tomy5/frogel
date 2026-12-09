@@ -96,6 +96,80 @@ describe("findInTable", () => {
   });
 });
 
+describe("findInTable の起点（最初の1件を先に知らせる）", () => {
+  /** ID 列だけの、何ブロックもある表。hit の行だけ「当たり」 */
+  function big(hitRows: number[]): Table {
+    const t = new Table("t1", "大きい表");
+    const data = createColumn("text") as TextColumn;
+    const n = BLOCK_ROWS * 3;
+    const hits = new Set(hitRows);
+    for (let i = 0; i < n; i++) data.push(hits.has(i) ? `当たり${i}` : `id-${i}`);
+    t.columns.push({ meta: meta("c1", "ID", "text"), data });
+    t.resetOrder(n);
+    return t;
+  }
+
+  async function first(t: Table, query: string, from: { row: number; col: number; after?: boolean }) {
+    const sent: { row: number; col: number }[] = [];
+    const r = await findInTable(t, { query, regex: false }, new LocalRunner(), control(), undefined, { ...from, onFirst: (cell) => sent.push(cell) });
+    return { sent, rows: Array.from(r!.rows) };
+  }
+
+  it("起点から下で最初に当たったセルを1回だけ知らせる。結果はいつもどおり上の行から", async () => {
+    const r = await first(big([5, BLOCK_ROWS + 3, BLOCK_ROWS * 2 + 7]), "当たり", { row: BLOCK_ROWS, col: 0 });
+    expect(r.sent).toEqual([{ row: BLOCK_ROWS + 3, col: 0 }]);
+    expect(r.rows).toEqual([5, BLOCK_ROWS + 3, BLOCK_ROWS * 2 + 7]);
+  });
+
+  it("after なら起点のセルは含めない。下になければ上に戻って最初のセル", async () => {
+    const t = big([5, BLOCK_ROWS + 3]);
+    expect((await first(t, "当たり", { row: BLOCK_ROWS + 3, col: 0, after: true })).sent).toEqual([{ row: 5, col: 0 }]);
+    expect((await first(t, "当たり", { row: BLOCK_ROWS + 3, col: 0 })).sent).toEqual([{ row: BLOCK_ROWS + 3, col: 0 }]);
+    // 起点と同じかたまりの、起点より前にしかないとき
+    expect((await first(big([2]), "当たり", { row: 10, col: 0 })).sent).toEqual([{ row: 2, col: 0 }]);
+  });
+
+  it("見つからなければ知らせない", async () => {
+    expect((await first(big([]), "当たり", { row: 0, col: 0 })).sent).toEqual([]);
+  });
+
+  it("上限を超えて途中で止めても、結果は上の行から上限まで", async () => {
+    const rows = [1, 2, BLOCK_ROWS * 2 + 1, BLOCK_ROWS * 2 + 2, BLOCK_ROWS * 2 + 3];
+    const sent: { row: number; col: number }[] = [];
+    const r = await findInTable(big(rows), { query: "当たり", regex: false }, new LocalRunner(), control(), 3, { row: BLOCK_ROWS * 2, col: 0, onFirst: (c) => sent.push(c) });
+    expect(sent).toEqual([{ row: BLOCK_ROWS * 2 + 1, col: 0 }]);
+    expect([Array.from(r!.rows), r!.capped]).toEqual([[1, 2, BLOCK_ROWS * 2 + 1], true]);
+  });
+});
+
+describe("findInTable の数値・日付の列", () => {
+  it("数値・日付の列に出てこない字を探すときは、その列を飛ばす（結果は変わらない）", async () => {
+    const t = sales();
+    expect((await find(t, "りんご"))!.cells).toEqual([[0, 0]]);
+    expect((await find(t, "1200."))!.cells).toEqual([[2, 1]]);
+    expect((await find(t, "12-0"))!.cells).toEqual([[0, 4], [3, 4]]);
+  });
+
+  it("日付・日時の列は、編集用の文字と同じ形で探す", async () => {
+    const t = new Table("t1", "日時");
+    const specs: [ColumnMeta, (number | null)[]][] = [
+      [meta("c1", "日付", "date"), [20_428, 0, -1, null]],
+      [meta("c2", "日時", "datetime"), [20_428 * 86_400 + 9 * 3_600 + 30 * 60, 20_428 * 86_400 + 15, -1, null]],
+    ];
+    for (const [m, values] of specs) {
+      const data = createColumn(m.type);
+      values.forEach((v) => data.push(v));
+      t.columns.push({ meta: m, data });
+    }
+    t.resetOrder(4);
+    for (let row = 0; row < 3; row++)
+      for (let col = 0; col < 2; col++) {
+        const text = cellEditText(t, row, col)!;
+        expect((await find(t, text))!.cells, text).toContainEqual([row, col]);
+      }
+  });
+});
+
 describe("tableStamp", () => {
   it("値・行の順・列が変わったら false", () => {
     const t = sales();

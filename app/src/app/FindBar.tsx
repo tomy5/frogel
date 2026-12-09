@@ -110,8 +110,15 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
     let busyTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       busyTimer = setTimeout(() => id === seq.current && setSearching(true), SHOW_BUSY_AFTER);
+      // 選ぶセルを動かすときは、起点から最初に見つけたセルを、全部を探し終える前に選ぶ
+      const move = moveOnResult.current;
+      const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
+      const from = move === "query" ? anchor : move ? { ...move.after, after: true } : undefined;
       engine
-        .request({ type: "find", tableId, query: { query, regex } })
+        .request({ type: "find", tableId, query: { query, regex }, ...(from && { from }) }, undefined, (cell) => {
+          if (id !== seq.current || moveOnResult.current !== move) return;
+          grid()?.select(single(cell.row, cell.col));
+        })
         .then((r) => {
           if (id !== seq.current || r.status === "stopped") return;
           clearTimeout(busyTimer);

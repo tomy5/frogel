@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 43;
+export const ENGINE_PROTOCOL_VERSION = 44;
 
 // ---- 絞り込み ----
 
@@ -240,6 +240,15 @@ export type FindQuery = { query: string; regex: boolean };
 /** 見つけたセルの数の上限（超えたら「10万件以上」と出す） */
 export const MAX_FIND_RESULTS = 100_000;
 
+/**
+ * 検索で、最初の1件を先に知らせるときの起点（表示順の行と、左から何列目か）。after なら起点のセルは含めない。
+ * エンジンは起点から下へ（端まで行ったら上から）探し、最初に見つけたセルを kind: "partial" で先に送る（表全体を探し終えるのを待たずに選べるように）
+ */
+export type FindFrom = { row: number; col: number; after?: boolean };
+
+/** 探している途中で先に送る、起点から最初に見つけたセル */
+export type FindFirst = { row: number; col: number };
+
 export type FindResult =
   /** rows・cols：見つけたセルの行（表示順）と列（左から何列目か）。行の順、同じ行では列の順 */
   | { status: "done"; rows: Uint32Array; cols: Uint32Array; total: number; capped: boolean }
@@ -340,7 +349,7 @@ export type EngineRequestBody =
    * テーブルを探す。エンジンの順番待ちの外で少しずつ進めるので、探しているあいだも入力や保存はできる。
    * 新しい find が来たら前の検索はやめる（"stopped"）
    */
-  | { type: "find"; tableId: string; query: FindQuery }
+  | { type: "find"; tableId: string; query: FindQuery; from?: FindFrom }
   /** 探している途中の検索をやめる（検索欄を閉じたとき） */
   | { type: "cancelFind" }
   /** 1つのセルの当たる所を置き換える（row は表示順、col は左から何列目か） */
@@ -471,4 +480,6 @@ export type EngineMessage =
   | { id: number; kind: "result"; result: EngineResult }
   | { id: number; kind: "error"; error: string }
   | { id: number; kind: "progress"; loaded: number; total: number }
+  /** 結果より先に送る途中の結果（今は検索の最初の1件だけ） */
+  | { id: number; kind: "partial"; data: FindFirst }
   | { id: 0; kind: "event"; event: EngineEvent };
