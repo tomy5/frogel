@@ -92,6 +92,8 @@ export interface GridActions {
   clearCells(tableId: string, range: CellRange): void;
   /** 選んだ範囲の値の続きを、その下から最後の行まで入れる（右下のつまみのダブルクリック） */
   fillDown?(tableId: string, range: CellRange): void;
+  /** 最後の行（か一番下の「＋」の行）で Enter を押した：行番号 at（表の終わり）に空の行を1行足す（選ぶのは GridView が先にする） */
+  appendRow?(tableId: string, at: number): void;
   /** transposed なら、行と列を入れ替えた並び（見えているとおり）でクリップボードへ入れる */
   copyCells(tableId: string, range: CellRange, cut: boolean, transposed?: boolean): void;
   pasteCells(tableId: string, row: number, col: number, values: string[][]): void;
@@ -229,6 +231,11 @@ export class GridView {
   private sel: Selection = single(0, 0);
   /** Tab で右へ入力していったときの、始めの列（Enter で次の行のその列へ戻る） */
   private tabRun: { originCol: number; at: Cell } | null = null;
+  /**
+   * 最後の行の Enter で足すのを頼んだあとの行数（足し終わった表が届くまで）。届く前に続けて Enter を押しても、
+   * 足した行の続きに足していけるよう、選んだセルを先に新しい行へ動かしておく（0 なら頼んでいない）
+   */
+  private appendedRows = 0;
   private readonly frameListeners = new Set<(info: FrameInfo) => void>();
   /** 検索で見つけたセル（行の順）と、今の1件の番号（なければ -1） */
   private found: FindMarks | null = null;
@@ -313,9 +320,10 @@ export class GridView {
     const digits = (table?.filter?.totalRows ?? table?.rowCount ?? 0).toLocaleString("ja-JP");
     this.rowNumberWidth = Math.max(48, Math.ceil(this.ctx.measureText(digits).width) + theme.cellPaddingX * 2);
     // 行や列が減ってはみ出したら収める（画面側にも知らせる）
+    if (!sameTable || !table || table.rowCount >= this.appendedRows) this.appendedRows = 0;
     if (table) {
       const [rows, cols] = this.selectableSize();
-      this.setSelection(clampSelection(this.sel, rows, cols), sameTable);
+      this.setSelection(clampSelection(this.sel, Math.max(rows, this.appendedRows), cols), sameTable);
     }
     this.scrollTo(this.scrollX, this.scrollY);
     this.invalidate();
@@ -357,6 +365,7 @@ export class GridView {
 
   select(selection: Selection): void {
     if (!this.table) return;
+    this.appendedRows = 0;
     const [rows, cols] = this.selectableSize();
     this.setSelection(clampSelection(selection, rows, cols));
     this.reveal(this.sel.focus);
@@ -2704,9 +2713,22 @@ export class GridView {
         return true;
       case "Enter":
         // 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ。Excel と同じ。2026-12-09 に利用者が決めた）。
-        // 範囲を選んでいても、起点のセルの下へ1つのセルとして移る。最後の行では一番下の「＋」の行へ移る（打てば行が足される）。
+        // 範囲を選んでいても、起点のセルの下へ1つのセルとして移る。
         // Tab で横へ動いてきたあとなら、次の行の始めの列へ戻る。修飾キー付きは何もしない（編集は F2・ダブルクリック・打ち始め）
         if (mod || e.altKey) return true;
+        // 最後の行（か「＋」の行）では、空の行を1行足してそこへ移る（必要な行を先に用意してから入力するため。2026-12-09 に利用者が決めた）
+        const rowsNow = Math.max(table.rowCount, this.appendedRows);
+        if (!e.shiftKey && !this.locked && this.sel.anchor.row >= rowsNow - 1) {
+          const run = this.tabRun;
+          const { anchor } = this.sel;
+          const col = run && run.at.row === anchor.row && run.at.col === anchor.col ? run.originCol : anchor.col;
+          this.tabRun = null;
+          this.appendedRows = rowsNow + 1;
+          this.actions.appendRow?.(table.id, rowsNow);
+          this.setSelection(single(rowsNow, col));
+          this.reveal(this.sel.anchor);
+          return true;
+        }
         if (!e.shiftKey && this.returnFromTabRun()) return true;
         this.tabRun = null;
         this.moveSelection(e.shiftKey ? -1 : 1, 0, false);

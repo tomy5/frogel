@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
 
-// 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ）。最後の行では一番下の「＋」の行へ移る
+// 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ）。最後の行では空の行を1行足してそこへ移る
 const W = [120, 120];
 const DATA = "数量,単価\n1,100\n2,200\n3,300\n";
 const editor = (page: import("@playwright/test").Page) => page.getByTestId("cell-editor");
@@ -46,19 +46,38 @@ test("範囲を選んでいるときは、起点のセルの下へ1つのセル�
   await expect.poll(() => selection(page)).toEqual({ anchor: { row: 1, col: 0 }, focus: { row: 1, col: 0 } });
 });
 
-test("最後の行で Enter を押すと、一番下の「＋」の行へ移る。打てば行が足され、打たずに移れば行は増えない", async ({ page }) => {
+test("最後の行で Enter を押すと、空の行を1行足してそこへ移る（続けて押せば、そのぶん足す）。元に戻すで消せる", async ({ page }) => {
   const size = page.getByTestId("table-size");
-  await clickCell(page, 2, 0, W);
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 3, col: 0 });
-  // 打たずに上へ戻っても、行は増えない
-  await page.keyboard.press("Shift+Enter");
-  await expect(size).toHaveText("3行 × 2列");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("4");
+  await clickCell(page, 2, 1, W);
   await page.keyboard.press("Enter");
   await expect(size).toHaveText("4行 × 2列");
+  await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 3, col: 1 });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(size).toHaveText("6行 × 2列");
+  await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 5, col: 1 });
+  await expect(editor(page)).toHaveClass(/idle/);
+  // 足した行に、上から順に入れていける
+  await clickCell(page, 3, 0, W);
+  await page.keyboard.type("4");
+  await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 3, 0)).toBe("4");
+  await expect(size).toHaveText("6行 × 2列");
+  // 元に戻すで、入れた値と足した行が順に消える
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ControlOrMeta+z");
+  await expect(size).toHaveText("3行 × 2列");
+});
+
+test("一番下の「＋」の行で Enter を押しても、空の行を足す。Shift+Enter は足さずに上へ", async ({ page }) => {
+  const size = page.getByTestId("table-size");
+  await clickCell(page, 3, 0, W);
+  await page.keyboard.press("Shift+Enter");
+  await expect(size).toHaveText("3行 × 2列");
+  await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 2, col: 0 });
+  await clickCell(page, 3, 0, W);
+  await page.keyboard.press("Enter");
+  await expect(size).toHaveText("4行 × 2列");
+  await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 3, col: 0 });
 });
 
 test("Tab で右へ動いたあとの Enter は、次の行の始めの列へ戻る", async ({ page }) => {
@@ -68,10 +87,13 @@ test("Tab で右へ動いたあとの Enter は、次の行の始めの列へ戻
   await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 1, col: 0 });
 });
 
-test("読み取り専用のテーブルでも Enter で移れる", async ({ page }) => {
+test("読み取り専用のテーブルでも Enter で移れる。最後の行では行を足さない", async ({ page }) => {
   await (await ribbonButton(page, "読み取り専用")).click();
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 1, col: 0 });
   await expect(page.getByTestId("notice")).not.toHaveText(/変更できません/);
+  await clickCell(page, 2, 0, W);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("table-size")).toHaveText("3行 × 2列");
 });

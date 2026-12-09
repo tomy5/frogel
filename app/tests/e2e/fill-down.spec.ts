@@ -85,6 +85,8 @@ test("絞り込み中は、見えている行だけに入れる", async ({ page 
 
 test("一番下の行を選ぶとつまみを出さず、⌘D では理由を出す", async ({ page }) => {
   await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 4, col: 3 }, focus: { row: 4, col: 3 } }));
+  // 選んだセルが画面（React）に届いてから押す
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.keyboard.press("ControlOrMeta+KeyD");
   await expect(page.getByRole("alert")).toContainText("選んだセルより下に行がないので");
   expect(await page.evaluate(() => window.__inoshika!.grid!.fillHandlePoint)).toBeNull();

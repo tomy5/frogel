@@ -370,6 +370,8 @@ export function App() {
   const sortClicked = useRef<(col: number) => void>(() => {});
   /** 選んだセルの続きを、最後の行まで入れる（右下のつまみのダブルクリックと ⌘D） */
   const fillDown = useRef<(tableId: string, range: CellRange) => Promise<void>>(async () => {});
+  /** 最後の行で Enter を押したとき（App の state を見るので、描くたびに入れ替える） */
+  const appendRow = useRef<(tableId: string, at: number) => Promise<void>>(async () => {});
   const summaryClicked = useRef<(col: number) => void>(() => {});
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
@@ -1094,6 +1096,7 @@ export function App() {
       readOnlyBlocked: () => setNotice(lockRef.current ?? TRANSPOSED_MESSAGE),
       formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
       fillDown: (tableId, range) => void fillDown.current(tableId, range),
+      appendRow: (tableId, at) => void appendRow.current(tableId, at),
       editInTextPanel: (draft) => {
         setSidePanel("text");
         if (draft) setTextDraft((d) => ({ ...draft, n: (d?.n ?? 0) + 1 }));
@@ -1287,6 +1290,21 @@ export function App() {
     if (!r) return;
     const what = kind === "date" ? `今日の日付（${now.date}）` : `今の日時（${now.datetime}）`;
     setNotice(`${what}を入れました${r.typeNotice ? `。${r.typeNotice}` : ""}`);
+  };
+
+  /**
+   * 表の終わり（行番号 at）に空の行を1行足す（最後の行で Enter を押したとき）。足した行は元に戻すで消せる。
+   * 選ぶのは GridView が先にしているので、足せなかったときだけ選び直す。続けて押したときも、頼んだ順に足す
+   */
+  appendRow.current = async (tableId: string, at: number) => {
+    const col = selection.anchor.col;
+    const back = () => void setTimeout(() => grid.current?.select(single(Math.max(0, (activeTable?.rowCount ?? 1) - 1), col)));
+    if (!engine || !activeTable || activeTable.id !== tableId || switching.current || lockedNotice()) {
+      back();
+      return;
+    }
+    const r = await tableOp(engine.request({ type: "addRows", tableId, at }));
+    if (!r) back();
   };
 
   fillDown.current = async (tableId: string, range: CellRange) => {
