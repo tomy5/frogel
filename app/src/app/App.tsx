@@ -296,8 +296,7 @@ const READ_ONLY_BLOCKED = new Set([
   "textPanel",
 ]);
 /** 「デコード」の説明（マウスを乗せたときに出す） */
-const DECODE_DESCRIPTION =
-  "選んだセルの http・https のアドレスで、%E7%8C%AA のような形になった日本語などを読める文字に戻します（…/wiki/%E7%8C%AA → …/wiki/猪）。/ ? & # や空白（%2F・%20 など）は、戻すとアドレスの意味が変わるのでそのまま残します。「元に戻す」で戻せます";
+const DECODE_DESCRIPTION = "URL の %E7%8C%AA のような部分を、読める日本語に戻します";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
