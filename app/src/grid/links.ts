@@ -10,9 +10,9 @@ const MAIL = /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]+$/;
 /** 値がリンクなら開く先（Web はそのまま、メールアドレスは mailto: を付けて）を返す。リンクでなければ null */
 export function linkTarget(value: string): string | null {
   const first = value.charCodeAt(0);
-  // 先頭が h・H でなく、@ も含まなければ、正規表現を使わずに外す（描くたびに見るので）
-  if (first === 104 || first === 72) {
-    if (!WEB.test(value)) return null;
+  // 先頭が h・H でなく、@ も含まなければ、正規表現を使わずに外す（描くたびに見るので）。
+  // h・H で始まっても Web のアドレスでなければ、メールアドレスか確かめる（h.sato@… や Help@… のため）
+  if ((first === 104 || first === 72) && WEB.test(value)) {
     try {
       const url = new URL(value);
       return url.protocol === "http:" || url.protocol === "https:" ? value : null;

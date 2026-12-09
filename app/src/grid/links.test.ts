@@ -11,6 +11,10 @@ describe("linkTarget", () => {
   it("メールアドレスは mailto: を付ける", () => {
     expect(linkTarget("taro@example.co.jp")).toBe("mailto:taro@example.co.jp");
     expect(linkTarget("a.b+c@example.com")).toBe("mailto:a.b+c@example.com");
+    // h・H で始まるメールアドレスも（Web のアドレスと見分ける道で外さない）
+    expect(linkTarget("h.sato@example.com")).toBe("mailto:h.sato@example.com");
+    expect(linkTarget("Help.Desk+inoshika@example.co.jp")).toBe("mailto:Help.Desk+inoshika@example.co.jp");
+    expect(linkTarget("http:taro@example.com")).toBeNull();
   });
 
   it("値の一部だけがアドレスのものはリンクにしない", () => {

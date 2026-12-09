@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
+import { chooseFileToOpen, csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
 
 // テキストの列で、値の全体が Web のアドレスかメールアドレスのセルは、Ctrl+クリック（Mac は ⌘ でも）で開ける
 const DATA = "名前,サイト,メール\nINOSHIKA,https://example.com/inoshika,taro@example.com\n説明,詳しくは https://example.com を参照,なし\n";
@@ -80,4 +80,19 @@ test("行と列を入れ替えた表示でも Ctrl+クリックで開ける", as
   await waitForGridDrawn(page);
   await clickWith(page, 0, 1, "Control");
   expect(await opened(page)).toEqual(["https://example.com/inoshika"]);
+});
+
+test("サンプル（samples/16_リンクとメールアドレス.csv）：h で始まるメールアドレスも開き、mailto: 付きや https:// のないアドレスは開かない", async ({ page }) => {
+  await chooseFileToOpen(page, "../samples/16_リンクとメールアドレス.csv");
+  await expect(page.getByTestId("book-name")).toHaveText("16_リンクとメールアドレス");
+  await expect(page.getByTestId("table-size")).toHaveText("14行 × 5列");
+  await waitForGridDrawn(page);
+  await recordOpens(page);
+  // 7行目のメール（Help.Desk+inoshika@…）と、9行目の日本語を含むアドレス
+  await clickWith(page, 6, 2, "Control");
+  await clickWith(page, 8, 3, "Control");
+  // 3行目の www.example.net と、4行目の mailto: 付きのメールは開かない
+  await clickWith(page, 2, 3, "Control");
+  await clickWith(page, 3, 2, "Control");
+  expect(await opened(page)).toEqual(["mailto:Help.Desk+inoshika@example.co.jp", "https://ja.wikipedia.org/wiki/表計算ソフト"]);
 });
