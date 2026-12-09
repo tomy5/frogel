@@ -36,6 +36,22 @@ describe("matchesShortcut", () => {
     expect(matchesShortcut(key("NumpadAdd", { ctrl: true }), SHORTCUTS.zoomIn, false)).toBe(true);
   });
 
+  it("今の日時は「:」の文字で合う（日本語キーボードの「:」のキーでも、英語キーボードの Shift+; でも）。拡大とは重ならない", () => {
+    // 日本語キーボード：「:」は1つのキー（位置は Quote）
+    expect(matchesShortcut(key("Quote", { meta: true, key: ":" }), SHORTCUTS.insertNow, true)).toBe(true);
+    expect(matchesShortcut(key("Quote", { ctrl: true, key: ":" }), SHORTCUTS.insertNow, false)).toBe(true);
+    // 英語キーボード：Shift+;
+    expect(matchesShortcut(key("Semicolon", { meta: true, shift: true, key: ":" }), SHORTCUTS.insertNow, true)).toBe(true);
+    expect(matchesShortcut(key("Semicolon", { meta: true, shift: true, key: ":" }), SHORTCUTS.zoomIn, true)).toBe(false);
+    // ⌘; は拡大のまま。⌥ を足すと今日の日付
+    expect(matchesShortcut(key("Semicolon", { meta: true, key: ";" }), SHORTCUTS.insertNow, true)).toBe(false);
+    expect(matchesShortcut(key("Semicolon", { meta: true, alt: true, key: "…" }), SHORTCUTS.insertToday, true)).toBe(true);
+    // Mac では control キーではない
+    expect(matchesShortcut(key("Quote", { ctrl: true, key: ":" }), SHORTCUTS.insertNow, true)).toBe(false);
+    expect(formatShortcut(SHORTCUTS.insertNow, true)).toBe("⌘:");
+    expect(formatShortcut(SHORTCUTS.insertNow, false)).toBe("Ctrl+:");
+  });
+
   it("やり直すは Windows では Ctrl+Y でもよい。Mac では ⌘Y は使わない", () => {
     expect(matchesShortcut(key("KeyY", { ctrl: true }), SHORTCUTS.redo, false)).toBe(true);
     expect(matchesShortcut(key("KeyZ", { ctrl: true, shift: true }), SHORTCUTS.redo, false)).toBe(true);

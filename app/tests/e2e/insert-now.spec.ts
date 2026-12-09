@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await openApp(page);
 });
 
-test("⌥⌘; で今日の日付、⇧⌥⌘; で今の日時を入れる。型の決まっていない列は日付・日時の列になる", async ({ page }) => {
+test("⌥⌘; で今日の日付、⌘:（Windows は Ctrl+:）で今の日時を入れる。型の決まっていない列は日付・日時の列になる", async ({ page }) => {
   // 新しいテーブルの列は型が決まっていない（列幅 120）
   await clickCell(page, 0, 0, [120, 120]);
   await page.keyboard.press("ControlOrMeta+Alt+Semicolon");
@@ -16,7 +16,7 @@ test("⌥⌘; で今日の日付、⇧⌥⌘; で今の日時を入れる。型�
 
   // 右端の空の列に今の日時。秒まで入る（入力を始めると見える）
   await clickCell(page, 0, 1, [120, 120]);
-  await page.keyboard.press("ControlOrMeta+Alt+Shift+Semicolon");
+  await page.keyboard.press("ControlOrMeta+Shift+Semicolon");
   await expect.poll(() => cellText(page, 0, 1)).toBe("2026-12-06 14:30");
   await page.keyboard.press("F2");
   await expect(page.getByTestId("cell-editor")).toHaveValue("2026-12-06 14:30:05");
@@ -46,7 +46,7 @@ test("入力中に押すと、カーソルの位置に差し込む。範囲を�
   // 2行を選んで今の日時：日付の列には日付だけが入る
   await clickCell(page, 1, 1, W);
   await page.keyboard.press("Shift+ArrowUp");
-  await page.keyboard.press("ControlOrMeta+Alt+Shift+Semicolon");
+  await page.keyboard.press("ControlOrMeta+Shift+Semicolon");
   await expect.poll(() => cellText(page, 1, 1)).toBe("2026-12-06");
 
   // テキストの列では入れずに、理由と代わりの方法を出す

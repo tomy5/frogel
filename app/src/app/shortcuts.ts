@@ -9,7 +9,9 @@
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
 // - 絞り込みは ⇧⌘L（Excel・Google スプレッドシートと同じ）
 // - 検索は ⌘F、置換は ⌥⌘F（Windows は Ctrl+H）、次・前へは ⌘G・⇧⌘G（Windows は F3・Shift+F3）。VSCode と同じ
-// - 今日の日付・今の日時は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
+// - 今日の日付は ;（Excel の Ctrl+; と同じキー）。⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す
+// - 今の日時は ⌘:（Windows は Ctrl+:。Excel の Ctrl+: と同じキー。2026-12-09 に利用者が決めた）。「:」は日本語キーボードでは1つのキー、
+//   英語キーボードでは Shift+; なので、キーの位置ではなく入った文字（e.key）で見て、Shift は問わない
 // - 最後の行まで続きを入れるのは ⌘D（Excel・Google スプレッドシートの「下へコピー」と同じキー。ブラウザのブックマークは止める）
 // - テーマの切り替えは ⇧⌥⌘D（D は Dark。⌥⌘D は Mac の Dock の表示・非表示なので Shift を足す）
 // - 行と列を入れ替えた表示は ⇧⌥⌘X（X は縦と横が交わる形。⌥⌘X は切り取りの ⌘X と押し間違えやすいので Shift を足す）
@@ -24,6 +26,8 @@ export type Shortcut = {
   mod?: boolean;
   alt?: boolean;
   shift?: boolean;
+  /** Shift を押していてもいなくてもよい（「:」のように、キーボードによって Shift が要る文字） */
+  anyShift?: boolean;
   /** Windows だけで使う別のキー（やり直す：Ctrl+Y） */
   windows?: Omit<Shortcut, "windows">;
 };
@@ -57,7 +61,7 @@ export const SHORTCUTS = {
   filter: { keys: ["KeyL"], mod: true, shift: true },
   fillDown: { keys: ["KeyD"], mod: true },
   insertToday: { keys: ["Semicolon"], mod: true, alt: true },
-  insertNow: { keys: ["Semicolon"], mod: true, alt: true, shift: true },
+  insertNow: { keys: [":"], mod: true, anyShift: true },
   newTable: { keys: ["KeyT"], mod: true, alt: true },
   previousTable: { keys: ["ArrowUp"], mod: true, alt: true },
   nextTable: { keys: ["ArrowDown"], mod: true, alt: true },
@@ -77,7 +81,7 @@ type KeyLike = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "alt
 
 function matchesOne(e: KeyLike, s: Omit<Shortcut, "windows">, mac: boolean): boolean {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  if (mod !== !!s.mod || e.altKey !== !!s.alt || e.shiftKey !== !!s.shift) return false;
+  if (mod !== !!s.mod || e.altKey !== !!s.alt || (!s.anyShift && e.shiftKey !== !!s.shift)) return false;
   return s.keys.some((k) => k === e.code || k === e.key);
 }
 
