@@ -57,6 +57,9 @@ describe("集計行", () => {
     ["単価", "empty", "1"],
     ["数量", "sum", "7.5"],
     ["数量", "average", "2.5"],
+    ["単価", "median", "¥120"],
+    ["数量", "median", "3.0"],
+    ["日付", "median", "2026-12-03"],
     ["日付", "min", "2026-12-01"],
     ["日付", "max", "2026-12-09"],
     ["商品", "count", "3"],
@@ -80,6 +83,27 @@ describe("集計行", () => {
     expect(summarize(wb, t, "数量", "average")).toEqual({ text: "2.375" });
     wb.updateColumn(t.id, id(t, "数量"), { format: { ...DEFAULT_FORMAT, decimals: 1 } });
     expect(wb.tableInfo(t.id).summary?.[id(t, "数量")]).toEqual({ text: "2.4" });
+  });
+
+  it("中央値は、偶数個なら真ん中の2つの平均（数値の列は平均と同じ桁）。日付は2つの日付のあいだの前の日", () => {
+    const { wb, t } = book();
+    wb.pasteCells(t.id, 1, 2, [["1"]]);
+    // 3, 1, 4, 0.5 → (1 + 3) / 2（列の値に合わせて小数1桁）
+    expect(summarize(wb, t, "数量", "median")).toEqual({ text: "2.0" });
+    wb.pasteCells(t.id, 1, 2, [["2"]]);
+    // 3, 2, 4, 0.5 → 2.5
+    expect(summarize(wb, t, "数量", "median")).toEqual({ text: "2.5" });
+    wb.pasteCells(t.id, 2, 3, [["2026-12-04"]]);
+    // 12-01, 12-03, 12-04, 12-09 → 12-03 と 12-04 のあいだ → 12-03
+    expect(summarize(wb, t, "日付", "median")).toEqual({ text: "2026-12-03" });
+  });
+
+  it("中央値は、テキスト・真偽値・選択肢の列では選べない", () => {
+    expect(summaryKindsFor("number")).toContain("median");
+    expect(summaryKindsFor("datetime")).toContain("median");
+    expect(summaryKindsFor("text")).not.toContain("median");
+    expect(summaryKindsFor("boolean")).not.toContain("median");
+    expect(summaryKindsFor("choice")).not.toContain("median");
   });
 
   it("表の下の空の行は数えない。集計を選んでいない列と、集計行を出していない表には結果がない", () => {

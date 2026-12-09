@@ -46,6 +46,8 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
   const numeric = meta.type !== "text";
   const values = numeric ? (data as TypedColumn).values : null;
   const text = numeric ? null : (data as TextColumn);
+  // 中央値は値を集めて並べる（集計行で中央値を選んだ列だけ）
+  const collected = kind === "median" ? new Float64Array(rows) : null;
   for (let r = 0; r < rows; r++) {
     const slot = table.viewSlot(r);
     if (errors && (errors.at[slot] ?? 0) !== 0) {
@@ -60,6 +62,7 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
     if (kind === "distinct") distinct.add(text ? text.get(slot) : values![slot]!);
     else if (values) {
       const v = values[slot]!;
+      if (collected) collected[count - 1] = v;
       sum += v;
       if (v < min) min = v;
       if (v > max) max = v;
@@ -77,6 +80,14 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
       const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(average)));
       return out(formatValue(meta, average, digits));
     }
+    case "median": {
+      if (count === 0) return out("");
+      const median = medianOf(collected!.subarray(0, count));
+      // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
+      if (meta.type === "date" || meta.type === "datetime") return out(formatValue(meta, Math.floor(median), auto));
+      const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(median)));
+      return out(formatValue(meta, median, digits));
+    }
     case "min":
       return out(count === 0 ? "" : formatValue(meta, min, auto));
     case "max":
@@ -92,4 +103,15 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
     case "false":
       return out(countText(count - trues));
   }
+}
+
+/**
+ * 中央値（values は並べ替えてよい）。偶数個なら真ん中の2つの平均（Excel の MEDIAN と同じ）。
+ * まずは並べ替えて求める（100万行で数十ミリ秒。足りなければ、真ん中だけを探す方法に替える）
+ */
+export function medianOf(values: Float64Array): number {
+  values.sort();
+  const n = values.length;
+  const mid = n >> 1;
+  return n % 2 === 1 ? values[mid]! : (values[mid - 1]! + values[mid]!) / 2;
 }

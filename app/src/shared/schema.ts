@@ -157,9 +157,9 @@ export type ColumnMeta = {
 };
 
 /** 集計行の集計の種類 */
-export type SummaryKind = "sum" | "average" | "min" | "max" | "count" | "empty" | "distinct" | "true" | "false";
+export type SummaryKind = "sum" | "average" | "median" | "min" | "max" | "count" | "empty" | "distinct" | "true" | "false";
 
-export const SUMMARY_KINDS: readonly SummaryKind[] = ["sum", "average", "min", "max", "count", "empty", "distinct", "true", "false"];
+export const SUMMARY_KINDS: readonly SummaryKind[] = ["sum", "average", "median", "min", "max", "count", "empty", "distinct", "true", "false"];
 
 /** 集計の名前。日付・日時の min・max は「いちばん前」「いちばん後」と呼ぶ */
 export function summaryLabel(kind: SummaryKind, type: ColumnType): string {
@@ -169,6 +169,8 @@ export function summaryLabel(kind: SummaryKind, type: ColumnType): string {
       return "合計";
     case "average":
       return "平均";
+    case "median":
+      return "中央値";
     case "min":
       return dated ? "いちばん前" : "最小";
     case "max":
@@ -191,10 +193,10 @@ export function summaryKindsFor(type: ColumnType): readonly SummaryKind[] {
   switch (type) {
     case "number":
     case "currency":
-      return ["sum", "average", "min", "max", "count", "empty"];
+      return ["sum", "average", "median", "min", "max", "count", "empty"];
     case "date":
     case "datetime":
-      return ["min", "max", "count", "empty"];
+      return ["min", "median", "max", "count", "empty"];
     case "text":
     case "choice":
       return ["count", "empty", "distinct"];

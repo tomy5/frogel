@@ -363,7 +363,7 @@
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
             <tr><td>計算列</td><td><code>[単価] * [数量]</code> のように、列全体に同じ式を書く。IF・ROUND・LEFT・DATEDIFF など約30個の関数</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>集計</td><td>合計・平均・最小・最大・件数・空の数・種類の数などを、テーブルの下の集計行に出す。列ごとに一覧から選ぶ（式で書く集計はまだ）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>集計</td><td>合計・平均・中央値・最小・最大・件数・空の数・種類の数などを、テーブルの下の集計行に出す。列ごとに一覧から選ぶ（式で書く集計はまだ）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>名前付きの定数</td><td>税率などをブックに1つだけ持ち、<code>{税率}</code> で使う</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>前の行の参照・累計</td><td><code>PREV</code>（前月比など）と <code>CUMSUM</code>（累計）</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>日本語のエラー</td><td>計算できない行のセルに赤い印を付け、マウスを乗せると「[数量] が空のため計算できません」のように理由を出す。数式の書き間違いは、書いているそばで理由と場所を出す</td><td><span class="badge done">できた</span></td></tr>
@@ -507,8 +507,8 @@
         <table>
           <thead><tr><th>列の型</th><th>選べる集計</th></tr></thead>
           <tbody>
-            <tr><td>数値・通貨</td><td>合計・平均・最小・最大・件数・空の数</td></tr>
-            <tr><td>日付・日時</td><td>いちばん前・いちばん後・件数・空の数</td></tr>
+            <tr><td>数値・通貨</td><td>合計・平均・中央値・最小・最大・件数・空の数</td></tr>
+            <tr><td>日付・日時</td><td>いちばん前・中央値・いちばん後・件数・空の数</td></tr>
             <tr><td>テキスト・選択肢</td><td>件数・空の数・種類の数</td></tr>
             <tr><td>真偽値</td><td>TRUE の数・FALSE の数・空の数</td></tr>
           </tbody>
@@ -1086,7 +1086,7 @@
             <tr><td>INOSHIKA 形式で保存（ダウンロード）</td><td class="num">—</td><td class="num">3.6〜4.4秒</td><td>ファイルは34MB</td></tr>
             <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約0.78秒</td><td>ファイルを選んでから</td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
-            <tr><td>集計行の計算し直し</td><td class="num">200ms</td><td class="num">約0.01〜0.02秒</td><td>計算の側だけの時間。100万行で、値を1つ変えたあとの合計・平均 約0.01秒、種類の数 約0.02秒（1列あたり）。集計を選んだ列のうち、値が変わった列だけを計算し直します</td></tr>
+            <tr><td>集計行の計算し直し</td><td class="num">200ms</td><td class="num">約0.01〜0.07秒</td><td>計算の側だけの時間。100万行で、値を1つ変えたあとの合計・平均 約0.01秒、種類の数 約0.02秒、中央値 約0.05〜0.07秒（1列あたり。中央値は値を並べるので重い）。集計を選んだ列のうち、値が変わった列だけを計算し直します</td></tr>
             <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒。値を1つ変えても全行を計算し直しているので、「1セル編集後の再計算と再描画 50ms」にはまだ届いていません（変わった行だけ計算する工夫はこれから）</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.15〜0.72秒</td><td>計算の側だけの時間。数値約0.25秒、日付約0.22秒、選択肢約0.15秒、テキスト約0.22〜0.72秒。<span class="badge todo">未達</span> 担当者の列（テキスト）は約0.72秒で、目標を超えています。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
             <tr><td>検索（表全体を探し終えるまで）</td><td class="num">200ms</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字・まれな文字で約1.4秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。<span class="badge todo">未達</span> まずは動くものを優先し、速くする工夫はまだ入れていません。少しずつ進めるので、探しているあいだも画面は止まりません</td></tr>

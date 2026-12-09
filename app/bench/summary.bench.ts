@@ -24,6 +24,8 @@ test.skipIf(!existsSync(FILE))("集計行（100万行×20列）", async ({ bench
   const cases: [string, SummaryKind][] = [
     ["金額", "sum"],
     ["金額", "average"],
+    ["金額", "median"],
+    ["日付", "median"],
     ["日付", "max"],
     ["担当者", "distinct"],
     ["支店", "distinct"],

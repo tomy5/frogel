@@ -26,17 +26,22 @@ test("表示タブの「集計行」で表の下に出し、列を押して集�
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
 
-  // 数値の列：選べるのは なし・合計・平均・最小・最大・件数・空の数
+  // 数値の列：選べるのは なし・合計・平均・中央値・最小・最大・件数・空の数
   await clickSummary(page, 1);
   const menu = page.getByRole("menu", { name: "集計のメニュー" });
-  await expect(menu.locator(".menu-label")).toHaveText(["なし", "合計", "平均", "最小", "最大", "件数", "空の数"]);
+  await expect(menu.locator(".menu-label")).toHaveText(["なし", "合計", "平均", "中央値", "最小", "最大", "件数", "空の数"]);
   await expect(menu.getByRole("menuitemradio", { name: "なし" })).toHaveAttribute("aria-checked", "true");
+  // 中央値：1200, 300, 800, 500 → (500 + 800) / 2
+  await menu.getByRole("menuitemradio", { name: "中央値" }).click();
+  await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "中央値", text: "650", excluded: 0 });
+  await clickSummary(page, 1);
+  await expect(menu.getByRole("menuitemradio", { name: "中央値" })).toHaveAttribute("aria-checked", "true");
   await menu.getByRole("menuitemradio", { name: "合計" }).click();
   await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "合計", text: "2800", excluded: 0 });
 
-  // 日付の列は「いちばん前・いちばん後」
+  // 日付の列は「いちばん前・中央値・いちばん後」
   await clickSummary(page, 2);
-  await expect(menu.locator(".menu-label")).toHaveText(["なし", "いちばん前", "いちばん後", "件数", "空の数"]);
+  await expect(menu.locator(".menu-label")).toHaveText(["なし", "いちばん前", "中央値", "いちばん後", "件数", "空の数"]);
   await menu.getByRole("menuitemradio", { name: "いちばん後" }).click();
   await expect.poll(() => summaryCell(page, 2)).toEqual({ label: "いちばん後", text: "2026-12-03", excluded: 0 });
 
