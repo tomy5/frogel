@@ -1,0 +1,116 @@
+// 数式の入力の候補（予測変換）。セルの入力欄と、列の設定の「数式」の欄の両方が使う。
+// 打っている途中の言葉（カーソルの前）から、列名と関数名の候補を作る。DOM を使わない（単体テストで確かめる）。
+
+import { GUIDE_FUNCTIONS } from "./formulaGuide";
+
+/** 候補の1つ。text を from〜to（元の文字の位置）と置き換え、caret をその中のカーソルの位置にする */
+export type FormulaSuggestion = {
+  kind: "column" | "function";
+  /** 一覧に出す名前（列名なら [単価]、関数なら SUM） */
+  label: string;
+  /** 一覧で名前の右に出す説明（関数の書き方と説明） */
+  detail: string;
+  text: string;
+  caret: number;
+};
+
+export type FormulaSuggestions = { from: number; to: number; items: FormulaSuggestion[] };
+
+/** 一度に出す候補の数 */
+const MAX_SUGGESTIONS = 8;
+
+type FunctionInfo = { name: string; usage: string; description: string };
+
+/** 関数の一覧（数式の書き方のヘルプと同じもの。名前の順） */
+export const FORMULA_FUNCTIONS: readonly FunctionInfo[] = GUIDE_FUNCTIONS.flatMap((g) => g.entries)
+  .filter((e) => /^[A-Z][A-Z0-9_.]*$/.test(e.name))
+  .map((e) => ({ name: e.name, usage: e.usage, description: e.description }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+/** 全角の英数字・記号を半角にする（日本語入力のまま打った SUM なども関数として探せるように） */
+function halfWidth(text: string): string {
+  return text.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, " ");
+}
+
+/** 列名を [ ] で囲む（] は ]] と書く） */
+function bracket(name: string): string {
+  return `[${name.replaceAll("]", "]]")}]`;
+}
+
+/** 前から一致するものを先に、そのあと途中に含むものを、元の順のまま並べる */
+function rank<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
+  const q = query.toLowerCase();
+  const starts: T[] = [];
+  const contains: T[] = [];
+  for (const item of items) {
+    const k = halfWidth(key(item)).toLowerCase();
+    if (k.startsWith(q)) starts.push(item);
+    else if (q !== "" && k.includes(q)) contains.push(item);
+  }
+  return [...starts, ...contains];
+}
+
+/**
+ * text の caret の位置で出す候補。出さないときは null。
+ * - [ の後ろ（] で閉じる前）：列名。打った文字で絞る
+ * - 英字を打っている途中：関数名（前から一致）と、その文字を含む列名
+ * - 英字でない言葉（「単価」など）を [ ] なしで打っている途中：その文字を含む列名
+ * - " で囲んだ文字の中では出さない
+ */
+export function formulaSuggestions(text: string, caret: number, columns: readonly string[]): FormulaSuggestions | null {
+  const before = text.slice(0, caret);
+  // 文字（" "）と列名（[ ]）の中かを、前から順に見て決める
+  let inString = false;
+  let bracketAt = -1;
+  for (let i = 0; i < before.length; i++) {
+    const c = halfWidth(before[i]!);
+    if (bracketAt >= 0) {
+      if (c === "]") {
+        if (before[i + 1] === "]") i++;
+        else bracketAt = -1;
+      }
+      continue;
+    }
+    if (c === '"' || before[i] === "“" || before[i] === "”") inString = !inString;
+    else if (!inString && c === "[") bracketAt = i;
+  }
+  if (inString) return null;
+  // ] がカーソルのすぐ後ろにあれば、一緒に置き換える（[単|] の | で選んでも ]] にならないように）
+  const closeAfter = /^[\]］]/.test(text.slice(caret)) ? 1 : 0;
+
+  if (bracketAt >= 0) {
+    const query = halfWidth(before.slice(bracketAt + 1)).trim();
+    const items = rank(columns, (c) => c, query).slice(0, MAX_SUGGESTIONS).map((name) => columnItem(name));
+    return items.length > 0 ? { from: bracketAt, to: caret + closeAfter, items } : null;
+  }
+
+  // カーソルの前の言葉（記号・空白・数で区切る）
+  const word = /[^\s+\-*/^&=<>(),"“”[\]［］{}０-９0-9.．＋－＊／＾＆＝＜＞（）、，]+$/.exec(before);
+  if (!word) return null;
+  const from = caret - word[0].length;
+  // 数の続き（1.5E3 の E など）は言葉にしない
+  if (from > 0 && /[0-9.０-９．]/.test(before[from - 1]!)) return null;
+  const query = halfWidth(word[0]);
+  const items: FormulaSuggestion[] = [];
+  if (/^[A-Za-z_]/.test(query)) {
+    const q = query.toUpperCase();
+    for (const f of FORMULA_FUNCTIONS) {
+      if (f.name.startsWith(q)) items.push({ kind: "function", label: f.name, detail: `${f.usage}　${f.description}`, text: `${f.name}(`, caret: f.name.length + 1 });
+    }
+  }
+  for (const name of rank(columns, (c) => c, query)) {
+    if (name.toLowerCase() !== query.toLowerCase() && !halfWidth(name).toLowerCase().includes(query.toLowerCase())) continue;
+    items.push(columnItem(name));
+  }
+  return items.length > 0 ? { from, to: caret, items: items.slice(0, MAX_SUGGESTIONS) } : null;
+}
+
+function columnItem(name: string): FormulaSuggestion {
+  const text = bracket(name);
+  return { kind: "column", label: text, detail: "列", text, caret: text.length };
+}
+
+/** 候補を選んだあとの文字とカーソルの位置 */
+export function applySuggestion(text: string, at: FormulaSuggestions, item: FormulaSuggestion): { text: string; caret: number } {
+  return { text: text.slice(0, at.from) + item.text + text.slice(at.to), caret: at.from + item.caret };
+}

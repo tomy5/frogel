@@ -306,7 +306,7 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
     <Modal title="数式の書き方" wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="formula-guide">
         <p className="help-lead">
-          計算列の数式は、列の設定の「数式」に書きます。1つの式が、その列のすべての行にかかります。
+          計算列の数式は、列の設定の「数式」に書きます。型がまだ決まっていない空の列なら、セルに「=」から打っても計算列になります。1つの式が、その列のすべての行にかかります。打っている途中で、列名と関数名の候補を出します（↑↓で選び、Enter か Tab で入れる）。
         </p>
         <h3>決まり</h3>
         <ul>

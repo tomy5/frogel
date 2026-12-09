@@ -103,10 +103,44 @@ describe("計算列", () => {
     expect(editError(() => wb.changeType("t1", "c4", "text"))).toContain("数式をやめる");
   });
 
-  it("セルに「=」で始まる式を打つと、テキストの列でなければ止める", () => {
+  it("型の決まった列のセルに「=」で始まる式を打つと止める。テキストの列なら文字として入る", () => {
     expect(editError(() => wb.setCell("t1", 0, "c3", "=1+2"))).toBe(FORMULA_IN_CELL);
     wb.setCell("t1", 0, "c1", "=== 区切り ===");
     expect(shown("商品")[0]).toBe("=== 区切り ===");
+    expect(col("商品").meta.formula).toBeUndefined();
+  });
+
+  it("右端の空の列のセルに「=」で式を打つと、列を足して計算列にする。1回の元に戻すで列ごと消える", () => {
+    wb.setCell("t1", 1, null, "=[単価] * [数量]");
+    const added = t().columns[4]!;
+    expect(added.meta.formula).toBe("[単価] * [数量]");
+    expect(added.meta.type).toBe("currency");
+    expect(t().readRows(0, 3)[4]).toEqual(["¥300", "¥0", ""]);
+    expect(wb.info().undoLabel).toBe("計算列にする");
+    wb.undo();
+    expect(t().columns).toHaveLength(4);
+    // 一番下の空の行に打っても、行は足さない
+    wb.setCell("t1", 3, null, "＝[数量] + 1");
+    expect(t().rowCount).toBe(3);
+    expect(t().readRows(0, 3)[4]).toEqual(["4", "1", "3"]);
+  });
+
+  it("型がまだ決まっていない空の列のセルに「=」で式を打つと、その列を計算列にする。値のある列ではしない", () => {
+    col("計").meta = { ...col("計").meta, autoType: true };
+    // 値のある列（「x」が入っていて、型はテキスト）では計算列にせず、文字として入る
+    wb.setCell("t1", 1, "c4", "=1");
+    expect(col("計").meta.formula).toBeUndefined();
+    expect(shown("計")[1]).toBe("=1");
+    wb.clearCells("t1", { rowStart: 0, rowEnd: 3, colStart: 3, colEnd: 4 });
+    wb.setCell("t1", 2, "c4", "=[数量] * 10");
+    expect(col("計").meta.formula).toBe("[数量] * 10");
+    expect(shown("計")).toEqual(["30", "0", "20"]);
+  });
+
+  it("「=」で打った式が正しくなければ、理由を返して何も変えない", () => {
+    expect(editError(() => wb.setCell("t1", 0, null, "=[ない列] + 1"))).toContain("ない列");
+    expect(t().columns).toHaveLength(4);
+    expect(wb.info().undoLabel).toBeNull();
   });
 
   it("数式をやめると、今の値を残してふつうの列にする", () => {

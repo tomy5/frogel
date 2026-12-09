@@ -4,6 +4,8 @@
 
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
+import { applySuggestion, formulaSuggestions, type FormulaSuggestions } from "../shared/formulaComplete";
+import { FORMULA_START } from "../shared/formulaMessages";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
@@ -13,6 +15,11 @@ export interface EditorHost {
   /** 選択中のセルの位置（入れ物の中の座標）。見えていなければ null */
   activeRect(): Rect | null;
   activeColumn(): ColumnMeta | null;
+  /**
+   * 選択中のセルの列で「=」から打つと計算列になるなら（型がまだ決まっていない空の列）、数式の候補に出す列名（その列は除く）。
+   * ならなければ null
+   */
+  formulaColumns(): string[] | null;
   /** 選択中のセルを見える位置までスクロールする */
   revealActive(): void;
   loadText(): Promise<string>;
@@ -55,6 +62,15 @@ export class CellEditor {
   private composing = false;
   private choices: ChoiceOption[] = [];
   private highlighted = -1;
+  /** 数式を打っているときの手助け（「すべての行にかかります」の一言と、列名・関数名の候補） */
+  private readonly formulaAssist: HTMLDivElement;
+  private readonly formulaList: HTMLDivElement;
+  /** 「=」から打つと計算列になる列なら、候補に出す列名 */
+  private formulaColumns: string[] | null = null;
+  private suggestions: FormulaSuggestions | null = null;
+  private suggestionIndex = 0;
+  /** Esc で候補を閉じた（次に打つまで出さない） */
+  private suggestionsDismissed = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -90,7 +106,21 @@ export class CellEditor {
     this.choiceList.addEventListener("mousedown", (e) => e.preventDefault());
     this.errorTip.addEventListener("mousedown", (e) => e.preventDefault());
 
-    container.append(ta, this.counter, this.errorTip, this.choiceList);
+    this.formulaAssist = document.createElement("div");
+    this.formulaAssist.className = "formula-assist";
+    this.formulaAssist.setAttribute("data-testid", "formula-assist");
+    this.formulaAssist.hidden = true;
+    const note = document.createElement("p");
+    note.className = "formula-assist-note";
+    note.textContent = "この列のすべての行に同じ式がかかります（計算列になります）";
+    this.formulaList = document.createElement("div");
+    this.formulaList.className = "formula-suggestions";
+    this.formulaList.setAttribute("role", "listbox");
+    this.formulaList.setAttribute("aria-label", "数式の候補");
+    this.formulaAssist.append(note, this.formulaList);
+    this.formulaAssist.addEventListener("mousedown", (e) => e.preventDefault());
+
+    container.append(ta, this.counter, this.errorTip, this.choiceList, this.formulaAssist);
     ta.addEventListener("keydown", this.onKeyDown);
     ta.addEventListener("input", this.onInput);
     ta.addEventListener("compositionstart", this.onCompositionStart);
@@ -100,6 +130,13 @@ export class CellEditor {
       if (!this.editing && this.host.readOnly()) this.textarea.value = "";
     });
     ta.addEventListener("paste", this.onPaste);
+    // カーソルを動かしたら、数式の候補をその位置の言葉で出し直す
+    ta.addEventListener("keyup", (e) => {
+      if (this.editing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) this.updateFormulaAssist();
+    });
+    ta.addEventListener("mouseup", () => {
+      if (this.editing) this.updateFormulaAssist();
+    });
     ta.addEventListener("blur", this.onBlur);
   }
 
@@ -127,6 +164,7 @@ export class CellEditor {
       ta.style.transform = "translate(-10000px, 0)";
       this.errorTip.hidden = true;
       this.choiceList.hidden = true;
+      this.formulaAssist.hidden = true;
       this.counter.hidden = true;
       return;
     }
@@ -142,6 +180,8 @@ export class CellEditor {
     const below = `translate(${rect.x}px, ${bottom + (this.counter.hidden ? 0 : this.counter.offsetHeight)}px)`;
     this.errorTip.style.transform = below;
     this.choiceList.style.transform = below;
+    // 理由を出しているときは、その下に出す
+    this.formulaAssist.style.transform = this.errorTip.hidden ? below : `translate(${rect.x}px, ${bottom + this.errorTip.offsetHeight + 4}px)`;
     this.choiceList.style.minWidth = `${rect.w}px`;
   }
 
@@ -159,6 +199,8 @@ export class CellEditor {
     this.editing = true;
     this.textarea.classList.remove("idle");
     this.choices = meta.type === "choice" ? meta.options : [];
+    this.formulaColumns = this.host.formulaColumns();
+    this.suggestionsDismissed = false;
     const value = text ?? (await this.host.loadText());
     if (!this.editing) return;
     // 改行を含む値は、セルの中では1行に縮めて見せているので、右のパネルで編集する
@@ -171,6 +213,7 @@ export class CellEditor {
     const end = this.textarea.value.length;
     this.textarea.setSelectionRange(end, end);
     this.updateChoices();
+    this.updateFormulaAssist();
     this.updateCounter();
     this.reposition();
   }
@@ -185,6 +228,8 @@ export class CellEditor {
     this.textarea.style.width = "";
     this.errorTip.hidden = true;
     this.choiceList.hidden = true;
+    this.formulaAssist.hidden = true;
+    this.suggestions = null;
     this.counter.hidden = true;
     this.reposition();
   }
@@ -246,6 +291,7 @@ export class CellEditor {
     this.counter.remove();
     this.errorTip.remove();
     this.choiceList.remove();
+    this.formulaAssist.remove();
   }
 
   // ---- 内部 ----
@@ -303,6 +349,49 @@ export class CellEditor {
     if (ta.scrollWidth > ta.clientWidth) ta.style.width = `${Math.min(MAX_EDITOR_WIDTH, ta.scrollWidth + 16)}px`;
     const lines = ta.value.split("\n").length;
     ta.style.height = `${Math.max(rect.h, lines * 18 + 10)}px`;
+  }
+
+  /** 「=」から打っていて、計算列になる列なら、一言と候補を出す */
+  private updateFormulaAssist(): void {
+    const ta = this.textarea;
+    const on = this.editing && this.formulaColumns !== null && FORMULA_START.test(ta.value.trimStart());
+    this.formulaAssist.hidden = !on;
+    this.suggestions = on && !this.suggestionsDismissed ? formulaSuggestions(ta.value, ta.selectionStart, this.formulaColumns!) : null;
+    this.suggestionIndex = 0;
+    this.renderSuggestions();
+  }
+
+  private renderSuggestions(): void {
+    const list = this.formulaList;
+    list.replaceChildren();
+    const items = this.suggestions?.items ?? [];
+    items.forEach((item, i) => {
+      const el = document.createElement("div");
+      el.className = "formula-suggestion";
+      el.setAttribute("role", "option");
+      if (i === this.suggestionIndex) el.setAttribute("aria-selected", "true");
+      const name = document.createElement("span");
+      name.className = "formula-suggestion-name";
+      name.textContent = item.label;
+      const detail = document.createElement("span");
+      detail.className = "formula-suggestion-detail";
+      detail.textContent = item.detail;
+      el.append(name, detail);
+      el.addEventListener("click", () => this.acceptSuggestion(i));
+      list.append(el);
+    });
+    list.hidden = items.length === 0;
+  }
+
+  /** 候補を入れる（打っていた言葉と置き換える） */
+  private acceptSuggestion(index: number): void {
+    const at = this.suggestions;
+    const item = at?.items[index];
+    if (!at || !item) return;
+    const next = applySuggestion(this.textarea.value, at, item);
+    this.textarea.value = next.text;
+    this.textarea.setSelectionRange(next.caret, next.caret);
+    this.onInput();
   }
 
   private updateChoices(): void {
@@ -368,6 +457,30 @@ export class CellEditor {
       }
       return;
     }
+    const suggesting = (this.suggestions?.items.length ?? 0) > 0;
+    if (suggesting && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const count = this.suggestions!.items.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        this.suggestionIndex = (this.suggestionIndex + (e.key === "ArrowDown" ? 1 : -1) + count) % count;
+        this.renderSuggestions();
+        this.formulaList.children[this.suggestionIndex]?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        this.acceptSuggestion(this.suggestionIndex);
+        return;
+      }
+      if (e.key === "Escape") {
+        // 1回目の Esc は候補を閉じるだけ（もう一度押すと入力をやめる）
+        e.preventDefault();
+        this.suggestionsDismissed = true;
+        this.suggestions = null;
+        this.renderSuggestions();
+        return;
+      }
+    }
     switch (e.key) {
       case "Escape":
         e.preventDefault();
@@ -415,7 +528,9 @@ export class CellEditor {
       return;
     }
     this.errorTip.hidden = true;
+    this.suggestionsDismissed = false;
     this.updateChoices();
+    this.updateFormulaAssist();
     this.updateCounter();
     this.reposition();
   };

@@ -1,7 +1,7 @@
 // ワークブック：テーブルの集まりと、編集の操作。
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
-import { formulaCellMessage, FORMULA_IN_CELL } from "../shared/formulaMessages";
+import { formulaCellMessage, FORMULA_IN_CELL, FORMULA_START } from "../shared/formulaMessages";
 import type { CellRange, ColumnChanges, PasteResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -468,6 +468,8 @@ export class Workbook {
    * 1つのセルに入力する。型に合わなければ EditError。addChoice なら選択肢にない値を選択肢に足す。
    * row が行数と同じなら新しい行を、columnId が null なら右端に新しい列を足して入力する（いつも見えている空の行・列）。
    * 型がまだ決まっていない列なら、入力した値から型を決める。
+   * 「=」で始まる入力は数式：型がまだ決まっていない空の列（右端の空の列も）なら、その列を計算列にする。
+   * テキストの列なら今までどおり文字として入れ、ほかの型の決まった列なら EditError（計算列の作り方を示す）。
    */
   setCell(
     tableId: string,
@@ -484,6 +486,11 @@ export class Workbook {
     if (input.trim() === "" && (row === shownRows || existing === null)) {
       return { col: existing?.index ?? -1, typeNotice: null };
     }
+    if (existing?.column.meta.formula !== undefined) throw new EditError(formulaCellMessage(existing.column.meta.name));
+    if (FORMULA_START.test(input.trim())) {
+      if (existing === null || this.undecided(table, existing.column)) return this.formulaFromCell(table, existing, input);
+      if (existing.column.meta.type !== "text") throw new EditError(FORMULA_IN_CELL);
+    }
     const steps: Step[] = [];
     try {
       // 下の空の行に入れたら、表の最後に行を足す（絞り込み中も、足した行は見せる）
@@ -492,11 +499,6 @@ export class Workbook {
       let col: number;
       if (existing) {
         ({ column, index: col } = existing);
-        if (column.meta.formula !== undefined) throw new EditError(formulaCellMessage(column.meta.name));
-        // 「=」で始まる式は、テキストの列（と型がまだ決まっていない列）でなければ止めて、計算列を勧める
-        if (/^[=＝]/.test(input.trim()) && column.meta.type !== "text" && !(column.meta.autoType && table.isEmpty(column.data))) {
-          throw new EditError(FORMULA_IN_CELL);
-        }
       } else {
         const added = this.insertColumnsStep(table, table.columns.length, 1);
         steps.push(added.step);
@@ -1101,10 +1103,40 @@ export class Workbook {
   setFormula(tableId: string, columnId: string, formula: string | null): void {
     const table = this.table(tableId);
     const { column } = this.column(table, columnId);
+    const change = this.formulaChange(table, column, formula);
+    if (change) this.commit(change);
+  }
+
+  /** 型がまだ決まっていない列か（作ったときの「自動」のままで、値がない） */
+  private undecided(table: Table, column: TableColumn): boolean {
+    return column.meta.autoType === true && table.isEmpty(column.data);
+  }
+
+  /** セルに「=」で始まる式を打った：型がまだ決まっていない空の列（existing が null なら右端に足す列）を計算列にする */
+  private formulaFromCell(table: Table, existing: { column: TableColumn; index: number } | null, input: string): { col: number; typeNotice: string | null } {
+    if (existing) {
+      const change = this.formulaChange(table, existing.column, input);
+      if (change) this.commit(change);
+      return { col: existing.index, typeNotice: null };
+    }
+    const added = this.insertColumnsStep(table, table.columns.length, 1);
+    try {
+      const change = this.formulaChange(table, added.columns[0]!, input);
+      const steps = change ? [added.step, change] : [added.step];
+      this.commit({ label: "計算列にする", ...combine(steps) });
+    } catch (e) {
+      added.step.undo();
+      throw e;
+    }
+    return { col: table.columns.length - 1, typeNotice: null };
+  }
+
+  /** 列の数式を変える（ほかの手順と同じく、すぐ行って、元に戻す手順を返す）。変わらなければ null。数式が正しくなければ EditError（何も変えない） */
+  private formulaChange(table: Table, column: TableColumn, formula: string | null): (Step & { label: string }) | null {
     const before = { meta: column.meta, data: column.data };
     let after: { meta: ColumnMeta; data: Column };
     if (formula === null) {
-      if (column.meta.formula === undefined) return;
+      if (column.meta.formula === undefined) return null;
       const meta = { ...column.meta };
       delete meta.formula;
       after = { meta, data: column.data };
@@ -1117,7 +1149,7 @@ export class Workbook {
         if (!(e instanceof FormulaError)) throw e;
         throw new EditError(e.message);
       }
-      if (source === column.meta.formula) return;
+      if (source === column.meta.formula) return null;
       const shape = columnShapeOf(compiled.type);
       const meta: ColumnMeta = {
         ...column.meta,
@@ -1141,7 +1173,7 @@ export class Workbook {
     };
     apply(after);
     const label = formula === null ? "数式をやめる" : before.meta.formula === undefined ? "計算列にする" : "数式の変更";
-    this.commit({ label, undo: () => apply(before), redo: () => apply(after) });
+    return { label, undo: () => apply(before), redo: () => apply(after) };
   }
 
   /** 左から count 列を固定する（元に戻す記録には残さない） */

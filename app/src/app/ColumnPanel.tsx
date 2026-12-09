@@ -18,6 +18,7 @@ import {
   type DatetimePattern,
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
+import { applySuggestion, formulaSuggestions, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
@@ -130,6 +131,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
         <FormulaField
           key={`formula-${column.id}`}
           column={column}
+          columns={table.columns.filter((c) => c.id !== column.id).map((c) => c.name)}
           errorCount={table.formulaErrors?.[column.id] ?? 0}
           ops={ops}
           focusRequest={formulaFocus}
@@ -270,6 +272,7 @@ const FORMULA_EXAMPLE = "[単価] * [数量]";
  */
 function FormulaField({
   column,
+  columns,
   errorCount,
   ops,
   focusRequest,
@@ -277,6 +280,8 @@ function FormulaField({
   onGuide,
 }: {
   column: ColumnMeta;
+  /** 候補に出す列名（この列は除く） */
+  columns: string[];
   errorCount: number;
   ops: PanelOps;
   focusRequest: number;
@@ -288,6 +293,25 @@ function FormulaField({
   const [preview, setPreview] = useState<FormulaPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  /** 列名・関数名の候補（index は選んでいるもの） */
+  const [suggest, setSuggest] = useState<{ at: FormulaSuggestions; index: number } | null>(null);
+  const [focused, setFocused] = useState(false);
+  /** カーソルの位置の言葉から候補を出し直す */
+  const refreshSuggestions = (value = input.current?.value ?? "", caret = input.current?.selectionStart ?? 0) => {
+    const at = formulaSuggestions(value, caret, columns);
+    setSuggest(at ? { at, index: 0 } : null);
+  };
+  const acceptSuggestion = (index: number) => {
+    const ta = input.current;
+    const item = suggest?.at.items[index];
+    if (!ta || !suggest || !item) return;
+    const next = applySuggestion(text, suggest.at, item);
+    setText(next.text);
+    requestAnimationFrame(() => {
+      ta.setSelectionRange(next.caret, next.caret);
+      refreshSuggestions(next.text, next.caret);
+    });
+  };
   // 元に戻すなどで数式が変わったら、欄も合わせる
   useEffect(() => setText(saved), [saved]);
   useEffect(() => {
@@ -374,9 +398,42 @@ function FormulaField({
             spellCheck={false}
             aria-label="数式"
             placeholder={FORMULA_EXAMPLE}
-            onChange={(e) => setText(e.target.value)}
+            aria-autocomplete="list"
+            onChange={(e) => {
+              setText(e.target.value);
+              refreshSuggestions(e.target.value, e.target.selectionStart);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false);
+              setSuggest(null);
+            }}
+            onKeyUp={(e) => {
+              if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) refreshSuggestions();
+            }}
+            onMouseUp={() => refreshSuggestions()}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
+              // 候補が出ているときは、↑↓で選び、Enter・Tab で入れ、Esc で閉じる
+              if (suggest && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                const count = suggest.at.items.length;
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setSuggest({ ...suggest, index: (suggest.index + (e.key === "ArrowDown" ? 1 : -1) + count) % count });
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  acceptSuggestion(suggest.index);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSuggest(null);
+                  return;
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void apply();
@@ -387,6 +444,24 @@ function FormulaField({
               }
             }}
           />
+          {focused && suggest && (
+            <div className="formula-assist" onMouseDown={(e) => e.preventDefault()}>
+              <div className="formula-suggestions" role="listbox" aria-label="数式の候補">
+                {suggest.at.items.map((item, i) => (
+                  <div
+                    key={item.label}
+                    className="formula-suggestion"
+                    role="option"
+                    aria-selected={i === suggest.index}
+                    onClick={() => acceptSuggestion(i)}
+                  >
+                    <span className="formula-suggestion-name">{item.label}</span>
+                    <span className="formula-suggestion-detail">{item.detail}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </label>
       {status}

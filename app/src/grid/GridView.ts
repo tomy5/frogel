@@ -2737,6 +2737,15 @@ export class GridView {
       if (!table) return null;
       return table.columns[this.sel.anchor.col] ?? (this.sel.anchor.col === table.columns.length ? GHOST_META : null);
     },
+    formulaColumns: () => {
+      const table = this.table;
+      if (!table) return null;
+      const col = this.sel.anchor.col;
+      const meta = table.columns[col];
+      // 型がまだ決まっていない空の列と、右端の空の列だけが、「=」で計算列になる
+      if (meta ? !table.undecided.includes(meta.id) : col !== table.columns.length) return null;
+      return table.columns.filter((_, i) => i !== col).map((c) => c.name);
+    },
     revealActive: () => this.reveal(this.sel.anchor),
     loadText: async () => {
       const table = this.table;
