@@ -301,6 +301,24 @@ describe("関数", () => {
 });
 
 describe("2026-12-10 に足した関数", () => {
+  it("PI・SQRT・EXP・LN：円周率・平方根・e の累乗・自然対数。結果は数値", () => {
+    expect(value("PI()")).toBe(Math.PI);
+    expect(value("ROUND(PI() * 3 ^ 2, 10)")).toBe(28.2743338823);
+    expect(value("SQRT(16)")).toBe(4);
+    expect(value("SQRT(2)")).toBe(1.4142135624);
+    expect(value("EXP(1)")).toBe(2.7182818285);
+    expect(value("EXP(0)")).toBe(1);
+    expect(value("LN(EXP(2))")).toBe(2);
+    expect(value("LN(1)")).toBe(0);
+    // 通貨を渡しても結果は数値（√¥ や e^¥ は通貨として意味がないため）
+    expect(run("SQRT([単価])")).toMatchObject({ type: "数値" });
+    expect(errorOf("SQRT(-1)")).toBe("マイナスの数の平方根は求められません");
+    expect(errorOf("LN(0)")).toBe("0 以下の数の自然対数は求められません");
+    expect(errorOf("EXP(1000)")).toContain("数として表せません");
+    expect(compileError("PI(1)")).toContain("PI");
+    expect(compileError('SQRT("a")')).toContain("SQRT");
+  });
+
   it("MOD：余りの符号は割る数に合わせる。0 では割れない", () => {
     expect(value("MOD(7, 3)")).toBe(1);
     expect(value("MOD(-1, 3)")).toBe(2);

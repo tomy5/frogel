@@ -135,3 +135,20 @@ test("終わりの「)」を書かなくても、確定すると足して計算�
   await expect(input).toHaveValue("IF([数量] > 1, ROUND([単価] * 2, 0), 0)");
   await expect.poll(() => cellText(page, 0, 3)).toBe("200");
 });
+
+test("円周率は PI()、平方根は SQRT で書ける。計算できない行は理由を出す", async ({ page }) => {
+  await selectColumn(page, 3);
+  // 数量を半径として円の面積（小数10桁に丸める）
+  await page.keyboard.type("=PI() * [数量] ^ 2");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("28.2743338823");
+  // 列の中の小数の桁数にそろえて出す
+  expect(await cellText(page, 1, 3)).toBe("0.0000000000");
+
+  await selectColumn(page, 4);
+  await page.keyboard.type("=SQRT([数量] - 1)");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 4)).toBe("1.4142135624");
+  // 数量 0 の行はマイナスの数の平方根になるので、計算できない行
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellError(1, 4))).toBe("マイナスの数の平方根は求められません");
+});

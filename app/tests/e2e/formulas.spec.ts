@@ -109,6 +109,7 @@ test("ヘルプの「数式の書き方」に関数の一覧を出す。列の�
   const dialog = page.getByRole("dialog", { name: "数式の書き方" });
   await expect(dialog.getByRole("table").filter({ hasText: "ROUND(数, 小数の桁数)" })).toBeVisible();
   await expect(dialog.getByRole("table").filter({ hasText: "SUM(値[, 条件])" })).toBeVisible();
+  await expect(dialog.getByRole("table").filter({ hasText: "PI()" })).toContainText("円周率");
   await expect(dialog).not.toContainText("準備中");
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toHaveCount(0);

@@ -807,6 +807,48 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       return { type: a!.type, e: h.strict1(a!.e, node.args[0]!, (v) => Math.abs(v as number)) };
     },
   },
+  PI: {
+    min: 0,
+    max: 0,
+    usage: "PI()",
+    compile() {
+      // 円周率。ここでは丸めない（先に小数10桁にすると、PI() * 9 などで最後の桁がずれる）。計算の結果を入れるときに丸める
+      return { type: NUMBER, e: () => Math.PI };
+    },
+  },
+  SQRT: {
+    min: 1,
+    max: 1,
+    usage: "SQRT(数)",
+    compile(node, [a], h) {
+      numberArg("SQRT", a!, node.args[0]!, "引数");
+      return {
+        type: NUMBER,
+        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) < 0 ? new RowError("マイナスの数の平方根は求められません") : finish(Math.sqrt(v as number)))),
+      };
+    },
+  },
+  EXP: {
+    min: 1,
+    max: 1,
+    usage: "EXP(数)",
+    compile(node, [a], h) {
+      numberArg("EXP", a!, node.args[0]!, "引数");
+      return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => finish(Math.exp(v as number))) };
+    },
+  },
+  LN: {
+    min: 1,
+    max: 1,
+    usage: "LN(数)",
+    compile(node, [a], h) {
+      numberArg("LN", a!, node.args[0]!, "引数");
+      return {
+        type: NUMBER,
+        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) <= 0 ? new RowError("0 以下の数の自然対数は求められません") : finish(Math.log(v as number)))),
+      };
+    },
+  },
   MIN: minMax("MIN", Math.min),
   MAX: minMax("MAX", Math.max),
   LEN: {
