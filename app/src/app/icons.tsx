@@ -377,10 +377,11 @@ export const FormulaGuideIcon = (p: Props) => (
 /** 桁区切り：1,000 のカンマ */
 export const ThousandsIcon = (p: Props) => (
   <Icon {...p}>
-    <path d="M4 8l2-1.5V17" />
-    <path d="M9.5 16.5l-1 2.5" />
-    <path d="M14.5 7a2.5 5 0 1 0 0 10a2.5 5 0 1 0 0-10z" />
-    <path d="M17.5 7h3l-2 4a2.6 2.6 0 1 1-2 4.5" />
+    <path d="M1.5 9l2-1.5V17" />
+    <path d="M6.5 16.5l-1 2.5" />
+    <ellipse cx="10" cy="12" rx="1.6" ry="5" />
+    <ellipse cx="15.5" cy="12" rx="1.6" ry="5" />
+    <ellipse cx="21" cy="12" rx="1.6" ry="5" />
   </Icon>
 );
 

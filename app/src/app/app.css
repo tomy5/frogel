@@ -1700,13 +1700,14 @@ body.resizing-panel {
   background: var(--hover);
 }
 
-/* 上の帯の右端の言語の切り替え。「操作を探す」と同じ見た目の枠に、地球のアイコンと言語の一覧を入れる */
+/* 上の帯の右端の言語の切り替え。「操作を探す」と同じ見た目の枠に、地球のアイコン・今の言語・下向きの矢印を入れる */
 .locale-button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 28px;
-  padding: 0 4px 0 8px;
+  padding: 0 6px 0 8px;
+  font: inherit;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--subtle);
@@ -1718,14 +1719,53 @@ body.resizing-panel {
   background: var(--hover);
 }
 
-.locale-button select {
-  /* 言語の名前（简体中文 など）が右の矢印に重ならないように */
-  padding-right: 4px;
-  border: none;
-  background: transparent;
+.locale-button.pressed {
+  background: var(--hover);
+}
+
+/* 言語のメニュー。ボタンの右端にそろえて、すぐ下に出す */
+.locale-dropdown {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.locale-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   color: inherit;
   font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+
+/* 今の言語には左に ✓ を付ける */
+.locale-item::before {
+  content: "";
+  width: 12px;
+  text-align: center;
+}
+
+.locale-item[aria-checked="true"]::before {
+  content: "✓";
+}
+
+.locale-item:hover,
+.locale-item:focus-visible {
+  outline: none;
+  background: var(--info-bg);
 }
 
 .palette-button kbd,

@@ -46,7 +46,6 @@ import {
   CodeIcon,
   SortAscendingIcon,
   SortMultiIcon,
-  GlobeIcon,
   SortDescendingIcon,
   FilterIcon,
   FilterOffIcon,
@@ -85,6 +84,7 @@ import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs"
 import { SortDialog } from "./SortDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
 import { applyLocaleToPage, saveLocale } from "./localeChoice";
+import { LocaleMenu } from "./LocaleMenu";
 import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
@@ -2858,16 +2858,12 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           </button>
           {/* 言語の切り替え。言語の名前はそれぞれの言語で書く（どの言語の画面からでも自分の言語を見つけられるように） */}
           {localeChoices.length > 1 && (
-            <label className="locale-button" title={msg.language.title}>
-              <GlobeIcon size={16} />
-              <select aria-label={msg.language.label} data-testid="locale-select" value={uiLocale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
-                {LOCALES.filter((l) => localeChoices.includes(l.id)).map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LocaleMenu
+              current={uiLocale}
+              choices={LOCALES.filter((l) => localeChoices.includes(l.id))}
+              onChoose={(l) => void changeLocale(l)}
+              onDone={() => grid.current?.focus()}
+            />
           )}
         </div>
         <Ribbon

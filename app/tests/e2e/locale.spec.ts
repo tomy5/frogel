@@ -7,7 +7,39 @@ test("ブラウザの言語（日本語）で開き、上の帯の右端に4つ�
   await page.goto("/?debug");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-  await expect(page.getByTestId("locale-select").locator("option")).toHaveText(["日本語", "English", "简体中文", "Français"]);
+  await page.getByTestId("locale-button").click();
+  await expect(page.getByRole("menu", { name: "言語" }).getByRole("menuitemradio")).toHaveText(["日本語", "English", "简体中文", "Français"]);
+  await expect(page.getByRole("menuitemradio", { name: "日本語" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("言語のメニューを開いて何も選ばずに閉じても（外側を押す・Esc・ボタンをもう一度押す）、フォーカスを表に戻す", async ({ page }) => {
+  await page.goto("/?debug");
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  await waitForGridDrawn(page);
+  const button = page.getByTestId("locale-button");
+  const menu = page.getByRole("menu", { name: "言語" });
+
+  await button.click();
+  await expect(menu).toBeVisible();
+  // 上の帯の何もない所（「操作を探す」のすぐ左）を押す
+  const palette = (await page.getByRole("banner").getByRole("button", { name: /操作を探す/ }).boundingBox())!;
+  await page.mouse.click(palette.x - 24, palette.y + palette.height / 2);
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
+
+  await button.click();
+  await expect(page.getByRole("menuitemradio", { name: "日本語" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitemradio", { name: "English" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+
+  await button.click();
+  await button.click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
 });
 
 test.describe("ブラウザの言語が英語なら", () => {
@@ -27,12 +59,12 @@ test("?lang=fr で開くとフランス語。上の帯の右端の言語の一�
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.getByRole("tab", { name: "Accueil" })).toBeVisible();
   // リボンのタブを開かなくても、上の帯にいつも見えている
-  const select = page.getByRole("banner").getByRole("combobox", { name: "Langue" });
-  await expect(select).toBeVisible();
-  await expect(select.locator("option")).toHaveText(["日本語", "English", "简体中文", "Français"]);
-  await expect(select).toHaveValue("fr");
+  const button = page.getByRole("banner").getByRole("button", { name: "Langue: Français" });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.getByRole("menu", { name: "Langue" }).getByRole("menuitemradio")).toHaveText(["日本語", "English", "简体中文", "Français"]);
 
-  await select.selectOption("ja");
+  await page.getByRole("menuitemradio", { name: "日本語" }).click();
   await expect(page.getByRole("tab", { name: "表示" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
   expect(await page.evaluate(() => localStorage.getItem("inoshika.locale"))).toBe("ja");
@@ -63,10 +95,11 @@ test("英語の画面では、リボン・操作を探す・表の読み上げ�
   await expect(page.getByRole("option", { name: /Insert row below/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByTestId("locale-select").selectOption("ja");
+  await page.getByTestId("locale-button").click();
+  await page.getByRole("menuitemradio", { name: "日本語" }).click();
   await expect(page.getByRole("grid", { name: "表" })).toBeVisible();
-  // 選んだあとは言語の一覧からフォーカスを外し、表に戻す
-  await expect(page.getByTestId("locale-select")).not.toBeFocused();
+  // 選んだあとは言語のメニューを閉じ、表にフォーカスを戻す
+  await expect(page.getByRole("menu")).toBeHidden();
   await expect(page.getByTestId("cell-editor")).toBeFocused();
   await page.getByRole("tab", { name: "ホーム" }).click();
   await expect(page.getByRole("button", { name: "並べ替え", exact: true })).toBeVisible();
