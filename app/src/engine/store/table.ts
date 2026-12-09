@@ -63,8 +63,6 @@ export class Table {
   /** 読み取り専用（値・行・列を変えない。意図しない変更や削除を防ぐため。解除できる） */
   readOnly = false;
   columnStripes = false;
-  /** 表の下の集計行を出すか（見た目だけの設定） */
-  summaryRow = false;
   nextColumnId = 1;
   /** 表示順が変わるたびに増える番号 */
   orderVersion = 0;
@@ -111,8 +109,7 @@ export class Table {
       rowStripes: this.rowStripes,
       readOnly: this.readOnly,
       columnStripes: this.columnStripes,
-      summaryRow: this.summaryRow,
-      ...(this.summaryRow && { summary: this.summary(dataRows) }),
+      summary: this.summary(dataRows),
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
       dataRows,

@@ -23,7 +23,7 @@ const ROWS = [
   ["", "¥300", "0.5", "2026-12-09", "", ""],
 ];
 
-/** 6列4行の表（支店は選択肢）。集計行を出しておく */
+/** 6列4行の表（支店は選択肢） */
 function book(): { wb: Workbook; t: Table } {
   const wb = new Workbook(defaultContext);
   const t = new Table(wb.newTableId(), "売上");
@@ -35,7 +35,6 @@ function book(): { wb: Workbook; t: Table } {
   t.nextColumnId = COLUMNS.length + 1;
   wb.addTable(t);
   wb.pasteCells(t.id, 0, 0, ROWS);
-  wb.setSummaryRow(t.id, true);
   return { wb, t };
 }
 
@@ -106,14 +105,12 @@ describe("集計行", () => {
     expect(summaryKindsFor("choice")).not.toContain("median");
   });
 
-  it("表の下の空の行は数えない。集計を選んでいない列と、集計行を出していない表には結果がない", () => {
+  it("表の下の空の行は数えない。集計を選んでいない列には結果がない", () => {
     const { wb, t } = book();
+    expect(wb.tableInfo(t.id).summary).toEqual({});
     wb.addRows(t.id, 4, 3);
     expect(summarize(wb, t, "単価", "empty")).toEqual({ text: "1" });
-    expect(Object.keys(wb.tableInfo(t.id).summary!)).toEqual([id(t, "単価")]);
-    wb.setSummaryRow(t.id, false);
-    expect(wb.tableInfo(t.id).summary).toBeUndefined();
-    expect(wb.tableInfo(t.id).summaryRow).toBe(false);
+    expect(Object.keys(wb.tableInfo(t.id).summary)).toEqual([id(t, "単価")]);
   });
 
   it("絞り込み中は、見えている行だけを集計する", async () => {
@@ -153,9 +150,6 @@ describe("集計行", () => {
     expect(t.columns[1]!.meta.summary).toBeUndefined();
     wb.undo();
     expect(t.columns[1]!.meta.summary).toBe("max");
-    const label = wb.history.undoLabel;
-    wb.setSummaryRow(t.id, false);
-    expect(wb.history.undoLabel).toBe(label);
   });
 
   it("型を変えて選べなくなった集計は出さない", () => {
@@ -169,12 +163,11 @@ describe("集計行", () => {
     for (const [, type] of COLUMNS) expect(summaryKindsFor(type).length).toBeGreaterThan(0);
   });
 
-  it(".ishk に集計行の表示と列ごとの集計を書いて読み戻す", async () => {
+  it(".ishk に列ごとの集計を書いて読み戻す", async () => {
     const { wb, t } = book();
     summarize(wb, t, "単価", "average");
     const back = new Workbook(defaultContext);
     await readIshkInto(back, await writeIshk(wb));
-    expect(back.tables[0]!.summaryRow).toBe(true);
     expect(back.tables[0]!.columns[1]!.meta.summary).toBe("average");
     expect(back.tableInfo(back.tables[0]!.id).summary).toEqual({ [id(t, "単価")]: { text: "¥167" } });
   });

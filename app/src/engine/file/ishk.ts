@@ -48,6 +48,7 @@ export type FileTable = {
   /** 縞模様（オンのときだけ書く） */
   rowStripes?: boolean;
   columnStripes?: boolean;
+  /** 前の版で書いていた「集計行を出すか」。集計行はいつも出すようになったので、読み飛ばす（2026-12-09） */
   summaryRow?: boolean;
   /** 読み取り専用（オンのときだけ書く） */
   readOnly?: boolean;
@@ -134,7 +135,6 @@ export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: D
     frozenColumns: t.frozenColumns,
     ...(t.rowStripes && { rowStripes: true }),
     ...(t.columnStripes && { columnStripes: true }),
-    ...(t.summaryRow && { summaryRow: true }),
     ...(t.readOnly && { readOnly: true }),
     nextColumnId: t.nextColumnId,
     columns: t.columns.map(({ meta, data: column }) => ({ ...meta, encoding: encodeColumn(t, meta, column, data) })),
@@ -274,7 +274,6 @@ function checkManifest(raw: unknown): FileManifest {
       frozenColumns: isInt(t.frozenColumns, 0, columns.length) ? t.frozenColumns : 0,
       ...(t.rowStripes === true && { rowStripes: true }),
       ...(t.columnStripes === true && { columnStripes: true }),
-      ...(t.summaryRow === true && { summaryRow: true }),
       ...(t.readOnly === true && { readOnly: true }),
       nextColumnId: isInt(t.nextColumnId, 1, 0x7fffffff) ? t.nextColumnId : columns.length + 1,
       columns,
@@ -395,7 +394,6 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
       table.frozenColumns = t.frozenColumns;
       table.rowStripes = t.rowStripes === true;
       table.columnStripes = t.columnStripes === true;
-      table.summaryRow = t.summaryRow === true;
       table.readOnly = t.readOnly === true;
       table.nextColumnId = t.nextColumnId;
       for (const meta of t.columns) {

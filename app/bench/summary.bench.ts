@@ -18,7 +18,6 @@ test.skipIf(!existsSync(FILE))("集計行（100万行×20列）", async ({ bench
   const { table } = await importCsv(blob, preview.columns, { id: "t1", name: "sales", ctx });
   const wb = new Workbook(defaultContext);
   wb.addTable(table);
-  wb.setSummaryRow("t1", true);
   const idOf = (name: string) => table.columns.find((c) => c.meta.name === name)!.meta.id;
 
   const cases: [string, SummaryKind][] = [

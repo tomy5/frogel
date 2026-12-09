@@ -206,6 +206,8 @@ export class GridView {
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
   private hoverButton: HeaderButton | null = null;
+  /** マウスを乗せている集計行の列（なければ -1）。集計を選んでいない列なら、薄く「集計」と出す */
+  private summaryHoverCol = -1;
   /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
   private hoverLink: string | null = null;
   /** 選んだ範囲の右下のつまみの中心（入れ物の中の座標）。描いていなければ null */
@@ -766,9 +768,16 @@ export class GridView {
     return Math.max(0, this.height - this.topHeight() - this.summaryHeight() - theme.scrollbarSize);
   }
 
-  /** 表の下の集計行の高さ（出していなければ 0。入れ替えた表示では出さない） */
+  /** 表の下の集計行の高さ（いつも出す。入れ替えた表示では出さない） */
   private summaryHeight(): number {
-    return !this.transposed && this.table?.summaryRow ? theme.rowHeight : 0;
+    return !this.transposed && this.table ? theme.rowHeight : 0;
+  }
+
+  /** 集計行のマウスを乗せている列を変える（変わったら描き直す） */
+  private setSummaryHover(col: number): void {
+    if (col === this.summaryHoverCol) return;
+    this.summaryHoverCol = col;
+    this.invalidate();
   }
 
   private verticalTrack(): { start: number; length: number } {
@@ -1028,7 +1037,7 @@ export class GridView {
     }
     ctx.restore();
 
-    if (table.summaryRow) {
+    if (!this.transposed) {
       this.drawSummary(scrollCols, frozenRight, left + bodyW);
       if (this.frozen > 0) this.drawSummary(frozenCols, left, frozenRight);
       this.drawSummaryLabel();
@@ -1340,7 +1349,16 @@ export class GridView {
       ctx.moveTo(xr, top);
       ctx.lineTo(xr, top + h);
       const cell = this.summaryCell(col);
-      if (!cell) continue;
+      if (!cell) {
+        // 集計を選んでいない列は、マウスを乗せたときだけ薄く「集計」と出す（押せることが分かるように）
+        if (col === this.summaryHoverCol) {
+          ctx.font = `12px ${FONT_FAMILY}`;
+          ctx.textAlign = "left";
+          ctx.fillStyle = c.muted;
+          ctx.fillText("集計", x + pad, mid);
+        }
+        continue;
+      }
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, top, w, h);
@@ -1395,11 +1413,16 @@ export class GridView {
     ctx.fillText("集計", left - theme.cellPaddingX, top + h / 2);
   }
 
+  /** 薄く「集計」と出している集計行の列（マウスを乗せている、集計を選んでいない列。なければ -1）。テストから使う */
+  get summaryHintColumn(): number {
+    return this.summaryHoverCol >= 0 && !this.summaryCell(this.summaryHoverCol) ? this.summaryHoverCol : -1;
+  }
+
   /** 集計行の列 col に出すもの（集計を選んでいなければ null）。テストからも使う */
   summaryCell(col: number): { label: string; text: string; excluded: number } | null {
     const table = this.table;
     const meta = table?.columns[col];
-    if (!table?.summaryRow || !meta?.summary) return null;
+    if (!table || !meta?.summary) return null;
     const result = table.summary?.[meta.id];
     if (!result) return null;
     return { label: summaryLabel(meta.summary, meta.type), text: result.text, excluded: result.excluded ?? 0 };
@@ -1407,7 +1430,7 @@ export class GridView {
 
   /** 集計行の列 col のセルの画面（ビューポート）上の位置（メニューを出す場所）。見えていなければ null */
   summaryScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null {
-    if (!this.table?.summaryRow || this.transposed || col >= this.cols) return null;
+    if (!this.table || this.transposed || col >= this.cols) return null;
     const x = this.columnX(col);
     const w = this.widths[col]!;
     const rect = this.canvas.getBoundingClientRect();
@@ -2440,6 +2463,7 @@ export class GridView {
         return;
       }
       const hit = this.hitTest(x, y);
+      this.setSummaryHover(hit.kind === "summary" ? hit.col : -1);
       if (hit.kind === "summary") {
         if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
         const title = this.summaryTitle(hit.col);
@@ -2547,6 +2571,7 @@ export class GridView {
   };
 
   private readonly onPointerLeave = (): void => {
+    this.setSummaryHover(-1);
     this.setHover({ kind: "none" });
     this.hoverLink = null;
   };

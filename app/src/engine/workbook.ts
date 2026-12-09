@@ -272,7 +272,6 @@ export class Workbook {
         copy.frozenColumns = table.columns.slice(0, table.frozenColumns).filter((c) => !removedColumns.has(c)).length;
         copy.rowStripes = table.rowStripes;
         copy.columnStripes = table.columnStripes;
-        copy.summaryRow = table.summaryRow;
         copy.readOnly = table.readOnly;
         copy.nextColumnId = table.nextColumnId;
         const removedRows = new Set(blank.rows);
@@ -372,7 +371,6 @@ export class Workbook {
     table.frozenColumns = source.frozenColumns;
     table.rowStripes = source.rowStripes;
     table.columnStripes = source.columnStripes;
-    table.summaryRow = source.summaryRow;
     const order = source.order.slice(0, source.rowCount);
     table.loadOrder(order, source.slotCount);
     for (const c of table.columns) c.data.ensureLength(table.slotCount);
@@ -411,7 +409,6 @@ export class Workbook {
     copy.frozenColumns = source.frozenColumns;
     copy.rowStripes = source.rowStripes;
     copy.columnStripes = source.columnStripes;
-    copy.summaryRow = source.summaryRow;
     copy.resetOrder(source.rowCount);
     const add = () => {
       this.tables.splice(this.tables.indexOf(source) + 1, 0, copy);
@@ -1299,11 +1296,6 @@ export class Workbook {
     const table = this.table(tableId);
     if (stripes.rows !== undefined) table.rowStripes = stripes.rows;
     if (stripes.columns !== undefined) table.columnStripes = stripes.columns;
-  }
-
-  /** 表の下の集計行を出す・出さない（縞模様と同じく見た目だけの設定なので、元に戻す記録には残さない） */
-  setSummaryRow(tableId: string, on: boolean): void {
-    this.table(tableId).summaryRow = on;
   }
 
   // ---- 元に戻す／やり直し ----

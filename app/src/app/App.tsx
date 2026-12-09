@@ -19,7 +19,6 @@ import {
   InfoIcon,
   KeyboardIcon,
   ThousandsIcon,
-  SummaryRowIcon,
   FormulaGuideIcon,
   MinusIcon,
   NewBookIcon,
@@ -266,7 +265,6 @@ const TRANSPOSED_BLOCKED = new Set([
   "textPanel",
   "rowStripes",
   "columnStripes",
-  "summaryRow",
   "chooseSummary",
 ]);
 /**
@@ -1603,20 +1601,13 @@ export function App() {
 
   // ---- 集計行 ----
 
-  /** 集計行の列 col のところに、集計を選ぶメニューを出す（集計行を出していなければ先に出す） */
+  /** 集計行（いつも出す）の列 col のところに、集計を選ぶメニューを出す */
   const openSummaryMenu = (col = activeCol) => {
     const meta = activeTable?.columns[col];
     if (!engine || !activeTable || !meta || busy !== null) return;
-    const show = (rect: { left: number; top: number } | null | undefined) =>
-      setSummaryMenu({ columnId: meta.id, x: rect?.left ?? 200, y: rect?.top ?? 200 });
-    if (activeTable.summaryRow) {
-      grid.current?.revealColumn(col);
-      show(grid.current?.summaryScreenRect(col));
-      return;
-    }
-    void tableOp(engine.request({ type: "setSummaryRow", tableId: activeTable.id, on: true })).then((r) => {
-      if (r) setTimeout(() => show(grid.current?.summaryScreenRect(col)));
-    });
+    grid.current?.revealColumn(col);
+    const rect = grid.current?.summaryScreenRect(col);
+    setSummaryMenu({ columnId: meta.id, x: rect?.left ?? 200, y: rect?.top ?? 200 });
   };
   summaryClicked.current = (col: number) => openSummaryMenu(col);
 
@@ -2422,16 +2413,6 @@ export function App() {
       };
     }),
     {
-      id: "summaryRow",
-      group: "表示",
-      label: activeTable?.summaryRow ? "集計行を隠す" : "集計行を表示",
-      keywords: "集計 合計 平均 件数 最大 最小 フッター 小計 SUM AVERAGE COUNT",
-      disabledReason: noTable,
-      run: () => {
-        if (engine && activeTable) void tableOp(engine.request({ type: "setSummaryRow", tableId: activeTable.id, on: !activeTable.summaryRow }));
-      },
-    },
-    {
       id: "chooseSummary",
       group: "表示",
       label: "選んだ列の集計を選ぶ",
@@ -2528,7 +2509,6 @@ export function App() {
     readOnly: { command: cmd("readOnly"), icon: LockIcon, label: "読み取り専用", title: "このテーブルの値・行・列を変えられないようにする（もう一度押すと解除）", pressed: !!activeTable?.readOnly },
     rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: "行の縞", pressed: !!activeTable?.rowStripes },
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
-    summaryRow: { command: cmd("summaryRow"), icon: SummaryRowIcon, label: "集計行", title: "表の下に集計行を出す・隠す（列ごとに押して合計・平均などを選ぶ）", pressed: !!activeTable?.summaryRow },
     about: { command: cmd("about"), icon: InfoIcon },
     shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: "ショートカットキー" },
     formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
@@ -2713,9 +2693,6 @@ export function App() {
               <RibbonGroup label="縞模様">
                 {R("rowStripes")}
                 {R("columnStripes")}
-              </RibbonGroup>
-              <RibbonGroup label="集計">
-                {R("summaryRow")}
               </RibbonGroup>
               <RibbonGroup label="保護">
                 {R("readOnly")}
@@ -3131,7 +3108,7 @@ const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "summaryRow", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
+  "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [

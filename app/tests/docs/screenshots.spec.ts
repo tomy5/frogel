@@ -51,7 +51,6 @@ test("計算列", async ({ page }) => {
 
 test("集計行", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
-  await (await ribbonButton(page, "集計行")).click();
   const clickSummary = async (col: number) => {
     await expect.poll(() => page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col)).not.toBeNull();
     const r = (await page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col))!;

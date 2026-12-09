@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickCell, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
 // 表の下の集計行。列ごとに集計を選び、いつも表示範囲の一番下に出す
 const SALES = "支店,金額,日付\n東京,1200,2026-12-01\n大阪,300,2026-12-03\n東京,800,2026-12-02\n名古屋,500,\n";
@@ -20,11 +20,20 @@ test.beforeEach(async ({ page }) => {
   await waitForGridDrawn(page);
 });
 
-test("表示タブの「集計行」で表の下に出し、列を押して集計を選ぶ。元に戻せる", async ({ page }) => {
-  const button = await ribbonButton(page, "集計行");
-  await expect(button).toHaveAttribute("aria-pressed", "false");
-  await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
+test("集計行はいつも表の下に出ている。集計を選んでいない列は、マウスを乗せたときだけ薄く「集計」と出る。列を押して集計を選ぶ。元に戻せる", async ({ page }) => {
+  // 出し入れのボタンはない
+  await page.getByRole("tab", { name: "表示" }).click();
+  await expect(page.getByRole("button", { name: "集計行" })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1))).not.toBeNull();
+  expect(await summaryCell(page, 1)).toBeNull();
+  const hint = () => page.evaluate(() => window.__inoshika!.grid!.summaryHintColumn);
+  expect(await hint()).toBe(-1);
+  const r1 = (await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1)))!;
+  await page.mouse.move((r1.left + r1.right) / 2, (r1.top + r1.bottom) / 2);
+  await expect.poll(hint).toBe(1);
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", /押すと「金額」の集計を選べます/);
+  await page.mouse.move(r1.left - 200, r1.top - 200);
+  await expect.poll(hint).toBe(-1);
 
   // 数値の列：選べるのは なし・合計・平均・中央値・最小・最大・件数・空の数
   await clickSummary(page, 1);
@@ -56,16 +65,9 @@ test("表示タブの「集計行」で表の下に出し、列を押して集�
   await page.keyboard.press("Enter");
   await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "合計", text: "3500", excluded: 0 });
 
-  // 隠すと押せなくなり、もう一度出すと前の集計のまま（「元に戻す」でホームのタブに移ったので、表示のタブに戻る）
-  await (await ribbonButton(page, "集計行")).click();
-  await expect(button).toHaveAttribute("aria-pressed", "false");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1))).toBeNull();
-  await button.click();
-  await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "合計", text: "3500", excluded: 0 });
 });
 
 test("集計行は表示範囲の一番下にあり、縦にスクロールしても動かない", async ({ page }) => {
-  await (await ribbonButton(page, "集計行")).click();
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).not.toBeNull();
   const canvas = await page.locator("canvas").first().boundingBox();
   const before = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0));
@@ -76,7 +78,6 @@ test("集計行は表示範囲の一番下にあり、縦にスクロールし�
 });
 
 test("絞り込み中は見えている行だけを集計し、マウスを乗せるとそう出る", async ({ page }) => {
-  await (await ribbonButton(page, "集計行")).click();
   await clickSummary(page, 1);
   await page.getByRole("menuitemradio", { name: "合計" }).click();
   await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "合計", text: "2800", excluded: 0 });
@@ -101,9 +102,12 @@ test("計算列の計算できない行は除き、印と理由を出す", async
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("[金額] / ([金額] - 500)");
   await input.press("Enter");
-  await (await ribbonButton(page, "集計行")).click();
+  // 計算列になり終わってから（列の設定のパネルで表の幅が変わり終わってから）押す
+  await expect.poll(() => cellText(page, 0, 3)).not.toBe("");
   await clickSummary(page, 3);
-  await page.getByRole("menuitemradio", { name: "件数" }).click();
+  const menu = page.getByRole("menu", { name: "集計のメニュー" });
+  await expect(menu.getByRole("menuitemradio", { name: "なし" })).toHaveAttribute("aria-checked", "true");
+  await menu.getByRole("menuitemradio", { name: "件数" }).click();
   // 名古屋（500）は 0 で割るので除く
   await expect.poll(() => summaryCell(page, 3)).toEqual({ label: "件数", text: "3", excluded: 1 });
   const rect = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(3));
@@ -111,10 +115,8 @@ test("計算列の計算できない行は除き、印と理由を出す", async
   await expect(page.locator("canvas").first()).toHaveAttribute("title", /1行は計算できないため除いています/);
 });
 
-test("行と列を入れ替えた表示では集計行を出さず、ボタンも押せない", async ({ page }) => {
-  await (await ribbonButton(page, "集計行")).click();
+test("行と列を入れ替えた表示では集計行を出さない", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyX");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
   expect(await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).toBeNull();
-  await expect(await ribbonButton(page, "集計行")).toBeDisabled();
 });

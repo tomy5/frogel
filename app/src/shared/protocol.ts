@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 34;
+export const ENGINE_PROTOCOL_VERSION = 35;
 
 // ---- 絞り込み ----
 
@@ -67,10 +67,8 @@ export type TableInfo = {
   /** 1行おき（見えている並びで）・1列おきに薄い色を付けるか */
   rowStripes: boolean;
   columnStripes: boolean;
-  /** 表の下に集計行を出すか（見た目だけの設定） */
-  summaryRow: boolean;
-  /** 集計行を出していれば、集計を選んだ列の結果（列の id → 結果）。出していなければない */
-  summary?: Record<string, SummaryResult>;
+  /** 表の下の集計行（いつも出す）の、集計を選んだ列の結果（列の id → 結果） */
+  summary: Record<string, SummaryResult>;
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
@@ -261,8 +259,6 @@ export type EngineRequestBody =
   /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
   | { type: "setReadOnly"; tableId: string; on: boolean }
-  /** 表の下の集計行を出す・出さない（見た目だけの設定） */
-  | { type: "setSummaryRow"; tableId: string; on: boolean }
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
@@ -380,7 +376,6 @@ export type EngineResultMap = {
   setFrozen: { workbook: WorkbookInfo };
   setStripes: { workbook: WorkbookInfo };
   setReadOnly: { workbook: WorkbookInfo };
-  setSummaryRow: { workbook: WorkbookInfo };
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };

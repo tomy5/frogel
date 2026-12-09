@@ -283,16 +283,6 @@ export const LockIcon = (p: Props) => (
   </Icon>
 );
 
-/** 集計行：表の一番下の段が太い線で分かれ、右に Σ */
-export const SummaryRowIcon = (p: Props) => (
-  <Icon {...p}>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="M3 9h18" />
-    <path d="M3 14.5h18" strokeWidth={2.2} />
-    <path d="M17.5 16.2h-3.5l1.8 1.4-1.8 1.4h3.5" strokeWidth={1.2} />
-  </Icon>
-);
-
 /** 列の縞：枠の中の縦長の帯が1つおきに塗られている */
 export const ColumnStripesIcon = (p: Props) => (
   <Icon {...p}>

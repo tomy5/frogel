@@ -915,12 +915,11 @@ describe("読み取り専用のテーブル", () => {
     expect(wb.info().undoLabel).toBeNull();
   });
 
-  it("見た目の設定（幅・同じ値を隠す・集計・縞・集計行）とテーブルの名前・移動・削除はできる", () => {
+  it("見た目の設定（幅・同じ値を隠す・集計・縞）とテーブルの名前・移動・削除はできる", () => {
     wb.setReadOnly("t1", true);
     wb.updateColumn("t1", "c1", { width: 200, hideRepeats: true });
     wb.updateColumn("t1", "c2", { summary: "sum" });
     wb.setStripes("t1", { rows: true });
-    wb.setSummaryRow("t1", true);
     expect(wb.info().undoLabel).toBe("集計の変更");
     wb.undo();
     wb.renameTable("t1", "売上2");

@@ -615,9 +615,6 @@ export function createEngine(options: EngineOptions = {}) {
       case "setReadOnly":
         wb.setReadOnly(request.tableId, request.on);
         return { workbook: wb.info() };
-      case "setSummaryRow":
-        wb.setSummaryRow(request.tableId, request.on);
-        return { workbook: wb.info() };
       case "setFrozen":
         wb.setFrozen(request.tableId, request.count);
         return { workbook: wb.info() };

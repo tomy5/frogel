@@ -2,11 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset["theme"]);
-/** 表（Canvas）の右下あたり（空のところ）の色。背景の色が変わったかを見る */
+/** 表（Canvas）の右の真ん中あたり（空のところ。下には集計行がある）の色。背景の色が変わったかを見る */
 const gridBackground = (page: Page) =>
   page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>("canvas[role=grid]")!;
-    const [r, g, b] = canvas.getContext("2d")!.getImageData(canvas.width - 40, canvas.height - 40, 1, 1).data;
+    const [r, g, b] = canvas.getContext("2d")!.getImageData(canvas.width - 40, Math.round(canvas.height / 2), 1, 1).data;
     return `${r},${g},${b}`;
   });
 const pageBackground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
