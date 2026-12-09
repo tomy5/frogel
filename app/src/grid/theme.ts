@@ -48,6 +48,9 @@ export const LIGHT_COLORS = {
   link: "#0969DA",
   /** 計算列で計算できなかったセルの印（左上の三角） */
   formulaError: "#CF222E",
+  /** % の列のバー（数字の後ろに敷くので薄く）と、100% を超えた印（右の端） */
+  percentBar: "rgba(29, 78, 216, 0.16)",
+  percentBarOver: "#1D4ED8",
 };
 
 export type GridColors = { [K in keyof typeof LIGHT_COLORS]: string };
@@ -79,6 +82,8 @@ export const DARK_COLORS: GridColors = {
   filteredRowNumber: "#6CB6FF",
   link: "#6CB6FF",
   formulaError: "#F47067",
+  percentBar: "rgba(83, 155, 245, 0.26)",
+  percentBarOver: "#539BF5",
 };
 
 /** 暗い画面の選択肢の色（名前と順は明るい画面と同じ。背景を暗く、文字を明るくする） */

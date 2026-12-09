@@ -54,3 +54,45 @@ test("定数も % で見せられる", async ({ page }) => {
   await expect(page.locator(".constant-item")).toContainText("8%");
   await expect(constant.locator("[data-field=value]")).toHaveValue("8%");
 });
+
+/** セルの中の、左端から割合 at の位置（縦は真ん中より少し上。数字と重ならないところ）の色 */
+async function cellPixel(page: Page, row: number, col: number, at: number) {
+  return page.evaluate(
+    ([r, c, a]) => {
+      const canvas = document.querySelector<HTMLCanvasElement>("canvas[role=grid]")!;
+      const box = window.__inoshika!.grid!.cellBox(r!, c!)!;
+      const scale = canvas.width / canvas.getBoundingClientRect().width;
+      const x = Math.round((box.x + 3 + (box.width - 6) * a!) * scale);
+      const y = Math.round((box.y + 5) * scale);
+      const [red, green, blue] = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
+      return `${red},${green},${blue}`;
+    },
+    [row, col, at],
+  );
+}
+
+test("% の列で「バーを出す」を付けると、0〜100% のバーをセルに敷く。100% を超えると右の端に印", async ({ page }) => {
+  await grid(page).press("ArrowRight");
+  await (await ribbonButton(page, "列の設定")).click();
+  await panel(page).getByTestId("percent-format").click();
+  await expect(panel(page).getByTestId("percent-bar")).toBeVisible();
+  const empty = await cellPixel(page, 0, 1, 0.5);
+  await panel(page).getByTestId("percent-bar").click();
+  await expect(panel(page).getByTestId("percent-bar")).toBeChecked();
+  // 12.5% のセル：左の端はバーの色、真ん中はバーがない
+  await expect.poll(() => cellPixel(page, 0, 1, 0.05)).not.toBe(empty);
+  expect(await cellPixel(page, 0, 1, 0.5)).toBe(empty);
+
+  // 150% にすると幅いっぱいになり、右の端に濃い印
+  const box = (await grid(page).boundingBox())!;
+  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(0, 1)))!;
+  await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
+  await page.keyboard.type("150");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("150%");
+  // 確定すると選んだセルが下へ移り、選んだ色が消えるので、同じセルの左の端と比べる
+  const left = await cellPixel(page, 0, 1, 0.05);
+  await expect.poll(() => cellPixel(page, 0, 1, 0.9)).toBe(left);
+  const end = await cellPixel(page, 0, 1, 0.999);
+  expect(end).not.toBe(left);
+});

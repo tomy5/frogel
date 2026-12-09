@@ -75,6 +75,21 @@ test("定数", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/constant.png` });
 });
 
+test("% の表示とバー", async ({ page }) => {
+  await open(page, "20_達成率.csv");
+  // 達成率（5列目）の列の設定を開き、セルにバーを出す
+  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 4 }, focus: { row: 0, col: 4 } }));
+  await (await ribbonButton(page, "列の設定")).click();
+  const bar = page.getByTestId("percent-bar");
+  await bar.click();
+  await expect(bar).toBeChecked();
+  // 達成率の列が見えるよう右端までスクロールし、列の設定を開いたまま撮る
+  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await waitForGridDrawn(page);
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/percent-bar.png` });
+});
+
 test("集計行", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   const clickSummary = async (col: number) => {

@@ -184,6 +184,10 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
     if (typeof f.percent !== "boolean") throw new FileFormatError(`${where}の % の表示の設定が正しくありません`);
     if (f.percent) format.percent = true;
   }
+  if ("bar" in f) {
+    if (typeof f.bar !== "boolean") throw new FileFormatError(`${where}のバーの設定が正しくありません`);
+    if (f.bar) format.bar = true;
+  }
   if ("currency" in f) {
     if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(`${where}の通貨が正しくありません`);
     format.currency = f.currency as ColumnFormat["currency"];

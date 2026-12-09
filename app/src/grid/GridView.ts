@@ -1,5 +1,6 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
 import type { ConstantHint } from "../shared/formulaComplete";
+import { percentRatio } from "./percentBar";
 import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
@@ -1523,6 +1524,28 @@ export class GridView {
     ctx.fill();
   }
 
+  /**
+   * % の列のバー：数字の後ろに、0% で長さ0・100% でセルの幅いっぱいの薄い帯を敷く（Excel のデータバーと同じ置き方）。
+   * 100% を超えたら幅いっぱいで止め、右の端に濃い印を付ける。マイナスは描かない（2026-12-09 に利用者が決めた）。
+   * 長さは表示の文字（12.5%）から求める（表には表示用の文字だけが届くため。桁を丸めた表示なら丸めた長さ）
+   */
+  private drawPercentBar(value: string, x: number, w: number, mid: number): void {
+    const ratio = percentRatio(value);
+    if (ratio === null || ratio <= 0) return;
+    const { ctx } = this;
+    const c = theme.colors;
+    const inset = 3;
+    const top = mid - theme.rowHeight / 2 + inset;
+    const height = theme.rowHeight - inset * 2;
+    const full = Math.max(0, w - inset * 2);
+    ctx.fillStyle = c.percentBar;
+    ctx.fillRect(x + inset, top, full * Math.min(ratio, 1), height);
+    if (ratio > 1) {
+      ctx.fillStyle = c.percentBarOver;
+      ctx.fillRect(x + inset + full - 3, top, 3, height);
+    }
+  }
+
   /** セルの値を1つ描く（真偽値はチェックの四角、選択肢は札、ほかは文字）。x, w はセルの左端と幅、mid は縦の真ん中 */
   private drawCellValue(meta: ColumnMeta, chips: Map<string, ChoiceColor> | null, value: string, x: number, w: number, mid: number): void {
     const { ctx } = this;
@@ -1536,6 +1559,7 @@ export class GridView {
       this.drawChip(value, x + pad, mid, w - pad * 2, chips.get(value));
       return;
     }
+    if (meta.type === "number" && meta.format.percent && meta.format.bar) this.drawPercentBar(value, x, w, mid);
     const right = isRightAligned(meta.type);
     ctx.textAlign = right ? "right" : "left";
     // テキストの列で、値の全体がアドレスかメールアドレスなら、リンクの色と下線で描く（Ctrl+クリックで開ける）

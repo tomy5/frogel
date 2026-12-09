@@ -677,7 +677,17 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
             <input type="checkbox" data-testid="percent-format" checked={!!f.percent} onChange={(e) => set({ percent: e.target.checked })} />
             % で表示（0.125 → 12.5%）
           </label>
-          {f.percent && <p className="panel-note">値はそのままで、見せ方だけが変わります。セルに「10」と打つと 10%（0.1）になります。小数の桁数は % の数字の桁数です。</p>}
+          {f.percent && (
+            <>
+              <label className="check">
+                <input type="checkbox" data-testid="percent-bar" checked={!!f.bar} onChange={(e) => set({ bar: e.target.checked })} />
+                セルにバーを出す（0〜100%）
+              </label>
+              <p className="panel-note">
+                値はそのままで、見せ方だけが変わります。セルに「10」と打つと 10%（0.1）になります。小数の桁数は % の数字の桁数です。バーは 100% で幅いっぱいになり、超えた値は右の端に印を付けます。
+              </p>
+            </>
+          )}
         </section>
       );
     case "currency":

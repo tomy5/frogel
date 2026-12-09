@@ -95,6 +95,8 @@ export type ColumnFormat = {
   thousands: boolean;
   /** 数値を % で見せる（値 0.1 を 10% と出す。値はそのまま。小数の桁数は % の数字の桁数）。ないときは % にしない */
   percent?: boolean;
+  /** % の列で、セルに 0〜100% のバーを敷く（見た目だけ。% でない列では使わない） */
+  bar?: boolean;
   currency: CurrencyCode;
   datePattern: DatePattern;
   /** 前に保存したブックの列にはない（そのときは DEFAULT_FORMAT の形で出す） */
