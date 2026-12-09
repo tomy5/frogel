@@ -298,6 +298,7 @@ export class GridView {
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
+    document.fonts?.addEventListener("loadingdone", this.onFontsLoaded);
     this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     // キーボードの入力先（入力欄）からフォーカスを外さない
     this.canvas.addEventListener("mousedown", (e) => e.preventDefault());
@@ -349,8 +350,7 @@ export class GridView {
     this.layoutColumns();
     this.ctx.font = theme.font;
     // 絞り込み中は、絞り込む前の行番号を出すので、全部の行数で幅を決める
-    const digits = (table?.filter?.totalRows ?? table?.rowCount ?? 0).toLocaleString("ja-JP");
-    this.rowNumberWidth = Math.max(48, Math.ceil(this.ctx.measureText(digits).width) + theme.cellPaddingX * 2);
+    this.measureRowNumbers();
     // 行や列が減ってはみ出したら収める（画面側にも知らせる）
     if (!sameTable || !table || table.rowCount >= this.appendedRows) this.appendedRows = 0;
     if (table) {
@@ -360,6 +360,21 @@ export class GridView {
     this.scrollTo(this.scrollX, this.scrollY);
     this.invalidate();
   }
+
+  /** 行番号の欄の幅（いちばん大きい行番号が入る幅） */
+  private measureRowNumbers(): void {
+    const table = this.table;
+    this.ctx.font = theme.font;
+    // 絞り込み中は、絞り込む前の行番号を出すので、全部の行数で幅を決める
+    const digits = (table?.filter?.totalRows ?? table?.rowCount ?? 0).toLocaleString("ja-JP");
+    this.rowNumberWidth = Math.max(48, Math.ceil(this.ctx.measureText(digits).width) + theme.cellPaddingX * 2);
+  }
+
+  /** アプリに入れたフォント（Noto Sans Mono）を読み込み終えたら、測り直して描き直す（読み込む前はほかのフォントで描いているため） */
+  private readonly onFontsLoaded = (): void => {
+    this.measureRowNumbers();
+    this.invalidate();
+  };
 
   /** 検索で見つけたセルを塗る（null なら消す）。rows は行の順に並んでいること */
   setFindMarks(marks: FindMarks | null): void {
@@ -724,6 +739,7 @@ export class GridView {
   }
 
   destroy(): void {
+    document.fonts?.removeEventListener("loadingdone", this.onFontsLoaded);
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.editor.destroy();

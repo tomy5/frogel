@@ -8,11 +8,12 @@ import { CHOICE_COLORS, type ChoiceColor } from "../shared/schema";
 export const FONT_FAMILY = 'system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
 
 /**
- * 等幅（必須。英字と数字の混ざったコードでも桁がずれないように）。英数字は各OSの等幅フォント、日本語は Windows では等幅の BIZ UDゴシック、Mac ではヒラギノ角ゴ。
- * BIZ UDゴシックを先にすると英数字が細くなるので、英数字には使わない（2026-12-08 に開発者が決めた）
+ * 等幅（必須。英字と数字の混ざったコードでも桁がずれないように）。英数字はアプリに入れた Noto Sans Mono（app.css の @font-face。
+ * どのパソコンでも同じ見た目。2026-12-10 に開発者が決めた。前は各OSの等幅フォント）、日本語は Windows では等幅の BIZ UDゴシック、
+ * Mac ではヒラギノ角ゴ。BIZ UDゴシックを先にすると英数字が細くなるので、英数字には使わない（2026-12-08 に開発者が決めた）。
+ * app.css の --mono-font と同じにする
  */
-export const MONO_FAMILY =
-  'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
+export const MONO_FAMILY = '"Noto Sans Mono", "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
 
 /** 明るい画面の表の色 */
 export const LIGHT_COLORS = {

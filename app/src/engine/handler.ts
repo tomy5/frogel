@@ -1,4 +1,5 @@
 import { writeCsv } from "./io/csvWriter";
+import { setLocale } from "../shared/i18n";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { MAX_FRACTION_DIGITS, MAX_SIGNIFICANT_DIGITS } from "./io/parseNumber";
 import type { Delimiter } from "./io/csvTokenizer";
@@ -503,6 +504,9 @@ export function createEngine(options: EngineOptions = {}) {
     switch (request.type) {
       case "ping":
         return { protocolVersion: ENGINE_PROTOCOL_VERSION };
+      case "setLocale":
+        await setLocale(request.locale);
+        return { locale: request.locale };
       case "open":
         return open();
       case "newBook":

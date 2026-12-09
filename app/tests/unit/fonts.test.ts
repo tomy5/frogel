@@ -17,7 +17,14 @@ describe("フォント", () => {
     expect(block(":root")).toContain(`font-family: ${FONT_FAMILY};`);
   });
 
-  it("セルの入力欄はセルと同じ等幅のフォント", () => {
-    expect(block(".cell-editor")).toContain(`font: 13px ${MONO_FAMILY};`);
+  it("等幅のフォントの指定（--mono-font）はセルと同じ。セルの入力欄はそれを使う", () => {
+    expect(block(":root")).toContain(`--mono-font: ${MONO_FAMILY};`);
+    expect(block(".cell-editor")).toContain("font: 13px var(--mono-font);");
+  });
+
+  it("アプリに入れた Noto Sans Mono を、等幅のフォントの先頭に置く", () => {
+    expect(MONO_FAMILY.startsWith('"Noto Sans Mono"')).toBe(true);
+    expect(css).toContain('font-family: "Noto Sans Mono";');
+    expect(css).toContain('url("/fonts/NotoSansMono-latin.woff2")');
   });
 });

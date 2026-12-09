@@ -46,6 +46,7 @@ import {
   CodeIcon,
   SortAscendingIcon,
   SortMultiIcon,
+  GlobeIcon,
   SortDescendingIcon,
   FilterIcon,
   FilterOffIcon,
@@ -82,6 +83,8 @@ import { UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
+import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
+import { applyLocaleToPage, saveLocale } from "./localeChoice";
 import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
@@ -137,8 +140,11 @@ const FILE_SAVE = canSaveToFiles();
 type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean; font: string | null };
 
 /** Excel 形式の本文のフォント（いつもこのフォントで書く。等幅なので、英字と数字の混ざったコードでも桁がずれない） */
-const RECOMMENDED_FONT = "BIZ UDゴシック";
-const isRecommendedFont = (name: string) => /^BIZ ?UD ?(ゴシック|Gothic)$/i.test(name.trim());
+/** 今の画面の言語で書き出す Excel 形式の本文のフォント（engine/file/xlsx.ts の recommendedFont と同じ） */
+const recommendedFontName = () => (locale === "ja" ? "BIZ UDゴシック" : "Noto Sans Mono");
+/** 元のファイルのフォントが、今の言語で書き出すフォントと同じか（同じなら「フォントを変えます」と知らせない） */
+const isRecommendedFont = (name: string) =>
+  locale === "ja" ? /^BIZ ?UD ?(ゴシック|Gothic)$/i.test(name.trim()) : /^Noto ?Sans ?Mono$/i.test(name.trim());
 
 /** Excel 形式（.xlsx・.xlsm・.xls） */
 function isExcelFile(file: File): boolean {
@@ -306,7 +312,7 @@ const DECODE_DESCRIPTION = "URL の %E7%8C%AA のような部分を、読める�
 const SAVING_MESSAGE = "保存しているところです。保存が終わってから、もう一度開いてください";
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
-export function App() {
+export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Locale[] }) {
   const [engine, setEngine] = useState<EngineClient | null>(null);
   const [status, setStatus] = useState<EngineStatus>({ kind: "connecting" });
   const [workbook, setWorkbook] = useState<WorkbookInfo>(EMPTY_WORKBOOK);
@@ -502,6 +508,8 @@ export function App() {
     });
     (async () => {
       await client.request({ type: "ping" });
+      // エンジンのエラーなどの文言も、画面と同じ言語にする
+      if (locale !== "ja") await client.request({ type: "setLocale", locale });
       const opened = await client.request({ type: "open" });
       if (!active) return;
       apply(opened.workbook, opened.activeTableId ?? undefined);
@@ -602,7 +610,7 @@ export function App() {
                 <p>上書きすると、このファイルは INOSHIKA が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメント・本文以外のフォントなど、INOSHIKA が読まなかったものは消えます。</p>
                 {otherFont && (
                   <p>
-                    本文のフォントは、元の「{otherFont}」から {RECOMMENDED_FONT} に変えます。{RECOMMENDED_FONT} は等幅なので、英字と数字の混ざったコードでも桁がずれません（Windows 10 以降に入っています。入っていないパソコンでは、Excel がほかのフォントで表示します）。
+                    本文のフォントは、元の「{otherFont}」から {recommendedFontName()} に変えます。{recommendedFontName()} は等幅なので、英字と数字の混ざったコードでも桁がずれません（入っていないパソコンでは、Excel がほかのフォントで表示します）。
                   </p>
                 )}
               </>
@@ -641,7 +649,7 @@ export function App() {
           const lastModified = await writeToFile(handle, r.file);
           const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
           setBook(done.book);
-          const next = { handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? RECOMMENDED_FONT : target.font };
+          const next = { handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? recommendedFontName() : target.font };
           // 続けて保存するときに、書き換えられたと見誤らないよう、すぐ覚え直す（画面を描き直すのを待たない）
           fileTargetRef.current = next;
           setFileTarget(next);
@@ -768,6 +776,24 @@ export function App() {
     grid.current?.redraw();
   }, [colorScheme]);
   /** テーマのスイッチ：ライトとダークを切り替える */
+  // ---- 画面の言葉 ----
+
+  /** 今の言語（変えると画面を描き直す。文言そのものは src/shared/i18n の msg が持つ） */
+  const [uiLocale, setUiLocale] = useState<Locale>(locale);
+  const changeLocale = async (next: Locale) => {
+    if (next === uiLocale) return;
+    try {
+      await setLocale(next);
+      await engine?.request({ type: "setLocale", locale: next });
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    saveLocale(next);
+    applyLocaleToPage(next);
+    setUiLocale(next);
+  };
+
   const toggleColorScheme = () => {
     const next: ColorScheme = colorScheme === "dark" ? "light" : "dark";
     setColorScheme(next);
@@ -2912,6 +2938,20 @@ export function App() {
                   <span className="ribbon-label">テーマ</span>
                 </button>
               </RibbonGroup>
+              {localeChoices.length > 1 && (
+                <RibbonGroup label={msg.language.group}>
+                  <label className="ribbon-button ribbon-select" title={msg.language.title}>
+                    <GlobeIcon size={20} />
+                    <select aria-label={msg.language.label} data-testid="locale-select" value={uiLocale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
+                      {LOCALES.filter((l) => localeChoices.includes(l.id)).map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </RibbonGroup>
+              )}
               <RibbonGroup label="向き">
                 {R("transpose")}
               </RibbonGroup>
@@ -3394,13 +3434,9 @@ const RIBBON_ITEM_IDS = new Set([
   "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
-const RIBBON_TABS: { id: RibbonTab; label: string }[] = [
-  { id: "file", label: "ファイル" },
-  { id: "home", label: "ホーム" },
-  { id: "insert", label: "挿入" },
-  { id: "view", label: "表示" },
-  { id: "help", label: "ヘルプ" },
-];
+const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "insert", "view", "help"];
+/** リボンのタブ（名前は今の言語で） */
+const ribbonTabs = () => RIBBON_TAB_IDS.map((id) => ({ id, label: msg.ribbon.tabs[id] }));
 
 /**
  * リボン。上にタブ（ファイル・ホーム・挿入・表示）を並べ、選んだタブのボタンだけを下に出す。
@@ -3445,7 +3481,7 @@ function Ribbon({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setPeek(false);
-      tabs.current[RIBBON_TABS.findIndex((t) => t.id === tab)]?.focus();
+      tabs.current[RIBBON_TAB_IDS.findIndex((t) => t === tab)]?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKey);
@@ -3459,17 +3495,17 @@ function Ribbon({
     onTab(next);
   };
   const move = (index: number) => {
-    const next = (index + RIBBON_TABS.length) % RIBBON_TABS.length;
-    onTab(RIBBON_TABS[next]!.id);
+    const next = (index + RIBBON_TAB_IDS.length) % RIBBON_TAB_IDS.length;
+    onTab(RIBBON_TAB_IDS[next]!);
     tabs.current[next]?.focus();
   };
-  const current = RIBBON_TABS.findIndex((t) => t.id === tab);
+  const current = RIBBON_TAB_IDS.findIndex((t) => t === tab);
   const toggleLabel = collapsed ? "リボンを表示" : "リボンを隠す";
   return (
     <>
       <div className="ribbon-tabs" ref={tabRow}>
         <div className="ribbon-tab-list" role="tablist" aria-label="リボンのタブ">
-          {RIBBON_TABS.map((t, i) => (
+          {ribbonTabs().map((t, i) => (
             <button
               key={t.id}
               ref={(el) => {
@@ -3485,7 +3521,7 @@ function Ribbon({
               onClick={() => choose(t.id)}
               onDoubleClick={onToggleCollapsed}
               onKeyDown={(e) => {
-                const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TABS.length - 1 }[e.key];
+                const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TAB_IDS.length - 1 }[e.key];
                 if (to === undefined) return;
                 e.preventDefault();
                 move(to);

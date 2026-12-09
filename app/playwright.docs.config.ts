@@ -12,7 +12,8 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 760 }, deviceScaleFactor: 2, colorScheme: "light" },
+      // 画面の言葉は日本語（ブラウザの言語に合わせて決めるため）
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 760 }, deviceScaleFactor: 2, colorScheme: "light", locale: "ja-JP" },
     },
   ],
 });

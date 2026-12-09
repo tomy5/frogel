@@ -1,7 +1,32 @@
+/*
+ * 表の値などの等幅フォント（src/grid/theme.ts の MONO_FAMILY と同じ）。英数字はアプリに入れた Noto Sans Mono
+ * （public/fonts。Google Fonts から。SIL Open Font License 1.1）で、どのパソコンでも同じ見た目にする。
+ * 日本語・中国語の文字は持たないので、Windows は等幅の BIZ UDゴシック、Mac はヒラギノ角ゴで描く。
+ * 太さは 100〜900 を1つのファイルで持つ（可変フォント）。latin-ext は、その文字が出たときだけ読み込む
+ */
+@font-face {
+  font-family: "Noto Sans Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("/fonts/NotoSansMono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Noto Sans Mono";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("/fonts/NotoSansMono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* フォントはシステム標準（グリッドの src/grid/theme.ts と同じ） */
 :root {
   font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   font-size: 13px;
+  --mono-font: "Noto Sans Mono", "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
   color: var(--text);
   background: var(--surface);
 }
@@ -393,6 +418,18 @@ body,
 .ribbon-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+
+/* 言語の切り替え：地球のアイコンの下に、名前の代わりに言語を選ぶ一覧 */
+.ribbon-select select {
+  max-width: 96px;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
 }
 
 .ribbon-button.pressed {
@@ -807,7 +844,7 @@ input:focus-visible {
   border-radius: 0;
   background: var(--surface);
   /* セルと同じ等幅（src/grid/theme.ts の MONO_FAMILY） */
-  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font: 13px var(--mono-font);
   line-height: 18px;
   color: var(--text);
   resize: none;
@@ -1106,7 +1143,7 @@ body.resizing-panel {
   top: 6px;
   color: var(--muted);
   opacity: 0.6;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono-font);
   pointer-events: none;
 }
 
@@ -1118,7 +1155,7 @@ body.resizing-panel {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono-font);
   font-size: 13px;
   line-height: 1.5;
   color: inherit;
@@ -1150,7 +1187,7 @@ body.resizing-panel {
   box-sizing: border-box;
   padding: 6px 8px 6px 22px;
   border: 1px solid transparent;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono-font);
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -1168,7 +1205,7 @@ body.resizing-panel {
   margin: 0;
   padding: 4px 9px;
   border: 2px solid transparent;
-  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font: 13px var(--mono-font);
   line-height: 18px;
   color: var(--text);
   white-space: pre;
@@ -1440,7 +1477,7 @@ body.resizing-panel {
 /* 名前の右に並べる値（集計の一覧で、選んだら出る値）。表の値と同じ等幅の文字で右に揃える */
 .menu-detail {
   margin-left: 24px;
-  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font: 13px var(--mono-font);
   color: var(--muted);
   text-align: right;
   white-space: nowrap;
@@ -1539,7 +1576,7 @@ body.resizing-panel {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font: 12px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font: 12px var(--mono-font);
 }
 
 .constant-users {
@@ -1942,7 +1979,7 @@ body.resizing-panel {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--hover);
-  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-family: var(--mono-font);
   font-size: 12px;
 }
 
@@ -2032,7 +2069,7 @@ body.resizing-panel {
 
 .find-option {
   margin-right: 2px;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono-font);
   font-size: 12px;
 }
 
@@ -2462,7 +2499,7 @@ body.resizing-panel {
 }
 
 .formula-hint code {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font-family: var(--mono-font);
   color: var(--muted);
 }
 
@@ -2498,7 +2535,7 @@ body.resizing-panel {
 /* 列名・関数名は表の値と同じく等幅にする */
 .formula-suggestion-name {
   flex: none;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  font-family: var(--mono-font);
   font-weight: 600;
 }
 

@@ -11,6 +11,7 @@
 //
 // 読み込み（xlsx を開く）は扱わない。
 
+import { locale } from "../../shared/i18n";
 import type { RenamedName } from "../../shared/protocol";
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnMeta } from "../../shared/schema";
 import type { Column, TextColumn } from "../store/column";
@@ -434,6 +435,15 @@ export type XlsxProgress = (done: number, total: number) => void;
  */
 export const RECOMMENDED_FONT: ExcelFont = { name: "BIZ UDゴシック", size: 11, family: 3, charset: 128 };
 
+/**
+ * 日本語以外の画面で書き出すときの本文のフォント。アプリの表と同じ等幅の Noto Sans Mono（2026-12-10 に開発者が決めた）。
+ * 日本語・中国語の文字は持たないので、その文字は Excel がほかのフォントで表示する。入っていないパソコンでも、Excel がほかのフォントで表示する
+ */
+export const INTERNATIONAL_FONT: ExcelFont = { name: "Noto Sans Mono", size: 11, family: 3, charset: 0 };
+
+/** 今の画面の言語で書き出すときの本文のフォント（日本語は BIZ UDゴシック、ほかは Noto Sans Mono） */
+export const recommendedFont = (): ExcelFont => (locale === "ja" ? RECOMMENDED_FONT : INTERNATIONAL_FONT);
+
 /** 長すぎる値の場所を、メッセージに書く数 */
 const LONG_TEXT_PLACES = 10;
 
@@ -591,7 +601,7 @@ export async function writeXlsx(
     text("_rels/.rels", `${XML_HEAD}<Relationships xmlns="${NS_PKG_REL}"><Relationship Id="rId1" Type="${REL_TYPE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
     text("xl/workbook.xml", workbook),
     text("xl/_rels/workbook.xml.rels", workbookRels),
-    text("xl/styles.xml", stylesXml(formats, options.font ?? RECOMMENDED_FONT)),
+    text("xl/styles.xml", stylesXml(formats, options.font ?? recommendedFont())),
   ];
   plans.forEach((plan, i) => {
     const n = i + 1;

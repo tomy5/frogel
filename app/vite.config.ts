@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { cpSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
@@ -16,7 +16,10 @@ function serviceWorker(): Plugin {
     apply: "build",
     generateBundle(_options, bundle) {
       const built = Object.keys(bundle).filter((file) => !file.endsWith(".map") && file !== "index.html");
-      const fromPublic = readdirSync("public").filter((file) => !file.startsWith("."));
+      // public の中のフォルダ（fonts など）の中のファイルも入れる
+      const fromPublic = (readdirSync("public", { recursive: true }) as string[])
+        .map((file) => file.split(sep).join("/"))
+        .filter((file) => !file.split("/").some((part) => part.startsWith(".")) && statSync(`public/${file}`).isFile());
       const files = [...new Set([...built, ...fromPublic])].sort();
       const version = createHash("sha256").update(files.join("\n")).digest("hex").slice(0, 12);
       // 印（__PRECACHE__・__VERSION__）は sw.js の中に1つずつだけ書く
@@ -76,9 +79,13 @@ function licensesText(): string {
     "Copyright 2026 tomy5",
     "Apache License 2.0 で公開しています（https://www.apache.org/licenses/LICENSE-2.0）。",
     "",
-    "INOSHIKA には、次のライブラリが入っています。それぞれのライセンスの全文を載せます。",
+    "INOSHIKA には、次のライブラリとフォントが入っています。それぞれのライセンスの全文を載せます。",
   ].join("\n");
-  return [head, ...sections].join("\n\n\n") + "\n";
+  // アプリに入れたフォント（public/fonts）
+  const fonts = [
+    ["Noto Sans Mono（SIL Open Font License 1.1。Google Fonts から。public/fonts/NotoSansMono-*.woff2）", "=".repeat(60), readFileSync("public/fonts/OFL.txt", "utf-8").trim()].join("\n\n"),
+  ];
+  return [head, ...sections, ...fonts].join("\n\n\n") + "\n";
 }
 
 function licenses(): Plugin {

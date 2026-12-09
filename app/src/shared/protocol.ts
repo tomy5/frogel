@@ -3,10 +3,11 @@
 
 import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, SummaryKind } from "./schema";
 import type { SortKey } from "./sort";
+import type { Locale } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 41;
+export const ENGINE_PROTOCOL_VERSION = 42;
 
 // ---- 絞り込み ----
 
@@ -251,6 +252,8 @@ export type ReplaceResult =
 
 export type EngineRequestBody =
   | { type: "ping" }
+  /** 画面の言葉を変える（エラーなどの文言。src/shared/i18n） */
+  | { type: "setLocale"; locale: Locale }
   | { type: "open" }
   /** CSV を新しいブックとして開く（型は値から推測する） */
   /** truncateLongText：10万字を超えるセルを切り詰めて開く（needTruncate が返ってきて、利用者が選んだとき） */
@@ -360,6 +363,7 @@ export type EngineRequest = EngineRequestBody & { id: number };
 
 export type EngineResultMap = {
   ping: { protocolVersion: number };
+  setLocale: { locale: Locale };
   /** 起動したときは、いつも新しいブック。activeTableId はその空の表 */
   open: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
   /**

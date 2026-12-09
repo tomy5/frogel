@@ -10,5 +10,5 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 300_000,
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, locale: "ja-JP" } }],
 });
