@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SMALL_CSV, activeTable, cellText, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { SMALL_CSV, activeTable, cellText, importCsv, newBookTab, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
 test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -43,15 +43,14 @@ test("左の一覧で ⌘C を押すとテーブルをまるごとコピーし�
   await (await ribbonButton(page, "元に戻す")).click();
   await expect(tableItems(page)).toHaveText([/^sales-small$/]);
 
-  // 別のブック（新規）に貼る
-  await (await ribbonButton(page, "新規")).click();
-  await waitForGridDrawn(page);
-  await tableItems(page).filter({ hasText: "テーブル1" }).click();
-  await page.keyboard.press("ControlOrMeta+v");
-  await expect(tableItems(page)).toHaveText([/^テーブル1$/, /^sales-small$/]);
-  await waitForGridDrawn(page);
-  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-01");
-  await expect.poll(() => cellText(page, 0, 3)).toBe("9600");
+  // 別のブック（「新規」で開いた新しいタブ）に貼る
+  const tab = await newBookTab(page);
+  await tableItems(tab).filter({ hasText: "テーブル1" }).click();
+  await tab.keyboard.press("ControlOrMeta+v");
+  await expect(tableItems(tab)).toHaveText([/^テーブル1$/, /^sales-small$/]);
+  await waitForGridDrawn(tab);
+  await expect.poll(() => cellText(tab, 0, 0)).toBe("2026-12-01");
+  await expect.poll(() => cellText(tab, 0, 3)).toBe("9600");
 });
 
 test("ほかのアプリからコピーした表（テキストだけ）を一覧で ⌘V すると、1行目を列名にした新しいテーブルになる", async ({ page }) => {

@@ -62,7 +62,8 @@ test("「同じ値を隠す」で上の行と同じ値を見えなくする。�
   await expect(check).toBeChecked();
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
@@ -172,7 +173,8 @@ test("「同じ値を隠す」は見た目だけの設定なので、保存し�
 
   // 保存すれば、開き直しても残る
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);

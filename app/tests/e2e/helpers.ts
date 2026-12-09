@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 export const SMALL_CSV = "tests/fixtures/sales-small.csv";
 
@@ -27,7 +27,19 @@ export async function openApp(page: Page, { fileSave = false }: { fileSave?: boo
 }
 
 /** ファイルを選ぶ画面の関数を消し、手元のファイルに保存できないブラウザ（Safari・Firefox）と同じにする。開く前に呼ぶ */
-export async function withoutFilePickers(page: Page): Promise<void> {
+/**
+ * 「新規」を押し、新しいタブで開いたページを返す（起動して表が描けるまで待つ）。
+ * 新しいタブでもファイルを選ぶ画面を使わないよう、先にブラウザ全体に設定しておく
+ */
+export async function newBookTab(page: Page): Promise<Page> {
+  await withoutFilePickers(page.context());
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), (await ribbonButton(page, "新規")).click()]);
+  await expect(tab.locator('[data-engine-status="ready"]')).toBeAttached();
+  await waitForGridDrawn(tab);
+  return tab;
+}
+
+export async function withoutFilePickers(page: Page | BrowserContext): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     for (const name of ["showSaveFilePicker", "showOpenFilePicker"]) {

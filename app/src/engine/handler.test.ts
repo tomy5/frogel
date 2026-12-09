@@ -148,7 +148,7 @@ describe("ブックと保存", () => {
     const events: EngineEvent[] = [];
     const { send } = setup({ onEvent: (e) => events.push(e) });
     const opened = await send({ type: "open" });
-    expect(opened.book).toEqual({ name: "ブック1" });
+    expect(opened.book).toEqual({ name: "Book" });
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["テーブル1", 1]]);
     expect(opened.activeTableId).toBe(opened.workbook.tables[0]!.id);
     // 起動したときの空の表は、保存していない変更に数えない
@@ -161,8 +161,8 @@ describe("ブックと保存", () => {
       { type: "saveStatus", status: "saved" },
       { type: "saveStatus", status: "unsaved" },
     ]);
-    // 新しいブックにすると、また「ブック1」
-    expect((await send({ type: "newBook" })).book).toEqual({ name: "ブック1" });
+    // 新しいブックにすると、また「Book」
+    expect((await send({ type: "newBook" })).book).toEqual({ name: "Book" });
   });
 
   it("専用ファイルに書き出し、新しいブックとして開く。開いただけでは保存していない変更にしない", async () => {

@@ -211,9 +211,9 @@ test("選択肢の色は、色の見本を押して選ぶ。キーボードで�
 
   // 保存して開き直しても残る
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
-  // 新しいブックに切り替わり終わってから開く（切り替えの途中で開くと、開いたブックが新しいブックで上書きされる）
-  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
+  await expect(page.getByTestId("book-name")).toHaveText("Book");
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await clickHeader(page, 1);
@@ -305,7 +305,7 @@ test("自動では保存せず、「保存」を押すと .ishk のファイル�
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
 
   // 開き直すと、いつも新しいブック。保存したファイルは「開く」から開く
-  await expect(bookName).toHaveText("ブック1");
+  await expect(bookName).toHaveText("Book");
   await openSaved(page, saved);
   await expect(activeTable(page)).toHaveText("sales-small");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");

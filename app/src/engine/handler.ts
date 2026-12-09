@@ -72,7 +72,7 @@ function safeFileName(name: string): string {
 }
 
 /** 新しいブックの名前（保存するときにファイル名を付けると、その名前になる） */
-const NEW_BOOK_NAME = "ブック1";
+const NEW_BOOK_NAME = "Book";
 /** ブックの名前の長さの上限（長いファイル名は切る） */
 const MAX_BOOK_NAME = 100;
 

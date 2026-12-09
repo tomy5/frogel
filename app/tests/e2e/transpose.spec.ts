@@ -138,7 +138,8 @@ test("⇧⌥⌘X（Windows は Ctrl+Alt+Shift+X）で切り替えられる。開
   await expect.poll(() => transposed(page)).toBe(true);
   // 保存して開き直すと、元の表示に戻る（テーブルごとには覚えない）
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
   await expect.poll(() => transposed(page)).toBe(false);
   await openSaved(page, saved);
   await waitForGridDrawn(page);

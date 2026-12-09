@@ -61,7 +61,8 @@ test("右端の空の列では並べ替えられず、理由を出す。並べ�
   await page.keyboard.press("ControlOrMeta+Alt+KeyO");
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);

@@ -188,7 +188,7 @@ export type CellRange = { rowStart: number; rowEnd: number; colStart: number; co
 
 // ---- ブック ----
 
-/** 開いているブック。名前は開いたファイル・保存したファイルの名前（拡張子を除く）。新しいブックは「ブック1」 */
+/** 開いているブック。名前は開いたファイル・保存したファイルの名前（拡張子を除く）。新しいブックは「Book」 */
 export type BookInfo = { name: string };
 
 /** 手元のファイルに保存できる形式 */

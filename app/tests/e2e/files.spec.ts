@@ -30,9 +30,10 @@ test("「ダウンロード」で .ishk をダウンロードすると保存済�
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
   const saved = await download.path();
 
-  // 新しいブックにしてから、保存したファイルを開く
-  await (await ribbonButton(page, "新規")).click();
-  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  // 開き直してから、保存したファイルを開く
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
+  await expect(page.getByTestId("book-name")).toHaveText("Book");
   await openFromFile(page, { name: "12月の売上.ishk", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
@@ -144,7 +145,7 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
   // 保存する：今のブックを .ishk でダウンロードしてから開く
   const downloading = page.waitForEvent("download");
   await ask.getByRole("button", { name: "保存する" }).click();
-  expect((await downloading).suggestedFilename()).toBe("ブック1.ishk");
+  expect((await downloading).suggestedFilename()).toBe("Book.ishk");
 
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
@@ -160,5 +161,5 @@ test("開けないファイルは、理由と選べるファイルを示す", as
 
   await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
   await expect(page.getByRole("alert")).toContainText("「壊れた.ishk」を開けませんでした。INOSHIKA のファイルとして読めません");
-  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  await expect(page.getByTestId("book-name")).toHaveText("Book");
 });

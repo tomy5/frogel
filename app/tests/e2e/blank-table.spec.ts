@@ -224,7 +224,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
 
   await page.reload();
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
+  await expect(page.getByTestId("book-name")).toHaveText("Book");
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(list).toHaveText([/テーブル1/]);
   // 起動したときの空の表は変更に数えない

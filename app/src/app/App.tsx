@@ -100,6 +100,8 @@ type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed
 
 type Busy = { label: string; loaded: number; total: number };
 
+/** まっさらなブックで「新規」を使えない理由 */
+const FRESH_BOOK = "まだ何も変えていない新しいブックです。このまま使えます";
 /** 保存していない変更があるときの答え */
 type UnsavedChoice = "save" | "discard" | "cancel";
 
@@ -328,6 +330,8 @@ export function App() {
   /** 開いているブックを、このページで保存（ダウンロード）したか。保存先のファイルがないブックでも、保存したあとは「保存済み」を出す */
   const [downloaded, setDownloaded] = useState(false);
   /** 開いているブックの保存先のファイル（手元のファイルに保存できるブラウザだけ）。null は新しいブック */
+  /** 開いているのが、起動したときの新しいブックのままか（ファイルを開いたら false） */
+  const [startBook, setStartBook] = useState(true);
   const [fileTarget, setFileTarget] = useState<FileTarget | null>(null);
   const fileTargetRef = useRef(fileTarget);
   fileTargetRef.current = fileTarget;
@@ -390,7 +394,7 @@ export function App() {
   const [transposed, setTransposed] = useState(false);
   /** テーマ（ライト・ダーク） */
   const [colorScheme, setColorScheme] = useState<ColorScheme>(loadColorScheme);
-  /** 開いているブック（名前は、開いたファイルか、保存したファイルの名前。新しいブックは「ブック1」） */
+  /** 開いているブック（名前は、開いたファイルか、保存したファイルの名前。新しいブックは「Book」） */
   const [book, setBook] = useState<BookInfo>({ name: "" });
   /** 「ダウンロード」のメニューを開く（ショートカットキーから。リボンのファイルのタブに切り替えてから開く） */
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -766,6 +770,7 @@ export function App() {
     (next: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo }) => {
       // テーブルの id（t1 など）はブックをまたいで重なるので、前の表の表示を先に捨てる
       grid.current?.setTable(null);
+      setStartBook(false);
       setMenu(null);
       setTableMenu(null);
       setRenamingId(null);
@@ -787,23 +792,13 @@ export function App() {
     [apply],
   );
 
-  const newBook = useCallback(async () => {
-    if (!engine) return;
-    if (grid.current && !(await grid.current.commitEdit())) {
-      setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してください");
-      return;
-    }
-    switching.current = true;
-    try {
-      if (!(await confirmDiscard())) return;
-      showBook(await engine.request({ type: "newBook" }));
-      setFileTarget(null);
-    } catch (e) {
-      fail(e);
-    } finally {
-      switching.current = false;
-    }
-  }, [engine, confirmDiscard, showBook, fail]);
+  /**
+   * 「新規」：新しいタブで新しいブックを開く（今のブックはそのまま残す。2026-12-09 に利用者が決めた）。
+   * URL を開けば、いつも新しいブックで始まるので、同じページを開くだけでよい
+   */
+  const newBook = useCallback(() => {
+    window.open(location.origin + location.pathname + location.search, "_blank", "noopener");
+  }, []);
 
   useEffect(() => {
     if (book.name) document.title = `${book.name} - INOSHIKA`;
@@ -2009,9 +2004,11 @@ export function App() {
   const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
   /** ブックのすべてが空なら、保存もダウンロードもしない */
   const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
+  /** まっさらなブック（起動したときの新しいブックで、何も変えておらず、保存したこともない）では「新規」を使えない（同じものがもう1つできるだけなので） */
+  const freshBook = startBook && save === "saved" && fileTarget === null && !downloaded ? FRESH_BOOK : null;
   const allCommands: Command[] = [
     { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く ファイルから開く csv tsv excel xlsx xls エクセル ishk inoshika 読み込み インポート", shortcut: "open", disabledReason: noBook, run: () => chooseFile() },
-    { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook, run: () => void newBook() },
+    { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook ?? freshBook, run: newBook },
     {
       id: "save",
       group: "ブック",

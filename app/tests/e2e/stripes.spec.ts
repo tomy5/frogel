@@ -50,7 +50,8 @@ test("「行の縞」「列の縞」で1行おき・1列おきに色を付ける
 
   // 保存して開き直しても残る
   const saved = await saveBook(page);
-  await (await ribbonButton(page, "新規")).click();
+  // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
+  await openApp(page);
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await expect(await ribbonButton(page, "列の縞")).toHaveAttribute("aria-pressed", "true");
