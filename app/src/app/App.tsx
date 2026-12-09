@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
 import {
@@ -50,7 +50,7 @@ import {
   FilterIcon,
   FilterOffIcon,
 } from "./icons";
-import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, FilterCondition, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
 import { nothingToSave as nothingToSaveMessage, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
@@ -79,7 +79,7 @@ import {
   saveRibbonCollapsed,
 } from "./quickAccess";
 import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
-import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
+import { DownloadMenu } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
@@ -89,8 +89,9 @@ import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
-import { FORMAT_LABELS, FileWriteError, baseName, formatOfName, type OpenedFormat } from "./localFile";
+import { formatOfName } from "./localFile";
 import { browserFileAccess } from "./files/fileAccess";
+import { BookFiles } from "./files/bookFiles";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -113,18 +114,6 @@ function isCsvFile(file: File): boolean {
   return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
 }
 
-/**
- * 開いているブックの保存先のファイル。handle がないのは、選ぶ画面を使わずに開いたファイル（初めての保存で場所を選ぶ）。
- * overwriteChecked：Excel・CSV・TSV に上書きしてよいか、もう確かめた
- */
-type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean; font: string | null };
-
-/** 今の画面の言語で書き出す Excel 形式の本文のフォント（engine/file/xlsx.ts の recommendedFont と同じ） */
-const recommendedFontName = () => (locale === "ja" ? "BIZ UDゴシック" : "Noto Sans Mono");
-/** 元のファイルのフォントが、今の言語で書き出すフォントと同じか（同じなら「フォントを変えます」と知らせない） */
-const isRecommendedFont = (name: string) =>
-  locale === "ja" ? /^BIZ ?UD ?(ゴシック|Gothic)$/i.test(name.trim()) : /^Noto ?Sans ?Mono$/i.test(name.trim());
-
 /** Excel 形式（.xlsx・.xlsm・.xls） */
 function isExcelFile(file: File): boolean {
   return /\.(xlsx|xlsm|xls)$/i.test(file.name);
@@ -133,14 +122,6 @@ function isExcelFile(file: File): boolean {
 /** 専用ファイル（.ishk） */
 function isIshkFile(file: File): boolean {
   return /\.ishk$/i.test(file.name);
-}
-
-/** 終わったときの知らせに、Excel 形式に書き出すとき Excel の決まりに合わせて変えた名前の知らせを足す（なければそのまま） */
-function withRenamed(done: string, renamed: readonly RenamedName[]): string {
-  if (renamed.length === 0) return done;
-  const shown = renamed.slice(0, 3).map((r) => (r.kind === "sheet" ? msg.app.renamedSheet(r.from, r.to) : msg.app.renamedTable(r.from, r.to)));
-  const more = renamed.length > 3 ? msg.app.renamedMore(renamed.length - 3) : "";
-  return msg.app.sentences(done, msg.app.renamedNotice(shown.join(msg.app.listSeparator) + more));
 }
 
 function message(e: unknown): string {
@@ -309,22 +290,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** ブックを開いた回数（開き直すとテーブルの id が前と同じでも、選んだセルに合わせて全文のパネルを開け閉めし直すため） */
   const [bookOpened, setBookOpened] = useState(0);
   const [save, setSave] = useState<SaveStatus>("saved");
-  /** 開いているブックを、このページで保存（ダウンロード）したか。保存先のファイルがないブックでも、保存したあとは「保存済み」を出す */
-  const [downloaded, setDownloaded] = useState(false);
-  /** 開いているブックの保存先のファイル（手元のファイルに保存できるブラウザだけ）。null は新しいブック */
   /** 開いているのが、起動したときの新しいブックのままか（ファイルを開いたら false） */
   const [startBook, setStartBook] = useState(true);
-  const [fileTarget, setFileTarget] = useState<FileTarget | null>(null);
-  const fileTargetRef = useRef(fileTarget);
-  fileTargetRef.current = fileTarget;
-  /**
-   * 裏で行っている上書き保存（⌘S・保存ボタン）。保存中も入力を続けられ、上の帯には「保存中…」と出す。
-   * 表の真ん中には何も出さない（進み具合は上の帯に出す。2026-12-09 に開発者が決めた）
-   */
-  const [savingInBackground, setSavingInBackground] = useState(false);
-  const savingRef = useRef<Promise<boolean> | null>(null);
-  /** 保存中にもう一度保存を頼まれたら、今の保存が終わってから1回だけ続けて保存する */
-  const queuedSaveRef = useRef<Promise<boolean> | null>(null);
   /**
    * 保存・ダウンロードの進み具合。表の真ん中には出さず、上の帯（ブック名の右）に「保存中… 45%」のように出す
    * （2026-12-09 に開発者が決めた）。そのあいだも入力は止めない（保存する中身は頼んだ時点のもの。エンジンは頼まれた順に1つずつ処理する）
@@ -343,6 +310,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       },
     };
   }, []);
+  const headerProgressRef = useRef(headerProgress);
   const [busy, setBusy] = useState<Busy | null>(null);
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
   const [focusTableItem, setFocusTableItem] = useState<string | null>(null);
@@ -567,203 +535,63 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const bookRef = useRef(book);
   bookRef.current = book;
 
+  const engineRef = useRef(engine);
+  engineRef.current = engine;
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   /**
-   * 手元のファイルに保存する。isNew は「名前を付けて保存」で選んだばかりのファイル（確かめずに書く）。
-   * 開いたファイルに初めて上書きするとき（Excel・CSV・TSV）と、開いたあとにほかで書き換えられていたときは、先に確かめる
+   * 保存・読み込みの入口（app/src/app/files/bookFiles.ts）。手順はそちらが持ち、ここは画面とのやり取りの関数を渡すだけ。
+   * 保存は裏で行い、保存中も入力を続けられる。上の帯には「保存中…」と出し、表の真ん中には何も出さない（2026-12-09 に開発者が決めた）
    */
-  const writeBook = useCallback(
-    async (target: FileTarget & { handle: FileSystemFileHandle; format: FileFormat }, isNew: boolean): Promise<boolean> => {
-      if (!engine) return false;
-      const { handle, format } = target;
-      if (!isNew && !target.overwriteChecked && format !== "ishk") {
-        // 元のフォントが BIZ UDゴシックでなければ、変えることと、その理由を書く
-        const otherFont = format === "xlsx" && target.font !== null && !isRecommendedFont(target.font) ? target.font : null;
-        const ok = await askConfirm({
-          title: msg.app.overwriteTitle(target.name),
-          message:
-            format === "xlsx" ? (
-              <>
-                <p>{msg.app.overwriteXlsx}</p>
-                {otherFont && (
-                  <p>
-                    {msg.app.overwriteFont(otherFont, recommendedFontName())}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p>
-                {msg.app.overwriteText(FORMAT_LABELS[format])}
-              </p>
-            ),
-          confirmLabel: msg.app.overwrite,
-        });
-        if (!ok) return false;
-      }
-      if (!isNew && target.lastModified !== null) {
-        const now = access.canWriteInPlace ? await access.lastModified(handle) : null;
-        if (now !== null && now !== target.lastModified) {
-          const ok = await askConfirm({
-            title: msg.app.overwriteTitle(target.name),
-            message: <p>{msg.app.changedOutside}</p>,
-            confirmLabel: msg.app.overwrite,
-            danger: true,
-          });
-          if (!ok) return false;
-        }
-      }
-      // 保存は裏で行う：表の真ん中には何も出さず、上の帯に「保存中… 45%」と出す（上書き保存も名前を付けて保存も）
-      const busyView = headerProgress(msg.app.savingProgress);
-      setSavingInBackground(true);
-      const run = (async () => {
-        try {
-          // 保存する中身は、ここで頼んだ時点のもの（このあとの入力は次の保存に入る）
-          const r = await engine.request({ type: "fileContent", format }, busyView.progress);
-          if (!r.ok) {
-            setError(r.message);
-            return false;
-          }
-          if (!access.canWriteInPlace) return false;
-          const lastModified = await access.write(handle, r.file);
-          const done = await engine.request({ type: "fileSaved", revision: r.revision, name: baseName(handle.name) });
-          setBook(done.book);
-          const next = { handle, name: handle.name, format, lastModified, overwriteChecked: true, font: format === "xlsx" ? recommendedFontName() : target.font };
-          // 続けて保存するときに、書き換えられたと見誤らないよう、すぐ覚え直す（画面を描き直すのを待たない）
-          fileTargetRef.current = next;
-          setFileTarget(next);
-          setNotice(withRenamed(msg.app.savedTo(handle.name), r.renamed));
-          return true;
-        } catch (e) {
-          if (e instanceof FileWriteError) setError(e.message);
-          else fail(e);
-          return false;
-        } finally {
-          busyView.done();
-        }
-      })();
-      savingRef.current = run;
-      try {
-        return await run;
-      } finally {
-        savingRef.current = null;
-        setSavingInBackground(false);
-      }
-    },
-    [engine, askConfirm, fail, headerProgress, access],
+  const [files] = useState(
+    () =>
+      new BookFiles(access, {
+        engine: () => engineRef.current,
+        book: () => bookRef.current,
+        setBook: (b) => {
+          bookRef.current = b;
+          setBook(b);
+        },
+        isBlank: () => blankRef.current,
+        commitEdit: async () => !grid.current || (await grid.current.commitEdit()),
+        confirm: ({ paragraphs, ...rest }) =>
+          new Promise<boolean>((resolve) =>
+            setConfirm({
+              ...rest,
+              message: (
+                <>
+                  {paragraphs.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </>
+              ),
+              onConfirm: () => resolve(true),
+              onCancel: () => resolve(false),
+            }),
+          ),
+        askBookName: async () => {
+          const name = await new Promise<string | null>((resolve) => setNameAsk({ resolve }));
+          setNameAsk(null);
+          return name;
+        },
+        headerProgress: (label) => headerProgressRef.current(label),
+        notice: (text) => setNotice(text),
+        error: (text) => setError(text),
+        fail: (e) => setError(message(e)),
+        openDownloadMenu: () => {
+          setRibbonTab("file");
+          setDownloadOpen(true);
+        },
+        activeTableId: () => activeIdRef.current,
+      }),
   );
-
-  /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls なら .xlsx、新しいブックなら .ishk）を出す */
-  const saveAsFile = useCallback(async (): Promise<boolean> => {
-    const current = fileTargetRef.current?.format ?? null;
-    const preferred: FileFormat = current === null ? "ishk" : current === "xls" ? "xlsx" : current;
-    let handle: FileSystemFileHandle | null;
-    if (!access.canWriteInPlace) return false;
-    try {
-      handle = await access.pickToSave(`${bookRef.current.name}.${preferred}`, preferred);
-    } catch (e) {
-      fail(e);
-      return false;
-    }
-    if (!handle) return false;
-    const format = formatOfName(handle.name);
-    if (format === null || format === "xls") {
-      setError(msg.app.badExtension(handle.name));
-      return false;
-    }
-    return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: fileTargetRef.current?.font ?? null }, true);
-  }, [writeBook, fail, access]);
-
-  /**
-   * ブックに名前が付いていなければ、ダウンロードの前に名前を聞いて付ける（ファイルの名前になり、上の帯にも出す）。
-   * 名前を付けずにやめたら false
-   */
-  const ensureBookName = useCallback(async (): Promise<boolean> => {
-    if (!engine) return false;
-    if (bookRef.current.named) return true;
-    const name = await new Promise<string | null>((resolve) => setNameAsk({ resolve }));
-    setNameAsk(null);
-    if (name === null) return false;
-    const r = await engine.request({ type: "setBookName", name });
-    bookRef.current = r.book;
-    setBook(r.book);
-    return r.book.named;
-  }, [engine]);
-
-  /**
-   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：INOSHIKA 形式（.ishk）のファイルをダウンロードする。
-   * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
-   */
-  const downloadBook = useCallback(async (): Promise<boolean> => {
-    if (!engine) return false;
-    if (!(await ensureBookName())) return false;
-    const busyView = headerProgress(msg.app.savingProgress);
-    try {
-      const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
-      if (!r.ok) {
-        setError(r.message);
-        return false;
-      }
-      const fileName = r.fileName;
-      access.download(r.file, fileName);
-      const done = await engine.request({ type: "fileSaved", revision: r.revision, name: bookRef.current.name });
-      setBook(done.book);
-      setDownloaded(true);
-      setNotice(withRenamed(msg.app.downloaded(fileName), r.renamed));
-      return true;
-    } catch (e) {
-      fail(e);
-      return false;
-    } finally {
-      busyView.done();
-    }
-  }, [engine, fail, headerProgress, ensureBookName, access]);
-
-  /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
-  const saveNow = useCallback(async (): Promise<boolean> => {
-    if (!engine) return false;
-    // 裏で保存しているあいだに頼まれたら、終わってから1回だけ続けて保存する（何回押しても1回）
-    if (savingRef.current) {
-      queuedSaveRef.current ??= savingRef.current.then(() => {
-        queuedSaveRef.current = null;
-        return saveNowRef.current();
-      });
-      return queuedSaveRef.current;
-    }
-    // 入力中のセルは先に確定する。型に合わなければ保存しない
-    if (grid.current && !(await grid.current.commitEdit())) {
-      setError(msg.app.invalidEditSave);
-      return false;
-    }
-    if (blankRef.current) {
-      setNotice(msg.app.labeled(msg.commands.save, nothingToSaveMessage()));
-      return false;
-    }
-    if (!FILE_SAVE) return downloadBook();
-    const target = fileTargetRef.current;
-    // 開いたファイルに上書きする（.xls には書けないので、保存先を選んでもらう）
-    if (target?.handle && target.format !== null && target.format !== "xls") return writeBook({ ...target, handle: target.handle, format: target.format }, false);
-    return saveAsFile();
-  }, [engine, writeBook, saveAsFile, downloadBook]);
-  const saveNowRef = useRef(saveNow);
-  saveNowRef.current = saveNow;
-
-  /** 「名前を付けて保存」。場所・名前・形式を選んで保存する。手元のファイルに保存できないブラウザでは、ダウンロードの形式を選ぶ */
-  const saveAsNew = useCallback(async (): Promise<boolean> => {
-    if (!engine) return false;
-    if (!FILE_SAVE) {
-      setRibbonTab("file");
-      setDownloadOpen(true);
-      return false;
-    }
-    if (grid.current && !(await grid.current.commitEdit())) {
-      setError(msg.app.invalidEditSave);
-      return false;
-    }
-    if (blankRef.current) {
-      setNotice(msg.app.labeled(msg.commands.saveAs, nothingToSaveMessage()));
-      return false;
-    }
-    return saveAsFile();
-  }, [engine, saveAsFile]);
+  const filesState = useSyncExternalStore(files.subscribe, files.getState);
+  const fileTarget = filesState.target;
+  const downloaded = filesState.downloaded;
+  const savingInBackground = filesState.saving;
+  const saveNow = files.save;
+  const saveAsNew = files.saveAs;
+  const saveToFile = files.download;
 
   // テーマ
   useLayoutEffect(() => {
@@ -882,7 +710,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       setNotice(null);
       apply(next.workbook, next.activeTableId ?? undefined);
       setBook(next.book);
-      setDownloaded(false);
       setTransposed(false);
       setBookOpened((n) => n + 1);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
@@ -918,51 +745,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [status.kind, busy]);
-
-  /** 選んだ形式でファイルを作り、ダウンロードする。CSV・TSV は開いているテーブルだけ */
-  const saveToFile = useCallback(
-    async (format: DownloadFormat) => {
-      if (!engine) return;
-      if (grid.current && !(await grid.current.commitEdit())) {
-        setError(msg.app.invalidEditDownload);
-        return;
-      }
-      const tableId = activeId;
-      const table = format === "csv" || format === "tsv";
-      if (table && !tableId) {
-        setError(msg.app.noTableFor(format.toUpperCase()));
-        return;
-      }
-      // ブック全体のファイルは、ブックの名前がファイルの名前になる（CSV・TSV はテーブルの名前）
-      if (!table && !(await ensureBookName())) return;
-      // 表の真ん中には出さず、上の帯に「書き出し中… 45%」と出す（ブックのダウンロードは「保存中…」）
-      const busyView = headerProgress(table || format === "xlsx" ? msg.app.exportingProgress : msg.app.savingProgress);
-      try {
-        const onProgress = busyView.progress;
-        let renamed: RenamedName[] = [];
-        let r;
-        if (table && tableId) {
-          r = await engine.request({ type: "exportCsv", tableId, delimiter: format === "tsv" ? "\t" : "," }, onProgress);
-        } else if (format === "xlsx") {
-          r = await engine.request({ type: "exportXlsx" }, onProgress);
-          if (r.ok) renamed = r.renamed;
-        } else {
-          r = await engine.request({ type: "saveFile" }, onProgress);
-        }
-        if (!r.ok) {
-          setError(r.message);
-          return;
-        }
-        access.download(r.file, r.fileName);
-        setNotice(withRenamed(msg.app.downloaded(r.fileName), renamed));
-      } catch (e) {
-        fail(e);
-      } finally {
-        busyView.done();
-      }
-    },
-    [engine, activeId, fail, headerProgress, ensureBookName, access],
-  );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
   useEffect(() => {
@@ -1033,7 +815,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
    */
   const openFromFile = async (file: File, handle: FileSystemFileHandle | null = null) => {
     if (!engine || busy) return;
-    if (savingRef.current) {
+    if (files.isSaving) {
       setError(savingMessage());
       return;
     }
@@ -1079,7 +861,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       }
       showBook(r);
       // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
-      setFileTarget(FILE_SAVE ? { handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false, font: "font" in r && typeof r.font === "string" ? r.font : null } : null);
+      files.bookOpened({ handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false, font: "font" in r && typeof r.font === "string" ? r.font : null });
       if (kind && r.activeTableId) {
         // 読み込みを始めてから、表が描けるまでを測る
         timing.current = { tableId: r.activeTableId, startedAt };
@@ -1097,7 +879,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
   const chooseFile = () => {
-    if (savingRef.current) {
+    if (files.isSaving) {
       setError(savingMessage());
       return;
     }
