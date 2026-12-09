@@ -97,6 +97,25 @@ describe("集計行", () => {
     expect(summarize(wb, t, "日付", "median")).toEqual({ text: "2026-12-03" });
   });
 
+  it("集計の一覧に並べる値：選べる集計すべての結果を1回で返す（集計を選んでいなくても）", () => {
+    const { wb, t } = book();
+    expect(wb.summaryPreview(t.id, id(t, "単価"))).toEqual({
+      sum: { text: "¥500" },
+      average: { text: "¥167" },
+      median: { text: "¥120" },
+      min: { text: "¥80" },
+      max: { text: "¥300" },
+      count: { text: "3" },
+      empty: { text: "1" },
+    });
+    expect(wb.summaryPreview(t.id, id(t, "商品"))).toEqual({ count: { text: "3" }, empty: { text: "1" }, distinct: { text: "2" } });
+    expect(wb.summaryPreview(t.id, id(t, "済"))).toEqual({ true: { text: "2" }, false: { text: "1" }, empty: { text: "1" } });
+    // 集計を選んだときと同じ値
+    for (const kind of summaryKindsFor("date")) {
+      expect(wb.summaryPreview(t.id, id(t, "日付"))[kind]).toEqual(summarize(wb, t, "日付", kind));
+    }
+  });
+
   it("中央値は、テキスト・真偽値・選択肢の列では選べない", () => {
     expect(summaryKindsFor("number")).toContain("median");
     expect(summaryKindsFor("datetime")).toContain("median");

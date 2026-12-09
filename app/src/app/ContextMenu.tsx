@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export type MenuItem =
-  /** checked を渡すと、選んでいるものに印が付く（3つから1つを選ぶメニューなど）。title はマウスを乗せたときに出す説明 */
-  | { kind: "item"; label: string; shortcut?: string; disabled?: boolean; danger?: boolean; checked?: boolean; title?: string; onSelect: () => void }
+  /**
+   * checked を渡すと、選んでいるものに印が付く（3つから1つを選ぶメニューなど）。title はマウスを乗せたときに出す説明。
+   * detail は名前の右に並べる値（集計の一覧で、選んだら出る値など。表の値と同じ等幅の文字）
+   */
+  | { kind: "item"; label: string; shortcut?: string; detail?: string; disabled?: boolean; danger?: boolean; checked?: boolean; title?: string; onSelect: () => void }
   | { kind: "separator" };
 
 type Props = {
@@ -19,7 +22,8 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
-  // 画面からはみ出さないように寄せる
+  // 画面からはみ出さないように寄せる（あとから値が入って幅が変わったときも寄せ直す）
+  const contentKey = items.map((item) => (item.kind === "item" ? `${item.label}\t${item.detail ?? ""}` : "-")).join("\n");
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -29,7 +33,7 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
       left: Math.max(margin, Math.min(x, window.innerWidth - width - margin)),
       top: Math.max(margin, y + height > window.innerHeight - margin ? y - height : y),
     });
-  }, [x, y]);
+  }, [x, y, contentKey]);
 
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("[role^=menuitem]:not(:disabled)")?.focus();
@@ -108,6 +112,7 @@ export function ContextMenu({ x, y, label, items, onClose }: Props) {
               </span>
             )}
             <span className="menu-label">{item.label}</span>
+            {item.detail !== undefined && <span className="menu-detail">{item.detail}</span>}
             {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
           </button>
         ),

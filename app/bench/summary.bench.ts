@@ -40,6 +40,13 @@ test.skipIf(!existsSync(FILE))("集計行（100万行×20列）", async ({ bench
     wb.updateColumn("t1", idOf(name), { summary: null });
   }
 
+  // 集計の一覧を開いたとき：選べる集計すべての値を1回で求める
+  for (const name of ["金額", "日付", "担当者"]) {
+    await bench(`${name} の一覧の値（すべての集計）`, () => {
+      wb.summaryPreview("t1", idOf(name));
+    }).run({ ...once, iterations: 3, warmupIterations: 1 });
+  }
+
   // 5列すべてに集計を付け、絞り込み（約半分の行）の中で集計する
   for (const [name, kind] of cases) wb.updateColumn("t1", idOf(name), { summary: kind });
   const filters = [{ columnId: idOf("金額"), condition: { kind: "range" as const, min: "10000", max: "" } }];

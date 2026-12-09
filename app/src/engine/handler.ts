@@ -598,6 +598,8 @@ export function createEngine(options: EngineOptions = {}) {
         return { workbook: wb.info() };
       case "updateColumn":
         return tryEdit(() => wb.updateColumn(request.tableId, request.columnId, request.changes));
+      case "summaryPreview":
+        return { results: wb.summaryPreview(request.tableId, request.columnId) };
       case "countChoiceUse":
         return { count: wb.countChoiceUse(request.tableId, request.columnId, request.optionId) };
       case "previewTypeChange":

@@ -49,7 +49,7 @@ import {
   FilterIcon,
   FilterOffIcon,
 } from "./icons";
-import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
+import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
 import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
@@ -356,6 +356,8 @@ export function App() {
   const [menu, setMenu] = useState<{ kind: ContextMenuKind; x: number; y: number } | null>(null);
   /** 集計行の集計を選ぶメニュー（列の id と、出す位置） */
   const [summaryMenu, setSummaryMenu] = useState<{ columnId: string; x: number; y: number } | null>(null);
+  /** 集計の一覧に並べる、それぞれを選んだら出る値（一覧はすぐ出し、値は計算でき次第入れる） */
+  const [summaryPreview, setSummaryPreview] = useState<{ columnId: string; results: Partial<Record<SummaryKind, SummaryResult>> } | null>(null);
   /** 左の一覧で右クリックしたテーブルのメニュー */
   const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
   /** 左の一覧で名前を変えているテーブル */
@@ -1608,6 +1610,11 @@ export function App() {
     grid.current?.revealColumn(col);
     const rect = grid.current?.summaryScreenRect(col);
     setSummaryMenu({ columnId: meta.id, x: rect?.left ?? 200, y: rect?.top ?? 200 });
+    setSummaryPreview(null);
+    engine
+      .request({ type: "summaryPreview", tableId: activeTable.id, columnId: meta.id })
+      .then((r) => setSummaryPreview({ columnId: meta.id, results: r.results }))
+      .catch(() => {});
   };
   summaryClicked.current = (col: number) => openSummaryMenu(col);
 
@@ -1621,10 +1628,13 @@ export function App() {
     if (!meta) return [];
     const kinds = summaryKindsFor(meta.type);
     const current = meta.summary && kinds.includes(meta.summary) ? meta.summary : null;
+    // 選んだら出る値。計算しているあいだは「…」、値がなければ（空の列の平均など）「—」
+    const results = summaryPreview?.columnId === columnId ? summaryPreview.results : null;
+    const detail = (k: SummaryKind) => (results ? results[k]?.text || "—" : "…");
     return [
       { kind: "item", label: "なし", checked: current === null, onSelect: () => chooseSummary(columnId, null) },
       { kind: "separator" },
-      ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
+      ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), detail: detail(k), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
     ];
   };
 

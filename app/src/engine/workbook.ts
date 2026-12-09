@@ -2,7 +2,7 @@
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
 import { formulaCellMessage, FORMULA_IN_CELL, FORMULA_START } from "../shared/formulaMessages";
-import type { CellRange, ColumnChanges, PasteResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
+import type { CellRange, ColumnChanges, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
   DEFAULT_FORMAT,
@@ -14,8 +14,10 @@ import {
   summaryKindsFor,
   type ColumnMeta,
   type ColumnType,
+  type SummaryKind,
 } from "../shared/schema";
 import { MAX_CELLS_PER_CLIPBOARD } from "../shared/protocol";
+import { allSummaries } from "./query/summary";
 import { toTsv } from "../shared/tsv";
 import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
@@ -1124,6 +1126,13 @@ export class Workbook {
         cleared.redo();
       },
     }, lookOnly ? null : table);
+  }
+
+  /** 列の、選べる集計すべての結果（集計の一覧に、選んだら出る値を並べるため。絞り込み中は見えている行だけ） */
+  summaryPreview(tableId: string, columnId: string): Partial<Record<SummaryKind, SummaryResult>> {
+    const table = this.table(tableId);
+    const { column } = this.column(table, columnId);
+    return allSummaries(table, column, table.dataRows());
   }
 
   countChoiceUse(tableId: string, columnId: string, optionId: number): number {

@@ -1319,6 +1319,15 @@ body.resizing-panel {
   color: var(--muted-2);
 }
 
+/* 名前の右に並べる値（集計の一覧で、選んだら出る値）。表の値と同じ等幅の文字で右に揃える */
+.menu-detail {
+  margin-left: 24px;
+  font: 13px ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
 .menu-separator {
   height: 1px;
   margin: 4px 6px;

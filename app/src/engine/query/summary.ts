@@ -33,7 +33,34 @@ export function columnSummary(table: Table, column: TableColumn, rows: number): 
 
 const cachedMeta = new WeakMap<Cached, ColumnMeta>();
 
+/** 列の、選べる集計すべての結果（集計の一覧に、選んだら出る値を並べるため）。1回なめて求める */
+export function allSummaries(table: Table, column: TableColumn, rows: number): Partial<Record<SummaryKind, SummaryResult>> {
+  const kinds = summaryKindsFor(column.meta.type);
+  const stats = accumulate(table, column, rows, kinds.includes("median"), kinds.includes("distinct"));
+  const out: Partial<Record<SummaryKind, SummaryResult>> = {};
+  for (const kind of kinds) out[kind] = format(table, column, kind, stats);
+  return out;
+}
+
 function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: number): SummaryResult {
+  return format(table, column, kind, accumulate(table, column, rows, kind === "median", kind === "distinct"));
+}
+
+type Stats = {
+  excluded: number;
+  empty: number;
+  count: number;
+  sum: number;
+  min: number;
+  max: number;
+  trues: number;
+  distinct: number;
+  /** 中央値を求めるときだけ、集めた値（count 個） */
+  collected: Float64Array | null;
+};
+
+/** 見えている行の値をなめて、集計に要る数を集める（中央値・種類の数は、要るときだけ集める） */
+function accumulate(table: Table, column: TableColumn, rows: number, median: boolean, wantDistinct: boolean): Stats {
   const { meta, data, errors } = column;
   let excluded = 0;
   let empty = 0;
@@ -42,12 +69,11 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
   let min = Infinity;
   let max = -Infinity;
   let trues = 0;
-  const distinct = new Set<string | number>();
+  const distinct = wantDistinct ? new Set<string | number>() : null;
   const numeric = meta.type !== "text";
   const values = numeric ? (data as TypedColumn).values : null;
   const text = numeric ? null : (data as TextColumn);
-  // 中央値は値を集めて並べる（集計行で中央値を選んだ列だけ）
-  const collected = kind === "median" ? new Float64Array(rows) : null;
+  const collected = median && values ? new Float64Array(rows) : null;
   for (let r = 0; r < rows; r++) {
     const slot = table.viewSlot(r);
     if (errors && (errors.at[slot] ?? 0) !== 0) {
@@ -59,8 +85,8 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
       continue;
     }
     count++;
-    if (kind === "distinct") distinct.add(text ? text.get(slot) : values![slot]!);
-    else if (values) {
+    if (distinct) distinct.add(text ? text.get(slot) : values![slot]!);
+    if (values) {
       const v = values[slot]!;
       if (collected) collected[count - 1] = v;
       sum += v;
@@ -69,6 +95,13 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
       if (v === 1) trues++;
     }
   }
+  return { excluded, empty, count, sum, min, max, trues, distinct: distinct?.size ?? 0, collected: collected ? collected.subarray(0, count) : null };
+}
+
+/** 集めた数から、集計 kind の表示用の文字を作る */
+function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Stats): SummaryResult {
+  const { meta } = column;
+  const { excluded, count, sum, min, max } = stats;
   const out = (s: string): SummaryResult => (excluded > 0 ? { text: s, excluded } : { text: s });
   const auto = table.autoDecimals(column);
   switch (kind) {
@@ -81,8 +114,8 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
       return out(formatValue(meta, average, digits));
     }
     case "median": {
-      if (count === 0) return out("");
-      const median = medianOf(collected!.subarray(0, count));
+      if (count === 0 || !stats.collected) return out("");
+      const median = medianOf(stats.collected);
       // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
       if (meta.type === "date" || meta.type === "datetime") return out(formatValue(meta, Math.floor(median), auto));
       const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(median)));
@@ -95,13 +128,13 @@ function compute(table: Table, column: TableColumn, kind: SummaryKind, rows: num
     case "count":
       return out(countText(count));
     case "empty":
-      return out(countText(empty));
+      return out(countText(stats.empty));
     case "distinct":
-      return out(countText(distinct.size));
+      return out(countText(stats.distinct));
     case "true":
-      return out(countText(trues));
+      return out(countText(stats.trues));
     case "false":
-      return out(countText(count - trues));
+      return out(countText(count - stats.trues));
   }
 }
 

@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 35;
+export const ENGINE_PROTOCOL_VERSION = 36;
 
 // ---- 絞り込み ----
 
@@ -251,6 +251,8 @@ export type EngineRequestBody =
   | { type: "moveColumns"; tableId: string; start: number; count: number; to: number }
   | { type: "updateColumn"; tableId: string; columnId: string; changes: ColumnChanges }
   | { type: "countChoiceUse"; tableId: string; columnId: string; optionId: number }
+  /** 列の、選べる集計すべての結果（集計の一覧に、選んだら出る値を並べるため。絞り込み中は見えている行だけ） */
+  | { type: "summaryPreview"; tableId: string; columnId: string }
   | { type: "previewTypeChange"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "changeType"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "previewFormula"; tableId: string; columnId: string; formula: string }
@@ -368,6 +370,7 @@ export type EngineResultMap = {
   moveColumns: { workbook: WorkbookInfo };
   updateColumn: EditResult;
   countChoiceUse: { count: number };
+  summaryPreview: { results: Partial<Record<SummaryKind, SummaryResult>> };
   previewTypeChange: TypeChangePreview;
   changeType: { workbook: WorkbookInfo };
   /** 数式を確かめた結果。正しければ結果の型の名前と、計算の結果で置き換わる今の値の数 */
