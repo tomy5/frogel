@@ -9,7 +9,7 @@
 // - 並べ替えは O（order）。Shift を足すと逆（降順）
 // - 絞り込みは ⇧⌘L（Excel・Google スプレッドシートと同じ）
 // - 検索は ⌘F、置換は ⌥⌘F（Windows は Ctrl+H）、次・前へは ⌘G・⇧⌘G（Windows は F3・Shift+F3）。VSCode と同じ
-// - 今日の日付は ;、今の日時は :（Excel の Ctrl+;・Ctrl+: と同じキー。2026-12-09 に利用者が決めた）。Windows は Ctrl+;・Ctrl+:。
+// - 今日の日付は ;、今の日時は :（Excel の Ctrl+;・Ctrl+: と同じキー。2026-12-09 に開発者が決めた）。Windows は Ctrl+;・Ctrl+:。
 //   Mac は ⌥⌘;・⌥⌘:（⌘; は日本語キーボードの拡大（⌘+）と重なるので ⌥ を足す）。Windows では Ctrl+; を拡大に使わない。
 //   「:」は日本語キーボードでは1つのキー（位置は Quote）、英語キーボードでは Shift+;。Windows は入った文字（e.key）で見て
 //   Shift は問わない。Mac は ⌥ で文字が変わるので、キーの位置（日本語の Quote か、英語の Shift+Semicolon）で見る

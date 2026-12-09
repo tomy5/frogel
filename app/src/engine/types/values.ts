@@ -322,7 +322,7 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       return over === null ? { ok: true, value: input } : { ok: false, message: textTooLongMessage(over), tooLong: over };
     }
     case "number": {
-      // 「10%」は 0.1。% の列では「10」も 10%（Excel と同じ。2026-12-09 に利用者が決めた）
+      // 「10%」は 0.1。% の列では「10」も 10%（Excel と同じ。2026-12-09 に開発者が決めた）
       const percent = parsePercent(input, !!meta.format.percent);
       if (percent) return percent;
       const n = parseNumberInput(input);

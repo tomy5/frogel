@@ -37,7 +37,7 @@ function cellWriter(meta: ColumnMeta, data: Column, delimiter: Delimiter): (slot
   const quote = (value: string) => quoteCsv(value, delimiter);
   switch (meta.type) {
     case "number":
-      // % の列は見えているとおり「12.5%」で書く（2026-12-09 に利用者が決めた）
+      // % の列は見えているとおり「12.5%」で書く（2026-12-09 に開発者が決めた）
       if (meta.format.percent) return (slot) => `${plainNumber(toPercent(data.get(slot) as number))}%`;
       return (slot) => plainNumber(data.get(slot) as number);
     case "currency":

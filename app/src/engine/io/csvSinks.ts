@@ -240,7 +240,7 @@ export class CsvImportSink implements CsvSink {
     table.nextColumnId = this.columns.length + 1;
     table.resetOrder(this.rowCount);
     // 値がひとつもない列は、型がまだ決まっていない列にする（新しく足した列と同じく、「=」から打てば計算列に、
-    // ふつうの値を打てばその値で型が決まる。2026-12-09 に利用者が決めた）。ただし見出しが空欄などで名前が
+    // ふつうの値を打てばその値で型が決まる。2026-12-09 に開発者が決めた）。ただし見出しが空欄などで名前が
     // 作ったときのまま（列3）の列は除く（空の列として保存のときに消えてしまうため）
     for (const column of table.columns) {
       if (!isDefaultColumnName(column.meta.name) && table.isEmpty(column.data)) column.meta.autoType = true;

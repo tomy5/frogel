@@ -439,7 +439,7 @@ const LONG_TEXT_PLACES = 10;
 
 /**
  * Excel の1セルに入らない（32,767 文字を超える）値を先にすべて探し、あれば件数と場所を書いて止める。
- * 切り詰めては書かない（開いた .xlsx に上書きすると、削った分が戻らなくなるため。2026-12-09 に利用者が決めた）
+ * 切り詰めては書かない（開いた .xlsx に上書きすると、削った分が戻らなくなるため。2026-12-09 に開発者が決めた）
  */
 function checkLongTexts(tables: readonly Table[]): void {
   const found: { table: Table; meta: ColumnMeta; rows: number[] }[] = [];

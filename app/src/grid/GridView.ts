@@ -902,7 +902,7 @@ export class GridView {
     this.canvas.height = Math.floor(cssHeight * dpr);
     this.ctx.setTransform(dpr * this.zoom, 0, 0, dpr * this.zoom, 0, 0);
     // 広くなっても、横のスクロール位置は変えない（右に空いた分は空白で見せ、左へスクロールすれば詰まる。
-    // 右のパネルを閉じたときに表が左右に動かないように。2026-12-09 に利用者が決めた）
+    // 右のパネルを閉じたときに表が左右に動かないように。2026-12-09 に開発者が決めた）
     if (!this.transposed && this.width > before && this.scrollX > maxScroll(this.scrollContentWidth(), this.scrollViewWidth())) {
       this.slackX = this.scrollX;
     }
@@ -1531,7 +1531,7 @@ export class GridView {
 
   /**
    * % の列のバー：数字の後ろに、0% で長さ0・100% でセルの幅いっぱいの薄い帯を敷く（Excel のデータバーと同じ置き方）。
-   * 100% を超えたら幅いっぱいで止め、右の端に濃い印を付ける。マイナスは描かない（2026-12-09 に利用者が決めた）。
+   * 100% を超えたら幅いっぱいで止め、右の端に濃い印を付ける。マイナスは描かない（2026-12-09 に開発者が決めた）。
    * 長さは表示の文字（12.5%）から求める（表には表示用の文字だけが届くため。桁を丸めた表示なら丸めた長さ）
    */
   private drawPercentBar(value: string, x: number, w: number, mid: number): void {
@@ -2832,11 +2832,11 @@ export class GridView {
         this.tabMove(e.shiftKey ? -1 : 1);
         return true;
       case "Enter":
-        // 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ。Excel と同じ。2026-12-09 に利用者が決めた）。
+        // 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ。Excel と同じ。2026-12-09 に開発者が決めた）。
         // 範囲を選んでいても、起点のセルの下へ1つのセルとして移る。
         // Tab で横へ動いてきたあとなら、次の行の始めの列へ戻る。修飾キー付きは何もしない（編集は F2・ダブルクリック・打ち始め）
         if (mod || e.altKey) return true;
-        // 最後の行（か「＋」の行）では、空の行を1行足してそこへ移る（必要な行を先に用意してから入力するため。2026-12-09 に利用者が決めた）
+        // 最後の行（か「＋」の行）では、空の行を1行足してそこへ移る（必要な行を先に用意してから入力するため。2026-12-09 に開発者が決めた）
         const rowsNow = Math.max(table.rowCount, this.appendedRows);
         if (!e.shiftKey && !this.locked && this.sel.anchor.row >= rowsNow - 1) {
           const run = this.tabRun;

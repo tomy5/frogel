@@ -9,7 +9,7 @@ export const FONT_FAMILY = 'system-ui, -apple-system, "Hiragino Sans", "Yu Gothi
 
 /**
  * 等幅（必須。英字と数字の混ざったコードでも桁がずれないように）。英数字は各OSの等幅フォント、日本語は Windows では等幅の BIZ UDゴシック、Mac ではヒラギノ角ゴ。
- * BIZ UDゴシックを先にすると英数字が細くなるので、英数字には使わない（2026-12-08 に利用者が決めた）
+ * BIZ UDゴシックを先にすると英数字が細くなるので、英数字には使わない（2026-12-08 に開発者が決めた）
  */
 export const MONO_FAMILY =
   'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace';
