@@ -2,6 +2,8 @@
 // 圧縮はブラウザ標準の CompressionStream（deflate-raw）を使い、ライブラリには頼らない。
 // 扱うのは「格納（0）」と「deflate（8）」だけ。ZIP64・暗号化・複数ディスクは扱わない。
 
+import { msg } from "../../shared/i18n";
+
 export class ZipError extends Error {}
 
 /**
@@ -136,7 +138,7 @@ export async function writeZip(
     }
     const bodyLength = body.reduce((n, b) => n + b.length, 0);
     if (size > MAX_UINT32 || offset + 30 + name.length + bodyLength > MAX_UINT32) {
-      throw new ZipError("ファイルが大きすぎて保存できません（4GB まで）。テーブルを分けて保存してください");
+      throw new ZipError(msg.io.zipTooLarge);
     }
 
     const local = new DataView(new ArrayBuffer(30));
@@ -176,10 +178,10 @@ export async function writeZip(
     }
   }
 
-  if (entries.length > 0xffff) throw new ZipError("ファイルに入れる項目が多すぎます。列やテーブルを減らしてください");
+  if (entries.length > 0xffff) throw new ZipError(msg.io.zipTooManyEntries);
   const centralSize = central.reduce((n, h) => n + h.length, 0);
   if (offset + centralSize > MAX_UINT32) {
-    throw new ZipError("ファイルが大きすぎて保存できません（4GB まで）。テーブルを分けて保存してください");
+    throw new ZipError(msg.io.zipTooLarge);
   }
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, END_SIGNATURE, true);
@@ -201,7 +203,7 @@ export class ZipReader {
   ) {}
 
   static async open(blob: Blob): Promise<ZipReader> {
-    const notZip = () => new ZipError("ZIP の形式になっていません");
+    const notZip = () => new ZipError(msg.io.notZip);
     // 終わりの記録は、最後の 22 バイト〜（コメントがあれば最大 64KB 前）にある
     const tailStart = Math.max(0, blob.size - (22 + 0xffff));
     const tail = new Uint8Array(await blob.slice(tailStart).arrayBuffer());
@@ -218,7 +220,7 @@ export class ZipReader {
     const centralSize = tv.getUint32(endAt + 12, true);
     const centralOffset = tv.getUint32(endAt + 16, true);
     if (count === 0xffff || centralOffset === MAX_UINT32) {
-      throw new ZipError("大きすぎる ZIP（ZIP64）には対応していません");
+      throw new ZipError(msg.io.zip64);
     }
     if (centralOffset + centralSize > blob.size) throw notZip();
 
@@ -235,7 +237,7 @@ export class ZipReader {
       const commentLength = dv.getUint16(p + 32, true);
       if (p + 46 + nameLength > dir.length) throw notZip();
       const name = decoder.decode(dir.subarray(p + 46, p + 46 + nameLength));
-      if (flags & 1) throw new ZipError(`暗号化された項目は読めません：${name}`);
+      if (flags & 1) throw new ZipError(msg.io.zipEncrypted(name));
       entries.set(name, {
         name,
         method: dv.getUint16(p + 10, true),
@@ -268,15 +270,15 @@ export class ZipReader {
    */
   async stream(name: string, onCompressed?: (bytes: number) => void): Promise<ReadableStream<Uint8Array>> {
     const entry = this.entries.get(name);
-    if (!entry) throw new ZipError(`項目がありません：${name}`);
-    const broken = () => new ZipError(`項目が壊れています：${name}`);
+    if (!entry) throw new ZipError(msg.io.zipMissing(name));
+    const broken = () => new ZipError(msg.io.zipBroken(name));
     const header = new DataView(await this.blob.slice(entry.offset, entry.offset + 30).arrayBuffer());
     if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_SIGNATURE) throw broken();
     const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
     const body = this.blob.slice(start, start + entry.compressedSize);
     if (body.size !== entry.compressedSize) throw broken();
     if (entry.method !== METHOD_STORE && entry.method !== METHOD_DEFLATE) {
-      throw new ZipError(`この圧縮方式（${entry.method}）は読めません：${name}`);
+      throw new ZipError(msg.io.zipMethod(entry.method, name));
     }
     let raw: ReadableStream<Uint8Array> = body.stream();
     if (onCompressed) {
@@ -309,8 +311,8 @@ export class ZipReader {
   /** 項目の中身を読む。CRC と大きさを確かめ、合わなければ ZipError */
   async read(name: string): Promise<Uint8Array> {
     const entry = this.entries.get(name);
-    if (!entry) throw new ZipError(`項目がありません：${name}`);
-    const broken = () => new ZipError(`項目が壊れています：${name}`);
+    if (!entry) throw new ZipError(msg.io.zipMissing(name));
+    const broken = () => new ZipError(msg.io.zipBroken(name));
     const header = new DataView(await this.blob.slice(entry.offset, entry.offset + 30).arrayBuffer());
     if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_SIGNATURE) throw broken();
     const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
@@ -324,7 +326,7 @@ export class ZipReader {
       } catch {
         throw broken();
       }
-    } else throw new ZipError(`この圧縮方式（${entry.method}）は読めません：${name}`);
+    } else throw new ZipError(msg.io.zipMethod(entry.method, name));
     if (data.length !== entry.size || crc32(data) !== entry.crc) throw broken();
     return data;
   }

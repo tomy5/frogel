@@ -6,6 +6,7 @@ import { checkSummaryFormula, type FormulaConstants } from "../formula/recalc";
 import type { TextColumn, TypedColumn } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
 import { formatValue, fractionDigits, shownNumber } from "../types/values";
+import { msg } from "../../shared/i18n";
 
 // 集計行：列ごとに、見えている行（絞り込み中は条件に合う行だけ）を1つの値にまとめる。
 // 表の下の空の行は数えない（値の入っている最後の行まで）。計算列の計算できない行は除き、除いた数を返す
@@ -81,7 +82,7 @@ function evaluateSummaryFormula(table: Table, column: TableColumn, context: Summ
     return { text: formatResult(table, column, compiled.type, v) };
   } catch (e) {
     if (!(e instanceof FormulaError)) throw e;
-    return { text: "", error: `集計の式が正しくありません：${e.message}` };
+    return { text: "", error: msg.check.summaryInvalid(e.message) };
   }
 }
 

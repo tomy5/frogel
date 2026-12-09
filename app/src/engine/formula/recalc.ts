@@ -10,6 +10,7 @@ import type { Table, TableColumn } from "../store/table";
 import type { CellRaw } from "../types/values";
 import { RowError, columnShapeOf, compileFormula, type AggregateRows, type Compiled, type FormulaColumn, type FormulaEnv } from "./compile";
 import { FormulaError, referencedNames } from "./parse";
+import { msg } from "../../shared/i18n";
 
 /** 計算列の行ごとのエラー。at[スロット] は messages の番号 + 1（0 はエラーなし） */
 export type FormulaErrors = { at: Uint32Array; messages: string[]; count: number };
@@ -70,14 +71,14 @@ export function envFor(table: Table, today: number, constants: FormulaConstants,
  * column：数式を付ける列（その列自身や、その列を使う計算列を参照すると循環になる）
  */
 export function checkFormula(table: Table, column: TableColumn, source: string, today: number, constants: FormulaConstants = []): Compiled {
-  if (referencedNames(source).includes(column.meta.name)) throw new FormulaError("数式の中で、この列自身は使えません");
+  if (referencedNames(source).includes(column.meta.name)) throw new FormulaError(msg.formula.selfReference);
   const compiled = compileFormula(source, envFor(table, today, constants));
   // この列を（計算列を通して）使っている列を参照していれば循環になる
   const users = dependentsOf(table, column.meta.id);
   for (const id of compiled.refs) {
     if (users.has(id)) {
       const name = table.columns.find((c) => c.meta.id === id)?.meta.name ?? id;
-      throw new FormulaError(`[${name}] はこの列を使って計算しているので、ここでは使えません（循環参照になります）`);
+      throw new FormulaError(msg.formula.circular(name));
     }
   }
   return compiled;
@@ -168,7 +169,7 @@ function recalcColumn(table: Table, column: TableColumn, today: number, constant
     compiled = checkFormula(table, column, column.meta.formula!, today, constants);
   } catch (e) {
     if (!(e instanceof FormulaError)) throw e;
-    problem = `数式が正しくありません：${e.message}`;
+    problem = msg.formula.invalid(e.message);
   }
 
   // 式の結果の型が変わったら（使っている列の型を変えたときなど）、列をその型で作り直す
@@ -205,7 +206,7 @@ function recalcColumn(table: Table, column: TableColumn, today: number, constant
       } else if (typeof v === "string") {
         if (type !== "text") raw = null;
         else if (v.length > MAX_TEXT_LENGTH) {
-          fail(slot, `結果が${MAX_TEXT_LENGTH.toLocaleString("ja-JP")}字を超えます`);
+          fail(slot, msg.formula.resultTooLong(MAX_TEXT_LENGTH.toLocaleString("ja-JP")));
           raw = null;
         } else raw = v === "" ? null : v;
       } else raw = v;

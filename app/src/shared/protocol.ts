@@ -4,6 +4,7 @@
 import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, SummaryKind } from "./schema";
 import type { SortKey } from "./sort";
 import type { Locale } from "./i18n";
+import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
@@ -137,7 +138,7 @@ export type WorkbookInfo = {
 export const TABLE_COPY_WARN_ROWS = 100_000;
 
 /** ブックのすべてが空のとき、保存・ダウンロードしない理由 */
-export const NOTHING_TO_SAVE = "値が何もないので、保存するものがありません";
+export const nothingToSave = (): string => msg.engineCommon.nothingToSave;
 
 /** 一度に取得できる行数の上限 */
 export const MAX_ROWS_PER_REQUEST = 10_000;

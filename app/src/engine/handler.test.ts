@@ -6,7 +6,7 @@ import { readXlsx } from "./file/xlsxReader";
 import { defaultContext } from "./types/values";
 import {
   ENGINE_PROTOCOL_VERSION,
-  NOTHING_TO_SAVE,
+  nothingToSave,
   type EngineEvent,
   type EngineMessage,
   type EngineRequestBody,
@@ -411,7 +411,7 @@ describe("空のテーブル・行・列と保存", () => {
     const { send } = setup();
     const opened = await send({ type: "open" });
     expect(opened.workbook.blank).toBe(true);
-    const nothing = { ok: false, message: NOTHING_TO_SAVE };
+    const nothing = { ok: false, message: nothingToSave() };
     expect(await send({ type: "saveFile" })).toEqual(nothing);
     expect(await send({ type: "exportXlsx" })).toEqual(nothing);
     expect(await send({ type: "exportCsv", tableId: opened.activeTableId! })).toEqual({ ok: false, message: "このテーブルは空なので、書き出すものがありません" });
@@ -585,7 +585,7 @@ describe("手元のファイルに保存する", () => {
   it("CSV・TSV にはテーブル1つだけ。空のブックは書かない", async () => {
     const { send } = setup();
     const opened = await send({ type: "open" });
-    expect(await send({ type: "fileContent", format: "csv" })).toEqual({ ok: false, message: NOTHING_TO_SAVE });
+    expect(await send({ type: "fileContent", format: "csv" })).toEqual({ ok: false, message: nothingToSave() });
     await fillOne(send, opened);
     const { tableId } = await importSales(send);
     await send({ type: "createTable" }).then((r) => send({ type: "setCell", tableId: r.tableId, row: 0, columnId: "c1", input: "1" }));

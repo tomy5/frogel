@@ -32,6 +32,7 @@ import type { Workbook } from "../workbook";
 import { CONSTANT_TYPES, type ConstantType } from "../../shared/protocol";
 import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "../store/constant";
 import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } from "./zip";
+import { msg } from "../../shared/i18n";
 
 export const FILE_FORMAT = "inoshika";
 export const FILE_VERSION = 1;
@@ -137,7 +138,7 @@ export async function writeIshk(
   wb: Pick<Workbook, "tables"> & { constants?: readonly BookConstant[] },
   options: { now?: Date; onProgress?: ZipProgress } = {},
 ): Promise<Blob> {
-  if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルに保存できません（バイトの並びが違います）");
+  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.ishk.cantSaveEndian);
   const data: ZipEntryInput[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({
     id: t.id,
@@ -173,34 +174,34 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
   const f = isObject(raw) ? raw : {};
   const format: ColumnFormat = { ...DEFAULT_FORMAT };
   if ("decimals" in f) {
-    if (f.decimals !== null && !isInt(f.decimals, 0, 10)) throw new FileFormatError(`${where}の小数の桁数が正しくありません`);
+    if (f.decimals !== null && !isInt(f.decimals, 0, 10)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_decimals));
     format.decimals = f.decimals as number | null;
   }
   if ("thousands" in f) {
-    if (typeof f.thousands !== "boolean") throw new FileFormatError(`${where}の桁区切りの設定が正しくありません`);
+    if (typeof f.thousands !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_thousands));
     format.thousands = f.thousands;
   }
   if ("percent" in f) {
-    if (typeof f.percent !== "boolean") throw new FileFormatError(`${where}の % の表示の設定が正しくありません`);
+    if (typeof f.percent !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_percent));
     if (f.percent) format.percent = true;
   }
   if ("bar" in f) {
-    if (typeof f.bar !== "boolean") throw new FileFormatError(`${where}のバーの設定が正しくありません`);
+    if (typeof f.bar !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_bar));
     if (f.bar) format.bar = true;
   }
   if ("currency" in f) {
-    if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(`${where}の通貨が正しくありません`);
+    if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_currency));
     format.currency = f.currency as ColumnFormat["currency"];
   }
   if ("datePattern" in f) {
     if (!isKnownDatePattern(f.datePattern)) {
-      throw new FileFormatError(`${where}の日付の形式が正しくありません`);
+      throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_dateFormat));
     }
     format.datePattern = f.datePattern as ColumnFormat["datePattern"];
   }
   if ("datetimePattern" in f) {
     if (!isKnownDatetimePattern(f.datetimePattern)) {
-      throw new FileFormatError(`${where}の日時の形式が正しくありません`);
+      throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_dateTimeFormat));
     }
     format.datetimePattern = f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>;
   }
@@ -208,15 +209,15 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
 }
 
 function checkOptions(raw: unknown, where: string): ChoiceOption[] {
-  if (!Array.isArray(raw) || raw.length > MAX_CHOICES) throw new FileFormatError(`${where}の選択肢が正しくありません`);
+  if (!Array.isArray(raw) || raw.length > MAX_CHOICES) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choices));
   const ids = new Set<number>();
   const labels = new Set<string>();
   return raw.map((o) => {
-    if (!isObject(o) || !isInt(o.id, 1, 0xffff) || ids.has(o.id)) throw new FileFormatError(`${where}の選択肢の番号が正しくありません`);
+    if (!isObject(o) || !isInt(o.id, 1, 0xffff) || ids.has(o.id)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choiceIds));
     if (typeof o.label !== "string" || o.label.trim() === "" || labels.has(o.label)) {
-      throw new FileFormatError(`${where}の選択肢の名前が空か、重なっています`);
+      throw new FileFormatError(msg.ishk.choiceNameEmptyOrDuplicate(where));
     }
-    if (typeof o.color !== "string" || !(o.color in CHOICE_COLORS)) throw new FileFormatError(`${where}の選択肢の色が正しくありません`);
+    if (typeof o.color !== "string" || !(o.color in CHOICE_COLORS)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choiceColor));
     ids.add(o.id);
     labels.add(o.label);
     return { id: o.id, label: o.label, color: o.color as ChoiceOption["color"] };
@@ -224,17 +225,17 @@ function checkOptions(raw: unknown, where: string): ChoiceOption[] {
 }
 
 function checkColumn(raw: unknown, tableName: string, index: number): FileColumn {
-  const where = `テーブル「${tableName}」の${index + 1}列目`;
-  if (!isObject(raw)) throw new FileFormatError(`${where}の定義が正しくありません`);
-  if (typeof raw.id !== "string" || !ID_PATTERN.test(raw.id)) throw new FileFormatError(`${where}の ID が正しくありません`);
-  if (typeof raw.name !== "string" || raw.name.trim() === "") throw new FileFormatError(`${where}の列名が空です`);
-  const named = `テーブル「${tableName}」の列「${raw.name}」`;
-  if (!COLUMN_TYPES.includes(raw.type as ColumnMeta["type"])) throw new FileFormatError(`${named}の型が正しくありません`);
+  const where = msg.ishk.columnAt(tableName, index + 1);
+  if (!isObject(raw)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_definition));
+  if (typeof raw.id !== "string" || !ID_PATTERN.test(raw.id)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_id));
+  if (typeof raw.name !== "string" || raw.name.trim() === "") throw new FileFormatError(msg.ishk.columnNameEmpty(where));
+  const named = msg.ishk.columnNamed(tableName, raw.name);
+  if (!COLUMN_TYPES.includes(raw.type as ColumnMeta["type"])) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_type));
   const type = raw.type as ColumnMeta["type"];
   const storage = storageFor(type);
   const encoding = raw.encoding as ColumnEncoding;
   if (raw.formula !== undefined && (typeof raw.formula !== "string" || raw.formula.trim() === "" || raw.formula.length > 10_000)) {
-    throw new FileFormatError(`${named}の数式が正しくありません`);
+    throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_formula));
   }
   const encodingOk =
     raw.formula !== undefined
@@ -242,16 +243,16 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
       : storage === "text"
         ? encoding === "dict" || encoding === "strings"
         : encoding === storage;
-  if (!encodingOk) throw new FileFormatError(`${named}の値の持ち方が型と合いません`);
-  if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(`${named}の列幅が正しくありません`);
-  if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
-  if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
-  if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(`${named}の集計が正しくありません`);
+  if (!encodingOk) throw new FileFormatError(msg.ishk.encodingMismatch(named));
+  if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_width));
+  if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_settings));
+  if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_settings));
+  if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_summary));
   if (
     raw.summaryFormula !== undefined &&
     (typeof raw.summaryFormula !== "string" || raw.summaryFormula.trim() === "" || raw.summaryFormula.length > 10_000 || raw.summary !== undefined)
   ) {
-    throw new FileFormatError(`${named}の集計の式が正しくありません`);
+    throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_summaryFormula));
   }
   const meta: FileColumn = {
     id: raw.id,
@@ -271,34 +272,34 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
 }
 
 function checkManifest(raw: unknown): FileManifest {
-  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError("INOSHIKA のファイルではありません");
-  if (typeof raw.version !== "number") throw new FileFormatError("ファイルの形式のバージョンが書かれていません");
+  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError(msg.ishk.notInoshika);
+  if (typeof raw.version !== "number") throw new FileFormatError(msg.ishk.noVersion);
   if (raw.version > FILE_VERSION) {
-    throw new FileFormatError("新しいバージョンの INOSHIKA で保存されたファイルです。INOSHIKA を新しくしてから開いてください");
+    throw new FileFormatError(msg.ishk.newerVersion);
   }
-  if (raw.version !== FILE_VERSION) throw new FileFormatError(`この形式のバージョン（${raw.version}）は読めません`);
-  if (raw.byteOrder !== "little") throw new FileFormatError("値のバイトの並びが読めない形式です");
-  if (!Array.isArray(raw.tables) || raw.tables.length > MAX_TABLES) throw new FileFormatError("テーブルの一覧が正しくありません");
+  if (raw.version !== FILE_VERSION) throw new FileFormatError(msg.ishk.badVersion(String(raw.version)));
+  if (raw.byteOrder !== "little") throw new FileFormatError(msg.ishk.badByteOrder);
+  if (!Array.isArray(raw.tables) || raw.tables.length > MAX_TABLES) throw new FileFormatError(msg.ishk.badTableList);
   const tableIds = new Set<string>();
   const tableNames = new Set<string>();
   const tables = raw.tables.map((t, i): FileTable => {
-    if (!isObject(t)) throw new FileFormatError(`${i + 1}つ目のテーブルの定義が正しくありません`);
+    if (!isObject(t)) throw new FileFormatError(msg.ishk.invalid(msg.ishk.tableAt(i + 1), msg.ishk.field_definition));
     if (typeof t.id !== "string" || !ID_PATTERN.test(t.id) || tableIds.has(t.id)) {
-      throw new FileFormatError(`${i + 1}つ目のテーブルの ID が正しくないか、重なっています`);
+      throw new FileFormatError(msg.ishk.invalidOrDuplicate(msg.ishk.tableAt(i + 1), msg.ishk.field_id));
     }
     if (typeof t.name !== "string" || t.name.trim() === "" || tableNames.has(t.name)) {
-      throw new FileFormatError(`${i + 1}つ目のテーブルの名前が空か、重なっています`);
+      throw new FileFormatError(msg.ishk.nameEmptyOrDuplicate(msg.ishk.tableAt(i + 1)));
     }
     const name = t.name;
-    if (!isInt(t.rowCount, 0, 0xffffffff)) throw new FileFormatError(`テーブル「${name}」の行数が正しくありません`);
+    if (!isInt(t.rowCount, 0, 0xffffffff)) throw new FileFormatError(msg.ishk.invalid(msg.ishk.tableNamed(name), msg.ishk.field_rowCount));
     if (!Array.isArray(t.columns) || t.columns.length === 0 || t.columns.length > MAX_COLUMNS) {
-      throw new FileFormatError(`テーブル「${name}」の列の数が正しくありません（1〜${MAX_COLUMNS}列）`);
+      throw new FileFormatError(msg.ishk.tableColumnCount(name, MAX_COLUMNS));
     }
     const columns = t.columns.map((c, j) => checkColumn(c, name, j));
     const ids = new Set(columns.map((c) => c.id));
     const names = new Set(columns.map((c) => c.name));
-    if (ids.size !== columns.length) throw new FileFormatError(`テーブル「${name}」に同じ ID の列があります`);
-    if (names.size !== columns.length) throw new FileFormatError(`テーブル「${name}」に同じ名前の列があります`);
+    if (ids.size !== columns.length) throw new FileFormatError(msg.ishk.duplicateColumnId(name));
+    if (names.size !== columns.length) throw new FileFormatError(msg.ishk.duplicateColumnName(name));
     tableIds.add(t.id);
     tableNames.add(name);
     return {
@@ -318,23 +319,23 @@ function checkManifest(raw: unknown): FileManifest {
 }
 
 function checkConstants(raw: unknown): FileConstant[] {
-  if (!Array.isArray(raw) || raw.length > MAX_COLUMNS) throw new FileFormatError("定数の一覧が正しくありません");
+  if (!Array.isArray(raw) || raw.length > MAX_COLUMNS) throw new FileFormatError(msg.ishk.badConstantList);
   const ids = new Set<string>();
   const names = new Set<string>();
   return raw.map((c, i): FileConstant => {
-    const where = `${i + 1}つ目の定数`;
-    if (!isObject(c)) throw new FileFormatError(`${where}の定義が正しくありません`);
-    if (typeof c.id !== "string" || !ID_PATTERN.test(c.id) || ids.has(c.id)) throw new FileFormatError(`${where}の ID が正しくないか、重なっています`);
-    if (typeof c.name !== "string" || c.name.trim() === "" || names.has(c.name)) throw new FileFormatError(`${where}の名前が空か、重なっています`);
-    const named = `定数「${c.name}」`;
-    if (!CONSTANT_TYPES.includes(c.type as ConstantType)) throw new FileFormatError(`${named}の型が正しくありません`);
+    const where = msg.ishk.constantAt(i + 1);
+    if (!isObject(c)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_definition));
+    if (typeof c.id !== "string" || !ID_PATTERN.test(c.id) || ids.has(c.id)) throw new FileFormatError(msg.ishk.invalidOrDuplicate(where, msg.ishk.field_id));
+    if (typeof c.name !== "string" || c.name.trim() === "" || names.has(c.name)) throw new FileFormatError(msg.ishk.nameEmptyOrDuplicate(where));
+    const named = msg.ishk.constantNamed(c.name);
+    if (!CONSTANT_TYPES.includes(c.type as ConstantType)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_type));
     const type = c.type as ConstantType;
-    if (c.memo !== undefined && (typeof c.memo !== "string" || c.memo.length > MAX_CONSTANT_MEMO)) throw new FileFormatError(`${named}のメモが正しくありません`);
+    if (c.memo !== undefined && (typeof c.memo !== "string" || c.memo.length > MAX_CONSTANT_MEMO)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_memo));
     const value = c.value;
     const valueOk =
       value === null ||
       (type === "text" ? typeof value === "string" && value !== "" : typeof value === "number" && Number.isFinite(value) && (type !== "boolean" || value === 0 || value === 1));
-    if (!valueOk) throw new FileFormatError(`${named}の値が型と合いません`);
+    if (!valueOk) throw new FileFormatError(msg.ishk.valueMismatch(named));
     ids.add(c.id);
     names.add(c.name);
     return { id: c.id, name: c.name, type, format: checkFormat(c.format, named), ...(typeof c.memo === "string" && c.memo !== "" && { memo: c.memo }), value: value as number | string | null };
@@ -371,15 +372,15 @@ function parseStrings(bytes: Uint8Array, where: string): string[] {
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
-    throw new FileFormatError(`${where}の値が読めません`);
+    throw new FileFormatError(msg.ishk.valuesUnreadable(where));
   }
-  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) throw new FileFormatError(`${where}の値が文字列の並びになっていません`);
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) throw new FileFormatError(msg.ishk.valuesNotStrings(where));
   return value as string[];
 }
 
 /** 1列を読む。値が型の決まりに合うかも確かめる（手で直したファイルなどで、壊れた値を入れないため） */
 async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promise<Column> {
-  const where = `テーブル「${t.name}」の列「${meta.name}」`;
+  const where = msg.ishk.columnNamed(t.name, meta.name);
   const n = t.rowCount;
   // 計算列は空の列にしておき、開いたあとに計算する
   if (meta.encoding === "formula") {
@@ -389,42 +390,42 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   }
   const read = async (ext: string) => {
     const name = path(t.id, meta.id, ext);
-    if (!zip.has(name)) throw new FileFormatError(`${where}のデータ（${name}）がありません`);
+    if (!zip.has(name)) throw new FileFormatError(msg.ishk.dataMissing(where, name));
     return zip.read(name);
   };
   const nulls = await read("null");
-  if (nulls.length !== (n + 7) >>> 3) throw new FileFormatError(`${where}の空値のデータの大きさが合いません`);
+  if (nulls.length !== (n + 7) >>> 3) throw new FileFormatError(msg.ishk.nullSizeMismatch(where));
   const isNull = (r: number) => (nulls[r >>> 3]! & (1 << (r & 7))) !== 0;
   const data = createColumn(meta.type);
 
   if (data instanceof TypedColumn) {
     const storage = meta.encoding as Exclude<Storage, "text">;
     const bytes = await read("bin");
-    if (bytes.length !== n * BYTES[storage]) throw new FileFormatError(`${where}の値のデータの大きさが合いません`);
+    if (bytes.length !== n * BYTES[storage]) throw new FileFormatError(msg.ishk.valueSizeMismatch(where));
     const values = typedView(storage, bytes);
     if (meta.type === "number" || meta.type === "currency") {
-      for (let r = 0; r < n; r++) if (!isNull(r) && !Number.isFinite(values[r]!)) throw new FileFormatError(`${where}に数として読めない値があります`);
+      for (let r = 0; r < n; r++) if (!isNull(r) && !Number.isFinite(values[r]!)) throw new FileFormatError(msg.ishk.notNumbers(where));
     } else if (meta.type === "boolean") {
-      for (let r = 0; r < n; r++) if (!isNull(r) && values[r]! > 1) throw new FileFormatError(`${where}に真偽値でない値があります`);
+      for (let r = 0; r < n; r++) if (!isNull(r) && values[r]! > 1) throw new FileFormatError(msg.ishk.notBooleans(where));
     } else if (meta.type === "choice") {
       const ids = new Set(meta.options.map((o) => o.id));
-      for (let r = 0; r < n; r++) if (!isNull(r) && !ids.has(values[r]!)) throw new FileFormatError(`${where}に選択肢にない値があります`);
+      for (let r = 0; r < n; r++) if (!isNull(r) && !ids.has(values[r]!)) throw new FileFormatError(msg.ishk.notChoices(where));
     }
     data.loadValues(0, values);
   } else {
     const text = data as TextColumn;
     if (meta.encoding === "strings") {
       const strings = parseStrings(await read("strings"), where);
-      if (strings.length !== n) throw new FileFormatError(`${where}の値の数が行数と合いません`);
+      if (strings.length !== n) throw new FileFormatError(msg.ishk.countMismatch(where));
       text.loadPlain(0, strings);
     } else {
       const dict = parseStrings(await read("dict"), where);
       if (dict.length === 0) dict.push("");
       const bytes = await read("bin");
-      if (bytes.length !== n * 4) throw new FileFormatError(`${where}の値のデータの大きさが合いません`);
+      if (bytes.length !== n * 4) throw new FileFormatError(msg.ishk.valueSizeMismatch(where));
       const codes = typedView("i32", bytes);
       const u = new Uint32Array(codes.buffer);
-      for (let r = 0; r < n; r++) if (u[r]! >= dict.length) throw new FileFormatError(`${where}の値の番号が辞書にありません`);
+      for (let r = 0; r < n; r++) if (u[r]! >= dict.length) throw new FileFormatError(msg.ishk.notInDictionary(where));
       text.loadDictionary(dict);
       text.loadCodes(0, u);
     }
@@ -437,21 +438,21 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
 /** .ishk を読み、ワークブックの中身をそれで置き換える */
 /** onProgress には、読み終えた列の数と列の数を渡す */
 export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipProgress): Promise<void> {
-  if (!LITTLE_ENDIAN) throw new FileFormatError("この環境ではファイルを開けません（バイトの並びが違います）");
+  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.ishk.cantOpenEndian);
   let zip: ZipReader;
   try {
     zip = await ZipReader.open(file);
   } catch (e) {
-    throw new FileFormatError(e instanceof ZipError ? `INOSHIKA のファイルとして読めません（${e.message}）` : "ファイルを読めませんでした");
+    throw new FileFormatError(e instanceof ZipError ? msg.ishk.unreadableAsInoshika(e.message) : msg.ishk.unreadable);
   }
-  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError("INOSHIKA のファイルではありません（manifest.json がありません）");
+  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError(msg.ishk.noManifest);
   try {
     let raw: unknown;
     try {
       raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await zip.read(MANIFEST_NAME)));
     } catch (e) {
       if (e instanceof ZipError) throw e;
-      throw new FileFormatError("manifest.json が JSON として読めません");
+      throw new FileFormatError(msg.ishk.manifestNotJson);
     }
     const manifest = checkManifest(raw);
     const tables: Table[] = [];
@@ -478,7 +479,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
     wb.nextConstantId = wb.constants.reduce((n, c) => Math.max(n, Number(/^k(\d+)$/.exec(c.meta.id)?.[1] ?? 0) + 1), 1);
     wb.history.clear();
   } catch (e) {
-    if (e instanceof ZipError) throw new FileFormatError(`ファイルが壊れています（${e.message}）`);
+    if (e instanceof ZipError) throw new FileFormatError(msg.ishk.broken(e.message));
     throw e;
   }
 }

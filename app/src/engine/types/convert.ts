@@ -14,6 +14,7 @@ import {
 import { createColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
 import { SECONDS_PER_DAY, formatValue, parseCurrency, parseInput, parseNumberInput, type CellRaw, type ParseContext } from "./values";
+import { msg } from "../../shared/i18n";
 
 const MAX_EXAMPLES = 5;
 
@@ -117,7 +118,7 @@ function tooManyChoices(from: ColumnMeta, type: ColumnType, table: Table): Conve
     meta: retypedMeta(from, type),
     data,
     failures: table.rowCount,
-    examples: [{ row: 1, value: `値の種類が${MAX_CHOICES.toLocaleString("ja-JP")}を超えるため、選択肢にできません` }],
+    examples: [{ row: 1, value: msg.check.tooManyChoices(MAX_CHOICES.toLocaleString("ja-JP")) }],
     timesDropped: 0,
     rounded: 0,
   };

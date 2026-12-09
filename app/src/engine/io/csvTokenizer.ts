@@ -3,6 +3,8 @@
 // 引用符のない項目と、"" を含まない引用符付きの項目は、元の文字列の範囲（start, end）で渡し、
 // 部分文字列を作るかどうかは受け取る側に任せる。
 
+import { msg } from "../../shared/i18n";
+
 export interface CsvSink {
   /** col 番目の項目。値は text.slice(start, end) */
   field(col: number, text: string, start: number, end: number): void;
@@ -91,7 +93,7 @@ export class CsvTokenizer {
         for (;;) {
           const q = buf.indexOf('"', j);
           if (q === -1) {
-            if (eof) throw new CsvSyntaxError("引用符（\"）が閉じられていません", this.record);
+            if (eof) throw new CsvSyntaxError(msg.io.unclosedQuote, this.record);
             this.leftover = buf.slice(fieldStart);
             return;
           }
@@ -119,7 +121,7 @@ export class CsvTokenizer {
         if (i < n) {
           const c = buf.charCodeAt(i);
           if (c !== SEP && c !== CR && c !== LF) {
-            throw new CsvSyntaxError("引用符で囲んだ値のあとに、区切りのない文字があります", this.record);
+            throw new CsvSyntaxError(msg.io.textAfterQuote, this.record);
           }
         }
       } else {

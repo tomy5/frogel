@@ -3,7 +3,7 @@ import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/s
 import { readIshkInto, writeIshk } from "../file/ishk";
 import { createColumn } from "../store/column";
 import { Table } from "../store/table";
-import { EditError, FORMULA_IN_CELL, Workbook } from "../workbook";
+import { EditError, formulaInCellMessage, Workbook } from "../workbook";
 
 const ctx = () => ({ currentYear: 2026 });
 
@@ -130,7 +130,7 @@ describe("計算列", () => {
   });
 
   it("型の決まった列のセルに「=」で始まる式を打つと止める。テキストの列なら文字として入る", () => {
-    expect(editError(() => wb.setCell("t1", 0, "c3", "=1+2"))).toBe(FORMULA_IN_CELL);
+    expect(editError(() => wb.setCell("t1", 0, "c3", "=1+2"))).toBe(formulaInCellMessage());
     wb.setCell("t1", 0, "c1", "=== 区切り ===");
     expect(shown("商品")[0]).toBe("=== 区切り ===");
     expect(col("商品").meta.formula).toBeUndefined();

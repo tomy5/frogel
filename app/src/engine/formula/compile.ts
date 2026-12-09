@@ -7,6 +7,7 @@ import { CURRENCIES, DATETIME_PATTERNS, DATE_PATTERNS, DEFAULT_FORMAT } from "..
 import type { Column } from "../store/column";
 import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
 import { FormulaError, parse, type BinaryOp, type Node } from "./parse";
+import { msg } from "../../shared/i18n";
 
 /** 式の値の型。通貨は通貨の種類まで持つ */
 export type ValueType =
@@ -83,18 +84,10 @@ const DATE: ValueType = { kind: "date" };
 const DATETIME: ValueType = { kind: "datetime" };
 const EMPTY: ValueType = { kind: "empty" };
 
-const TYPE_NAMES: Record<ValueType["kind"], string> = {
-  number: "数値",
-  currency: "通貨",
-  date: "日付",
-  datetime: "日時",
-  text: "テキスト",
-  boolean: "真偽値",
-  empty: "空",
-};
-
+/** 型の名前（読むたびに今の言語の表から引く） */
 export function typeName(t: ValueType): string {
-  return t.kind === "currency" ? `通貨（${CURRENCIES[t.code].symbol}）` : TYPE_NAMES[t.kind];
+  if (t.kind === "currency") return msg.types.withSymbol(msg.types.currency, CURRENCIES[t.code].symbol);
+  return t.kind === "empty" ? msg.formulaCheck.typeEmpty : msg.types[t.kind];
 }
 
 /** 列の型を、式の値の型にする（選択肢はテキストとして扱う） */
@@ -136,7 +129,7 @@ const ROUND_DIGITS = 1e10;
 
 /** 数を10桁に丸める。数として表せなければ RowError */
 export function finish(v: number): number | RowError {
-  if (!Number.isFinite(v)) return new RowError("計算の結果が数として表せません（大きすぎるか、0 で割っています）");
+  if (!Number.isFinite(v)) return new RowError(msg.formulaCheck.notFinite);
   const r = Math.round(v * ROUND_DIGITS) / ROUND_DIGITS;
   return Number.isFinite(r) ? (Object.is(r, -0) ? 0 : r) : v;
 }
@@ -200,10 +193,10 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   const emptyError = (node: Node) =>
     new EmptyError(
       node.k === "col"
-        ? `[${node.name}] が空のため計算できません`
+        ? msg.formulaCheck.emptyColumn(node.name)
         : node.k === "const"
-          ? `{${node.name}} が空のため計算できません（定数の値を入れてください）`
-          : "空の値があるため計算できません",
+          ? msg.formulaCheck.emptyConstant(node.name)
+          : msg.formulaCheck.emptyValue,
     );
 
   const compile = (node: Node): { type: ValueType; e: Eval } => {
@@ -216,16 +209,16 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         return { type: BOOLEAN, e: () => node.v };
       case "col": {
         const c = env.column(node.name);
-        if (!c) throw new FormulaError(`「${node.name}」という列はありません`, node.at);
+        if (!c) throw new FormulaError(msg.formulaCheck.noSuchColumn(node.name), node.at);
         if (env.summary && aggregateDepth === 0) {
-          throw new FormulaError(`集計行では、列は SUM などの集計の関数の中に書いてください（例：SUM([${node.name.replaceAll("]", "]]")}])）`, node.at);
+          throw new FormulaError(msg.formulaCheck.aggregateRowColumn(node.name.replaceAll("]", "]]")), node.at);
         }
         refs.add(c.meta.id);
         return { type: columnValueType(c.meta), e: readColumn(c, node.name) };
       }
       case "const": {
         const c = env.constant?.(node.name) ?? null;
-        if (!c) throw new FormulaError(`「${node.name}」という定数はありません`, node.at);
+        if (!c) throw new FormulaError(msg.formulaCheck.noSuchConstant(node.name), node.at);
         constRefs.add(c.meta.id);
         // 定数の値は1つだけ（どの行でも同じ）
         const read = readColumn(c, node.name);
@@ -234,10 +227,10 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       case "un": {
         const x = compile(node.x);
         if (node.op === "NOT") {
-          need(x.type, BOOLEAN, node.x, "NOT のあと");
+          need(x.type, BOOLEAN, node.x, msg.formulaCheck.afterNot);
           return { type: BOOLEAN, e: strict1(x.e, node.x, (v) => !v) };
         }
-        if (!isNum(x.type)) throw new FormulaError(`符号の ${node.op} は数にしか付けられません（${typeName(x.type)}に付けています）`, node.at);
+        if (!isNum(x.type)) throw new FormulaError(msg.formulaCheck.signOnlyNumbers(node.op, typeName(x.type)), node.at);
         return { type: x.type, e: node.op === "-" ? strict1(x.e, node.x, (v) => -(v as number)) : x.e };
       }
       case "bin":
@@ -253,7 +246,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const errorAt = c.errorAt;
     const failed = (slot: number) => {
       const reason = errorAt?.(slot);
-      return reason === null || reason === undefined ? null : new RowError(`[${name}] が計算できないため計算できません（${reason}）`);
+      return reason === null || reason === undefined ? null : new RowError(msg.formulaCheck.dependsOnFailed(name, reason));
     };
     if (meta.type === "boolean") return (s) => failed(s) ?? (data.isNull(s) ? null : data.get(s) === 1);
     if (meta.type === "choice") {
@@ -267,7 +260,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   /** 型が want でなければ FormulaError */
   const need = (got: ValueType, want: ValueType, node: Node, where: string) => {
     if (got.kind === want.kind || got.kind === "empty") return;
-    throw new FormulaError(`${where}には${typeName(want)}が要りますが、${typeName(got)}になっています`, node.at);
+    throw new FormulaError(msg.formulaCheck.needType(where, typeName(want), typeName(got)), node.at);
   };
 
   /** 1つの値の計算。空やエラーならそのまま返す */
@@ -294,7 +287,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const a = compile(an);
     const b = compile(bn);
     const mismatch = (what: string) =>
-      new FormulaError(`${typeName(a.type)}と${typeName(b.type)}は${what}できません`, at);
+      new FormulaError(msg.formulaCheck.cantOperate(typeName(a.type), typeName(b.type), what), at);
     switch (op) {
       case "&":
         return {
@@ -309,8 +302,8 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         };
       case "AND":
       case "OR":
-        need(a.type, BOOLEAN, an, `${op} の左`);
-        need(b.type, BOOLEAN, bn, `${op} の右`);
+        need(a.type, BOOLEAN, an, msg.formulaCheck.leftOf(op));
+        need(b.type, BOOLEAN, bn, msg.formulaCheck.rightOf(op));
         return { type: BOOLEAN, e: op === "AND" ? strict2(a.e, an, b.e, bn, (x, y) => !!x && !!y) : strict2(a.e, an, b.e, bn, (x, y) => !!x || !!y) };
       case "=":
       case "<>":
@@ -324,7 +317,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         const sign = op === "+" ? 1 : -1;
         if (isNum(a.type) && isNum(b.type)) {
           const type = unify(a.type, b.type);
-          if (!type) throw mismatch(op === "+" ? "足し算" : "引き算");
+          if (!type) throw mismatch(op === "+" ? msg.formulaCheck.opAdd : msg.formulaCheck.opSubtract);
           return { type, e: strict2(a.e, an, b.e, bn, (x, y) => finish((x as number) + sign * (y as number))) };
         }
         // 日付 ± 日数、日時 ± 日数（小数で時刻も）
@@ -333,7 +326,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
             return {
               type: DATE,
               e: strict2(a.e, an, b.e, bn, (x, y) =>
-                Number.isInteger(y) ? (x as number) + sign * (y as number) : new RowError("日付に足し引きできるのは整数の日数です"),
+                Number.isInteger(y) ? (x as number) + sign * (y as number) : new RowError(msg.formulaCheck.dateAddInteger),
               ),
             };
           }
@@ -349,28 +342,28 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           };
         }
         if (a.type.kind === "text" || b.type.kind === "text") {
-          throw new FormulaError(`テキストは${op === "+" ? "足し算" : "引き算"}できません。文字をつなぐときは & を使ってください`, at);
+          throw new FormulaError(msg.formulaCheck.textArithmetic(op === "+" ? msg.formulaCheck.opAdd : msg.formulaCheck.opSubtract), at);
         }
-        throw mismatch(op === "+" ? "足し算" : "引き算");
+        throw mismatch(op === "+" ? msg.formulaCheck.opAdd : msg.formulaCheck.opSubtract);
       }
       case "*": {
-        if (!isNum(a.type) || !isNum(b.type)) throw mismatch("かけ算");
-        if (a.type.kind === "currency" && b.type.kind === "currency") throw new FormulaError("通貨どうしはかけ算できません", at);
+        if (!isNum(a.type) || !isNum(b.type)) throw mismatch(msg.formulaCheck.opMultiply);
+        if (a.type.kind === "currency" && b.type.kind === "currency") throw new FormulaError(msg.formulaCheck.currencyTimesCurrency, at);
         const type = a.type.kind === "currency" ? a.type : b.type;
         return { type, e: strict2(a.e, an, b.e, bn, (x, y) => finish((x as number) * (y as number))) };
       }
       case "/": {
-        if (!isNum(a.type) || !isNum(b.type)) throw mismatch("割り算");
-        if (a.type.kind === "number" && b.type.kind === "currency") throw new FormulaError("数を通貨で割ることはできません", at);
-        if (a.type.kind === "currency" && b.type.kind === "currency" && a.type.code !== b.type.code) throw mismatch("割り算");
+        if (!isNum(a.type) || !isNum(b.type)) throw mismatch(msg.formulaCheck.opDivide);
+        if (a.type.kind === "number" && b.type.kind === "currency") throw new FormulaError(msg.formulaCheck.numberDivCurrency, at);
+        if (a.type.kind === "currency" && b.type.kind === "currency" && a.type.code !== b.type.code) throw mismatch(msg.formulaCheck.opDivide);
         const type = a.type.kind === "currency" && b.type.kind === "number" ? a.type : NUMBER;
         return {
           type,
-          e: strict2(a.e, an, b.e, bn, (x, y) => ((y as number) === 0 ? new RowError("0 で割ることはできません") : finish((x as number) / (y as number)))),
+          e: strict2(a.e, an, b.e, bn, (x, y) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish((x as number) / (y as number)))),
         };
       }
       case "^": {
-        if (a.type.kind !== "number" || b.type.kind !== "number") throw new FormulaError("^（べき乗）は数値どうしでしか使えません", at);
+        if (a.type.kind !== "number" || b.type.kind !== "number") throw new FormulaError(msg.formulaCheck.powerNumbersOnly, at);
         return { type: NUMBER, e: strict2(a.e, an, b.e, bn, (x, y) => finish((x as number) ** (y as number))) };
       }
     }
@@ -393,7 +386,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       ea = asSeconds(a.type, ea);
       eb = asSeconds(b.type, eb);
     } else if (!unify(a.type, b.type)) {
-      throw new FormulaError(`${typeName(a.type)}と${typeName(b.type)}は比べられません`, at);
+      throw new FormulaError(msg.formulaCheck.cantCompare(typeName(a.type), typeName(b.type)), at);
     }
     const test = (c: number): boolean => {
       switch (op) {
@@ -435,7 +428,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     if (node.k !== "str" || !isTime(other)) return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(node.v.trim());
     const days = m ? daysFromYmd(Number(m[1]), Number(m[2]), Number(m[3])) : null;
-    if (!m || days === null) throw new FormulaError(`「"${node.v}"」を日付として読めません。2026-12-01 の形で書いてください`, node.at);
+    if (!m || days === null) throw new FormulaError(msg.formulaCheck.badDateLiteral(node.v), node.at);
     if (m[4] === undefined && other.kind === "date") return { type: DATE, e: () => days };
     const seconds = days * SECONDS_PER_DAY + Number(m[4] ?? 0) * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0);
     return { type: DATETIME, e: () => seconds };
@@ -451,17 +444,14 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       return aggregate(node);
     }
     const fn = FUNCTIONS[name];
-    if (!fn) throw new FormulaError(`「${name}」という関数はありません`, node.at);
+    if (!fn) throw new FormulaError(msg.formulaCheck.noSuchFunction(name), node.at);
     const n = node.args.length;
     if (name === "REPLACE" && n === 4) {
-      throw new FormulaError(
-        "REPLACE は文字で探して置き換えます（REPLACE(テキスト, 探す文字, 置き換える文字)）。位置で置き換えるときは LEFT・MID・RIGHT と & を使ってください",
-        node.at,
-      );
+      throw new FormulaError(msg.formulaCheck.replaceByPosition(fn.usage), node.at);
     }
     if (n < fn.min || n > fn.max) {
-      const want = fn.min === fn.max ? `${fn.min}つ` : fn.max === Infinity ? `${fn.min}つ以上` : `${fn.min}〜${fn.max}つ`;
-      throw new FormulaError(`${name} の引数は${want}です（${n}つあります）。書き方：${fn.usage}`, node.at);
+      const want = fn.min === fn.max ? msg.formulaCheck.wantExact(fn.min) : fn.max === Infinity ? msg.formulaCheck.wantAtLeast(fn.min) : msg.formulaCheck.wantRange(fn.min, fn.max);
+      throw new FormulaError(msg.formulaCheck.argCount(name, want, n, fn.usage), node.at);
     }
     if (name === "TODAY") volatile = true;
     return fn.compile(node, node.args.map(compile), { need, strict1, emptyError, today: env.today });
@@ -471,7 +461,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   let lastIsCondition = false;
   /** 集計の関数の引数を、括弧の中として読む */
   const aggregateArgs = (node: Extract<Node, { k: "call" }>): Arg[] => {
-    if (aggregateDepth > 0) throw new FormulaError(`集計の関数の中に、集計の関数（${node.name}）は書けません`, node.at);
+    if (aggregateDepth > 0) throw new FormulaError(msg.formulaCheck.nestedAggregate(node.name), node.at);
     aggregateDepth++;
     try {
       const args = node.args.map(compile);
@@ -487,14 +477,14 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const name = node.name;
     const usage = AGGREGATE_USAGE[name]!;
     const rows = env.rows;
-    if (!rows) throw new FormulaError(`${name} はここでは使えません`, node.at);
+    if (!rows) throw new FormulaError(msg.formulaCheck.notHere(name), node.at);
     const n = node.args.length;
-    if (n < 1 || n > 2) throw new FormulaError(`${name} の引数は1〜2つです（${n}つあります）。書き方：${usage}`, node.at);
+    if (n < 1 || n > 2) throw new FormulaError(msg.formulaCheck.argCount(name, msg.formulaCheck.wantRange(1, 2), n, usage), node.at);
     const args = aggregateArgs(node);
     const value = args[0]!;
     const cond = args[1];
     if (cond && cond.type.kind !== "boolean" && cond.type.kind !== "empty") {
-      throw new FormulaError(`${name} の2つ目には条件（[支店] = "東京" など）が要りますが、${typeName(cond.type)}になっています。書き方：${usage}`, node.args[1]!.at);
+      throw new FormulaError(msg.formulaCheck.aggregateCondition(name, typeName(cond.type), usage), node.args[1]!.at);
     }
     let type: ValueType;
     const vt = value.type;
@@ -504,11 +494,11 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         break;
       case "SUM":
       case "AVERAGE":
-        if (!isNum(vt) && vt.kind !== "empty") throw new FormulaError(`${name} には数か通貨が要りますが、${typeName(vt)}になっています`, node.args[0]!.at);
+        if (!isNum(vt) && vt.kind !== "empty") throw new FormulaError(msg.formulaCheck.aggregateNeedNumber(name, typeName(vt)), node.args[0]!.at);
         type = vt.kind === "empty" ? NUMBER : vt;
         break;
       default:
-        if (!isNum(vt) && !isTime(vt) && vt.kind !== "empty") throw new FormulaError(`${name} には数か日付が要りますが、${typeName(vt)}になっています`, node.args[0]!.at);
+        if (!isNum(vt) && !isTime(vt) && vt.kind !== "empty") throw new FormulaError(msg.formulaCheck.aggregateNeedNumberOrDate(name, typeName(vt)), node.args[0]!.at);
         type = vt.kind === "empty" ? NUMBER : vt;
     }
     const countTrue = name === "COUNT" && vt.kind === "boolean";
@@ -520,7 +510,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       let min = Infinity;
       let max = -Infinity;
       const collected: number[] | null = name === "MEDIAN" ? [] : null;
-      const fail = (r: number, e: RowError) => new RowError(`${name} の中で計算できない行があります（${rows.rowNumber(r).toLocaleString("ja-JP")}行目：${e.message}）`);
+      const fail = (r: number, e: RowError) => new RowError(msg.formulaCheck.aggregateRowFailed(name, rows.rowNumber(r).toLocaleString("ja-JP"), e.message));
       for (let r = 0; r < rows.count; r++) {
         const s = rows.slot(r);
         if (cond) {
@@ -610,17 +600,17 @@ function all(args: Arg[], nodes: Node[], h: Helpers, f: (vs: (number | string | 
 }
 
 function numberArg(fn: string, a: Arg, node: Node, where: string): void {
-  if (!isNum(a.type) && a.type.kind !== "empty") throw new FormulaError(`${fn} の${where}には数が要りますが、${typeName(a.type)}になっています`, node.at);
+  if (!isNum(a.type) && a.type.kind !== "empty") throw new FormulaError(msg.formulaCheck.numberArg(fn, where, typeName(a.type)), node.at);
 }
 
 function textArg(fn: string, a: Arg, node: Node, where: string): void {
   if (a.type.kind !== "text" && a.type.kind !== "empty") {
-    throw new FormulaError(`${fn} の${where}にはテキストが要りますが、${typeName(a.type)}になっています（文字にするには "" & [列] と書きます）`, node.at);
+    throw new FormulaError(msg.formulaCheck.textArg(fn, where, typeName(a.type)), node.at);
   }
 }
 
 function timeArg(fn: string, a: Arg, node: Node, where: string): void {
-  if (!isTime(a.type) && a.type.kind !== "empty") throw new FormulaError(`${fn} の${where}には日付か日時が要りますが、${typeName(a.type)}になっています`, node.at);
+  if (!isTime(a.type) && a.type.kind !== "empty") throw new FormulaError(msg.formulaCheck.timeArg(fn, where, typeName(a.type)), node.at);
 }
 
 const chars = (s: string) => Array.from(s);
@@ -628,7 +618,7 @@ const chars = (s: string) => Array.from(s);
 /** 文字の数（何文字目）を整数で受け取る。正しくなければ RowError */
 function count(v: number | string | boolean, what: string, min: number): number | RowError {
   const n = v as number;
-  if (!Number.isInteger(n) || n < min) return new RowError(`${what}は${min}以上の整数にしてください（${n}）`);
+  if (!Number.isInteger(n) || n < min) return new RowError(msg.formulaCheck.countInteger(what, min, String(n)));
   return n;
 }
 
@@ -637,12 +627,12 @@ type Unit = (typeof UNITS)[number];
 
 /** 単位の引数（"day" など）。数式に直接書いた文字だけを受け付ける */
 function unitArg(fn: string, node: Node, time: ValueType): Unit {
-  const usage = `"year"・"month"・"day"${time.kind === "datetime" ? `・"hour"・"minute"・"second"` : ""}`;
-  if (node.k !== "str") throw new FormulaError(`${fn} の単位は ${usage} のどれかを " で囲んで書いてください`, node.at);
+  const usage = (time.kind === "datetime" ? UNITS : UNITS.slice(0, 3)).map((u) => `"${u}"`).join(msg.formulaCheck.unitSeparator);
+  if (node.k !== "str") throw new FormulaError(msg.formulaCheck.unitQuote(fn, usage), node.at);
   const u = node.v.trim().toLowerCase() as Unit;
-  if (!UNITS.includes(u)) throw new FormulaError(`${fn} の単位「${node.v}」は使えません。${usage} のどれかにしてください`, node.at);
+  if (!UNITS.includes(u)) throw new FormulaError(msg.formulaCheck.badUnit(fn, node.v, usage), node.at);
   if (time.kind === "date" && (u === "hour" || u === "minute" || u === "second")) {
-    throw new FormulaError(`日付には時刻がないので、${fn} の単位に "${u}" は使えません`, node.at);
+    throw new FormulaError(msg.formulaCheck.dateNoTime(fn, u), node.at);
   }
   return u;
 }
@@ -676,10 +666,10 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: "IF(条件, 当てはまるとき, 当てはまらないとき)",
     compile(node, [c, t, f], h) {
-      h.need(c!.type, BOOLEAN, node.args[0]!, "IF の条件");
+      h.need(c!.type, BOOLEAN, node.args[0]!, msg.formulaCheck.ifCondition);
       const other = f ?? { type: EMPTY, e: () => null };
       const type = unify(t!.type, other.type);
-      if (!type) throw new FormulaError(`IF の結果が${typeName(t!.type)}と${typeName(other.type)}で、型がそろっていません`, node.at);
+      if (!type) throw new FormulaError(msg.formulaCheck.ifTypes(typeName(t!.type), typeName(other.type)), node.at);
       return {
         type,
         e: (s) => {
@@ -696,12 +686,12 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: Infinity,
     usage: "IFS(条件1, 値1, 条件2, 値2, …)",
     compile(node, args, h) {
-      if (args.length % 2 !== 0) throw new FormulaError("IFS は「条件, 値」の組で書いてください（引数の数が奇数です）", node.at);
+      if (args.length % 2 !== 0) throw new FormulaError(msg.formulaCheck.ifsOdd, node.at);
       let type: ValueType = EMPTY;
       for (let i = 0; i < args.length; i += 2) {
-        h.need(args[i]!.type, BOOLEAN, node.args[i]!, `IFS の${i / 2 + 1}つ目の条件`);
+        h.need(args[i]!.type, BOOLEAN, node.args[i]!, msg.formulaCheck.ifsCondition(i / 2 + 1));
         const u = unify(type, args[i + 1]!.type);
-        if (!u) throw new FormulaError(`IFS の値の型がそろっていません（${typeName(type)}と${typeName(args[i + 1]!.type)}）`, node.args[i + 1]!.at);
+        if (!u) throw new FormulaError(msg.formulaCheck.ifsTypes(typeName(type), typeName(args[i + 1]!.type)), node.args[i + 1]!.at);
         type = u;
       }
       return {
@@ -713,7 +703,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
             if (v === null) return h.emptyError(node.args[i]!);
             if (v) return args[i + 1]!.e(s);
           }
-          return new RowError("IFS のどの条件にも当てはまりません（最後に TRUE, 値 を足すと、そのほかのときの値になります）");
+          return new RowError(msg.formulaCheck.ifsNoMatch);
         },
       };
     },
@@ -723,7 +713,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: Infinity,
     usage: "AND(条件1, 条件2, …)",
     compile(node, args, h) {
-      args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, "AND の引数"));
+      args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, msg.formulaCheck.fnArgs("AND")));
       return { type: BOOLEAN, e: all(args, node.args, h, (vs) => vs.every(Boolean)) };
     },
   },
@@ -732,7 +722,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: Infinity,
     usage: "OR(条件1, 条件2, …)",
     compile(node, args, h) {
-      args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, "OR の引数"));
+      args.forEach((a, i) => h.need(a.type, BOOLEAN, node.args[i]!, msg.formulaCheck.fnArgs("OR")));
       return { type: BOOLEAN, e: all(args, node.args, h, (vs) => vs.some(Boolean)) };
     },
   },
@@ -741,7 +731,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "NOT(条件)",
     compile(node, [a], h) {
-      h.need(a!.type, BOOLEAN, node.args[0]!, "NOT の引数");
+      h.need(a!.type, BOOLEAN, node.args[0]!, msg.formulaCheck.fnArgs("NOT"));
       return { type: BOOLEAN, e: h.strict1(a!.e, node.args[0]!, (v) => !v) };
     },
   },
@@ -765,7 +755,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     usage: "IFBLANK(値, 空のときの値)",
     compile(node, [a, b]) {
       const type = unify(a!.type, b!.type);
-      if (!type) throw new FormulaError(`IFBLANK の2つの値の型がそろっていません（${typeName(a!.type)}と${typeName(b!.type)}）`, node.at);
+      if (!type) throw new FormulaError(msg.formulaCheck.ifblankTypes(typeName(a!.type), typeName(b!.type)), node.at);
       return {
         type,
         e: (s) => {
@@ -781,13 +771,13 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 2,
     usage: "ROUND(数, 小数の桁数)",
     compile(node, [a, d], h) {
-      numberArg("ROUND", a!, node.args[0]!, "1つ目");
-      numberArg("ROUND", d!, node.args[1]!, "2つ目（桁数）");
+      numberArg("ROUND", a!, node.args[0]!, msg.formulaCheck.argN(1));
+      numberArg("ROUND", d!, node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelDigits));
       return {
         type: a!.type,
         e: all([a!, d!], node.args, h, ([x, y]) => {
           const digits = y as number;
-          if (!Number.isInteger(digits) || digits < -15 || digits > 10) return new RowError(`ROUND の桁数は -15〜10 の整数にしてください（${digits}）`);
+          if (!Number.isInteger(digits) || digits < -15 || digits > 10) return new RowError(msg.formulaCheck.roundDigits(String(digits)));
           const p = 10 ** digits;
           // 四捨五入（負の数は絶対値で丸める。Excel と同じ）
           const v = x as number;
@@ -803,7 +793,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "ABS(数)",
     compile(node, [a], h) {
-      numberArg("ABS", a!, node.args[0]!, "引数");
+      numberArg("ABS", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: a!.type, e: h.strict1(a!.e, node.args[0]!, (v) => Math.abs(v as number)) };
     },
   },
@@ -821,10 +811,10 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "SQRT(数)",
     compile(node, [a], h) {
-      numberArg("SQRT", a!, node.args[0]!, "引数");
+      numberArg("SQRT", a!, node.args[0]!, msg.formulaCheck.theArg);
       return {
         type: NUMBER,
-        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) < 0 ? new RowError("マイナスの数の平方根は求められません") : finish(Math.sqrt(v as number)))),
+        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) < 0 ? new RowError(msg.formulaCheck.sqrtNegative) : finish(Math.sqrt(v as number)))),
       };
     },
   },
@@ -833,7 +823,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "EXP(数)",
     compile(node, [a], h) {
-      numberArg("EXP", a!, node.args[0]!, "引数");
+      numberArg("EXP", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => finish(Math.exp(v as number))) };
     },
   },
@@ -842,10 +832,10 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "LN(数)",
     compile(node, [a], h) {
-      numberArg("LN", a!, node.args[0]!, "引数");
+      numberArg("LN", a!, node.args[0]!, msg.formulaCheck.theArg);
       return {
         type: NUMBER,
-        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) <= 0 ? new RowError("0 以下の数の自然対数は求められません") : finish(Math.log(v as number)))),
+        e: h.strict1(a!.e, node.args[0]!, (v) => ((v as number) <= 0 ? new RowError(msg.formulaCheck.lnNonPositive) : finish(Math.log(v as number)))),
       };
     },
   },
@@ -856,7 +846,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "LEN(テキスト)",
     compile(node, [a], h) {
-      textArg("LEN", a!, node.args[0]!, "引数");
+      textArg("LEN", a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => chars(v as string).length) };
     },
   },
@@ -867,15 +857,15 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: "MID(テキスト, 何文字目から, 文字数)",
     compile(node, [t, st, n], h) {
-      textArg("MID", t!, node.args[0]!, "1つ目");
-      numberArg("MID", st!, node.args[1]!, "2つ目");
-      numberArg("MID", n!, node.args[2]!, "3つ目");
+      textArg("MID", t!, node.args[0]!, msg.formulaCheck.argN(1));
+      numberArg("MID", st!, node.args[1]!, msg.formulaCheck.argN(2));
+      numberArg("MID", n!, node.args[2]!, msg.formulaCheck.argN(3));
       return {
         type: TEXT,
         e: all([t!, st!, n!], node.args, h, ([x, a, b]) => {
-          const from = count(a!, "MID の何文字目", 1);
+          const from = count(a!, msg.formulaCheck.midStart, 1);
           if (from instanceof RowError) return from;
-          const len = count(b!, "MID の文字数", 0);
+          const len = count(b!, msg.formulaCheck.charCount("MID"), 0);
           if (len instanceof RowError) return len;
           return chars(x as string).slice(from - 1, from - 1 + len).join("");
         }),
@@ -891,8 +881,8 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 2,
     usage: "CONTAINS(テキスト, 探す文字)",
     compile(node, [a, b], h) {
-      textArg("CONTAINS", a!, node.args[0]!, "1つ目");
-      textArg("CONTAINS", b!, node.args[1]!, "2つ目");
+      textArg("CONTAINS", a!, node.args[0]!, msg.formulaCheck.argN(1));
+      textArg("CONTAINS", b!, node.args[1]!, msg.formulaCheck.argN(2));
       return { type: BOOLEAN, e: all([a!, b!], node.args, h, ([x, y]) => (x as string).includes(y as string)) };
     },
   },
@@ -901,9 +891,9 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: "REPLACE(テキスト, 探す文字, 置き換える文字)",
     compile(node, [t, a, b], h) {
-      textArg("REPLACE", t!, node.args[0]!, "1つ目");
-      textArg("REPLACE", a!, node.args[1]!, "2つ目");
-      textArg("REPLACE", b!, node.args[2]!, "3つ目");
+      textArg("REPLACE", t!, node.args[0]!, msg.formulaCheck.argN(1));
+      textArg("REPLACE", a!, node.args[1]!, msg.formulaCheck.argN(2));
+      textArg("REPLACE", b!, node.args[2]!, msg.formulaCheck.argN(3));
       return { type: TEXT, e: all([t!, a!, b!], node.args, h, ([x, from, to]) => replaceAllText(x as string, from as string, to as string)) };
     },
   },
@@ -921,13 +911,13 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 2,
     usage: "MOD(数, 割る数)",
     compile(node, [a, b], h) {
-      numberArg("MOD", a!, node.args[0]!, "1つ目");
-      numberArg("MOD", b!, node.args[1]!, "2つ目（割る数）");
-      if (b!.type.kind === "currency") throw new FormulaError("MOD の割る数には通貨ではなく数を書いてください", node.args[1]!.at);
+      numberArg("MOD", a!, node.args[0]!, msg.formulaCheck.argN(1));
+      numberArg("MOD", b!, node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelDivisor));
+      if (b!.type.kind === "currency") throw new FormulaError(msg.formulaCheck.modCurrency, node.args[1]!.at);
       return {
         type: a!.type,
         // 余りの符号は割る数に合わせる（Excel と同じ。MOD(-1, 3) は 2）
-        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError("0 で割ることはできません") : finish((x as number) - (y as number) * Math.floor(finish((x as number) / (y as number)) as number)))),
+        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish((x as number) - (y as number) * Math.floor(finish((x as number) / (y as number)) as number)))),
       };
     },
   },
@@ -936,12 +926,12 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: "DATE(年, 月, 日)",
     compile(node, args, h) {
-      args.forEach((a, i) => numberArg("DATE", a, node.args[i]!, ["1つ目（年）", "2つ目（月）", "3つ目（日）"][i]!));
+      args.forEach((a, i) => numberArg("DATE", a, node.args[i]!, msg.formulaCheck.argNamed(i + 1, [msg.formulaCheck.labelYear, msg.formulaCheck.labelMonth, msg.formulaCheck.labelDay][i]!)));
       return {
         type: DATE,
         e: all(args, node.args, h, ([y, m, d]) => {
           const days = Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) ? daysFromYmd(y as number, m as number, d as number) : null;
-          return days ?? new RowError(`${y}年${m}月${d}日は日付になりません（年は1000〜9999、月は1〜12、日はその月にある日）`);
+          return days ?? new RowError(msg.formulaCheck.badDate(y as number, m as number, d as number));
         }),
       };
     },
@@ -951,7 +941,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 1,
     usage: "WEEKDAY(日付)",
     compile(node, [a], h) {
-      timeArg("WEEKDAY", a!, node.args[0]!, "引数");
+      timeArg("WEEKDAY", a!, node.args[0]!, msg.formulaCheck.theArg);
       const datetime = a!.type.kind === "datetime";
       // ISO と同じく月曜が 1、日曜が 7（1970-01-01 は木曜）
       return {
@@ -972,7 +962,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     usage: 'TEXT(値, "形")',
     compile(node, [a, f], h) {
       const patternNode = node.args[1]!;
-      if (patternNode.k !== "str") throw new FormulaError('TEXT の形は "yyyy-MM" や "#,##0" のように、" で囲んで書いてください', patternNode.at);
+      if (patternNode.k !== "str") throw new FormulaError(msg.formulaCheck.textPatternQuote, patternNode.at);
       void f;
       const pattern = patternNode.v;
       const t = a!.type;
@@ -982,7 +972,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
         const datetimeOk = datetime && (DATETIME_PATTERNS as readonly string[]).includes(pattern);
         if (!dateOk && !datetimeOk) {
           const list = datetime ? [...new Set([...DATE_PATTERNS, ...DATETIME_PATTERNS])] : DATE_PATTERNS;
-          throw new FormulaError(`TEXT の${typeName(t)}の形は ${list.map((p) => `"${p}"`).join("・")} のどれかです（"${pattern}" は使えません）`, patternNode.at);
+          throw new FormulaError(msg.formulaCheck.textPatternChoice(typeName(t), list.map((p) => `"${p}"`).join(msg.formulaCheck.patternSeparator), pattern), patternNode.at);
         }
         const format = { ...DEFAULT_FORMAT, datePattern: pattern as DatePattern, datetimePattern: pattern as DatetimePattern };
         return {
@@ -994,7 +984,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       }
       if (isNum(t) || t.kind === "empty") {
         const m = /^(#,##)?0(?:\.(0{1,10}))?(%)?$/.exec(pattern);
-        if (!m) throw new FormulaError(`TEXT の数の形は "0"・"0.00"・"#,##0"・"#,##0.00"・"0%"・"0.0%" のように書いてください（"${pattern}" は使えません）`, patternNode.at);
+        if (!m) throw new FormulaError(msg.formulaCheck.textNumberPattern(pattern), patternNode.at);
         const meta: ColumnMeta = {
           id: "",
           name: "",
@@ -1005,7 +995,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
         };
         return { type: TEXT, e: h.strict1(a!.e, node.args[0]!, (v) => formatValue(meta, v as number)) };
       }
-      throw new FormulaError(`TEXT の1つ目には数か日付が要りますが、${typeName(t)}になっています`, node.args[0]!.at);
+      throw new FormulaError(msg.formulaCheck.textNeedNumberOrDate(typeName(t)), node.args[0]!.at);
     },
   },
   YEAR: datePart("YEAR", 0),
@@ -1016,15 +1006,15 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: 'DATEADD(日付, 足す数, "day")（単位は "year"・"month"・"day"。日時なら "hour"・"minute"・"second" も）',
     compile(node, [d, n], h) {
-      timeArg("DATEADD", d!, node.args[0]!, "1つ目");
-      numberArg("DATEADD", n!, node.args[1]!, "2つ目");
+      timeArg("DATEADD", d!, node.args[0]!, msg.formulaCheck.argN(1));
+      numberArg("DATEADD", n!, node.args[1]!, msg.formulaCheck.argN(2));
       const unit = unitArg("DATEADD", node.args[2]!, d!.type);
       const datetime = d!.type.kind === "datetime";
       return {
         type: d!.type,
         e: all([d!, n!], node.args, h, ([x, y]) => {
           const amount = y as number;
-          if (!Number.isInteger(amount)) return new RowError(`DATEADD で足す数は整数にしてください（${amount}）`);
+          if (!Number.isInteger(amount)) return new RowError(msg.formulaCheck.dateaddInteger(String(amount)));
           const v = x as number;
           const days = datetime ? Math.floor(v / SECONDS_PER_DAY) : v;
           const time = datetime ? v - days * SECONDS_PER_DAY : 0;
@@ -1043,7 +1033,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
               return v + amount * (unit === "hour" ? 3600 : unit === "minute" ? 60 : 1);
           }
           const [yy] = ymdFromDays(next);
-          if (yy < 1000 || yy > 9999) return new RowError("DATEADD の結果が 1000〜9999 年の外になります");
+          if (yy < 1000 || yy > 9999) return new RowError(msg.formulaCheck.dateaddRange);
           return datetime ? next * SECONDS_PER_DAY + time : next;
         }),
       };
@@ -1054,8 +1044,8 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 3,
     usage: 'DATEDIFF(始め, 終わり, "day")（終わり − 始め を単位で数える。単位は "year"・"month"・"day"。日時なら "hour"・"minute"・"second" も）',
     compile(node, [a, b], h) {
-      timeArg("DATEDIFF", a!, node.args[0]!, "1つ目");
-      timeArg("DATEDIFF", b!, node.args[1]!, "2つ目");
+      timeArg("DATEDIFF", a!, node.args[0]!, msg.formulaCheck.argN(1));
+      timeArg("DATEDIFF", b!, node.args[1]!, msg.formulaCheck.argN(2));
       const datetime = a!.type.kind === "datetime" || b!.type.kind === "datetime";
       const unit = unitArg("DATEDIFF", node.args[2]!, datetime ? DATETIME : DATE);
       const ea = datetime ? asSeconds(a!.type, a!.e) : a!.e;
@@ -1088,13 +1078,13 @@ function roundTo(name: string, f: (v: number) => number): FunctionDef {
     max: 2,
     usage: `${name}(数, 単位)（単位を省くと 1）`,
     compile(node, args, h) {
-      numberArg(name, args[0]!, node.args[0]!, "1つ目");
-      if (args[1]) numberArg(name, args[1], node.args[1]!, "2つ目（単位）");
+      numberArg(name, args[0]!, node.args[0]!, msg.formulaCheck.argN(1));
+      if (args[1]) numberArg(name, args[1], node.args[1]!, msg.formulaCheck.argNamed(2, msg.formulaCheck.labelUnit));
       return {
         type: args[0]!.type,
         e: all(args, node.args, h, ([x, unit]) => {
           const u = (unit as number | undefined) ?? 1;
-          if (u === 0) return new RowError(`${name} の単位に 0 は使えません`);
+          if (u === 0) return new RowError(msg.formulaCheck.unitZero(name));
           return finish(f(finish((x as number) / u) as number) * u);
         }),
       };
@@ -1110,9 +1100,9 @@ function minMax(name: string, f: (...v: number[]) => number): FunctionDef {
     compile(node, args, h) {
       let type: ValueType = EMPTY;
       args.forEach((a, i) => {
-        if (!isNum(a.type) && !isTime(a.type)) throw new FormulaError(`${name} の引数には数か日付が要りますが、${typeName(a.type)}になっています`, node.args[i]!.at);
+        if (!isNum(a.type) && !isTime(a.type)) throw new FormulaError(msg.formulaCheck.needNumberOrDateArgs(name, typeName(a.type)), node.args[i]!.at);
         const u = unify(type, a.type);
-        if (!u) throw new FormulaError(`${name} の引数の型がそろっていません（${typeName(type)}と${typeName(a.type)}）`, node.args[i]!.at);
+        if (!u) throw new FormulaError(msg.formulaCheck.argTypes(name, typeName(type), typeName(a.type)), node.args[i]!.at);
         type = u;
       });
       const es = args.map((a) => ({ type: a.type, e: type.kind === "datetime" ? asSeconds(a.type, a.e) : a.e }));
@@ -1127,12 +1117,12 @@ function side(name: string, f: (cs: string[], n: number) => string[]): FunctionD
     max: 2,
     usage: `${name}(テキスト, 文字数)（文字数を省くと 1）`,
     compile(node, args, h) {
-      textArg(name, args[0]!, node.args[0]!, "1つ目");
-      if (args[1]) numberArg(name, args[1], node.args[1]!, "2つ目");
+      textArg(name, args[0]!, node.args[0]!, msg.formulaCheck.argN(1));
+      if (args[1]) numberArg(name, args[1], node.args[1]!, msg.formulaCheck.argN(2));
       return {
         type: TEXT,
         e: all(args, node.args, h, ([x, n]) => {
-          const len = count(n ?? 1, `${name} の文字数`, 0);
+          const len = count(n ?? 1, msg.formulaCheck.charCount(name), 0);
           if (len instanceof RowError) return len;
           return f(chars(x as string), len).join("");
         }),
@@ -1147,7 +1137,7 @@ function textMap(name: string, f: (s: string) => string): FunctionDef {
     max: 1,
     usage: `${name}(テキスト)`,
     compile(node, [a], h) {
-      textArg(name, a!, node.args[0]!, "引数");
+      textArg(name, a!, node.args[0]!, msg.formulaCheck.theArg);
       return { type: TEXT, e: h.strict1(a!.e, node.args[0]!, (v) => f(v as string)) };
     },
   };
@@ -1159,7 +1149,7 @@ function datePart(name: string, index: 0 | 1 | 2): FunctionDef {
     max: 1,
     usage: `${name}(日付)`,
     compile(node, [a], h) {
-      timeArg(name, a!, node.args[0]!, "引数");
+      timeArg(name, a!, node.args[0]!, msg.formulaCheck.theArg);
       const datetime = a!.type.kind === "datetime";
       return {
         type: NUMBER,
@@ -1177,7 +1167,7 @@ function timePart(name: string, part: "h" | "m" | "s"): FunctionDef {
     usage: `${name}(日時)`,
     compile(node, [a], h) {
       if (a!.type.kind !== "datetime" && a!.type.kind !== "empty") {
-        throw new FormulaError(`${name} の引数には日時が要りますが、${typeName(a!.type)}になっています`, node.args[0]!.at);
+        throw new FormulaError(msg.formulaCheck.needDateTime(name, typeName(a!.type)), node.args[0]!.at);
       }
       return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => partsFromDatetime(v as number)[part]) };
     },

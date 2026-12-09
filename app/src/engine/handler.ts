@@ -7,7 +7,7 @@ import { TYPE_LABELS } from "../shared/schema";
 import {
   ENGINE_PROTOCOL_VERSION,
   MAX_ROWS_PER_REQUEST,
-  NOTHING_TO_SAVE,
+  nothingToSave,
   type EditResult,
   type EngineEvent,
   type EngineMessage,
@@ -38,6 +38,7 @@ import { LocalRunner } from "./search/runner";
 import { EditError, Workbook } from "./workbook";
 import { conditionFromCell, filterValues, FilterError, matchRows, predicateForAll } from "./query/filter";
 import type { ColumnFilter, FilterCondition } from "../shared/protocol";
+import { msg } from "../shared/i18n";
 
 export type Emit = (message: EngineMessage) => void;
 
@@ -172,7 +173,7 @@ export function createEngine(options: EngineOptions = {}) {
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
     } catch (e) {
       if (!(e instanceof CsvLoadError)) throw e;
-      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
+      return { ok: false, message: msg.handler.cantOpen(fileName, e.message) };
     }
   }
 
@@ -199,7 +200,7 @@ export function createEngine(options: EngineOptions = {}) {
       }
       const notices = importNotices([{ failures, rounded, tooLong }], truncateLongText);
       if ("needTruncate" in notices) return notices;
-      const notice = notices.list.length > 0 ? notices.list.join("。") : null;
+      const notice = notices.list.length > 0 ? notices.list.join(msg.handler.sentenceSeparator) : null;
       return { table, notice };
     }
   }
@@ -211,13 +212,13 @@ export function createEngine(options: EngineOptions = {}) {
     onProgress: (done: number, total: number) => void,
     truncateLongText = false,
   ): Promise<EngineResult> {
-    const fail = (message: string): EngineResult => ({ ok: false, message: `「${fileName}」を開けませんでした。${message}` });
+    const fail = (message: string): EngineResult => ({ ok: false, message: msg.handler.cantOpen(fileName, message) });
     try {
       const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
       let read: ReadSheets;
       if (head[0] === 0x50 && head[1] === 0x4b) read = await readXlsx(file, onProgress);
       else if (isCompoundFile(head)) read = await readXls(file, onProgress);
-      else return fail("Excel のファイルではないようです（.xlsx・.xls のどちらの形式でもありません）");
+      else return fail(msg.handler.notExcel);
       const ctx = defaultContext();
       const next = new Workbook(defaultContext);
       const parts: ImportNoticePart[] = [];
@@ -239,7 +240,7 @@ export function createEngine(options: EngineOptions = {}) {
         merges += mergesIn(grid, region);
         parts.push({ failures, rounded, tooLong, ...(regions.length > 1 && { tableName: table.name }) });
       }
-      if (tables.length === 0) return fail("表として読める値がありません（空のシートだけでした）");
+      if (tables.length === 0) return fail(msg.handler.noTableValues);
       const notices = importNotices(parts, truncateLongText);
       if ("needTruncate" in notices) return { ok: false, message: notices.needTruncate, needTruncate: true };
       for (const table of tables) next.addTable(table);
@@ -249,15 +250,14 @@ export function createEngine(options: EngineOptions = {}) {
       const count = (n: number) => n.toLocaleString("ja-JP");
       if (formulas > 0) {
         list.push(
-          `数式のセル${count(formulas)}件は、計算された値で読みました` +
-            (uncalculated > 0 ? `（うち${count(uncalculated)}件は計算された値がファイルになかったため、空にしました）` : ""),
+          msg.handler.formulaCells(count(formulas)) + (uncalculated > 0 ? msg.handler.uncalculated(count(uncalculated)) : ""),
         );
       }
-      if (errors > 0) list.push(`エラー値（#DIV/0! など）のセル${count(errors)}件は、空にしました`);
-      if (merges > 0) list.push(`結合したセル${count(merges)}か所は、左上の値だけを残しました`);
-      if (read.hiddenSheets > 0) list.push(`隠したシート${count(read.hiddenSheets)}枚は読みませんでした`);
-      const opened = `「${fileName}」を開きました（${tables.map((t) => `「${t.name}」`).join("・")}）`;
-      const notice = list.length > 0 ? `${opened}。${list.join("。")}` : null;
+      if (errors > 0) list.push(msg.handler.errorCells(count(errors)));
+      if (merges > 0) list.push(msg.handler.mergedCells(count(merges)));
+      if (read.hiddenSheets > 0) list.push(msg.handler.hiddenSheets(count(read.hiddenSheets)));
+      const opened = msg.handler.opened(fileName, tables.map((t) => msg.handler.quotedTable(t.name)).join(msg.handler.tableSeparator));
+      const notice = list.length > 0 ? [opened, ...list].join(msg.handler.sentenceSeparator) : null;
       const activeTableId = switchBook(next, bookNameFromFile(fileName));
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice, font: read.font?.name ?? null };
     } catch (e) {
@@ -269,7 +269,7 @@ export function createEngine(options: EngineOptions = {}) {
   /** テーブルをまるごとクリップボードの形にする */
   async function copyTable(tableId: string): Promise<EngineResult> {
     const table = wb.tables.find((t) => t.id === tableId);
-    if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
+    if (!table) return { ok: false, message: msg.handler.tableNotFound };
     try {
       const { text, html } = await tableToClipboard(table, wb.constants);
       return { ok: true, text, html, rows: table.rowCount };
@@ -290,21 +290,21 @@ export function createEngine(options: EngineOptions = {}) {
       constants = copied?.constants ?? [];
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
-      return { ok: false, message: `貼り付けられませんでした。${e.message}` };
+      return { ok: false, message: msg.handler.cantPaste(e.message) };
     }
     if (!source) {
-      if (text.trim() === "") return { ok: false, message: "クリップボードに貼り付けられる表がありません" };
+      if (text.trim() === "") return { ok: false, message: msg.handler.nothingToPaste };
       try {
         const loaded = await loadDelimited(new Blob([text]), wb.newTableName(), "\t", undefined, truncateLongText);
         if ("needTruncate" in loaded) return { ok: false, message: loaded.needTruncate, needTruncate: true };
         ({ table: source, notice } = loaded);
       } catch (e) {
         if (!(e instanceof CsvLoadError)) throw e;
-        return { ok: false, message: `貼り付けられませんでした。${e.message}` };
+        return { ok: false, message: msg.handler.cantPaste(e.message) };
       }
     }
     const pasted = wb.pasteTable(source, afterTableId, constants);
-    return { ok: true, tableId: pasted.tableId, workbook: wb.info(), notice: [notice, pasted.notice].filter((n) => n !== null).join("。") || null };
+    return { ok: true, tableId: pasted.tableId, workbook: wb.info(), notice: [notice, pasted.notice].filter((n) => n !== null).join(msg.handler.sentenceSeparator) || null };
   }
 
   /** 専用ファイルを新しいブックとして開く。開けなければ今のブックのまま、理由を返す */
@@ -314,7 +314,7 @@ export function createEngine(options: EngineOptions = {}) {
       await readIshkInto(next, file, onProgress);
     } catch (e) {
       if (!(e instanceof FileFormatError)) throw e;
-      return { ok: false, message: `「${fileName}」を開けませんでした。${e.message}` };
+      return { ok: false, message: msg.handler.cantOpen(fileName, e.message) };
     }
     const activeTableId = switchBook(next, bookNameFromFile(fileName));
     return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo() };
@@ -323,7 +323,7 @@ export function createEngine(options: EngineOptions = {}) {
   /** 今のブックを専用ファイルの中身にする。ファイル名はブックの名前から作る */
   async function saveFile(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
-      if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+      if (wb.isBlank()) return { ok: false, message: nothingToSave() };
       // 空のテーブル・行・列は、ファイルにだけ入れない（ブックの中身は変えない）
       const file = await writeIshk({ tables: wb.tablesWithoutBlanks(), constants: wb.constants }, { onProgress });
       return { ok: true, file, fileName: `${safeFileName(bookName)}${FILE_EXTENSION}` };
@@ -335,7 +335,7 @@ export function createEngine(options: EngineOptions = {}) {
 
   /** 手元のファイルに保存する中身。空のテーブル・行・列は入れない（ダウンロードと同じ） */
   async function fileContent(format: FileFormat, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
-    if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+    if (wb.isBlank()) return { ok: false, message: nothingToSave() };
     const at = revision;
     const tables = wb.tablesWithoutBlanks();
     const fileName = `${safeFileName(bookName)}.${format}`;
@@ -345,7 +345,7 @@ export function createEngine(options: EngineOptions = {}) {
         if (tables.length > 1) {
           return {
             ok: false,
-            message: `${label} のファイルに入るのはテーブル1つだけです（今は${tables.length}つ）。「名前を付けて保存」で INOSHIKA 形式（.ishk）か Excel 形式（.xlsx）を選んで保存してください`,
+            message: msg.handler.oneTableOnly(label, tables.length),
           };
         }
         return { ok: true, file: await writeCsv(tables[0]!, onProgress, format === "tsv" ? "\t" : ","), fileName, revision: at, renamed: [] };
@@ -376,17 +376,17 @@ export function createEngine(options: EngineOptions = {}) {
   /** テーブル1つを CSV（delimiter が "\t" なら TSV）にする。ファイル名はテーブルの名前から作る */
   async function exportCsv(tableId: string, delimiter: Delimiter, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const table = wb.tables.find((t) => t.id === tableId);
-    if (!table) return { ok: false, message: "テーブルが見つかりません。左の一覧からテーブルを選び直してください" };
+    if (!table) return { ok: false, message: msg.handler.tableNotFound };
     const extension = delimiter === "\t" ? "tsv" : "csv";
     const kept = wb.isBlankTable(table) ? undefined : wb.tablesWithoutBlanks().find((t) => t.id === tableId);
-    if (!kept) return { ok: false, message: "このテーブルは空なので、書き出すものがありません" };
+    if (!kept) return { ok: false, message: msg.handler.emptyTable };
     return { ok: true, file: await writeCsv(kept, onProgress, delimiter), fileName: `${safeFileName(table.name)}.${extension}` };
   }
 
   /** ブック全体を Excel 形式にする。ファイル名はブックの名前から作る */
   async function exportXlsx(onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     try {
-      if (wb.isBlank()) return { ok: false, message: NOTHING_TO_SAVE };
+      if (wb.isBlank()) return { ok: false, message: nothingToSave() };
       const { file, renamed } = await writeXlsx(wb.tablesWithoutBlanks(), { onProgress });
       return { ok: true, file, fileName: `${safeFileName(bookName)}.xlsx`, renamed };
     } catch (e) {
@@ -439,11 +439,11 @@ export function createEngine(options: EngineOptions = {}) {
     if (!compiled.ok) return { ok: false, message: compiled.message };
     const table = wb.table(tableId);
     const text = cellEditText(table, row, col);
-    if (text === null) return { ok: false, message: "このセルには探す文字が見つかりません" };
+    if (text === null) return { ok: false, message: msg.handler.notFoundInCell };
     try {
       const [next] = await runnerFor(query).replace(query, replacement, [text]);
-      if (next === null || next === undefined) return { ok: false, message: "このセルには探す文字が見つかりません" };
-      const applied = next === text ? { applied: 0, rejected: 0, firstError: null, tooLong: 0, firstTooLong: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], "置換");
+      if (next === null || next === undefined) return { ok: false, message: msg.handler.notFoundInCell };
+      const applied = next === text ? { applied: 0, rejected: 0, firstError: null, tooLong: 0, firstTooLong: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], msg.history.replace);
       return { ok: true, workbook: wb.info(), ...applied };
     } catch (e) {
       if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
@@ -459,7 +459,7 @@ export function createEngine(options: EngineOptions = {}) {
     try {
       // 順番待ちの中で行うので、作っているあいだに表は変わらない
       const edits = await replacementsInTable(table, query, replacement, runnerFor(query), { shouldStop: () => false, pause: yieldToEvents, onProgress });
-      const applied = wb.applyReplacements(tableId, edits ?? [], "すべて置換");
+      const applied = wb.applyReplacements(tableId, edits ?? [], msg.history.replaceAll);
       return { ok: true, workbook: wb.info(), ...applied };
     } catch (e) {
       if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
@@ -493,7 +493,7 @@ export function createEngine(options: EngineOptions = {}) {
   /** 列の条件を変えて（null なら消して）、ほかの列の条件と合わせて絞り込み直す */
   function setFilter(tableId: string, columnId: string, condition: FilterCondition | null, onProgress: (done: number, total: number) => void) {
     const table = wb.table(tableId);
-    if (table.columnIndex(columnId) < 0) throw new EditError("列が見つかりません");
+    if (table.columnIndex(columnId) < 0) throw new EditError(msg.check.columnNotFound);
     const others = table.filters.filter((f) => f.columnId !== columnId);
     const filters = condition ? [...others, { columnId, condition }] : others;
     return applyFilter(tableId, filters, onProgress);
@@ -671,7 +671,7 @@ export function createEngine(options: EngineOptions = {}) {
       case "filterByCell": {
         const table = wb.table(request.tableId);
         const index = table.columnIndex(request.columnId);
-        if (index < 0 || request.row < 0 || request.row >= table.viewCount()) return { ok: false, message: "絞り込むセルを選んでください" };
+        if (index < 0 || request.row < 0 || request.row >= table.viewCount()) return { ok: false, message: msg.handler.chooseFilterCell };
         const condition = conditionFromCell(table, table.columns[index]!, table.viewSlot(request.row));
         return setFilter(request.tableId, request.columnId, condition, onProgress);
       }
@@ -699,7 +699,7 @@ export function createEngine(options: EngineOptions = {}) {
       }
       default: {
         const unknownType: string = (request as { type: string }).type;
-        throw new EditError(`不明な操作です：${unknownType}`);
+        throw new EditError(msg.handler.unknownRequest(String(unknownType)));
       }
     }
   }
@@ -716,7 +716,7 @@ export function createEngine(options: EngineOptions = {}) {
         const message =
           error instanceof CsvLoadError || error instanceof EditError
             ? error.message
-            : `予期しないエラーが起きました：${error instanceof Error ? error.message : String(error)}`;
+            : msg.handler.unexpected(error instanceof Error ? error.message : String(error));
         return { id: request.id, kind: "error", error: message };
       }
     },

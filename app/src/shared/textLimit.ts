@@ -1,6 +1,8 @@
 // テキストの文字数の上限（1セル10万字）。入力・貼り付け・置換・CSV などの読み込みのすべてで同じ上限を使う。
 // 文字数は見た目の1文字（書記素）で数える（「👨‍👩‍👧」は1文字。length だと8になる）。
 
+import { msg } from "./i18n";
+
 /** 1セルに入るテキストの文字数の上限 */
 export const MAX_TEXT_LENGTH = 100_000;
 
@@ -42,5 +44,5 @@ export function truncateText(text: string): string {
 
 /** 上限を超えたときの理由 */
 export function textTooLongMessage(count: number): string {
-  return `1セルに入るのは${MAX_TEXT_LENGTH.toLocaleString("ja-JP")}字までです（今は${count.toLocaleString("ja-JP")}字）`;
+  return msg.engineCommon.textTooLong(MAX_TEXT_LENGTH.toLocaleString("ja-JP"), count.toLocaleString("ja-JP"));
 }

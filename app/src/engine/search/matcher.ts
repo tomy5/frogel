@@ -6,6 +6,8 @@
 //   （置換で元の文字を切り貼りできる）。半角カナは区別する（濁点で文字の数が変わるため）
 // - 正規表現の文法は JavaScript のもの（u フラグ付き）。^ と $ は行ごと（セルの中の改行で区切る）
 
+import { msg } from "../../shared/i18n";
+
 export type SearchOptions = {
   query: string;
   regex: boolean;
@@ -120,7 +122,7 @@ export function regexDanger(source: string): string | null {
       continue;
     }
     if (unbounded && lastWasGroup && lastAtomUnbounded) {
-      return "繰り返しの中にまた繰り返しがあり、時間がかかりすぎるおそれがあるため探しません。(a+)+ は a+ のように、繰り返しを1つにしてください";
+      return msg.check.nestedRepeat;
     }
     if (unbounded) markUnbounded();
     i += length - 1;
@@ -187,9 +189,9 @@ function expandReplacement(replacement: string, original: string, match: RegExpE
 
 /** 探す文字から、照らし合わせの道具を作る。正規表現が書き間違いや危ない形なら、理由を返す */
 export function compileSearch({ query, regex }: SearchOptions): CompileResult {
-  if (query === "") return { ok: false, message: "探す文字を入力してください" };
+  if (query === "") return { ok: false, message: msg.check.emptyQuery };
   if (query.length > MAX_QUERY_LENGTH) {
-    return { ok: false, message: `探す文字は${MAX_QUERY_LENGTH.toLocaleString("ja-JP")}文字までです` };
+    return { ok: false, message: msg.check.queryTooLong(MAX_QUERY_LENGTH.toLocaleString("ja-JP")) };
   }
   const source = regex ? foldWidth(query) : escapeRegExp(foldWidth(query));
   if (regex) {
@@ -201,7 +203,7 @@ export function compileSearch({ query, regex }: SearchOptions): CompileResult {
     pattern = new RegExp(source, "dgimu");
   } catch (e) {
     const detail = e instanceof Error ? e.message.replace(/^Invalid regular expression: /, "") : String(e);
-    return { ok: false, message: `正規表現の書き方に誤りがあります（${detail}）` };
+    return { ok: false, message: msg.check.badRegex(detail) };
   }
   const tester = new RegExp(source, "imu");
   return {

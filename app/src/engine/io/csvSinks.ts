@@ -22,6 +22,7 @@ import {
 } from "../types/values";
 import { CsvSyntaxError, type CsvSink } from "./csvTokenizer";
 import { numberParse, parseNumber } from "./parseNumber";
+import { defaultColumnName, msg } from "../../shared/i18n";
 
 /** 半角空白・タブ・全角空白 */
 function isSpaceCode(c: number): boolean {
@@ -32,7 +33,7 @@ function isSpaceCode(c: number): boolean {
 export function uniqueNames(names: readonly string[]): string[] {
   const used = new Set<string>();
   return names.map((name, i) => {
-    const base = name === "" ? `列${i + 1}` : name;
+    const base = name === "" ? defaultColumnName(i + 1) : name;
     let candidate = base;
     for (let n = 2; used.has(candidate); n++) candidate = `${base} (${n})`;
     used.add(candidate);
@@ -41,7 +42,7 @@ export function uniqueNames(names: readonly string[]): string[] {
 }
 
 function tooManyFields(columnCount: number, row: number): CsvSyntaxError {
-  return new CsvSyntaxError(`列の数が見出しより多いため読み込めません（見出しは${columnCount}列）`, row);
+  return new CsvSyntaxError(msg.io.tooManyFields(columnCount), row);
 }
 
 function hasContent(text: string, start: number, end: number): boolean {
@@ -234,7 +235,7 @@ export class CsvImportSink implements CsvSink {
 
   /** 読み込んだテーブルと、型に合わなかった値の一覧と、桁が多いため丸めた値の数（列ごと。0 の列は除く） */
   finish(id: string, name: string): { table: Table; failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[] } {
-    if (!this.headerDone) throw new CsvSyntaxError("CSVファイルが空です", 0);
+    if (!this.headerDone) throw new CsvSyntaxError(msg.io.csvEmpty, 0);
     const table = new Table(id, name);
     table.columns = this.columns.map((data, i) => ({ meta: this.metas[i]!, data }));
     table.nextColumnId = this.columns.length + 1;

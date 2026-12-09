@@ -2,6 +2,8 @@
 // 中身を少しずつ渡せるので、100万行のシート（数百MB の XML）でも1つの文字列にまとめずに読める。
 // 扱うのは要素の始まり・終わりと文字だけ。名前空間の接頭辞（x:row の x:）は外して、要素の名前だけを渡す。
 
+import { msg } from "../../shared/i18n";
+
 export interface XmlHandler {
   /** 要素の始まり。attrs は属性の部分の文字列（attr() で値を取り出す）。selfClosing は <c/> の形 */
   open(name: string, attrs: string, selfClosing: boolean): void;
@@ -24,7 +26,7 @@ export class XmlScanner {
 
   end(): void {
     this.scan();
-    if (this.buffer.trim() !== "") throw new XmlError("XML が途中で終わっています");
+    if (this.buffer.trim() !== "") throw new XmlError(msg.io.xmlUnfinished);
   }
 
   private scan(): void {

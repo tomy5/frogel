@@ -16,6 +16,7 @@ import {
   parseRange,
   type CellBox,
 } from "./sheetGrid";
+import { msg } from "../../shared/i18n";
 
 export class SpreadsheetError extends Error {}
 
@@ -46,8 +47,8 @@ export async function readXlsx(blob: Blob, onProgress?: SheetProgress): Promise<
   const workbookPath = rootRels.find((r) => REL_OFFICE_DOCUMENT.test(r.type))?.target ?? "xl/workbook.xml";
   const workbookXml = await readText(workbookPath);
   if (workbookXml === null) {
-    if (zip.has("xl/workbook.bin")) throw new SpreadsheetError("バイナリ形式（.xlsb）のブックは読めません。Excel で .xlsx 形式で保存し直してから開いてください");
-    throw new SpreadsheetError("Excel のブックとして読めませんでした");
+    if (zip.has("xl/workbook.bin")) throw new SpreadsheetError(msg.io.xlsb);
+    throw new SpreadsheetError(msg.io.notWorkbook);
   }
   const base = dirOf(workbookPath);
   const rels = parseRels((await readText(relsPathOf(workbookPath))) ?? "", base);

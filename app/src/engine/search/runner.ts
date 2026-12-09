@@ -5,6 +5,7 @@
 import type { MatchRunner } from "./find";
 import { SearchTimeoutError } from "./find";
 import { compileSearch, type Matcher, type SearchOptions } from "./matcher";
+import { msg } from "../../shared/i18n";
 
 /** 照らし合わせの頼み（id と探す文字を除いたもの） */
 export type MatchTask = { kind: "test"; texts: string[] } | { kind: "replace"; replacement: string; texts: string[] };
@@ -87,7 +88,7 @@ export class WorkerRunner implements MatchRunner {
       clearTimeout(entry.timer);
       entry.resolve(event.data);
     });
-    worker.addEventListener("error", () => this.stop(new Error("検索用の Worker が止まりました。もう一度探してください")));
+    worker.addEventListener("error", () => this.stop(new Error(msg.check.searchWorkerStopped)));
     this.worker = worker;
     return worker;
   }

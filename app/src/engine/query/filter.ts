@@ -18,6 +18,7 @@ import { editText, parseInput, type ParseContext } from "../types/values";
 import { compileSearch, foldWidth } from "../search/matcher";
 import { BLOCK_ROWS, type JobControl } from "../search/find";
 import { TYPE_LABELS } from "../../shared/schema";
+import { msg } from "../../shared/i18n";
 
 /** 条件が正しくないときのエラー（画面に出せる日本語） */
 export class FilterError extends Error {}
@@ -31,11 +32,11 @@ const fold = (text: string) => foldWidth(text).toLowerCase();
 export function predicateFor(column: TableColumn, condition: FilterCondition, ctx: ParseContext): Predicate {
   const { meta, data } = column;
   if (!filterFitsType(condition.kind, meta.type)) {
-    throw new FilterError(`「${meta.name}」は${TYPE_LABELS[meta.type]}の列なので、この条件では絞り込めません`);
+    throw new FilterError(msg.check.filterWrongType(meta.name, TYPE_LABELS[meta.type]));
   }
   switch (condition.kind) {
     case "formulaErrors":
-      if (meta.formula === undefined) throw new FilterError(`「${meta.name}」は計算列ではないので、計算できない行はありません`);
+      if (meta.formula === undefined) throw new FilterError(msg.check.filterNotFormula(meta.name));
       // 計算し直すたびにエラーの印は作り直すので、そのときの印を見る
       return (slot) => (column.errors?.at[slot] ?? 0) !== 0;
     case "empty":
@@ -45,7 +46,7 @@ export function predicateFor(column: TableColumn, condition: FilterCondition, ct
     case "contains":
     case "notContains":
     case "equals": {
-      if (condition.text === "") throw new FilterError("絞り込む文字を入力してください");
+      if (condition.text === "") throw new FilterError(msg.check.filterEmptyText);
       let test: (text: string) => boolean;
       if (condition.kind === "equals") {
         const target = fold(condition.text);
@@ -71,14 +72,14 @@ export function predicateFor(column: TableColumn, condition: FilterCondition, ct
         if (input.trim() === "") return null;
         const parsed = parseInput(meta, input, ctx);
         if (!parsed.ok || parsed.value === null) {
-          throw new FilterError(`「${label}」の値が正しくありません。${parsed.ok ? "" : parsed.message}`);
+          throw new FilterError(msg.check.filterBadBound(label, parsed.ok ? "" : parsed.message));
         }
         return parsed.value as number;
       };
-      const min = bound(condition.min, "以上");
-      const max = bound(condition.max, "以下");
-      if (min === null && max === null) throw new FilterError("「以上」か「以下」の値を入力してください");
-      if (min !== null && max !== null && min > max) throw new FilterError("「以上」の値が「以下」の値より大きくなっています");
+      const min = bound(condition.min, msg.filter.atLeast);
+      const max = bound(condition.max, msg.filter.atMost);
+      if (min === null && max === null) throw new FilterError(msg.check.filterNoBound(msg.filter.atLeast, msg.filter.atMost));
+      if (min !== null && max !== null && min > max) throw new FilterError(msg.check.filterMinOverMax(msg.filter.atLeast, msg.filter.atMost));
       const values = (data as TypedColumn).values;
       const lo = min ?? -Infinity;
       const hi = max ?? Infinity;
@@ -87,7 +88,7 @@ export function predicateFor(column: TableColumn, condition: FilterCondition, ct
     case "values": {
       const wanted = new Set(condition.values);
       const empty = condition.empty;
-      if (wanted.size === 0 && !empty) throw new FilterError("見せる値を1つ以上選んでください");
+      if (wanted.size === 0 && !empty) throw new FilterError(msg.check.filterNothingChosen);
       if (meta.type === "text") {
         const text = data as TextColumn;
         if (text.encoding === "dict") {
@@ -116,7 +117,7 @@ export function predicateFor(column: TableColumn, condition: FilterCondition, ct
 export function predicateForAll(table: Table, filters: readonly ColumnFilter[], ctx: ParseContext): Predicate {
   const parts = filters.map((f) => {
     const column = table.columns.find((c) => c.meta.id === f.columnId);
-    if (!column) throw new FilterError("列が見つかりません");
+    if (!column) throw new FilterError(msg.check.columnNotFound);
     return predicateFor(column, f.condition, ctx);
   });
   if (parts.length === 1) return parts[0]!;

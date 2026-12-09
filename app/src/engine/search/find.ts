@@ -15,6 +15,7 @@ import type { Table, TableColumn } from "../store/table";
 import { editText } from "../types/values";
 import { MAX_FIND_RESULTS } from "../../shared/protocol";
 import type { SearchOptions } from "./matcher";
+import { msg } from "../../shared/i18n";
 
 /** 照らし合わせの受け持ち。正規表現は別の Worker で行い、時間がかかりすぎたら SearchTimeoutError で止める */
 export interface MatchRunner {
@@ -26,7 +27,7 @@ export interface MatchRunner {
 
 export class SearchTimeoutError extends Error {
   constructor() {
-    super("この正規表現は時間がかかりすぎるため、途中で止めました。繰り返し（* や +）を減らすか、もっと絞った書き方にしてください");
+    super(msg.check.regexTimeout);
   }
 }
 

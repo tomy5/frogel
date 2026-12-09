@@ -6,6 +6,7 @@
 
 import { SpreadsheetError, toFont, type ExcelFont, type ReadSheets, type SheetProgress } from "./xlsxReader";
 import { CELL_BOOL, CELL_ERROR, CELL_NUMBER, CELL_STRING, SheetGrid, numberKindOfFormat } from "./sheetGrid";
+import { msg } from "../../shared/i18n";
 
 const CFB_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const END_OF_CHAIN = 0xfffffffe;
@@ -20,7 +21,7 @@ export function isCompoundFile(head: Uint8Array): boolean {
 
 type DirEntry = { name: string; type: number; start: number; size: number };
 
-const broken = () => new SpreadsheetError("ファイルが壊れているため読めません");
+const broken = () => new SpreadsheetError(msg.io.brokenFile);
 
 export class CompoundFile {
   readonly entries: DirEntry[] = [];
@@ -164,7 +165,7 @@ const FORMULA = 0x0006;
 const STRING = 0x0207;
 const MERGEDCELLS = 0x00e5;
 
-const PASSWORD_MESSAGE = "パスワードの付いたファイルは読めません。Excel でパスワードを外して保存し直してから開いてください";
+const passwordMessage = (): string => msg.io.password;
 
 /** パスワードの付いた .xlsx（中身は暗号化され、複合ファイルに入っている）か */
 export function isEncryptedPackage(file: CompoundFile): boolean {
@@ -174,13 +175,13 @@ export function isEncryptedPackage(file: CompoundFile): boolean {
 export async function readXls(blob: Blob, onProgress?: SheetProgress): Promise<ReadSheets> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const file = CompoundFile.open(bytes);
-  if (isEncryptedPackage(file)) throw new SpreadsheetError(PASSWORD_MESSAGE);
+  if (isEncryptedPackage(file)) throw new SpreadsheetError(passwordMessage());
   const stream = file.read("Workbook");
   if (!stream) {
     if (file.has("Book")) {
-      throw new SpreadsheetError("Excel 95 より前の古い形式のファイルは読めません。Excel で .xlsx 形式で保存し直してから開いてください");
+      throw new SpreadsheetError(msg.io.tooOld);
     }
-    throw new SpreadsheetError("Excel のブックとして読めませんでした");
+    throw new SpreadsheetError(msg.io.notWorkbook);
   }
   return readWorkbookStream(stream, onProgress);
 }
@@ -212,7 +213,7 @@ export function readWorkbookStream(stream: Uint8Array, onProgress?: SheetProgres
   const bof = recordAt(0);
   if (bof.type !== BOF || bof.length < 4) throw broken();
   if (dv.getUint16(bof.data, true) !== 0x0600) {
-    throw new SpreadsheetError("Excel 95 より前の古い形式のファイルは読めません。Excel で .xlsx 形式で保存し直してから開いてください");
+    throw new SpreadsheetError(msg.io.tooOld);
   }
   let date1904 = false;
   const formats = new Map<number, string>();
@@ -228,7 +229,7 @@ export function readWorkbookStream(stream: Uint8Array, onProgress?: SheetProgres
     if (r.type === EOF) break;
     switch (r.type) {
       case FILEPASS:
-        throw new SpreadsheetError(PASSWORD_MESSAGE);
+        throw new SpreadsheetError(passwordMessage());
       case DATEMODE:
         date1904 = dv.getUint16(r.data, true) === 1;
         break;
@@ -298,7 +299,7 @@ function readSheet(
 ): void {
   const dv = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
   const first = recordAt(offset);
-  if (first.type !== BOF) throw new SpreadsheetError(`シート「${grid.name}」が壊れているため読めません`);
+  if (first.type !== BOF) throw new SpreadsheetError(msg.io.brokenSheet(grid.name));
   const kindOf = (xf: number) => xfKinds[xf] ?? CELL_NUMBER;
   let pendingString: [number, number] | null = null;
   let p = first.next;

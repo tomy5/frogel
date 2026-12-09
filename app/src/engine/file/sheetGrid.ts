@@ -14,6 +14,7 @@ import { PREVIEW_ROWS } from "../io/csvLoader";
 import type { Table } from "../store/table";
 import { inferType, makeOptions } from "../types/infer";
 import { isoDatetime, ymdFromDays, SECONDS_PER_DAY, type ParseContext } from "../types/values";
+import { defaultColumnName } from "../../shared/i18n";
 
 // ---- セルの種類 ----
 
@@ -321,7 +322,7 @@ function columnNames(grid: SheetGrid, region: SheetRegion): string[] {
   // 空欄と重複は、CSV と同じく CsvImportSink が直す（列3・金額 (2)）。比べるために同じ直し方をする
   const used = new Set<string>();
   return names.map((name, i) => {
-    const base = name === "" ? `列${i + 1}` : name;
+    const base = name === "" ? defaultColumnName(i + 1) : name;
     let candidate = base;
     for (let n = 2; used.has(candidate); n++) candidate = `${base} (${n})`;
     used.add(candidate);

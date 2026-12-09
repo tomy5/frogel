@@ -10,6 +10,7 @@
 import type { ColumnMeta } from "../../shared/schema";
 import { plainNumber, roundFraction } from "../io/parseNumber";
 import { numberDigitsProblem, ymdFromDays, type CellRaw } from "./values";
+import { msg } from "../../shared/i18n";
 
 const SECONDS_PER_DAY = 86_400;
 
@@ -37,7 +38,7 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
         kind: "series",
         at: (k) => {
           const v = roundFraction(last + step * (k + 1));
-          if (!Number.isFinite(v) || numberDigitsProblem(plainNumber(v)) !== null) throw new SeriesError(`数が大きく（小さく）なりすぎて、${(k + 1).toLocaleString("ja-JP")}行目からは入れられません`);
+          if (!Number.isFinite(v) || numberDigitsProblem(plainNumber(v)) !== null) throw new SeriesError(msg.check.seriesNumberRange((k + 1).toLocaleString("ja-JP")));
           return v;
         },
       };
@@ -54,7 +55,7 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
           const v = last + step * (k + 1);
           const days = meta.type === "date" ? v : Math.floor(v / SECONDS_PER_DAY);
           const year = ymdFromDays(days)[0];
-          if (year < 1000 || year > 9999) throw new SeriesError(`日付が 1000〜9999 年の外になるため、${(k + 1).toLocaleString("ja-JP")}行目からは入れられません`);
+          if (year < 1000 || year > 9999) throw new SeriesError(msg.check.seriesDateRange((k + 1).toLocaleString("ja-JP")));
           return v;
         },
       };
@@ -93,8 +94,8 @@ function textSeries(values: readonly string[]): Series | null {
     kind: "series",
     at: (k) => {
       const n = last + step * (k + 1);
-      if (n < 0) throw new SeriesError(`数字が0より小さくなるため、${(k + 1).toLocaleString("ja-JP")}行目からは入れられません`);
-      if (n > Number.MAX_SAFE_INTEGER) throw new SeriesError(`数字が大きくなりすぎて、${(k + 1).toLocaleString("ja-JP")}行目からは入れられません`);
+      if (n < 0) throw new SeriesError(msg.check.seriesNegative((k + 1).toLocaleString("ja-JP")));
+      if (n > Number.MAX_SAFE_INTEGER) throw new SeriesError(msg.check.seriesTooLarge((k + 1).toLocaleString("ja-JP")));
       return prefix + String(n).padStart(width, "0");
     },
   };

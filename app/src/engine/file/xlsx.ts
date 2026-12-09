@@ -19,6 +19,7 @@ import type { Table } from "../store/table";
 import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
 import { writeZip, type ZipEntryInput } from "./zip";
 import type { ExcelFont } from "./xlsxReader";
+import { msg } from "../../shared/i18n";
 
 /** 書き出せない理由（そのまま画面に出す） */
 export class XlsxError extends Error {}
@@ -202,7 +203,7 @@ function inlineList(labels: readonly string[]): string | null {
 const sheetRef = (name: string) => `'${name.replaceAll("'", "''")}'!`;
 
 function where(table: Table, meta: ColumnMeta, row: number): string {
-  return `テーブル「${table.name}」の列「${meta.name}」の${row + 1}行目`;
+  return msg.io.xlsxWhere(table.name, meta.name, (row + 1).toLocaleString("ja-JP"));
 }
 
 /**
@@ -216,7 +217,7 @@ function cellWriter(plan: SheetPlan, col: number, data: Column, strings: SharedS
   const stringId = (value: string, row: number) => {
     if (value.length > EXCEL_MAX_TEXT) {
       throw new XlsxError(
-        `${where(plan.table, meta, row)}の値が ${EXCEL_MAX_TEXT.toLocaleString("ja-JP")} 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください`,
+        msg.io.xlsxTooLong(where(plan.table, meta, row), EXCEL_MAX_TEXT.toLocaleString("ja-JP"), msg.io.xlsxAlternative),
       );
     }
     return strings.add(value);
@@ -359,7 +360,7 @@ async function* sheetXml(
 function validationXml(formula: string, sqref: string): string {
   return (
     `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1"` +
-    ` errorTitle="選択肢にない値です" error="${xmlAttr("この列には、一覧の選択肢の中から選んで入力してください")}" sqref="${sqref}">` +
+    ` errorTitle="${xmlAttr(msg.io.xlsxNotInChoices)}" error="${xmlAttr(msg.io.xlsxChooseFromList)}" sqref="${sqref}">` +
     `<formula1>${xmlText(formula)}</formula1></dataValidation>`
   );
 }
@@ -468,10 +469,10 @@ function checkLongTexts(tables: readonly Table[]): void {
   }
   if (count === 0) return;
   const max = EXCEL_MAX_TEXT.toLocaleString("ja-JP");
-  const alternative = "値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください";
+  const alternative = msg.io.xlsxAlternative;
   if (count === 1) {
     const { table, meta, rows } = found[0]!;
-    throw new XlsxError(`${where(table, meta, rows[0]!)}の値が ${max} 文字を超えているため、Excel 形式にできません。${alternative}`);
+    throw new XlsxError(msg.io.xlsxTooLong(where(table, meta, rows[0]!), max, alternative));
   }
   // 場所は、テーブル・列ごとに行をまとめて書く（テーブル「長文」の列「本文」の2行目・5行目、列「メモ」の4行目）。
   // 同じテーブルの2つ目の列からは、テーブル名を書かない
@@ -482,13 +483,13 @@ function checkLongTexts(tables: readonly Table[]): void {
     if (left === 0) break;
     const shown = rows.slice(0, left);
     left -= shown.length;
-    const tablePart = table === lastTable ? "" : `テーブル「${table.name}」の`;
+    const tablePart = table === lastTable ? "" : msg.io.xlsxTablePart(table.name);
     lastTable = table;
-    places.push(`${tablePart}列「${meta.name}」の${shown.map((r) => `${(r + 1).toLocaleString("ja-JP")}行目`).join("・")}`);
+    places.push(msg.io.xlsxPlace(tablePart, meta.name, shown.map((r) => msg.io.xlsxRow((r + 1).toLocaleString("ja-JP"))).join(msg.io.xlsxRowSeparator)));
   }
   const rest = count - (LONG_TEXT_PLACES - left);
   throw new XlsxError(
-    `${max} 文字を超える値が ${count.toLocaleString("ja-JP")} セルあるため、Excel 形式にできません（${places.join("、")}${rest > 0 ? `、ほか ${rest.toLocaleString("ja-JP")} セル` : ""}）。${alternative}`,
+    msg.io.xlsxTooLongMany(max, count.toLocaleString("ja-JP"), places.join(msg.io.xlsxPlaceSeparator), rest > 0 ? msg.io.xlsxMore(rest.toLocaleString("ja-JP")) : "", alternative),
   );
 }
 
@@ -501,11 +502,11 @@ export async function writeXlsx(
   /** font：本文のフォント（テストでほかの Excel のファイルの代わりを作るときだけ渡す） */
   options: { onProgress?: XlsxProgress; now?: Date; font?: ExcelFont } = {},
 ): Promise<{ file: Blob; renamed: RenamedName[] }> {
-  if (tables.length === 0) throw new XlsxError("テーブルがありません。テーブルを作ってからダウンロードしてください");
+  if (tables.length === 0) throw new XlsxError(msg.io.xlsxNoTables);
   for (const table of tables) {
     if (table.rowCount + 1 > EXCEL_MAX_ROWS) {
       throw new XlsxError(
-        `テーブル「${table.name}」は ${table.rowCount.toLocaleString("ja-JP")} 行あり、Excel の1シートに入る ${(EXCEL_MAX_ROWS - 1).toLocaleString("ja-JP")} 行を超えています。CSV 形式でダウンロードするか、テーブルを分けてください`,
+        msg.io.xlsxTooManyRows(table.name, table.rowCount.toLocaleString("ja-JP"), (EXCEL_MAX_ROWS - 1).toLocaleString("ja-JP")),
       );
     }
   }
@@ -537,7 +538,7 @@ export async function writeXlsx(
     const tableName = tableNameFor(table.name, tableNames);
     if (tableName !== table.name) renamed.push({ kind: "table", from: table.name, to: tableName });
     const headerNames = new Set<string>();
-    const headers = table.columns.map((c) => unique(c.meta.name === "" ? "列" : c.meta.name, EXCEL_MAX_TEXT, headerNames));
+    const headers = table.columns.map((c) => unique(c.meta.name === "" ? msg.io.xlsxColumn : c.meta.name, EXCEL_MAX_TEXT, headerNames));
     const styles = table.columns.map((c) => styleFor(numberFormatCode(c.meta, table.autoDecimals(c))));
     const plan: SheetPlan = { table, sheetName, tableName, headers, styles, validations: [] };
     plan.validations = table.columns.map((c, col) => {
@@ -551,7 +552,7 @@ export async function writeXlsx(
     });
     return plan;
   });
-  const listSheet = lists.length > 0 ? sheetNameFor("選択肢の一覧", sheetNames) : null;
+  const listSheet = lists.length > 0 ? sheetNameFor(msg.io.xlsxChoiceSheet, sheetNames) : null;
   for (const { plan, col, list } of pendingLists) {
     const letter = columnLetters(list);
     plan.validations[col] = `${sheetRef(listSheet!)}$${letter}$1:$${letter}$${lists[list]!.length}`;

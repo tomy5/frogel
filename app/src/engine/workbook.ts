@@ -1,7 +1,7 @@
 // ワークブック：テーブルの集まりと、編集の操作。
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
-import { formulaCellMessage, FORMULA_IN_CELL, FORMULA_START } from "../shared/formulaMessages";
+import { formulaCellMessage, formulaInCellMessage, FORMULA_START } from "../shared/formulaMessages";
 import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantType, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
 import { CONSTANT_TYPES } from "../shared/protocol";
 import {
@@ -34,8 +34,9 @@ import { closeParens, formulasOf, referencedConstants, referencedNames, renameCo
 import { checkFormula, checkSummaryFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
-import { READ_ONLY_UNLOCK, readOnlyMessage } from "../shared/readOnly";
+import { readOnlyUnlock, readOnlyMessage } from "../shared/readOnly";
 import { decodeWebAddress } from "../shared/links";
+import { copiedTableName, defaultColumnName, defaultConstantName, defaultTableName, isDefaultTableName, msg } from "../shared/i18n";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
 export class EditError extends Error {
@@ -60,10 +61,10 @@ class Skipped {
   add(parsed: { message: string; tooLong?: number }, where: string): void {
     if (parsed.tooLong !== undefined) {
       this.tooLong++;
-      this.firstTooLong ??= `${where}：${parsed.tooLong.toLocaleString("ja-JP")}字`;
+      this.firstTooLong ??= msg.workbook.tooLongAt(where, parsed.tooLong.toLocaleString("ja-JP"));
     } else {
       this.rejected++;
-      this.firstError ??= `${where}：${parsed.message}`;
+      this.firstError ??= msg.workbook.errorAt(where, parsed.message);
     }
   }
 
@@ -110,7 +111,7 @@ class CellChanges {
   }
 }
 
-export { formulaCellMessage, FORMULA_IN_CELL };
+export { formulaCellMessage, formulaInCellMessage };
 
 /** 操作の1つの手順。いくつかをまとめて1つの「元に戻す」にする */
 type Step = { undo(): void; redo(): void };
@@ -132,20 +133,15 @@ type Decided = { name: string; type: ColumnType };
 
 function typeNotice(decided: readonly Decided[]): string | null {
   if (decided.length === 0) return null;
-  const tail = "（型は「列の設定」で変えられます）";
-  if (decided.length === 1) return `「${decided[0]!.name}」を${TYPE_LABELS[decided[0]!.type]}の列にしました${tail}`;
-  const list = decided.map((d) => `${d.name}：${TYPE_LABELS[d.type]}`).join("、");
-  return `${decided.length}列の型を値から決めました（${list}）${tail}`;
+  const tail = msg.workbook.typeTail;
+  if (decided.length === 1) return msg.workbook.typeDecidedOne(decided[0]!.name, TYPE_LABELS[decided[0]!.type], tail);
+  const list = decided.map((d) => msg.workbook.typeDecidedItem(d.name, TYPE_LABELS[d.type])).join(msg.workbook.typeDecidedSeparator);
+  return msg.workbook.typeDecidedMany(decided.length, list, tail);
 }
 
 /** 新しく作る列の幅 */
 const NEW_COLUMN_WIDTH = 120;
 
-/** 新しく作るテーブル・列の名前（「テーブル3」「列2」）と、作ったときの名前のままか */
-const defaultTableName = (n: number) => `テーブル${n}`;
-const defaultColumnName = (n: number) => `列${n}`;
-/** 作ったときの名前のままか。空のテーブルをコピーしたときの名前（「テーブル2のコピー」「テーブル2のコピー (2)」）も含める */
-const isDefaultTableName = (name: string) => /^テーブル\d+(のコピー| \(\d+\))*$/.test(name);
 
 /** 保存するときに消す、空のテーブル・行・列 */
 export type Blanks = {
@@ -197,7 +193,7 @@ export class Workbook {
 
   table(id: string): Table {
     const t = this.tables.find((x) => x.id === id);
-    if (!t) throw new EditError("テーブルが見つかりません");
+    if (!t) throw new EditError(msg.workbook.tableNotFound);
     return t;
   }
 
@@ -343,19 +339,19 @@ export class Workbook {
 
   private column(table: Table, columnId: string): { index: number; column: TableColumn } {
     const index = table.columnIndex(columnId);
-    if (index < 0) throw new EditError("列が見つかりません");
+    if (index < 0) throw new EditError(msg.check.columnNotFound);
     return { index, column: table.columns[index]! };
   }
 
   /** 行の番号（絞り込み中は見えている行の番号）が表の中か */
   private checkRow(table: Table, row: number): void {
-    if (!Number.isInteger(row) || row < 0 || row >= table.viewCount()) throw new EditError("行が見つかりません");
+    if (!Number.isInteger(row) || row < 0 || row >= table.viewCount()) throw new EditError(msg.workbook.rowNotFound);
   }
 
   // ---- テーブル ----
 
   /** テーブルを足す（元に戻すと消える）。after を渡せば、そのテーブルのすぐ下に置く（なければ最後） */
-  addTable(table: Table, label = "テーブルの追加", after: Table | null = null): void {
+  addTable(table: Table, label = msg.history.addTable, after: Table | null = null): void {
     table.name = this.uniqueTableName(table.name);
     const add = () => {
       const index = after ? this.tables.indexOf(after) : -1;
@@ -409,7 +405,7 @@ export class Workbook {
       added.push({ ...c, meta: { ...c.meta, id } });
     }
     if (added.length === 0) {
-      this.addTable(table, "テーブルの貼り付け", after);
+      this.addTable(table, msg.history.pasteTable, after);
     } else {
       table.name = this.uniqueTableName(table.name);
       const add = () => {
@@ -423,14 +419,14 @@ export class Workbook {
         this.constants = this.constants.filter((c) => !added.includes(c));
       };
       add();
-      this.commit({ label: "テーブルの貼り付け", undo: remove, redo: add });
+      this.commit({ label: msg.history.pasteTable, undo: remove, redo: add });
     }
     const notices: string[] = [];
-    if (added.length > 0) notices.push(`数式で使っている定数（${added.map((c) => `{${c.meta.name}}`).join("・")}）も足しました`);
+    if (added.length > 0) notices.push(msg.workbook.constantsAdded(added.map((c) => `{${c.meta.name}}`).join(msg.workbook.listSeparator)));
     if (differs.length > 0) {
-      notices.push(`定数 ${differs.map((n) => `{${n}}`).join("・")} は、コピーしたブックと値（か型）が違うので、このブックの値で計算しています`);
+      notices.push(msg.workbook.constantsDiffer(differs.map((n) => `{${n}}`).join(msg.workbook.listSeparator)));
     }
-    return { tableId: table.id, notice: notices.length > 0 ? notices.join("。") : null };
+    return { tableId: table.id, notice: notices.length > 0 ? notices.join(msg.handler.sentenceSeparator) : null };
   }
 
   /** 空のテーブル（1行1列）を作る。列の型は最初に入力した値で決める。record なら元に戻す記録に残す */
@@ -439,7 +435,7 @@ export class Workbook {
     this.insertColumnsStep(table, 0, 1);
     this.insertRowsStep(table, 0, 1);
     if (record) {
-      this.addTable(table, "テーブルの作成");
+      this.addTable(table, msg.history.createTable);
     } else {
       this.tables.push(table);
       this.changed();
@@ -453,7 +449,7 @@ export class Workbook {
    */
   duplicateTable(tableId: string): string {
     const source = this.table(tableId);
-    const copy = new Table(this.newTableId(), this.uniqueTableName(`${source.name}のコピー`));
+    const copy = new Table(this.newTableId(), this.uniqueTableName(copiedTableName(source.name)));
     for (const { meta, data } of source.columns) {
       const values = createColumn(meta.type);
       for (let r = 0; r < source.rowCount; r++) values.push(data.value(source.slot(r)));
@@ -471,7 +467,7 @@ export class Workbook {
       this.tables = this.tables.filter((t) => t !== copy);
     };
     add();
-    this.commit({ label: "テーブルのコピー", undo: remove, redo: add, neutral: this.isBlankTable(copy) });
+    this.commit({ label: msg.history.copyTable, undo: remove, redo: add, neutral: this.isBlankTable(copy) });
     return copy.id;
   }
 
@@ -479,7 +475,7 @@ export class Workbook {
   moveTable(tableId: string, to: number): void {
     const table = this.table(tableId);
     const from = this.tables.indexOf(table);
-    if (!Number.isInteger(to) || to < 0 || to > this.tables.length - 1) throw new Error("移す先の位置が正しくありません");
+    if (!Number.isInteger(to) || to < 0 || to > this.tables.length - 1) throw new Error(msg.workbook.badMoveTarget);
     if (to === from) return;
     const apply = (at: number) => {
       this.tables.splice(this.tables.indexOf(table), 1);
@@ -487,7 +483,7 @@ export class Workbook {
     };
     apply(to);
     this.commit({
-      label: "テーブルの移動",
+      label: msg.history.moveTable,
       neutral: this.isBlankTable(table),
       undo: () => apply(from),
       redo: () => apply(to),
@@ -497,15 +493,15 @@ export class Workbook {
   renameTable(tableId: string, name: string): void {
     const table = this.table(tableId);
     const next = name.trim();
-    if (next === "") throw new EditError("テーブル名を入力してください");
+    if (next === "") throw new EditError(msg.workbook.enterTableName);
     if (next === table.name) return;
     if (this.tables.some((t) => t !== table && t.name === next)) {
-      throw new EditError(`同じ名前のテーブルがすでにあります：「${next}」`);
+      throw new EditError(msg.workbook.duplicateTableName(next));
     }
     const before = table.name;
     table.name = next;
     this.commit({
-      label: "テーブル名の変更",
+      label: msg.history.renameTable,
       undo: () => (table.name = before),
       redo: () => (table.name = next),
     });
@@ -514,7 +510,7 @@ export class Workbook {
   deleteTable(tableId: string): void {
     const table = this.table(tableId);
     const neutral = this.isBlankTable(table);
-    this.commit({ label: "テーブルの削除", neutral, ...this.removeTableStep(table) });
+    this.commit({ label: msg.history.deleteTable, neutral, ...this.removeTableStep(table) });
   }
 
   private removeTableStep(table: Table): Step {
@@ -569,7 +565,7 @@ export class Workbook {
   ): { col: number; typeNotice: string | null } {
     const table = this.editable(tableId);
     const shownRows = table.viewCount();
-    if (!Number.isInteger(row) || row < 0 || row > shownRows) throw new EditError("行が見つかりません");
+    if (!Number.isInteger(row) || row < 0 || row > shownRows) throw new EditError(msg.workbook.rowNotFound);
     const existing = columnId === null ? null : this.column(table, columnId);
     // 空の行・列に何も入れなければ、何も変えない
     if (input.trim() === "" && (row === shownRows || existing === null)) {
@@ -582,7 +578,7 @@ export class Workbook {
     }
     if (FORMULA_START.test(input.trim())) {
       if (existing === null || this.undecided(table, existing.column)) return this.formulaFromCell(table, existing, input);
-      if (existing.column.meta.type !== "text") throw new EditError(FORMULA_IN_CELL);
+      if (existing.column.meta.type !== "text") throw new EditError(formulaInCellMessage());
     }
     const steps: Step[] = [];
     try {
@@ -612,7 +608,7 @@ export class Workbook {
       const changes = new CellChanges(table);
       changes.record(column.data, table.viewSlot(row), parsed.value);
       steps.push(changes);
-      this.commit({ label: "セルの編集", ...combine(steps) }, table);
+      this.commit({ label: msg.history.editCells, ...combine(steps) }, table);
       return { col, typeNotice: typeNotice(decided ? [decided.decided] : []) };
     } catch (e) {
       combine(steps).undo();
@@ -652,7 +648,7 @@ export class Workbook {
 
   private withNewChoice(meta: ColumnMeta, label: string): ColumnMeta {
     if (meta.options.length >= MAX_CHOICES) {
-      throw new EditError(`選択肢は${MAX_CHOICES.toLocaleString("ja-JP")}個までです`);
+      throw new EditError(msg.workbook.tooManyChoices(MAX_CHOICES.toLocaleString("ja-JP")));
     }
     const id = meta.options.reduce((max, o) => Math.max(max, o.id), 0) + 1;
     const color = CHOICE_COLOR_ORDER[meta.options.length % CHOICE_COLOR_ORDER.length]!;
@@ -663,16 +659,16 @@ export class Workbook {
    * 貼り付け。表の下や右にはみ出した分は行や列を足す。型に合わない値は入力せず数える。
    * 型がまだ決まっていない列は、貼り付ける値から型を決める
    */
-  pasteCells(tableId: string, row: number, col: number, values: string[][], label = "貼り付け"): PasteSummary {
+  pasteCells(tableId: string, row: number, col: number, values: string[][], label: string = msg.history.paste): PasteSummary {
     const table = this.editable(tableId);
     const cells = values.reduce((n, r) => n + r.length, 0);
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
-      throw new EditError(`一度に貼り付けられるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
+      throw new EditError(msg.workbook.pasteTooMany(MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")));
     }
     // 絞り込み中は、見えている行にだけ貼る（隠れた行を書き換えない）
     const shownRows = table.viewCount();
     if (row < 0 || row > shownRows || col < 0 || col > table.columns.length) {
-      throw new EditError("貼り付ける場所が表の外です");
+      throw new EditError(msg.workbook.pasteOutside);
     }
     const ctx = this.context();
     const width = values.reduce((w, r) => Math.max(w, r.length), 0);
@@ -696,12 +692,12 @@ export class Workbook {
       for (let j = 0; j < width; j++) {
         const { meta, data } = table.columns[col + j]!;
         if (meta.formula !== undefined) {
-          skipped.add({ message: formulaCellMessage(meta.name) }, `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`);
+          skipped.add({ message: formulaCellMessage(meta.name) }, msg.workbook.cellAt((table.viewPosition(row + i) + 1).toLocaleString("ja-JP"), meta.name));
           continue;
         }
         const parsed = parseInput(meta, line[j] ?? "", ctx);
         if (!parsed.ok) {
-          skipped.add(parsed, `${(table.viewPosition(row + i) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`);
+          skipped.add(parsed, msg.workbook.cellAt((table.viewPosition(row + i) + 1).toLocaleString("ja-JP"), meta.name));
           continue;
         }
         changes.record(data, slot, parsed.value);
@@ -729,12 +725,12 @@ export class Workbook {
       const column = table.columns[col];
       if (!column || row < 0 || row >= table.viewCount()) continue;
       if (column.meta.formula !== undefined) {
-        skipped.add({ message: formulaCellMessage(column.meta.name) }, `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」`);
+        skipped.add({ message: formulaCellMessage(column.meta.name) }, msg.workbook.cellAt((table.viewPosition(row) + 1).toLocaleString("ja-JP"), column.meta.name));
         continue;
       }
       const parsed = parseInput(column.meta, text, ctx);
       if (!parsed.ok) {
-        skipped.add(parsed, `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${column.meta.name}」`);
+        skipped.add(parsed, msg.workbook.cellAt((table.viewPosition(row) + 1).toLocaleString("ja-JP"), column.meta.name));
         continue;
       }
       changes.record(column.data, table.viewSlot(row), parsed.value);
@@ -753,9 +749,9 @@ export class Workbook {
     const table = this.editable(tableId);
     const { rowStart, rowEnd, colStart, colEnd } = cellRange;
     if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.viewCount() || colStart > table.columns.length) {
-      throw new EditError("入れる場所が表の外です");
+      throw new EditError(msg.workbook.insertOutside);
     }
-    const what = kind === "date" ? "日付" : "日時";
+    const what = kind === "date" ? msg.types.date : msg.types.datetime;
     const line: string[] = [];
     for (let c = colStart; c < colEnd; c++) {
       const column = table.columns[c];
@@ -766,12 +762,12 @@ export class Workbook {
       else if (column.meta.type === "datetime") line.push(kind === "date" ? now.date : now.datetime);
       else {
         throw new EditError(
-          `「${column.meta.name}」は${TYPE_LABELS[column.meta.type]}の列なので、${what}を入れられません。「列の設定」で型を${what}にしてください`,
+          msg.workbook.cantInsertDate(column.meta.name, TYPE_LABELS[column.meta.type], what),
         );
       }
     }
     const values = Array.from({ length: rowEnd - rowStart }, () => line);
-    return this.pasteCells(tableId, rowStart, colStart, values, kind === "date" ? "今日の日付の入力" : "今の日時の入力");
+    return this.pasteCells(tableId, rowStart, colStart, values, kind === "date" ? msg.history.insertToday : msg.history.insertNow);
   }
 
   private clampRange(table: Table, r: CellRange): CellRange {
@@ -798,7 +794,7 @@ export class Workbook {
       }
     }
     if (changes.size === 0) return;
-    this.commit({ label: "セルの消去", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    this.commit({ label: msg.history.clearCells, undo: () => changes.undo(), redo: () => changes.redo() }, table);
   }
 
   /**
@@ -821,13 +817,13 @@ export class Workbook {
         if (result === "unchanged") continue;
         if (result === "failed") {
           failed++;
-          firstFailed ??= `${(table.viewPosition(row) + 1).toLocaleString("ja-JP")}行目の「${meta.name}」`;
+          firstFailed ??= msg.workbook.cellAt((table.viewPosition(row) + 1).toLocaleString("ja-JP"), meta.name);
           continue;
         }
         changes.record(data, slot, result);
       }
     }
-    if (changes.size > 0) this.commit({ label: "デコード", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    if (changes.size > 0) this.commit({ label: msg.history.decode, undo: () => changes.undo(), redo: () => changes.redo() }, table);
     return { decoded: changes.size, failed, firstFailed };
   }
 
@@ -839,15 +835,15 @@ export class Workbook {
     const table = this.editable(tableId);
     const r = this.clampRange(table, cellRange);
     const shown = table.viewCount();
-    if (r.rowEnd <= r.rowStart || r.colEnd <= r.colStart) throw new EditError("続きにするセルを選んでください");
-    if (r.rowEnd >= shown) throw new EditError("選んだセルより下に行がないので、続きを入れられません");
+    if (r.rowEnd <= r.rowStart || r.colEnd <= r.colStart) throw new EditError(msg.workbook.fillChooseCells);
+    if (r.rowEnd >= shown) throw new EditError(msg.workbook.fillNoRowsBelow);
     const columns = table.columns.slice(r.colStart, r.colEnd);
     const formula = columns.find((c) => c.meta.formula !== undefined);
     if (formula) throw new EditError(formulaCellMessage(formula.meta.name));
     const sourceSlots: number[] = [];
     for (let row = r.rowStart; row < r.rowEnd; row++) sourceSlots.push(table.viewSlot(row));
     if (columns.every((c) => sourceSlots.every((slot) => c.data.isNull(slot)))) {
-      throw new EditError("選んだセルに値がないので、続きを入れられません。上のセルに値を入れてから選んでください");
+      throw new EditError(msg.workbook.fillNoValues);
     }
     // 上書きする値のあるセルを数える
     let existing = 0;
@@ -871,7 +867,7 @@ export class Workbook {
       throw e;
     }
     const filled = (shown - r.rowEnd) * columns.length;
-    if (changes.size > 0) this.commit({ label: "続きを入れる", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    if (changes.size > 0) this.commit({ label: msg.history.fillSeries, undo: () => changes.undo(), redo: () => changes.redo() }, table);
     return { filled, overwrite: 0 };
   }
 
@@ -881,7 +877,7 @@ export class Workbook {
     const r = this.clampRange(table, cellRange);
     const cells = Math.max(0, r.rowEnd - r.rowStart) * Math.max(0, r.colEnd - r.colStart);
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
-      throw new EditError(`一度にコピーできるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
+      throw new EditError(msg.workbook.copyTooMany(MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")));
     }
     const autos = table.columns.map((column) => table.autoDecimals(column));
     const rows: string[][] = [];
@@ -908,11 +904,11 @@ export class Workbook {
     const table = this.editable(tableId);
     const shownRows = table.viewCount();
     if (!Number.isInteger(count) || count < 1 || at < 0 || at > shownRows) {
-      throw new EditError("行を追加する位置が正しくありません");
+      throw new EditError(msg.workbook.badRowPosition);
     }
     // 見えている at 行目の前（絞り込み中は、その行の表示順の位置の前。いちばん下なら表の最後）
     const step = this.insertRowsStep(table, at < shownRows ? table.viewPosition(at) : table.rowCount, count);
-    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, neutral: true, ...step }, table);
+    this.commit({ label: msg.history.addRows(count, count.toLocaleString("ja-JP")), neutral: true, ...step }, table);
   }
 
   private insertRowsStep(table: Table, at: number, count: number): Step {
@@ -932,7 +928,7 @@ export class Workbook {
     if (rows.length === 0) return;
     const neutral = rows.every((r) => this.isBlankRow(table, r));
     this.commit({
-      label: rows.length === 1 ? "行の削除" : `${rows.length.toLocaleString("ja-JP")}行の削除`,
+      label: msg.history.deleteRows(rows.length, rows.length.toLocaleString("ja-JP")),
       neutral,
       ...this.removeRowsStep(table, rows),
     }, table);
@@ -953,12 +949,12 @@ export class Workbook {
    */
   sortRows(tableId: string, keys: SortKey[]): void {
     const table = this.editable(tableId);
-    if (keys.length === 0) throw new EditError("並べ替える列を選んでください");
+    if (keys.length === 0) throw new EditError(msg.workbook.chooseSortColumn);
     const seen = new Set<string>();
     const columns = keys.map((key) => {
-      if (key.direction !== "asc" && key.direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
+      if (key.direction !== "asc" && key.direction !== "desc") throw new EditError(msg.workbook.badSortDirection);
       const { index, column } = this.column(table, key.columnId);
-      if (seen.has(key.columnId)) throw new EditError(`「${column.meta.name}」が2回あります。同じ列は1回だけ選んでください`);
+      if (seen.has(key.columnId)) throw new EditError(msg.workbook.sortColumnTwice(column.meta.name));
       seen.add(key.columnId);
       return { index, name: column.meta.name };
     });
@@ -986,15 +982,15 @@ export class Workbook {
   /** at 列目の前に、空の列を count 列足す。型は最初に入力した値で決める。足した列の id を返す */
   addColumns(tableId: string, at: number, count: number): string[] {
     const table = this.editable(tableId);
-    if (!Number.isInteger(count) || count < 1) throw new EditError("追加する列の数が正しくありません");
+    if (!Number.isInteger(count) || count < 1) throw new EditError(msg.workbook.badColumnCount);
     const { columns, step } = this.insertColumnsStep(table, at, count);
-    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, neutral: true, ...step }, table);
+    this.commit({ label: msg.history.addColumns(count, count.toLocaleString("ja-JP")), neutral: true, ...step }, table);
     return columns.map((c) => c.meta.id);
   }
 
   private insertColumnsStep(table: Table, at: number, count: number): { columns: TableColumn[]; step: Step } {
     if (table.columns.length + count > MAX_COLUMNS) {
-      throw new EditError(`列は${MAX_COLUMNS.toLocaleString("ja-JP")}列までです`);
+      throw new EditError(msg.workbook.tooManyColumns(MAX_COLUMNS.toLocaleString("ja-JP")));
     }
     const index = Math.max(0, Math.min(at, table.columns.length));
     const names = new Set(table.columns.map((c) => c.meta.name));
@@ -1040,27 +1036,27 @@ export class Workbook {
     const targets = [...new Set(columnIds)].map((id) => this.column(table, id)).sort((a, b) => a.index - b.index);
     if (targets.length === 0) return;
     if (targets.length >= table.columns.length) {
-      throw new EditError("すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください");
+      throw new EditError(msg.workbook.cantDeleteAllColumns);
     }
     // 残す計算列の数式・集計行の式で使っている列は消せない
     const removing = new Set(targets.map((t) => t.column.meta.id));
     for (const t of targets) {
       const user = table.columns.find((c) => !removing.has(c.meta.id) && c.meta.formula !== undefined && dependentsOf(table, t.column.meta.id).has(c.meta.id));
       if (user) {
-        throw new EditError(`「${t.column.meta.name}」は「${user.meta.name}」の数式で使っているので削除できません。先に「${user.meta.name}」の数式を直してください`);
+        throw new EditError(msg.workbook.usedInFormula(t.column.meta.name, user.meta.name));
       }
       const summaryUser = table.columns.find(
         (c) => !removing.has(c.meta.id) && c.meta.summaryFormula !== undefined && referencedNames(c.meta.summaryFormula).includes(t.column.meta.name),
       );
       if (summaryUser) {
         throw new EditError(
-          `「${t.column.meta.name}」は「${summaryUser.meta.name}」の集計行の式で使っているので削除できません。先に「${summaryUser.meta.name}」の集計の式を直してください`,
+          msg.workbook.usedInSummary(t.column.meta.name, summaryUser.meta.name),
         );
       }
     }
     const neutral = targets.every((t) => this.isBlankColumn(table, t.column));
     this.commit({
-      label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
+      label: msg.history.deleteColumns(targets.length, targets.length.toLocaleString("ja-JP")),
       neutral,
       ...this.removeColumnsStep(table, targets),
     }, table);
@@ -1094,9 +1090,9 @@ export class Workbook {
     const table = this.editable(tableId);
     const n = table.columns.length;
     if (!Number.isInteger(start) || !Number.isInteger(count) || !Number.isInteger(to) || count < 1 || start < 0 || start + count > n) {
-      throw new Error("移す列の範囲が正しくありません");
+      throw new Error(msg.workbook.badMoveRange);
     }
-    if (to < 0 || to > n - count) throw new Error("移す先の位置が正しくありません");
+    if (to < 0 || to > n - count) throw new Error(msg.workbook.badMoveTarget);
     if (to === start) return;
     const apply = (from: number, at: number) => {
       const moved = table.columns.splice(from, count);
@@ -1105,7 +1101,7 @@ export class Workbook {
     apply(start, to);
     const neutral = table.columns.slice(to, to + count).every((c) => this.isBlankColumn(table, c));
     this.commit({
-      label: count === 1 ? "列の移動" : `${count.toLocaleString("ja-JP")}列の移動`,
+      label: msg.history.moveColumns(count, count.toLocaleString("ja-JP")),
       neutral,
       undo: () => apply(to, start),
       redo: () => apply(start, to),
@@ -1123,9 +1119,9 @@ export class Workbook {
 
     if (changes.name !== undefined) {
       const name = changes.name.trim();
-      if (name === "") throw new EditError("列名を入力してください");
+      if (name === "") throw new EditError(msg.workbook.enterColumnName);
       if (table.columns.some((c) => c !== column && c.meta.name === name)) {
-        throw new EditError(`同じ名前の列がすでにあります：「${name}」`);
+        throw new EditError(msg.workbook.duplicateColumnName(name));
       }
       after.name = name;
     }
@@ -1140,7 +1136,7 @@ export class Workbook {
       if (changes.summary === null) delete after.summary;
       else {
         if (!summaryKindsFor(before.type).includes(changes.summary)) {
-          throw new EditError(`「${before.name}」（${TYPE_LABELS[before.type]}）では、その集計は選べません`);
+          throw new EditError(msg.workbook.summaryNotAllowed(before.name, TYPE_LABELS[before.type]));
         }
         after.summary = changes.summary;
       }
@@ -1150,7 +1146,7 @@ export class Workbook {
     if (changes.format !== undefined) {
       const decimals = changes.format.decimals;
       if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 10)) {
-        throw new EditError("小数の桁数は 0〜10 で指定してください");
+        throw new EditError(msg.workbook.badDecimals);
       }
       after.format = { ...changes.format };
     }
@@ -1159,11 +1155,11 @@ export class Workbook {
       const labels = new Set<string>();
       for (const o of changes.options) {
         const label = o.label.trim();
-        if (label === "") throw new EditError("選択肢の名前を入力してください");
-        if (labels.has(label)) throw new EditError(`同じ名前の選択肢があります：「${label}」`);
+        if (label === "") throw new EditError(msg.workbook.enterChoiceName);
+        if (labels.has(label)) throw new EditError(msg.workbook.duplicateChoice(label));
         labels.add(label);
       }
-      if (changes.options.length > MAX_CHOICES) throw new EditError(`選択肢は${MAX_CHOICES.toLocaleString("ja-JP")}個までです`);
+      if (changes.options.length > MAX_CHOICES) throw new EditError(msg.workbook.tooManyChoices(MAX_CHOICES.toLocaleString("ja-JP")));
       after.options = changes.options.map((o) => ({ ...o, label: o.label.trim() }));
       // 消した選択肢を使っていたセルは空値にする
       const kept = new Set(after.options.map((o) => o.id));
@@ -1195,7 +1191,7 @@ export class Workbook {
     const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
     if (onlyView) return;
     this.commit({
-      label: Object.keys(changes).every((k) => k === "summary") ? "集計の変更" : "列の設定の変更",
+      label: Object.keys(changes).every((k) => k === "summary") ? msg.history.changeSummary : msg.history.changeColumnSettings,
       undo: () => {
         cleared.undo();
         column.meta = before;
@@ -1239,7 +1235,7 @@ export class Workbook {
     const table = this.editable(tableId);
     const { index, column } = this.column(table, columnId);
     if (column.meta.formula !== undefined) {
-      throw new EditError(`「${column.meta.name}」は数式で計算している列なので、型は数式の結果で決まります。型を選ぶときは、先に「数式をやめる」を押してください`);
+      throw new EditError(msg.workbook.formulaDecidesType(column.meta.name));
     }
     if (column.meta.type === type) {
       // 値から型を決める列で、今と同じ型を選んだら、その型に決める
@@ -1247,7 +1243,7 @@ export class Workbook {
       const before = column.meta;
       const after = { ...before, autoType: false };
       column.meta = after;
-      this.commit({ label: "型の変更", undo: () => (column.meta = before), redo: () => (column.meta = after) }, table);
+      this.commit({ label: msg.history.changeType, undo: () => (column.meta = before), redo: () => (column.meta = after) }, table);
       return;
     }
     const conversion = convertColumn(table, index, type, this.context());
@@ -1268,7 +1264,7 @@ export class Workbook {
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         apply(before);
-        throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の数式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
+        throw new EditError(msg.workbook.typeUsedInFormula(column.meta.name, user.meta.name, TYPE_LABELS[type], e.message));
       }
     }
     for (const user of table.columns) {
@@ -1278,10 +1274,10 @@ export class Workbook {
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         apply(before);
-        throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の集計行の式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
+        throw new EditError(msg.workbook.typeUsedInSummary(column.meta.name, user.meta.name, TYPE_LABELS[type], e.message));
       }
     }
-    this.commit({ label: "型の変更", undo: () => apply(before), redo: () => apply(after) }, table);
+    this.commit({ label: msg.history.changeType, undo: () => apply(before), redo: () => apply(after) }, table);
   }
 
   /**
@@ -1343,7 +1339,7 @@ export class Workbook {
       delete after.summaryFormula;
     } else {
       const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
-      if (source === "") throw new EditError("集計の式を入力してください（例：SUM([金額])）");
+      if (source === "") throw new EditError(msg.workbook.enterSummaryFormula);
       try {
         checkSummaryFormula(table, source, todayDays(), this.constants);
       } catch (e) {
@@ -1355,7 +1351,7 @@ export class Workbook {
     }
     column.meta = after;
     this.commit({
-      label: formula === null ? "集計の式をやめる" : before.summaryFormula === undefined ? "集計の式" : "集計の式の変更",
+      label: formula === null ? msg.history.removeSummaryFormula : before.summaryFormula === undefined ? msg.history.setSummaryFormula : msg.history.changeSummaryFormula,
       undo: () => (column.meta = before),
       redo: () => (column.meta = after),
     });
@@ -1374,7 +1370,7 @@ export class Workbook {
       value: raw === null ? "" : editText(c.meta, raw),
       display: raw === null ? "" : formatValue(c.meta, raw),
       memo: c.memo,
-      usedBy: this.constantUsers(c.meta.name).map(({ table, column, key }) => `「${table.name}」の「${column.meta.name}」${key === "summaryFormula" ? "の集計行" : ""}`),
+      usedBy: this.constantUsers(c.meta.name).map(({ table, column, key }) => (key === "summaryFormula" ? msg.workbook.usedBySummary : msg.workbook.usedByColumn)(table.name, column.meta.name)),
     };
   }
 
@@ -1391,21 +1387,21 @@ export class Workbook {
 
   private constant(id: string): BookConstant {
     const c = this.constants.find((x) => x.meta.id === id);
-    if (!c) throw new EditError("定数が見つかりません");
+    if (!c) throw new EditError(msg.workbook.constantNotFound);
     return c;
   }
 
   /** 定数を足す（名前は重ならない「定数N」、型は数値、値は空）。足した定数の id を返す */
   addConstant(): string {
     let n = 1;
-    while (this.constants.some((c) => c.meta.name === `定数${n}`)) n++;
+    while (this.constants.some((c) => c.meta.name === defaultConstantName(n))) n++;
     let id = `k${this.nextConstantId++}`;
     while (this.constants.some((c) => c.meta.id === id)) id = `k${this.nextConstantId++}`;
-    const constant = makeConstant(id, `定数${n}`, "number");
+    const constant = makeConstant(id, defaultConstantName(n), "number");
     const add = () => this.constants.push(constant);
     const remove = () => (this.constants = this.constants.filter((c) => c !== constant));
     add();
-    this.commit({ label: "定数の追加", undo: remove, redo: add });
+    this.commit({ label: msg.history.addConstant, undo: remove, redo: add });
     return id;
   }
 
@@ -1419,13 +1415,13 @@ export class Workbook {
     const meta: ColumnMeta = { ...before.meta, format: { ...before.meta.format } };
     if (changes.name !== undefined) {
       const name = changes.name.trim();
-      if (name === "") throw new EditError("定数名を入力してください");
-      if (/[\r\n]/.test(name)) throw new EditError("定数名に改行は使えません");
-      if (this.constants.some((c) => c !== constant && c.meta.name === name)) throw new EditError(`同じ名前の定数がすでにあります：「${name}」`);
+      if (name === "") throw new EditError(msg.workbook.enterConstantName);
+      if (/[\r\n]/.test(name)) throw new EditError(msg.workbook.constantNameNewline);
+      if (this.constants.some((c) => c !== constant && c.meta.name === name)) throw new EditError(msg.workbook.duplicateConstant(name));
       meta.name = name;
     }
     if (changes.type !== undefined) {
-      if (!CONSTANT_TYPES.includes(changes.type)) throw new EditError("定数には選べない型です");
+      if (!CONSTANT_TYPES.includes(changes.type)) throw new EditError(msg.workbook.constantTypeNotAllowed);
       meta.type = changes.type;
     }
     if (changes.currency !== undefined) meta.format.currency = changes.currency;
@@ -1436,7 +1432,7 @@ export class Workbook {
     }
     let memo = before.memo;
     if (changes.memo !== undefined) {
-      if (changes.memo.length > MAX_CONSTANT_MEMO) throw new EditError(`メモは${MAX_CONSTANT_MEMO.toLocaleString("ja-JP")}字までです`);
+      if (changes.memo.length > MAX_CONSTANT_MEMO) throw new EditError(msg.workbook.memoTooLong(MAX_CONSTANT_MEMO.toLocaleString("ja-JP")));
       memo = changes.memo;
     }
     // 値：入れた文字か、型を変えたなら今の値を新しい型で読み直す
@@ -1451,7 +1447,7 @@ export class Workbook {
         const parsed = parseInput(meta, text, this.context());
         if (!parsed.ok) {
           throw new EditError(
-            changes.value === undefined ? `今の値「${text}」は${TYPE_LABELS[meta.type]}にできません。値を直すか消してから型を変えてください` : parsed.message,
+            changes.value === undefined ? msg.workbook.constantValueMismatch(text, TYPE_LABELS[meta.type]) : parsed.message,
           );
         }
         data.set(0, parsed.value);
@@ -1484,12 +1480,12 @@ export class Workbook {
         } catch (e) {
           if (!(e instanceof FormulaError)) throw e;
           apply(before, false);
-          const where = key === "formula" ? "数式" : "集計行の式";
-          throw new EditError(`「${meta.name}」は「${table.name}」の「${column.meta.name}」の${where}で使っているので、${TYPE_LABELS[meta.type]}にはできません（${e.message}）`);
+          const where = key === "formula" ? msg.workbook.whereFormula : msg.workbook.whereSummary;
+          throw new EditError(msg.workbook.constantTypeUsed(meta.name, table.name, column.meta.name, where, TYPE_LABELS[meta.type], e.message));
         }
       }
     }
-    this.commit({ label: "定数の変更", undo: () => apply(before, false), redo: () => apply(after, true) });
+    this.commit({ label: msg.history.changeConstant, undo: () => apply(before, false), redo: () => apply(after, true) });
   }
 
   /** 定数を消す。計算列で使っていれば消さずに EditError */
@@ -1497,17 +1493,17 @@ export class Workbook {
     const constant = this.constant(id);
     const users = this.constantUsers(constant.meta.name);
     if (users.length > 0) {
-      const names = users.slice(0, 3).map(({ table, column, key }) => `「${table.name}」の「${column.meta.name}」${key === "summaryFormula" ? "の集計行" : ""}`).join("・");
-      const what = users.every((u) => u.key === "formula") ? "計算列" : "数式";
+      const names = users.slice(0, 3).map(({ table, column, key }) => (key === "summaryFormula" ? msg.workbook.usedBySummary : msg.workbook.usedByColumn)(table.name, column.meta.name)).join(msg.workbook.listSeparator);
+      const what = users.every((u) => u.key === "formula") ? msg.workbook.constantUsersFormula : msg.workbook.constantUsersMixed;
       throw new EditError(
-        `「${constant.meta.name}」は${users.length}つの${what}（${names}${users.length > 3 ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
+        msg.workbook.constantInUse(constant.meta.name, users.length, what, names, users.length > 3),
       );
     }
     const index = this.constants.indexOf(constant);
     const remove = () => (this.constants = this.constants.filter((c) => c !== constant));
     const add = () => this.constants.splice(index, 0, constant);
     remove();
-    this.commit({ label: "定数の削除", undo: add, redo: remove });
+    this.commit({ label: msg.history.deleteConstant, undo: add, redo: remove });
   }
 
   /** 型がまだ決まっていない列か（作ったときの「自動」のままで、値がない） */
@@ -1526,7 +1522,7 @@ export class Workbook {
     try {
       const change = this.formulaChange(table, added.columns[0]!, input);
       const steps = change ? [added.step, change] : [added.step];
-      this.commit({ label: "計算列にする", ...combine(steps) }, table);
+      this.commit({ label: msg.history.makeFormula, ...combine(steps) }, table);
     } catch (e) {
       added.step.undo();
       throw e;
@@ -1576,7 +1572,7 @@ export class Workbook {
       if (state.meta.formula === undefined) column.errors = undefined;
     };
     apply(after);
-    const label = formula === null ? "数式をやめる" : before.meta.formula === undefined ? "計算列にする" : "数式の変更";
+    const label = formula === null ? msg.history.removeFormula : before.meta.formula === undefined ? msg.history.makeFormula : msg.history.changeFormula;
     return { label, undo: () => apply(before), redo: () => apply(after) };
   }
 
@@ -1596,24 +1592,24 @@ export class Workbook {
   // ---- 元に戻す／やり直し ----
 
   undo(): string | null {
-    this.checkHistory(this.history.nextUndo, "元に戻せません");
+    this.checkHistory(this.history.nextUndo, "undo");
     const command = this.history.undo();
     if (command) this.changed();
     return command?.label ?? null;
   }
 
   redo(): string | null {
-    this.checkHistory(this.history.nextRedo, "やり直せません");
+    this.checkHistory(this.history.nextRedo, "redo");
     const command = this.history.redo();
     if (command) this.changed();
     return command?.label ?? null;
   }
 
   /** 次に元に戻す（やり直す）操作が、読み取り専用のテーブルを変えるものなら止める */
-  private checkHistory(command: Command | null, what: string): void {
+  private checkHistory(command: Command | null, what: "undo" | "redo"): void {
     const table = command && this.commandTables.get(command);
     if (table?.readOnly && this.tables.includes(table)) {
-      throw new EditError(`「${table.name}」は読み取り専用なので、「${command!.label}」を${what}。${READ_ONLY_UNLOCK}`);
+      throw new EditError((what === "undo" ? msg.engineCommon.readOnlyCommand : msg.engineCommon.readOnlyCommandRedo)(table.name, command!.label, readOnlyUnlock()));
     }
   }
 }

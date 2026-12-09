@@ -6,6 +6,7 @@ import type { Column, TypedColumn } from "./column";
 import { sortOrder, type SortDirection } from "../query/sort";
 import type { SortKey } from "../../shared/sort";
 import type { FormulaErrors } from "../formula/recalc";
+import { isDefaultColumnName } from "../../shared/i18n";
 
 export type TableColumn = {
   meta: ColumnMeta;
@@ -22,8 +23,8 @@ type SortMark = { keys: SortKey[]; orderVersion: number; dataVersion: number };
 
 const INITIAL_ORDER = 1024;
 
-/** 作ったときのままの列名（列1、列2…） */
-export const isDefaultColumnName = (name: string) => /^列\d+$/.test(name);
+/** 作ったときのままの列名（列1、Column1…。どの言語の名前でも） */
+export { isDefaultColumnName };
 
 /** 条件の種類が、列の型に使えるか */
 export function filterFitsType(kind: ColumnFilter["condition"]["kind"], type: ColumnMeta["type"]): boolean {

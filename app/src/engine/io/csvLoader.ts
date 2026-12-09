@@ -4,6 +4,7 @@ import { inferType } from "../types/infer";
 import type { ParseContext } from "../types/values";
 import { CsvImportSink, CsvPreviewSink, type ImportRounded } from "./csvSinks";
 import { CsvSyntaxError, CsvTokenizer, type CsvSink, type Delimiter } from "./csvTokenizer";
+import { msg } from "../../shared/i18n";
 
 /** 画面に出せる日本語のメッセージを持つエラー */
 export class CsvLoadError extends Error {}
@@ -122,7 +123,7 @@ export async function previewCsv(
 ): Promise<{ encoding: string; rowsScanned: number; columns: PreviewColumn[] }> {
   const sink = new CsvPreviewSink(PREVIEW_ROWS);
   const encoding = await readCsv(blob, sink, { shouldStop: () => sink.done, delimiter });
-  if (!sink.hasHeader) throw new CsvLoadError("CSVファイルが空です");
+  if (!sink.hasHeader) throw new CsvLoadError(msg.io.csvEmpty);
   return {
     encoding: encoding ? ENCODING_LABELS[encoding] : "UTF-8",
     rowsScanned: sink.rows,
@@ -153,10 +154,10 @@ function toLoadError(error: unknown): Error {
   if (error instanceof CsvLoadError) return error;
   if (error instanceof CsvSyntaxError) {
     if (error.record === 0) return new CsvLoadError(error.message);
-    return new CsvLoadError(`${error.record.toLocaleString("ja-JP")}行目：${error.message}`);
+    return new CsvLoadError(msg.io.atRecord(error.record.toLocaleString("ja-JP"), error.message));
   }
   if (error instanceof TypeError && /decode|encod/i.test(error.message)) {
-    return new CsvLoadError("文字コードを判別できませんでした（UTF-8 と Shift_JIS に対応しています）");
+    return new CsvLoadError(msg.io.unknownEncoding);
   }
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -164,5 +165,5 @@ function toLoadError(error: unknown): Error {
 /** ファイル名から拡張子を除いて、テーブル名にする */
 export function tableNameFromFile(fileName: string): string {
   const name = fileName.replace(/\.(csv|tsv|txt)$/i, "").trim();
-  return name === "" ? "無題" : name;
+  return name === "" ? msg.io.untitled : name;
 }

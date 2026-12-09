@@ -2,6 +2,7 @@
 // 打っている途中の言葉（カーソルの前）から、列名と関数名の候補を作る。DOM を使わない（単体テストで確かめる）。
 
 import { GUIDE_FUNCTIONS } from "./formulaGuide";
+import { msg } from "./i18n";
 
 /** 候補の1つ。text を from〜to（元の文字の位置）と置き換え、caret をその中のカーソルの位置にする */
 export type FormulaSuggestion = {
@@ -149,12 +150,12 @@ export function formulaSuggestions(
 
 function columnItem(name: string): FormulaSuggestion {
   const text = bracket(name);
-  return { kind: "column", label: text, detail: "列", text, caret: text.length };
+  return { kind: "column", label: text, detail: msg.engineCommon.suggestColumn, text, caret: text.length };
 }
 
 function constantItem(c: ConstantHint): FormulaSuggestion {
   const text = brace(c.name);
-  return { kind: "constant", label: text, detail: c.display === "" ? "定数（空）" : `定数　${c.display}`, text, caret: text.length };
+  return { kind: "constant", label: text, detail: c.display === "" ? msg.engineCommon.suggestConstantEmpty : msg.engineCommon.suggestConstant(c.display), text, caret: text.length };
 }
 
 /** 候補を選んだあとの文字とカーソルの位置 */

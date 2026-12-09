@@ -8,6 +8,7 @@
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
 import { textOverLimit, textTooLongMessage } from "../../shared/textLimit";
 import { MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, MAX_SIGNIFICANT_DIGITS, parseNumber, plainNumber } from "../io/parseNumber";
+import { msg } from "../../shared/i18n";
 
 export type CellRaw = number | string;
 
@@ -252,11 +253,11 @@ export function numberDigitsProblem(input: string): "integer" | "fraction" | "to
 function tooManyDigitsMessage(input: string): string | null {
   switch (numberDigitsProblem(input)) {
     case "integer":
-      return `${MAX_INTEGER_DIGITS}桁を超える数は正確に持てないため、入れられません：「${quote(input)}」。番号やコードなら、テキストの列にしてください`;
+      return msg.check.tooManyIntegerDigits(MAX_INTEGER_DIGITS, quote(input));
     case "fraction":
-      return `小数は${MAX_FRACTION_DIGITS}桁までです：「${quote(input)}」。${MAX_FRACTION_DIGITS}桁までに丸めて入れてください`;
+      return msg.check.tooManyFractionDigits(MAX_FRACTION_DIGITS, quote(input));
     case "total":
-      return `整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁を超える数は正確に持てないため、入れられません：「${quote(input)}」`;
+      return msg.check.tooManySignificantDigits(MAX_SIGNIFICANT_DIGITS, quote(input));
     default:
       return null;
   }
@@ -296,11 +297,11 @@ function parsePercent(input: string, asPercent: boolean): ParseResult | undefine
   const n = parseNumberInput(body);
   if (n === null) {
     const digits = tooManyDigitsMessage(body);
-    return { ok: false, message: digits ?? `数値として読めません：「${quote(input)}」` };
+    return { ok: false, message: digits ?? msg.check.notNumber(quote(input)) };
   }
   // 値の小数の桁は % の数字より2桁多い（12.34567891% → 0.1234567891）
   if (fractionDigits(n) > MAX_FRACTION_DIGITS - 2) {
-    return { ok: false, message: `% の小数は${MAX_FRACTION_DIGITS - 2}桁までです：「${quote(input)}」。${MAX_FRACTION_DIGITS - 2}桁までに丸めて入れてください` };
+    return { ok: false, message: msg.check.percentFraction(MAX_FRACTION_DIGITS - 2, quote(input)) };
   }
   return { ok: true, value: fromPercent(n) };
 }
@@ -327,29 +328,29 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       if (percent) return percent;
       const n = parseNumberInput(input);
       if (n !== null) return { ok: true, value: n };
-      return { ok: false, message: tooManyDigitsMessage(input) ?? `数値として読めません：「${quote(input)}」` };
+      return { ok: false, message: tooManyDigitsMessage(input) ?? msg.check.notNumber(quote(input)) };
     }
     case "currency": {
       const c = parseCurrency(input);
       if (c !== null) return { ok: true, value: c.value };
-      return { ok: false, message: tooManyDigitsMessage(input) ?? `金額として読めません：「${quote(input)}」` };
+      return { ok: false, message: tooManyDigitsMessage(input) ?? msg.check.notCurrency(quote(input)) };
     }
     case "date": {
       const d = parseDate(input, ctx);
       return d === null
-        ? { ok: false, message: `日付として読めません：「${quote(input)}」（例：2026/12/5）` }
+        ? { ok: false, message: msg.check.notDate(quote(input)) }
         : { ok: true, value: d };
     }
     case "datetime": {
       const d = parseDatetime(input, ctx);
       return d === null
-        ? { ok: false, message: `日時として読めません：「${quote(input)}」（例：2026/12/5 14:30）` }
+        ? { ok: false, message: msg.check.notDateTime(quote(input)) }
         : { ok: true, value: d };
     }
     case "boolean": {
       const b = parseBoolean(input);
       return b === null
-        ? { ok: false, message: `真偽値として読めません：「${quote(input)}」（TRUE / FALSE、はい / いいえ、✓ が使えます）` }
+        ? { ok: false, message: msg.check.notBoolean(quote(input)) }
         : { ok: true, value: b };
     }
     case "choice": {
@@ -357,7 +358,7 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       const option = meta.options.find((o) => o.label === label);
       return option
         ? { ok: true, value: option.id }
-        : { ok: false, message: `選択肢にない値です：「${quote(input)}」`, notInChoices: true };
+        : { ok: false, message: msg.check.notInChoices(quote(input)), notInChoices: true };
     }
   }
 }

@@ -5,6 +5,7 @@ import type { ImportFailure } from "../../shared/protocol";
 import { MAX_TEXT_LENGTH } from "../../shared/textLimit";
 import { MAX_FRACTION_DIGITS, MAX_SIGNIFICANT_DIGITS } from "./parseNumber";
 import type { ImportRounded } from "./csvSinks";
+import { msg } from "../../shared/i18n";
 
 /** テーブル1つ分。tableName を渡すと、列を「売上」の「金額」のように書く（テーブルが2つ以上あるとき） */
 export type ImportNoticePart = { failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[]; tableName?: string };
@@ -15,22 +16,22 @@ export type ImportNoticePart = { failures: ImportFailure[]; rounded: ImportRound
  */
 export function importNotices(parts: readonly ImportNoticePart[], truncateLongText: boolean): { list: string[] } | { needTruncate: string } {
   const count = (n: number) => n.toLocaleString("ja-JP");
-  const column = (part: ImportNoticePart, name: string) => (part.tableName === undefined ? `「${name}」` : `「${part.tableName}」の「${name}」`);
+  const column = (part: ImportNoticePart, name: string) => (part.tableName === undefined ? msg.io.column(name) : msg.io.tableColumn(part.tableName, name));
   const list: string[] = [];
-  const failures = parts.flatMap((p) => p.failures.map((f) => `${column(p, f.columnName)}（${TYPE_LABELS[f.type]}として読めない値が${count(f.count)}件）`));
+  const failures = parts.flatMap((p) => p.failures.map((f) => msg.io.failure(column(p, f.columnName), TYPE_LABELS[f.type], count(f.count))));
   if (failures.length > 0) {
-    list.push(`${failures.join("、")}は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます`);
+    list.push(msg.io.failuresNotice(failures.join(msg.io.listSeparator)));
   }
   // 1セル10万字まで。超えたセルがあれば、切り詰めてよいかを利用者に聞く（黙って削らない）
-  const tooLong = parts.flatMap((p) => p.tooLong.map((r) => `${column(p, r.columnName)}の${count(r.count)}件`));
+  const tooLong = parts.flatMap((p) => p.tooLong.map((r) => msg.io.cellsIn(column(p, r.columnName), count(r.count))));
   if (tooLong.length > 0) {
     const limit = count(MAX_TEXT_LENGTH);
-    if (!truncateLongText) return { needTruncate: `${tooLong.join("、")}が、1セルに入る${limit}字を超えています` };
-    list.push(`${tooLong.join("、")}は${limit}字を超えていたため、${limit}字に切り詰めて読みました`);
+    if (!truncateLongText) return { needTruncate: msg.io.needTruncate(tooLong.join(msg.io.listSeparator), limit) };
+    list.push(msg.io.truncated(tooLong.join(msg.io.listSeparator), limit));
   }
-  const rounded = parts.flatMap((p) => p.rounded.map((r) => `${column(p, r.columnName)}の${count(r.count)}件`));
+  const rounded = parts.flatMap((p) => p.rounded.map((r) => msg.io.cellsIn(column(p, r.columnName), count(r.count))));
   if (rounded.length > 0) {
-    list.push(`${rounded.join("、")}は桁が多いため、小数${MAX_FRACTION_DIGITS}桁に丸めて読みました（整数と小数を合わせて${MAX_SIGNIFICANT_DIGITS}桁まで持てます）`);
+    list.push(msg.io.rounded(rounded.join(msg.io.listSeparator), MAX_FRACTION_DIGITS, MAX_SIGNIFICANT_DIGITS));
   }
   return { list };
 }

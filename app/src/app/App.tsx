@@ -52,7 +52,7 @@ import {
   FilterOffIcon,
 } from "./icons";
 import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
-import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
+import { nothingToSave as nothingToSaveMessage, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -735,7 +735,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return false;
     }
     if (blankRef.current) {
-      setNotice(msg.app.labeled(msg.commands.save, NOTHING_TO_SAVE));
+      setNotice(msg.app.labeled(msg.commands.save, nothingToSaveMessage()));
       return false;
     }
     if (!FILE_SAVE) return downloadBook();
@@ -760,7 +760,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return false;
     }
     if (blankRef.current) {
-      setNotice(msg.app.labeled(msg.commands.saveAs, NOTHING_TO_SAVE));
+      setNotice(msg.app.labeled(msg.commands.saveAs, nothingToSaveMessage()));
       return false;
     }
     return saveAsFile();
@@ -1167,7 +1167,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             const errors: string[] = [];
             if (r.rejected > 0) errors.push(msg.app.pasteRejected(nf.format(r.rejected), r.firstError ?? ""));
             if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "paste"));
-            if (errors.length > 0) setError(errors.join("。"));
+            if (errors.length > 0) setError(errors.join(msg.handler.sentenceSeparator));
             setNotice([msg.app.pasted(nf.format(r.applied)), ...notes].reduce((a, b) => msg.app.sentences(a, b)));
           }, fail);
       },
@@ -2238,7 +2238,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const noBook = !ready || busy !== null ? msg.commands.reasons.loading : null;
   const noTable = !activeTable ? msg.commands.reasons.noTable : busy !== null ? msg.commands.reasons.loading : null;
   /** ブックのすべてが空なら、保存もダウンロードもしない */
-  const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
+  const nothingToSave = workbook.blank ? nothingToSaveMessage() : null;
   /** まっさらなブック（起動したときの新しいブックで、何も変えておらず、保存したこともない）では「新規」を使えない（同じものがもう1つできるだけなので） */
   const freshBook = startBook && save === "saved" && fileTarget === null && !downloaded ? msg.app.freshBook : null;
   const G = msg.commands.groups;
@@ -3135,7 +3135,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     const errors: string[] = [];
                     if (r.rejected > 0) errors.push(msg.app.replaceRejected(nf.format(r.rejected), r.firstError ?? ""));
                     if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "replace"));
-                    if (errors.length > 0) setError(errors.join("。"));
+                    if (errors.length > 0) setError(errors.join(msg.handler.sentenceSeparator));
                     if (all) setNotice(r.applied > 0 ? msg.app.replaced(nf.format(r.applied)) : msg.app.nothingReplaced);
                     else if (r.applied > 0) setNotice(msg.app.replacedOne);
                   }}

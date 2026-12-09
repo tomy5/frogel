@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { detectLocale, locale, msg, setLocale } from ".";
+import { copiedTableName, defaultColumnName, defaultConstantName, defaultTableName, detectLocale, isDefaultColumnName, isDefaultTableName, locale, msg, setLocale } from ".";
+import { Workbook } from "../../engine/workbook";
 import { ja } from "./ja";
 
 /** 表のキーを、入れ子もたどって並べる（関数は引数の数も） */
@@ -54,5 +55,29 @@ describe("言語と Excel 形式のフォント", () => {
     expect(recommendedFont().name).toBe("BIZ UDゴシック");
     await setLocale("en");
     expect(recommendedFont()).toMatchObject({ name: "Noto Sans Mono", charset: 0 });
+  });
+});
+
+describe("新しく作るテーブル・列・定数の名前", () => {
+  it("今の言語の名前で作り、作ったときの名前のままかは、どの言語の名前でも見分ける", async () => {
+    expect([defaultTableName(3), defaultColumnName(2), defaultConstantName(1), copiedTableName("テーブル2")]).toEqual(["テーブル3", "列2", "定数1", "テーブル2のコピー"]);
+    await setLocale("en");
+    expect([defaultTableName(3), defaultColumnName(2), defaultConstantName(1), copiedTableName("Table2")]).toEqual(["Table3", "Column2", "Constant1", "Table2 copy"]);
+    await setLocale("ja");
+    for (const name of ["テーブル1", "テーブル2のコピー (2)", "Table1", "Table1 copy", "表1 副本", "Tableau1 copie (3)"]) expect(isDefaultTableName(name), name).toBe(true);
+    for (const name of ["売上", "テーブル", "Table1x", "テーブル1 copy2"]) expect(isDefaultTableName(name), name).toBe(false);
+    for (const name of ["列1", "Column12", "Colonne3"]) expect(isDefaultColumnName(name), name).toBe(true);
+    for (const name of ["列", "金額", "Column"]) expect(isDefaultColumnName(name), name).toBe(false);
+  });
+});
+
+describe("計算エンジンの言葉", () => {
+  it("誤りと元に戻す操作の名前は、読むたびに今の言語の表から引く", async () => {
+    const wb = new Workbook(() => ({ currentYear: 2026 }));
+    const tableId = wb.createTable();
+    await setLocale("en");
+    expect(() => wb.renameTable(tableId, " ")).toThrow("Enter a table name");
+    wb.addRows(tableId, 0, 2);
+    expect(wb.history.undoLabel).toBe("Add 2 Rows");
   });
 });

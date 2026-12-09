@@ -9,6 +9,9 @@
 // - ライブラリ（i18next など）は使わない（依存を増やさない。必要なのは文言の表と切り替えだけ）
 
 import { ja } from "./ja";
+import { DEFAULT_NAMES } from "./defaultNames";
+
+export { isDefaultColumnName, isDefaultTableName } from "./defaultNames";
 
 export type Locale = "ja" | "en" | "zh" | "fr";
 
@@ -46,6 +49,13 @@ export async function setLocale(next: Locale): Promise<void> {
   msg = next === "ja" ? ja : (await loaders[next]()).default;
   locale = next;
 }
+
+/** 新しく作るテーブル・列・定数の名前（今の言語。「テーブル3」「Table3」） */
+export const defaultTableName = (n: number): string => `${DEFAULT_NAMES[locale].table}${n}`;
+export const defaultColumnName = (n: number): string => `${DEFAULT_NAMES[locale].column}${n}`;
+export const defaultConstantName = (n: number): string => `${DEFAULT_NAMES[locale].constant}${n}`;
+/** コピーしたテーブルの名前（「テーブル2のコピー」） */
+export const copiedTableName = (name: string): string => `${name}${DEFAULT_NAMES[locale].copy}`;
 
 export const isLocale = (value: unknown): value is Locale => LOCALES.some((l) => l.id === value);
 

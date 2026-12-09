@@ -13,6 +13,7 @@ import type { BookConstant } from "../store/constant";
 import { formulasOf, referencedConstants } from "../formula/parse";
 import { Workbook } from "../workbook";
 import { FileFormatError, readIshkInto, writeIshk } from "./ishk";
+import { msg } from "../../shared/i18n";
 
 const ATTRIBUTE = "data-inoshika";
 
@@ -67,11 +68,11 @@ export async function tableFromClipboardHtml(html: string): Promise<{ table: Tab
   try {
     bytes = fromBase64(match[1]!);
   } catch {
-    throw new FileFormatError("コピーしたテーブルのデータが壊れています");
+    throw new FileFormatError(msg.io.clipboardBroken);
   }
   const holder = new Workbook(defaultContext);
   await readIshkInto(holder, new Blob([bytes]));
   const table = holder.tables[0];
-  if (!table || holder.tables.length !== 1) throw new FileFormatError("コピーしたテーブルのデータが正しくありません");
+  if (!table || holder.tables.length !== 1) throw new FileFormatError(msg.io.clipboardInvalid);
   return { table, constants: holder.constants };
 }

@@ -4,6 +4,7 @@
 // 先頭の「=」は付けても読み飛ばす（Excel に慣れた人のくせ）。日本語入力で打った全角の記号・数字は半角として読む（"…" と [ ] の中はそのまま）
 
 import type { ColumnMeta } from "../../shared/schema";
+import { msg } from "../../shared/i18n";
 
 export class FormulaError extends Error {
   constructor(
@@ -65,7 +66,7 @@ export function tokenize(source: string): Token[] {
       let name = "";
       i++;
       for (;;) {
-        if (i >= n) throw new FormulaError("列名の終わりの ] がありません", at);
+        if (i >= n) throw new FormulaError(msg.formula.noCloseBracket, at);
         const ch = source[i]!;
         if (ch === "]" || ch === "］") {
           if (source[i + 1] === "]") {
@@ -79,7 +80,7 @@ export function tokenize(source: string): Token[] {
         name += ch;
         i++;
       }
-      if (name.trim() === "") throw new FormulaError("[ ] の中に列名を書いてください", at);
+      if (name.trim() === "") throw new FormulaError(msg.formula.emptyColumnRef, at);
       tokens.push({ t: "col", v: name, at, end: i });
       continue;
     }
@@ -87,7 +88,7 @@ export function tokenize(source: string): Token[] {
       let text = "";
       i++;
       for (;;) {
-        if (i >= n) throw new FormulaError('文字の終わりの " がありません', at);
+        if (i >= n) throw new FormulaError(msg.formula.noCloseQuote, at);
         const ch = halfWidth(source[i]!) === '"' ? '"' : source[i]!;
         if (ch === '"') {
           if (i + 1 < n && halfWidth(source[i + 1]!) === '"') {
@@ -114,7 +115,7 @@ export function tokenize(source: string): Token[] {
           }
           if (next === "u") {
             const hex = source.slice(i + 2, i + 6);
-            if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new FormulaError(`${ch}u の後ろには文字の番号を16進数の4桁で書いてください（例：${ch}u00A0）`, i);
+            if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new FormulaError(msg.formula.badUnicodeEscape(ch), i);
             text += String.fromCharCode(parseInt(hex, 16));
             i += 6;
             continue;
@@ -131,7 +132,7 @@ export function tokenize(source: string): Token[] {
       let name = "";
       i++;
       for (;;) {
-        if (i >= n) throw new FormulaError("定数名の終わりの } がありません", at);
+        if (i >= n) throw new FormulaError(msg.formula.noCloseBrace, at);
         const ch = source[i]!;
         if (ch === "}" || ch === "｝") {
           if (source[i + 1] === "}") {
@@ -145,7 +146,7 @@ export function tokenize(source: string): Token[] {
         name += ch;
         i++;
       }
-      if (name.trim() === "") throw new FormulaError("{ } の中に定数名を書いてください", at);
+      if (name.trim() === "") throw new FormulaError(msg.formula.emptyConstantRef, at);
       tokens.push({ t: "const", v: name, at, end: i });
       continue;
     }
@@ -160,7 +161,7 @@ export function tokenize(source: string): Token[] {
         while (i < n && /[0-9]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
       }
       const v = Number(text);
-      if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text) || !Number.isFinite(v)) throw new FormulaError(`「${text}」は数として読めません`, at);
+      if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text) || !Number.isFinite(v)) throw new FormulaError(msg.formula.badNumber(text), at);
       tokens.push({ t: "num", v, at });
       continue;
     }
@@ -176,17 +177,17 @@ export function tokenize(source: string): Token[] {
       i += 2;
       continue;
     }
-    if (two === "!=") throw new FormulaError("「等しくない」は != ではなく <> と書いてください", at);
-    if (two === "==") throw new FormulaError("「等しい」は == ではなく = と1つだけ書いてください", at);
-    if (two === "&&" || two === "||") throw new FormulaError(`${two} ではなく ${two === "&&" ? "AND" : "OR"} と書いてください`, at);
+    if (two === "!=") throw new FormulaError(msg.formula.notEqualOp, at);
+    if (two === "==") throw new FormulaError(msg.formula.equalOp, at);
+    if (two === "&&" || two === "||") throw new FormulaError(msg.formula.logicOp(two, two === "&&" ? "AND" : "OR"), at);
     if ("+-*/^&=<>(),".includes(c)) {
       tokens.push({ t: "op", v: c, at });
       i++;
       continue;
     }
-    if (c === "'") throw new FormulaError("文字は ' ではなく \" で囲んでください", at);
-    if (c === ";") throw new FormulaError("関数の引数は ; ではなく , で区切ってください", at);
-    throw new FormulaError(`「${source[i]}」は数式に使えない文字です`, at);
+    if (c === "'") throw new FormulaError(msg.formula.singleQuote, at);
+    if (c === ";") throw new FormulaError(msg.formula.semicolon, at);
+    throw new FormulaError(msg.formula.badChar(source[i]!), at);
   }
   tokens.push({ t: "end", at: n });
   return tokens;
@@ -218,7 +219,7 @@ const COMPARE = new Set(["=", "<>", "<", "<=", ">", ">="]);
 /** 数式を構文木にする。書き方が正しくなければ FormulaError */
 export function parse(source: string): Node {
   const tokens = tokenize(source);
-  if (tokens.length === 1) throw new FormulaError("数式を書いてください", 0);
+  if (tokens.length === 1) throw new FormulaError(msg.formula.empty, 0);
   let p = 0;
   const peek = () => tokens[p]!;
   const isOp = (v: string) => {
@@ -232,16 +233,18 @@ export function parse(source: string): Node {
   };
   const describe = (t: Token) =>
     t.t === "end"
-      ? "数式の終わり"
-      : t.t === "num"
-        ? `「${t.v}」`
-        : t.t === "str"
-          ? `「"${t.v}"」`
-          : t.t === "col"
-            ? `「[${t.v}]」`
-            : t.t === "const"
-              ? `「{${t.v}}」`
-              : `「${t.v}」`;
+      ? msg.formula.endOfFormula
+      : msg.formula.quoted(
+          t.t === "num"
+            ? String(t.v)
+            : t.t === "str"
+              ? `"${t.v}"`
+              : t.t === "col"
+                ? `[${t.v}]`
+                : t.t === "const"
+                  ? `{${t.v}}`
+                  : String(t.v),
+        );
 
   const orExpr = (): Node => {
     let a = andExpr();
@@ -353,32 +356,32 @@ export function parse(source: string): Node {
               break;
             }
           }
-          if (!isOp(")")) throw new FormulaError(`${t.v}( の閉じかっこ ) がありません（${describe(peek())}の前）`, peek().at);
+          if (!isOp(")")) throw new FormulaError(msg.formula.noCloseParenFn(String(t.v), describe(peek())), peek().at);
           p++;
           return { k: "call", name: t.v, args, at: t.at };
         }
         if (t.v === "TRUE" || t.v === "FALSE") return { k: "bool", v: t.v === "TRUE", at: t.at };
-        throw new FormulaError(`「${t.v}」が何か分かりません。列は [${t.v}] のように [ ] で囲み、文字は "${t.v}" のように " で囲んでください`, t.at);
+        throw new FormulaError(msg.formula.unknownWord(String(t.v)), t.at);
       }
       case "op":
         if (t.v === "(") {
           p++;
           const x = orExpr();
-          if (!isOp(")")) throw new FormulaError(`閉じかっこ ) がありません（${describe(peek())}の前）`, peek().at);
+          if (!isOp(")")) throw new FormulaError(msg.formula.noCloseParen(describe(peek())), peek().at);
           p++;
           return x;
         }
-        throw new FormulaError(`${describe(t)}の前に値がありません`, t.at);
+        throw new FormulaError(msg.formula.noValueBefore(describe(t)), t.at);
       case "end":
-        throw new FormulaError("数式が途中で終わっています", t.at);
+        throw new FormulaError(msg.formula.unfinished, t.at);
     }
   };
 
   const tree = orExpr();
   const rest = peek();
   if (rest.t !== "end") {
-    if (rest.t === "op" && rest.v === ")") throw new FormulaError("閉じかっこ ) が多すぎます", rest.at);
-    throw new FormulaError(`${describe(rest)}の前に演算子（+ や & など）がありません`, rest.at);
+    if (rest.t === "op" && rest.v === ")") throw new FormulaError(msg.formula.tooManyParens, rest.at);
+    throw new FormulaError(msg.formula.noOperatorBefore(describe(rest)), rest.at);
   }
   return tree;
 }
