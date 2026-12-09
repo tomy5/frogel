@@ -185,7 +185,7 @@
           <li class="toc-sub"><a href="#screens-stripes">縞模様</a></li>
           <li class="toc-sub"><a href="#screens-transpose">行と列を入れ替えて表示</a></li>
           <li class="toc-sub"><a href="#screens-read-only">読み取り専用</a></li>
-          <li class="toc-sub"><a href="#screens-color-scheme">テーマ（ダークモード）</a></li>
+          <li class="toc-sub"><a href="#screens-color-scheme">ダークテーマ</a></li>
           <li class="toc-sub"><a href="#screens-language">画面の言葉</a></li>
           <li class="toc-sub"><a href="#screens-keyboard">操作を探す・ショートカットキー</a></li>
           <li class="toc-sub"><a href="#screens-files">保存とファイル</a></li>
@@ -312,7 +312,7 @@
             <tr><td>クイックアクセスツールバー</td><td>リボンの下に、よく使う操作をアイコンだけのボタンで並べる。リボンのボタンの右クリックで足し、ドラッグで並べ替える（12個まで）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>リボンを隠す</td><td>リボンのボタンの段を隠して表を広くする。隠しているときはタブを押すと表の上に重ねて出す</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>リンクを開く</td><td>テキストの列で、値の全体が Web のアドレスかメールアドレスのセルを青い文字と下線で見せ、Ctrl+クリック（Mac は ⌘ でも）で開く。日本語が %xx の形になったアドレスは、右クリックの「デコード」で読める形に戻せる</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>ダークモード</td><td>画面の上の帯の右端の「テーマ」のスイッチで、ライトとダークを切り替える。初めて開いたときは OS の色に合わせる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ダークテーマ</td><td>画面の上の帯の右端の「テーマ」のスイッチで、ライトとダークを切り替える。初めて開いたときは OS の色に合わせる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>画面の言葉</td><td>日本語・英語・中国語（簡体字）・フランス語。初めはブラウザの言語に合わせ、画面の上の帯の右端で切り替える</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>
@@ -668,11 +668,11 @@
           <li><strong>保存</strong>：読み取り専用にする・解除するのは、保存していない変更になります（元に戻す記録には入りません）。INOSHIKA 形式（.ishk）に保存すると、開き直しても読み取り専用のままです。Excel 形式・CSV・TSV にはこの設定を書けません。テーブルをコピーしてできたテーブルは、読み取り専用になりません。</li>
         </ul>
 
-        <h3 id="screens-color-scheme">テーマ（ダークモード）</h3>
+        <h3 id="screens-color-scheme">ダークテーマ</h3>
         <p>画面の上の帯の右端（「操作を探す」と言語の一覧のあいだ）の「テーマ」のスイッチを押すたびに、ライトとダークが切り替わります。スイッチの左が太陽（ライト）、右が月（ダーク）で、今のテーマのマークに丸いつまみが乗ります。初めて開いたときだけ、Mac や Windows の表示の色に合わせます。「操作を探す」で「テーマ」と打つか、<kbd>⇧⌥⌘D</kbd>（Windows は <kbd>Ctrl+Alt+Shift+D</kbd>）でも切り替えられます。</p>
         <figure>
           <img src="images/dark.png" alt="暗い色の INOSHIKA の画面。背景は暗い灰色で、文字は明るく、選択肢の札も暗い背景に合う色になっている" width="1280" height="760">
-          <figcaption>暗い画面</figcaption>
+          <figcaption>ダークテーマ</figcaption>
         </figure>
         <ul>
           <li><strong>表も暗くなる</strong>：リボンや一覧だけでなく、表・選択肢の札・検索で見つけたセル・縞模様も、暗い背景で見やすい色に変わります。</li>
@@ -747,7 +747,7 @@
         <h3 id="screens-intranet">社内のサーバーに置く</h3>
         <p>INOSHIKA は、HTML・JavaScript・フォントなどの静的なファイルだけでできています。動かすためのサーバーのプログラムやデータベースは要らず、社内の Web サーバー（IIS・nginx・Apache など）にファイルを置くだけで使えます。公開版（GitHub Pages）は、開発者が更新するたびに中身が変わります。社内で使う版を決めて管理したいときは、社内のサーバーに置いてください（2026-12-10）。</p>
         <ol>
-          <li><strong>配布用の zip を用意する</strong>：ソースから <code>npm run package</code> を流すと、<code>app/release/inoshika-（版）.zip</code> ができます（約0.6MB）。中身は <code>inoshika/</code> のフォルダで、アプリのファイルと LICENSE・NOTICE・置き方の短い説明（README.txt）が入っています。紹介ページ・写真・サンプルは入れていません。版の番号を付けたら、GitHub の Releases にも載せる予定です。</li>
+          <li><strong>配布用の zip を用意する</strong>：ソースから <code>npm run package</code> を流すと、<code>app/release/inoshika-（版）.zip</code> ができます（約0.6MB）。中身は <code>inoshika/</code> のフォルダで、アプリのファイルと LICENSE・NOTICE・置き方の短い説明（README.txt）が入っています。紹介ページ・この説明書・写真・サンプルは入れていません（公開の場所で見られます）。版の番号を付けたら、GitHub の Releases にも載せる予定です。</li>
           <li><strong>置く</strong>：<code>inoshika/</code> の中身を、Web サーバーの好きな場所にそのまま置きます。置く場所のパスは自由です（例：<code>https://intra.example.co.jp/tools/inoshika/</code>）。どこに置いても同じファイルで動きます。</li>
           <li><strong>HTTPS で配る</strong>：アプリとしてのインストール、ネットにつながらないときの起動（Service Worker）、手元のファイルへの上書き保存（Chrome・Edge）は、ブラウザが HTTPS のときしか使わせません。HTTP で配ると、表を開く・直す・ダウンロードで保存することはできますが、これらは使えません。</li>
           <li><strong>ファイルの種類（Content-Type）を確かめる</strong>：多くのサーバーは初めから正しく返します。返さないときは、下の表のとおりに設定します。</li>
@@ -1096,6 +1096,11 @@
         </div>
 
         <h3 id="decisions-build">作り方</h3>
+        <div class="decision">
+          <p class="decision-title">外へ通信しないことを、ブラウザにも守らせる（Content-Security-Policy）</p>
+          <p class="decision-why">理由：「データを外へ送らない」を、作りの約束だけでなく、ブラウザの決まりとして確かめられるようにするため</p>
+          <p>アプリのページに Content-Security-Policy を付け、通信・スクリプト・Worker・フォント・画像を、アプリを置いた場所からだけに限っています。万一アプリの中に外へ送るコードが入っても、ブラウザが止めます。付いている決まりは、開いたページのソース（<code>&lt;meta http-equiv="Content-Security-Policy"&gt;</code>）で誰でも見られます。ふだんの操作を一通り行っても、この決まりに反するものがないことと、外への通信が止まることを、自動のテストで毎回確かめています。2026-12-10 に決めました。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">表は自前で描く（既存の部品は使わない）</p>
           <p class="decision-why">理由：100万行を速く描くための仕組みと合わせやすいため</p>

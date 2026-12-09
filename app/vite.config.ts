@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cpSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
@@ -50,8 +50,45 @@ function introSite(): Plugin {
     writeBundle() {
       cpSync("../docs/about", join(outDir, "about"), { recursive: true });
       cpSync("../docs/images", join(outDir, "images"), { recursive: true });
+      // 説明書（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
+      mkdirSync(join(outDir, "docs"), { recursive: true });
+      writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/'));
       // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）
       for (const file of INTRO_SAMPLES) cpSync(join("../samples", file), join(outDir, "samples", file));
+    },
+  };
+}
+
+/**
+ * Content-Security-Policy（ビルドしたアプリだけ。開発中の Vite はページの中にスクリプトを入れるので付けない）。
+ * 通信・スクリプト・Worker・フォント・画像は、アプリを置いた場所（'self'）からだけにする。データを外へ送らないことを、
+ * ブラウザにも守らせるため（2026-12-10）。GitHub Pages ではレスポンスのヘッダーを付けられないので <meta> で付ける。
+ * 画像の blob: は貼り付けた画像などのため、data: は SVG の中の小さな絵のため。スタイルは React の style（CSSOM）だけで、
+ * ページの中の <style> は使わない
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join("; ");
+
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: "inoshika-csp",
+    apply: "build",
+    // 文字コードの宣言のすぐ後（それより後のスクリプト・スタイルにかかる）
+    transformIndexHtml: (html) => {
+      const charset = '<meta charset="UTF-8" />';
+      if (!html.includes(charset)) throw new Error("index.html に文字コードの宣言がありません");
+      return html.replace(charset, `${charset}\n    <meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}" />`);
     },
   };
 }
@@ -108,7 +145,7 @@ export default defineConfig({
   // /tools/inoshika/ のような途中のパスにも、同じビルドをそのまま置ける。2026-12-10）
   base: "./",
   // licenses は serviceWorker より先に置く（licenses.txt も取り置く一覧に入れるため）
-  plugins: [react(), licenses(), serviceWorker(), introSite()],
+  plugins: [react(), contentSecurityPolicy(), licenses(), serviceWorker(), introSite()],
   worker: {
     format: "es",
   },

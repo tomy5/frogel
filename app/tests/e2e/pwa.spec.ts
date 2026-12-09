@@ -47,7 +47,7 @@ test("一度開けば、ネットにつながっていなくても開いて使�
   await context.setOffline(false);
 });
 
-test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
+test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -69,6 +69,15 @@ test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。�
     const local = `/${href.slice(PUBLIC.length)}`;
     expect((await request.get(local)).ok(), local).toBe(true);
   }
+  // 説明書（docs/index.html）も docs/ に載り、写真が届く
+  await page.goto("/docs/");
+  await expect(page.locator("h2#performance")).toBeVisible();
+  for (const img of await page.locator("img").all()) {
+    const src = await img.evaluate((el: HTMLImageElement) => el.src);
+    expect((await request.get(src)).ok(), src).toBe(true);
+  }
+  await page.goto("/about/");
+
   // 英語版と行き来できる
   await page.getByRole("link", { name: "English" }).first().click();
   await expect(page).toHaveURL(/\/about\/en\/index\.html$/);
@@ -82,7 +91,7 @@ test("紹介ページ（about/・英語版 about/en/）を一緒に載せる。�
     const top = await cache.match("/", { ignoreVary: true });
     return { keys, top: top ? await top.text() : "" };
   });
-  expect(cached.keys.some((k) => k.startsWith("/about/") || k.startsWith("/images/") || k.startsWith("/samples/"))).toBe(false);
+  expect(cached.keys.some((k) => ["/about/", "/docs/", "/images/", "/samples/"].some((dir) => k.startsWith(dir)))).toBe(false);
   expect(cached.top).not.toContain("壊れない表を");
   expect(cached.top).toContain("<title>INOSHIKA</title>");
 });

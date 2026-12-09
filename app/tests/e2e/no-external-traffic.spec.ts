@@ -12,6 +12,12 @@ test("CSV を開く・直す・探す・保存する・書き出す・開き直�
   const origin = new URL(baseURL!).origin;
   const requests: string[] = [];
   context.on("request", (request) => requests.push(request.url()));
+  // Content-Security-Policy に反して止められたもの（アプリの動きが CSP で壊れていないこと）
+  await context.addInitScript(() => {
+    const w = window as unknown as { __cspViolations: string[] };
+    w.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (e) => w.__cspViolations.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
 
   await openApp(page);
   await importCsv(page, SMALL_CSV);
@@ -43,6 +49,8 @@ test("CSV を開く・直す・探す・保存する・書き出す・開き直�
   await openSaved(page, saved);
   await expect.poll(() => cellText(page, 0, 1)).toBe("福岡");
 
+  expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([]);
+
   // 画面の言葉を切り替える（ほかの言語の文言を読み込む）
   await page.goto("/?lang=en");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
@@ -52,4 +60,26 @@ test("CSV を開く・直す・探す・保存する・書き出す・開き直�
   expect(requests.some((url) => /\/assets\/worker-.*\.js$/.test(url))).toBe(true);
   const outside = requests.filter((url) => !url.startsWith("blob:") && !url.startsWith("data:") && new URL(url).origin !== origin);
   expect(outside).toEqual([]);
+});
+
+test("Content-Security-Policy で、同じ場所以外への通信をブラウザが止める", async ({ page }) => {
+  await openApp(page);
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  expect(csp).toContain("connect-src 'self'");
+  // ページからも Worker からも、外へは通信できない
+  const fromPage = await page.evaluate(() => fetch("https://example.com/").then(() => "sent", (e: unknown) => String(e)));
+  expect(fromPage).not.toBe("sent");
+  const fromWorker = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        try {
+          const worker = new Worker(URL.createObjectURL(new Blob(["fetch('https://example.com/').then(() => postMessage('sent'), (e) => postMessage(String(e)))"])));
+          worker.onmessage = (e) => resolve(String(e.data));
+          worker.onerror = () => resolve("blocked");
+        } catch (e) {
+          resolve(String(e));
+        }
+      }),
+  );
+  expect(fromWorker).not.toBe("sent");
 });

@@ -6,6 +6,8 @@
 
 **紹介ページ：[https://tomy5.github.io/inoshika/about/](https://tomy5.github.io/inoshika/about/)**（英語版：[https://tomy5.github.io/inoshika/about/en/](https://tomy5.github.io/inoshika/about/en/)）
 
+**説明書：[https://tomy5.github.io/inoshika/docs/](https://tomy5.github.io/inoshika/docs/)**
+
 ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
 
 ## フォルダの案内

@@ -1,13 +1,13 @@
 // 社内のサーバーに置くための zip（npm run package）を作る。ビルドした dist/ のうち、アプリのファイルだけを
 // inoshika/ のフォルダに入れ、LICENSE・NOTICE と置き方の短い説明（README.txt）を添える。
-// 紹介ページ・その写真・サンプル（about/・images/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
+// 紹介ページ・説明書・写真・サンプル（about/・docs/・images/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
 // 作ったものは app/release/inoshika-<版>.zip。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflate・crc32）で自前で書く
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 
 /** 公開の場所のためだけのもの（zip に入れない） */
-export const SITE_ONLY = ["about/", "images/", "samples/"];
+export const SITE_ONLY = ["about/", "docs/", "images/", "samples/"];
 
 /** zip に入れる dist/ のファイル（dist/ からの場所。/ 区切り、名前の順） */
 export function appFiles(all: readonly string[]): string[] {
@@ -27,7 +27,7 @@ export const README = `INOSHIKA
   .woff2 は font/woff2、.svg は image/svg+xml（ほかはふつうの設定で足ります）
 - 更新するときは、フォルダの中身をすべて入れ替えてください（古いファイルは消してかまいません）
 - アプリは、置いた場所以外へ通信しません。データはサーバーにも送りません
-- くわしい手順：説明書（https://github.com/tomy5/inoshika の docs/index.html）の「社内のサーバーに置く」
+- くわしい手順：説明書 https://tomy5.github.io/inoshika/docs/#screens-intranet
 
 [English]
 Put the contents of this folder (inoshika/) on your internal web server as they are.
@@ -39,7 +39,7 @@ Any path works (e.g. https://intra.example.co.jp/tools/inoshika/).
   .woff2 font/woff2, .svg image/svg+xml (defaults are fine for the rest).
 - To update, replace the whole folder contents (old files can be deleted).
 - The app talks only to the place it is served from. No data is sent to any server.
-- Details: "社内のサーバーに置く" in docs/index.html at https://github.com/tomy5/inoshika (Japanese).
+- Details (Japanese): https://tomy5.github.io/inoshika/docs/#screens-intranet
 
 License: Apache License 2.0 (see LICENSE and NOTICE).
 `;

@@ -14,8 +14,8 @@ const CACHE = `inoshika-${__VERSION__}`;
 const scope = self.registration.scope;
 const assetsPath = new URL("assets/", scope).pathname;
 const appPath = new URL(scope).pathname;
-/** 紹介ページ（about/）と、その写真（images/）、サンプル（samples/）。アプリではないので扱わない */
-const sitePaths = ["about/", "images/", "samples/"].map((path) => new URL(path, scope).pathname);
+/** 紹介ページ（about/）と説明書（docs/）、その写真（images/）、サンプル（samples/）。アプリではないので扱わない */
+const sitePaths = ["about/", "docs/", "images/", "samples/"].map((path) => new URL(path, scope).pathname);
 /**
  * 取り置きを探すときは Vary を見ない。画面は crossorigin 付きで読み込む（Origin の見出しが付く）ので、
  * サーバーが「Vary: Origin」を返すと、同じファイルなのに取り置きが見つからなくなるため
