@@ -209,7 +209,7 @@ describe("計算列", () => {
 
   it("並べ替え・行の追加と削除のあとも、行ごとに正しく計算する", () => {
     wb.setFormula("t1", "c4", "[数量] * 2");
-    wb.sortRows("t1", "c3", "asc");
+    wb.sortRows("t1", [{ columnId: "c3", direction: "asc" }]);
     expect(shown("計")).toEqual(["0", "4", "6"]);
     wb.setCell("t1", 3, "c3", "5");
     expect(shown("計")[3]).toBe("10");

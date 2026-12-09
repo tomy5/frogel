@@ -365,7 +365,7 @@ describe("絞り込み", () => {
 
   it("並べ替えても絞り込みは残る。セルの値で絞り込める。条件の誤りは理由を返す", async () => {
     const { send, tableId } = await filtered();
-    await send({ type: "sortRows", tableId, columnId: "c2", direction: "desc" });
+    await send({ type: "sortRows", tableId, keys: [{ columnId: "c2", direction: "desc" }] });
     expect(await send({ type: "getRows", tableId, start: 0, count: 10 })).toMatchObject({ columns: [["東京", "東京", "東京"], ["500", "300", "100"]], rowNumbers: [1, 3, 5] });
     const byCell = await send({ type: "filterByCell", tableId, row: 1, columnId: "c2" });
     expect(byCell.ok && byCell.workbook.tables[0]!.rowCount).toBe(1);

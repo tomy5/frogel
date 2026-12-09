@@ -2527,3 +2527,51 @@ body.resizing-panel {
   width: 100%;
   max-width: none;
 }
+
+/* ---- 複数の列で並べ替える窓 ---- */
+
+.sort-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.sort-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sort-key-label {
+  flex: none;
+  width: 4em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sort-key select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+}
+
+.sort-key select:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.sort-key .btn.icon.small {
+  width: 28px;
+  height: 28px;
+}
+
+.sort-key-add {
+  margin-bottom: 4px;
+}

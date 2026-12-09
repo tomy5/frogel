@@ -53,7 +53,7 @@ describe("テーブルのクリップボードの形", () => {
   it("HTML から型・書式・選択肢・値・空値をそのまま戻す。並べ替えた順も戻す", async () => {
     const { wb, tableId } = sample();
     const table = wb.table(tableId);
-    wb.sortRows(tableId, table.columns[1]!.meta.id, "asc");
+    wb.sortRows(tableId, [{ columnId: table.columns[1]!.meta.id, direction: "asc" }]);
     const { html } = await tableToClipboard(table);
     const back = (await tableFromClipboardHtml(`<html><body>${html}</body></html>`))?.table;
     expect(back).toBeDefined();

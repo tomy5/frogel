@@ -80,6 +80,8 @@ import {
 import { UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
+import { SortDialog } from "./SortDialog";
+import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
@@ -257,6 +259,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "thousands",
   "sortAscending",
   "sortDescending",
+  "sortMulti",
   "filter",
   "filterByCell",
   "clearFilter",
@@ -292,6 +295,7 @@ const READ_ONLY_BLOCKED = new Set([
   "thousands",
   "sortAscending",
   "sortDescending",
+  "sortMulti",
   "replace",
   "columnSettings",
   "textPanel",
@@ -424,6 +428,8 @@ export function App() {
   const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
   /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
   const [help, setHelp] = useState<"about" | "shortcuts" | "formula" | null>(null);
+  /** 複数の列で並べ替える窓を開いているか */
+  const [sortDialog, setSortDialog] = useState(false);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 行と列を入れ替えて表示しているか（読み取りのみ）。テーブルごとには覚えず、ブックを開き直すと元の表示に戻る */
@@ -1249,12 +1255,35 @@ export function App() {
   /** 今の列の値で、テーブル全体の行を並べ替える（その時の1回だけ）。選んでいたセルの位置はそのまま */
   const sortRows = async (direction: "asc" | "desc", col = activeCol) => {
     const meta = activeTable?.columns[col];
-    if (!engine || !activeTable || !meta || switching.current) return;
-    const r = await tableOp(engine.request({ type: "sortRows", tableId: activeTable.id, columnId: meta.id, direction }));
+    if (meta) await sortByKeys([{ columnId: meta.id, direction }]);
+  };
+
+  /**
+   * keys の列で、テーブル全体の行を並べ替える（1つ目の列で並べ、同じ値の行は2つ目の列で、…）。
+   * 終わったら、1つ目の列全体を選ぶ（どの列で並べ替えたかが分かるように。スクロールは動かさない）
+   */
+  const sortByKeys = async (keys: SortKey[]) => {
+    const table = activeTable;
+    if (!engine || !table || keys.length === 0 || switching.current) return;
+    const r = await tableOp(engine.request({ type: "sortRows", tableId: table.id, keys }));
     if (!r) return;
-    setNotice(`「${meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替えました`);
-    // どの列で並べ替えたかが分かるよう、その列全体を選ぶ（新しい表の情報がグリッドに届いてから）
-    setTimeout(() => grid.current?.selectColumns(col));
+    const named = keys.map((k) => ({ name: table.columns.find((c) => c.id === k.columnId)?.name ?? "", direction: k.direction }));
+    setNotice(`${sortLabel(named)}ました`);
+    const col = table.columns.findIndex((c) => c.id === keys[0]!.columnId);
+    // 新しい表の情報がグリッドに届いてから選ぶ
+    if (col >= 0) setTimeout(() => grid.current?.selectColumns(col));
+  };
+
+  /** 複数の列で並べ替える窓を開く。並べ替えてあればその指定、なければ今の列（右端の空の列なら1列目）の昇順を入れておく */
+  const openSortDialog = () => {
+    if (!activeTable || activeTable.columns.length === 0) return;
+    setSortDialog(true);
+  };
+  const sortDialogInitial = (): SortKey[] => {
+    const table = activeTable!;
+    if (table.sorted?.length) return table.sorted;
+    const meta = table.columns[activeCol] ?? table.columns[0]!;
+    return [{ columnId: meta.id, direction: "asc" }];
   };
 
   /** 値を変えられないテーブルなら、理由を出して true */
@@ -1266,8 +1295,7 @@ export function App() {
   sortClicked.current = (col: number) => {
     const meta = activeTable?.columns[col];
     if (!meta || busy !== null || lockedNotice()) return;
-    const sorted = activeTable!.sorted;
-    void sortRows(sorted?.columnId === meta.id && sorted.direction === "asc" ? "desc" : "asc", col);
+    void sortRows(nextSortDirection(activeTable!.sorted, meta.id), col);
   };
 
   /** 選んだ範囲の左（left）か右に1列だけ足し、足した列を選ぶ（何列選んでいても1列）。型は最初に入力した値で決まる */
@@ -1488,6 +1516,7 @@ export function App() {
           { kind: "separator" },
           { kind: "item", label: "昇順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
           { kind: "item", label: "降順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
+          { kind: "item", label: "複数の列で並べ替え…", shortcut: formatShortcut(SHORTCUTS.sortMulti), disabled: (activeTable?.columns.length ?? 0) === 0, onSelect: () => openSortDialog() },
           { kind: "item", label: "絞り込み…", shortcut: formatShortcut(SHORTCUTS.filter), disabled: noSortColumn, onSelect: () => openFilter() },
           ...filterOffItems,
           { kind: "separator" },
@@ -2376,6 +2405,15 @@ export function App() {
       run: () => void sortRows(direction),
     })),
     {
+      id: "sortMulti",
+      group: "並べ替え",
+      label: "複数の列で並べ替え…",
+      keywords: "ソート 並び替え 複数 キー 優先順位 ユーザー設定の並べ替え 昇順 降順",
+      shortcut: "sortMulti",
+      disabledReason: noTable ?? ((activeTable?.columns.length ?? 0) === 0 ? "並べ替える列がありません" : null),
+      run: () => openSortDialog(),
+    },
+    {
       id: "filter",
       group: "絞り込み",
       label: "絞り込み…",
@@ -3215,6 +3253,14 @@ export function App() {
           onSave={() => answerUnsaved("save")}
           onDiscard={() => answerUnsaved("discard")}
           onCancel={() => answerUnsaved("cancel")}
+        />
+      )}
+      {sortDialog && activeTable && (
+        <SortDialog
+          columns={activeTable.columns}
+          initial={sortDialogInitial()}
+          onSort={(keys) => void sortByKeys(keys)}
+          onClose={() => setSortDialog(false)}
         />
       )}
       {help === "about" && <AboutDialog onClose={() => setHelp(null)} />}

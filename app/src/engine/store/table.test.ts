@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
 import { daysFromYmd } from "../types/values";
-import { createColumn } from "./column";
+import { createColumn, type TextColumn } from "./column";
 import { Table } from "./table";
 
 function meta(id: string, name: string, type: ColumnType, extra: Partial<ColumnMeta> = {}): ColumnMeta {
@@ -207,25 +207,25 @@ describe("Table.sortedOrder（並べ替え）", () => {
 
   it("数値：昇順は小さい順、降順は大きい順。空のセルはどちらでも一番下", () => {
     const t = single("number", [30, null, -5, 10, null, 2.5]);
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([2, 5, 3, 0, 1, 4]);
-    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 5, 2, 1, 4]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([2, 5, 3, 0, 1, 4]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([0, 3, 5, 2, 1, 4]);
   });
 
   it("同じ値の行は今の順のまま（昇順でも降順でも）", () => {
     const t = single("number", [1, 2, 1, 2, 1]);
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([0, 2, 4, 1, 3]);
-    expect(slots(t.sortedOrder(0, "desc"))).toEqual([1, 3, 0, 2, 4]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([0, 2, 4, 1, 3]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([1, 3, 0, 2, 4]);
   });
 
   it("今の表示順（前に並べ替えた順）から並べ替える", () => {
     const t = single("number", [1, 1, 1, 0]);
     t.order.set([2, 1, 0, 3]);
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([3, 2, 1, 0]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([3, 2, 1, 0]);
   });
 
   it("文字：日本語の並びで、数字は数として比べる（「品2」は「品10」より前）", () => {
     const t = single("text", ["品10", "品2", "あい", "アア", null, "Apple", "apple"]);
-    const sorted = slots(t.sortedOrder(0, "asc")).map((s) => t.columns[0]!.data.value(s));
+    const sorted = slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }])).map((s) => t.columns[0]!.data.value(s));
     expect(sorted.slice(-1)).toEqual([null]);
     expect(sorted.indexOf("品2")).toBeLessThan(sorted.indexOf("品10"));
     expect(sorted.indexOf("アア")).toBeLessThan(sorted.indexOf("あい"));
@@ -233,13 +233,13 @@ describe("Table.sortedOrder（並べ替え）", () => {
 
   it("日付：古い順・新しい順", () => {
     const t = single("date", [daysFromYmd(2026, 12, 6), daysFromYmd(2025, 1, 1), null, daysFromYmd(2026, 1, 31)]);
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 3, 0, 2]);
-    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 1, 2]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([1, 3, 0, 2]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([0, 3, 1, 2]);
   });
 
   it("真偽値：昇順は FALSE → TRUE", () => {
     const t = single("boolean", [1, 0, null, 1, 0]);
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 4, 0, 3, 2]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([1, 4, 0, 3, 2]);
   });
 
   it("選択肢：文字の順ではなく、選択肢の並び順", () => {
@@ -249,7 +249,98 @@ describe("Table.sortedOrder（並べ替え）", () => {
       { id: 5, label: "完了", color: "green" as const },
     ];
     const t = single("choice", [5, 7, null, 3, 7], { options });
-    expect(slots(t.sortedOrder(0, "asc"))).toEqual([1, 4, 3, 0, 2]);
-    expect(slots(t.sortedOrder(0, "desc"))).toEqual([0, 3, 1, 4, 2]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([1, 4, 3, 0, 2]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([0, 3, 1, 4, 2]);
+  });
+});
+
+describe("Table.sortedOrder（複数の列）", () => {
+  /** 列ごとの値（スロット 0, 1, 2… の順）からテーブルを作る */
+  function table(specs: [ColumnType, (number | string | null)[], Partial<ColumnMeta>?][]): Table {
+    const t = new Table("t1", "並べ替え");
+    specs.forEach(([type, values, extra], i) => {
+      const data = createColumn(type);
+      values.forEach((v) => data.push(v));
+      t.columns.push({ meta: meta(`c${i + 1}`, `列${i + 1}`, type, extra), data });
+    });
+    t.resetOrder(specs[0]![1].length);
+    return t;
+  }
+  const slots = (order: Uint32Array) => Array.from(order);
+
+  it("1つ目の列で並べ、同じ値の行は2つ目、3つ目の列で並べる。すべて同じ行は今の順のまま", () => {
+    const t = table([
+      ["text", ["東京", "大阪", "東京", "大阪", "東京", "東京"]],
+      ["number", [1, 5, 1, 3, 2, 1]],
+      ["date", [10, 20, 30, 40, 50, 10]],
+    ]);
+    const order = t.sortedOrder([
+      { columnIndex: 0, direction: "asc" },
+      { columnIndex: 1, direction: "desc" },
+      { columnIndex: 2, direction: "desc" },
+    ]);
+    // 「大阪」は「東京」より前（文字の番号の順）。大阪：5, 3。東京：2, 1（日付 30）, 1（10）, 1（10）
+    expect(slots(order)).toEqual([1, 3, 4, 2, 0, 5]);
+  });
+
+  it("空のセルは、昇順でも降順でもその列の中で一番後ろ（前の列が同じ行の中で）", () => {
+    const t = table([
+      ["number", [1, 1, 1, 2]],
+      ["number", [null, 3, 7, null]],
+    ]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }, { columnIndex: 1, direction: "asc" }]))).toEqual([1, 2, 0, 3]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }, { columnIndex: 1, direction: "desc" }]))).toEqual([2, 1, 0, 3]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }, { columnIndex: 1, direction: "desc" }]))).toEqual([3, 2, 1, 0]);
+  });
+
+  it("選択肢にない番号は選択肢のあと、空のセルよりは前", () => {
+    const options = [
+      { id: 1, label: "A", color: "gray" as const },
+      { id: 2, label: "B", color: "gray" as const },
+    ];
+    const t = table([["choice", [9, null, 2, 1], { options }]]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([3, 2, 0, 1]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([0, 2, 3, 1]);
+  });
+
+  it("値がほとんど重ならないテキストの列（辞書にしない列）も並べられる", () => {
+    const n = 10_000;
+    const values = Array.from({ length: n }, (_, i) => `id-${(i * 7919) % n}`);
+    const t = table([["text", values]]);
+    expect((t.columns[0]!.data as TextColumn).encoding).toBe("plain");
+    const sorted = slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }])).map((s) => values[s]);
+    expect(sorted.slice(0, 3)).toEqual(["id-0", "id-1", "id-2"]);
+    expect(sorted[n - 1]).toBe(`id-${n - 1}`);
+    const desc = slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }])).map((s) => values[s]);
+    expect(desc[0]).toBe(`id-${n - 1}`);
+  });
+
+  it("値の種類が多い列を何列も重ねても、正しく並ぶ（順位を詰め直す場合）", () => {
+    const n = 3000;
+    const a = Array.from({ length: n }, (_, i) => (i * 37) % 1000 + 0.5);
+    const b = Array.from({ length: n }, (_, i) => (i * 101) % 997);
+    const c = Array.from({ length: n }, (_, i) => -((i * 13) % 991));
+    const d = Array.from({ length: n }, (_, i) => i % 7);
+    const t = table([
+      ["number", a],
+      ["number", b],
+      ["number", c],
+      ["number", d],
+    ]);
+    const keys = [
+      { columnIndex: 0, direction: "asc" as const },
+      { columnIndex: 1, direction: "desc" as const },
+      { columnIndex: 2, direction: "asc" as const },
+      { columnIndex: 3, direction: "desc" as const },
+    ];
+    const expected = Array.from({ length: n }, (_, i) => i).sort(
+      (x, y) => a[x]! - a[y]! || b[y]! - b[x]! || c[x]! - c[y]! || d[y]! - d[x]! || x - y,
+    );
+    expect(slots(t.sortedOrder(keys))).toEqual(expected);
+  });
+
+  it("0 と -0 は同じ値（今の順のまま）", () => {
+    const t = table([["number", [0, -0, 0]]]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([0, 1, 2]);
   });
 });

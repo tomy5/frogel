@@ -123,3 +123,47 @@ test("見出しの並べ替えのボタン：最初は昇順、もう一度押�
   await page.mouse.click(again.x, again.y);
   await expect(page.getByTestId("notice")).toHaveText("「金額」で昇順に並べ替えました");
 });
+
+test("複数の列で並べ替える窓：上の列から順に並べ、同じ値の行は下の列で並べる。見出しに順番を出す", async ({ page }) => {
+  await clickCell(page, 0, 1, W);
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyS");
+  const dialog = page.getByRole("dialog", { name: "複数の列で並べ替え" });
+  // 初めは今の列（金額）の昇順
+  await expect(dialog.getByLabel("1番目に並べる列").locator("option:checked")).toHaveText("金額");
+  await expect(dialog.getByLabel("1番目の列の向き")).toHaveValue("asc");
+
+  // 2つ目に商品（昇順）を足す。金額が同じ 100 の「りんご」「みかん」は商品の順になる
+  await dialog.getByRole("button", { name: "並べる列を足す" }).click();
+  await dialog.getByLabel("2番目に並べる列").selectOption({ label: "商品" });
+  await dialog.getByRole("button", { name: "並べ替える" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("notice")).toHaveText("「金額」（昇順）→「商品」（昇順）で並べ替えました");
+  await expect.poll(() => column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
+  // 見出しの三角に 1・2 の順番を添える
+  expect(await page.evaluate(() => [window.__inoshika!.grid!.sortButtonPosition(1), window.__inoshika!.grid!.sortButtonPosition(0)])).toEqual([1, 2]);
+  expect(await buttonState(page, 0)).toBe("asc");
+
+  // 開き直すと今の指定が入っている。商品を上に動かすと、商品の順が先になる
+  await page.getByRole("grid", { name: "表" }).click({ button: "right", position: { x: 48 + 160 + 60, y: 36 } });
+  await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "複数の列で並べ替え…" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await dialog.getByRole("listitem").nth(1).getByRole("button", { name: "上へ" }).click();
+  await expect(dialog.getByLabel("1番目に並べる列").locator("option:checked")).toHaveText("商品");
+  // すべての列を選んだら、もう足せない
+  await dialog.getByRole("button", { name: "並べる列を足す" }).click();
+  await expect(dialog.getByRole("button", { name: "並べる列を足す" })).toBeDisabled();
+  await dialog.getByRole("listitem").nth(2).getByRole("button", { name: "この列を外す" }).click();
+  await dialog.getByRole("button", { name: "並べ替える" }).click();
+  await expect.poll(() => column(page, 0)).toEqual(["ぶどう", "みかん", "りんご", "品2", "品10"]);
+
+  // 元に戻すと前の並びと印に戻る
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByTestId("notice")).toHaveText("元に戻しました：「商品」（昇順）→「金額」（昇順）で並べ替え");
+  await expect.poll(() => column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
+
+  // Esc で閉じると何もしない
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyS");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
+});

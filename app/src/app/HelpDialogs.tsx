@@ -179,6 +179,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["moveColumnsRight", "列を右へ移動"],
   ["sortAscending", "昇順で並べ替え"],
   ["sortDescending", "降順で並べ替え"],
+  ["sortMulti", "複数の列で並べ替え"],
   ["filter", "絞り込み"],
   ["fillDown", "最後の行まで続きを入れる"],
   ["insertToday", "今日の日付を入れる"],

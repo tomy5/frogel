@@ -19,6 +19,7 @@ declare global {
         stickyRepeat(col: number): { row: number; y: number } | null;
         sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
         sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc";
+        sortButtonPosition(col: number): number | null;
         headerButtonBox(col: number, button: "sort" | "hide" | "filter"): { x: number; y: number; width: number; height: number } | null;
         hideButtonState(col: number): "hidden" | "off" | "on";
         filterButtonState(col: number): "hidden" | "off" | "on";

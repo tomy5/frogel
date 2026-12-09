@@ -11,6 +11,7 @@ import {
   type ColumnMeta,
 } from "../shared/schema";
 import { parseTsv } from "../shared/tsv";
+import { nextSortDirection, sortKeyOf } from "../shared/sort";
 import { CellEditor, type AfterCommit, type CommitResult, type Rect } from "./CellEditor";
 import {
   clamp,
@@ -535,7 +536,7 @@ export class GridView {
     if (!meta) return false;
     if (col === this.hoverCol || col === this.sel.anchor.col) return true;
     if (button === "filter") return this.isFiltered(col);
-    return button === "sort" ? this.table!.sorted?.columnId === meta.id : !!meta.hideRepeats;
+    return button === "sort" ? sortKeyOf(this.table!.sorted, meta.id) !== null : !!meta.hideRepeats;
   }
 
   /** 列に絞り込みの条件があるか */
@@ -586,8 +587,7 @@ export class GridView {
   /** 並べ替えのボタンの表示：hidden（見せない）・idle（並べ替えていない）・asc・desc。テスト用 */
   sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc" {
     if (!this.headerButtonBox(col, "sort")) return "hidden";
-    const sorted = this.table!.sorted;
-    return sorted?.columnId === this.table!.columns[col]!.id ? sorted.direction : "idle";
+    return sortKeyOf(this.table!.sorted, this.table!.columns[col]!.id)?.direction ?? "idle";
   }
 
   /** 同じ値を隠すのボタンの表示：hidden（見せない）・off・on。テスト用 */
@@ -1906,7 +1906,14 @@ export class GridView {
     ctx.font = theme.font;
   }
 
-  /** 並べ替えのボタン：上下の三角。並べ替えた列は、その向きの三角だけを濃く描く */
+  /** 複数の列で並べ替えたときの、この列の順番（1 から）。1列だけ・並べ替えていない列は null。テスト用 */
+  sortButtonPosition(col: number): number | null {
+    const sorted = this.table?.sorted;
+    if (!sorted || sorted.length < 2 || !this.headerButtonBox(col, "sort")) return null;
+    return sortKeyOf(sorted, this.table!.columns[col]!.id)?.position ?? null;
+  }
+
+  /** 並べ替えのボタン：上下の三角。並べ替えた列は、その向きの三角だけを濃く描く。複数の列なら右に順番（1・2・3…）を小さく添える */
   private drawSortButton(col: number, rect: { x: number; y: number; size: number }): void {
     const { ctx } = this;
     const c = theme.colors;
@@ -1917,8 +1924,10 @@ export class GridView {
       ctx.fill();
     }
     const sorted = this.table!.sorted;
-    const direction = sorted?.columnId === this.table!.columns[col]!.id ? sorted.direction : null;
-    const cx = rect.x + rect.size / 2;
+    const key = sortKeyOf(sorted, this.table!.columns[col]!.id);
+    const direction = key?.direction ?? null;
+    const numbered = key !== null && sorted!.length > 1;
+    const cx = rect.x + rect.size / 2 - (numbered ? 3 : 0);
     const cy = rect.y + rect.size / 2;
     const triangle = (up: boolean, color: string) => {
       const tip = up ? cy - 6.5 : cy + 6.5;
@@ -1933,6 +1942,15 @@ export class GridView {
     };
     triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
     triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
+    if (numbered) {
+      ctx.save();
+      ctx.fillStyle = c.selectionLine;
+      ctx.font = theme.sortNumberFont;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(key.position), cx + 7.5, cy + 1);
+      ctx.restore();
+    }
   }
 
   /** 列の型のアイコンの種類（型がまだ決まっていない列は auto、計算列は formula） */
@@ -2734,8 +2752,7 @@ export class GridView {
     this.hoverButton = button;
     const meta = button ? this.table!.columns[col]! : null;
     if (meta && button === "sort") {
-      const sorted = this.table!.sorted;
-      const next = sorted?.columnId === meta.id && sorted.direction === "asc" ? "降順" : "昇順";
+      const next = nextSortDirection(this.table!.sorted, meta.id) === "asc" ? "昇順" : "降順";
       this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
     } else if (meta && button === "type") {
       this.canvas.title = `型：${this.typeIconTitle(col)}（押すと型を変えられます）`;

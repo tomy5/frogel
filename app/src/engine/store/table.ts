@@ -3,6 +3,8 @@ import type { ColumnFilter, SummaryResult, TableInfo } from "../../shared/protoc
 import { columnSummary, type SummaryContext } from "../query/summary";
 import { formatValue, fractionDigits, toPercent } from "../types/values";
 import type { Column, TypedColumn } from "./column";
+import { sortOrder, type SortDirection } from "../query/sort";
+import type { SortKey } from "../../shared/sort";
 import type { FormulaErrors } from "../formula/recalc";
 
 export type TableColumn = {
@@ -12,13 +14,11 @@ export type TableColumn = {
   errors?: FormulaErrors | undefined;
 };
 
-export type SortDirection = "asc" | "desc";
+export type { SortDirection };
+export type { SortKey };
 
-/** 最後に並べ替えた列と向き。並べ替えたときの表示順と値の版番号を持ち、どちらかが変わったら無効になる */
-type SortMark = { columnId: string; direction: SortDirection; orderVersion: number; dataVersion: number };
-
-/** 文字の比べ方（日本語の並び。「2」は「10」より前） */
-const textCollator = new Intl.Collator("ja", { numeric: true });
+/** 最後に並べ替えた列と向き（複数の列なら、その順）。並べ替えたときの表示順と値の版番号を持ち、どちらかが変わったら無効になる */
+type SortMark = { keys: SortKey[]; orderVersion: number; dataVersion: number };
 
 const INITIAL_ORDER = 1024;
 
@@ -352,35 +352,12 @@ export class Table {
   }
 
   /**
-   * 1列の値で並べ替えた表示順（スロットの並び）を返す。表そのものは変えない。
-   * 同じ値の行は今の順のまま（安定）。空のセルは昇順でも降順でも一番下。
-   * 文字は日本語の並び（数字は数として）、真偽値は FALSE → TRUE、選択肢は選択肢の並び順。
+   * keys の列で並べ替えた表示順（スロットの並び）を返す。表そのものは変えない。
+   * 1つ目の列で並べ、同じ値の行は2つ目の列で、…。すべて同じ行は今の順のまま（安定）。空のセルは昇順でも降順でもその列の一番後ろ。
+   * 文字は日本語の並び（数字は数として）、真偽値は FALSE → TRUE、選択肢は選択肢の並び順（作り方は query/sort.ts）。
    */
-  sortedOrder(columnIndex: number, direction: SortDirection): Uint32Array {
-    const { meta, data } = this.columns[columnIndex]!;
-    const filled: number[] = [];
-    const empty: number[] = [];
-    for (let r = 0; r < this.rowCount; r++) {
-      const slot = this.order[r]!;
-      (data.isNull(slot) ? empty : filled).push(slot);
-    }
-    const sign = direction === "asc" ? 1 : -1;
-    let compare: (a: number, b: number) => number;
-    if (meta.type === "text") {
-      compare = (a, b) => sign * textCollator.compare(data.get(a) as string, data.get(b) as string);
-    } else if (meta.type === "choice") {
-      const rank = new Map(meta.options.map((o, i) => [o.id, i]));
-      const of = (slot: number) => rank.get(data.get(slot) as number) ?? meta.options.length;
-      compare = (a, b) => sign * (of(a) - of(b));
-    } else {
-      const values = (data as TypedColumn).values;
-      compare = (a, b) => sign * (values[a]! - values[b]!);
-    }
-    filled.sort(compare);
-    const out = new Uint32Array(this.rowCount);
-    out.set(filled);
-    out.set(empty, filled.length);
-    return out;
+  sortedOrder(keys: { columnIndex: number; direction: SortDirection }[]): Uint32Array {
+    return sortOrder(this.order, this.rowCount, keys.map((k) => ({ ...this.columns[k.columnIndex]!, direction: k.direction })));
   }
 
   // ---- 絞り込み（見えている行） ----
@@ -473,19 +450,19 @@ export class Table {
   }
 
   /**
-   * 最後に並べ替えた列と向き。並べ替えたあとに値・行・列が変わって、並んでいると言えなくなったら null。
-   * 見出しの並べ替えのボタンの ▲▼ に使う
+   * 最後に並べ替えた列と向き（複数の列なら、その順）。並べ替えたあとに値・行・列が変わって、並んでいると言えなくなったら null。
+   * 見出しの並べ替えのボタンの ▲▼ と順番に使う
    */
-  sorted(): { columnId: string; direction: SortDirection } | null {
+  sorted(): SortKey[] | null {
     const m = this.sortMark;
     if (!m || m.orderVersion !== this.orderVersion || m.dataVersion !== this.dataVersion()) return null;
-    if (this.columnIndex(m.columnId) < 0) return null;
-    return { columnId: m.columnId, direction: m.direction };
+    if (m.keys.some((k) => this.columnIndex(k.columnId) < 0)) return null;
+    return m.keys.map((k) => ({ ...k }));
   }
 
   /** 今の表示順が、この列とこの向きで並んでいると覚える（null なら忘れる） */
-  markSorted(mark: { columnId: string; direction: SortDirection } | null): void {
-    this.sortMark = mark && { ...mark, orderVersion: this.orderVersion, dataVersion: this.dataVersion() };
+  markSorted(keys: SortKey[] | null): void {
+    this.sortMark = keys && { keys: keys.map((k) => ({ ...k })), orderVersion: this.orderVersion, dataVersion: this.dataVersion() };
   }
 
   /** 表示順をまるごと入れ替える（並べ替えと、その取り消し） */

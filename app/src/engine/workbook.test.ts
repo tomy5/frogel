@@ -213,7 +213,7 @@ describe("行", () => {
 
 describe("並べ替え", () => {
   it("1列の値でテーブル全体の行を並べ替え、元に戻すと前の順に戻る", () => {
-    wb.sortRows("t1", "c2", "desc");
+    wb.sortRows("t1", [{ columnId: "c2", direction: "desc" }]);
     // 金額：200, 100, 空。ほかの列も行ごと動く
     expect(cells(wb)[0]).toEqual(["みかん", "りんご", "ぶどう"]);
     expect(cells(wb)[2]).toEqual(["完了", "未着手", "完了"]);
@@ -225,7 +225,7 @@ describe("並べ替え", () => {
   });
 
   it("並べ替えはその時の1回だけ。あとから値を変えた行は動かない", () => {
-    wb.sortRows("t1", "c2", "asc");
+    wb.sortRows("t1", [{ columnId: "c2", direction: "asc" }]);
     wb.setCell("t1", 0, "c2", "999");
     expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
   });
@@ -233,37 +233,71 @@ describe("並べ替え", () => {
   it("最後に並べ替えた列と向きを返す。値・行が変わったら消え、元に戻すと前の印に戻る", () => {
     const sorted = () => wb.tableInfo("t1").sorted;
     expect(sorted()).toBeUndefined();
-    wb.sortRows("t1", "c2", "asc");
-    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
-    wb.sortRows("t1", "c2", "desc");
-    expect(sorted()).toEqual({ columnId: "c2", direction: "desc" });
+    wb.sortRows("t1", [{ columnId: "c2", direction: "asc" }]);
+    expect(sorted()).toEqual([{ columnId: "c2", direction: "asc" }]);
+    wb.sortRows("t1", [{ columnId: "c2", direction: "desc" }]);
+    expect(sorted()).toEqual([{ columnId: "c2", direction: "desc" }]);
     wb.undo();
-    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
+    expect(sorted()).toEqual([{ columnId: "c2", direction: "asc" }]);
     wb.undo();
     expect(sorted()).toBeUndefined();
     wb.redo();
-    expect(sorted()).toEqual({ columnId: "c2", direction: "asc" });
+    expect(sorted()).toEqual([{ columnId: "c2", direction: "asc" }]);
 
     // 並べ替えたあと、ほかの列でも値を直したら、並んでいるとは言えないので消す
     wb.setCell("t1", 0, "c1", "かき");
     expect(sorted()).toBeUndefined();
-    wb.sortRows("t1", "c1", "asc");
+    wb.sortRows("t1", [{ columnId: "c1", direction: "asc" }]);
     wb.addRows("t1", 0, 1);
     expect(sorted()).toBeUndefined();
-    wb.sortRows("t1", "c1", "asc");
+    wb.sortRows("t1", [{ columnId: "c1", direction: "asc" }]);
     wb.deleteRows("t1", 0, 1);
     expect(sorted()).toBeUndefined();
     // 列の幅など見た目の設定では消えない
-    wb.sortRows("t1", "c1", "asc");
+    wb.sortRows("t1", [{ columnId: "c1", direction: "asc" }]);
     wb.updateColumn("t1", "c1", { width: 200 });
-    expect(sorted()).toEqual({ columnId: "c1", direction: "asc" });
+    expect(sorted()).toEqual([{ columnId: "c1", direction: "asc" }]);
+  });
+
+  it("複数の列で並べ替える：1つ目の列が同じ行は、2つ目の列で並べる", () => {
+    // 状態：未着手 → 完了（選択肢の順）。完了の2行（みかん・ぶどう）は名前の順
+    wb.sortRows("t1", [
+      { columnId: "c3", direction: "asc" },
+      { columnId: "c1", direction: "asc" },
+    ]);
+    expect(cells(wb)[0]).toEqual(["りんご", "ぶどう", "みかん"]);
+    expect(wb.info().undoLabel).toBe("「状態」（昇順）→「商品」（昇順）で並べ替え");
+    expect(wb.tableInfo("t1").sorted).toEqual([
+      { columnId: "c3", direction: "asc" },
+      { columnId: "c1", direction: "asc" },
+    ]);
+    wb.sortRows("t1", [
+      { columnId: "c3", direction: "desc" },
+      { columnId: "c1", direction: "desc" },
+    ]);
+    expect(cells(wb)[0]).toEqual(["みかん", "ぶどう", "りんご"]);
+    wb.undo();
+    expect(cells(wb)[0]).toEqual(["りんご", "ぶどう", "みかん"]);
+  });
+
+  it("同じ列を2回選ぶ・列がない・向きが正しくないときはエラーにし、並びを変えない", () => {
+    expect(() =>
+      wb.sortRows("t1", [
+        { columnId: "c1", direction: "asc" },
+        { columnId: "c1", direction: "desc" },
+      ]),
+    ).toThrow("「商品」が2回あります");
+    expect(() => wb.sortRows("t1", [])).toThrow("並べ替える列を選んでください");
+    expect(() => wb.sortRows("t1", [{ columnId: "c1", direction: "up" as "asc" }])).toThrow("向き");
+    expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+    expect(wb.info().undoLabel).toBeNull();
   });
 
   it("並べ替えると変更ありになる。ない列ではエラー", () => {
     const before = changes;
-    wb.sortRows("t1", "c1", "asc");
+    wb.sortRows("t1", [{ columnId: "c1", direction: "asc" }]);
     expect(changes).toBe(before + 1);
-    expect(() => wb.sortRows("t1", "nope", "asc")).toThrow(EditError);
+    expect(() => wb.sortRows("t1", [{ columnId: "nope", direction: "asc" }])).toThrow(EditError);
   });
 });
 
@@ -903,7 +937,7 @@ describe("読み取り専用のテーブル", () => {
     expect(() => wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, true)).toThrow(message);
     expect(() => wb.addRows("t1", 0, 1)).toThrow(message);
     expect(() => wb.deleteRows("t1", 0, 1)).toThrow(message);
-    expect(() => wb.sortRows("t1", "c2", "asc")).toThrow(message);
+    expect(() => wb.sortRows("t1", [{ columnId: "c2", direction: "asc" }])).toThrow(message);
     expect(() => wb.addColumns("t1", 0, 1)).toThrow(message);
     expect(() => wb.deleteColumns("t1", ["c1"])).toThrow(message);
     expect(() => wb.moveColumns("t1", 0, 1, 2)).toThrow(message);

@@ -588,7 +588,7 @@ export function createEngine(options: EngineOptions = {}) {
         wb.deleteRows(request.tableId, request.start, request.end);
         return { workbook: wb.info() };
       case "sortRows":
-        wb.sortRows(request.tableId, request.columnId, request.direction);
+        wb.sortRows(request.tableId, request.keys);
         return { workbook: wb.info() };
 
       case "addColumns": {

@@ -2,10 +2,11 @@
 // 両側から import されるので、DOM にも Worker 固有の API にも依存しない。
 
 import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, SummaryKind } from "./schema";
+import type { SortKey } from "./sort";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 40;
+export const ENGINE_PROTOCOL_VERSION = 41;
 
 // ---- 絞り込み ----
 
@@ -83,8 +84,8 @@ export type TableInfo = {
   dataRows: number;
   /** 空の列（値がなく名前も型も作ったときのまま）でない最後の列まで。これより右の列は消せない */
   dataColumns: number;
-  /** 最後に並べ替えた列と向き。そのあと値・行・列が変わって、並んでいると言えなくなったらない */
-  sorted?: { columnId: string; direction: "asc" | "desc" };
+  /** 最後に並べ替えた列と向き（複数の列で並べ替えたなら、その順）。そのあと値・行・列が変わって、並んでいると言えなくなったらない */
+  sorted?: SortKey[];
   /** 絞り込み中なら、その条件と行数。絞り込んでいなければない */
   filter?: FilterInfo;
   /** 計算列のうち、計算できない行がある列の id と、その行の数（絞り込みで隠れた行も数える） */
@@ -273,7 +274,7 @@ export type EngineRequestBody =
   | { type: "addRows"; tableId: string; at: number }
   | { type: "deleteRows"; tableId: string; start: number; end: number }
   /** 1列の値でテーブル全体の行を並べ替える（その時の1回だけ） */
-  | { type: "sortRows"; tableId: string; columnId: string; direction: "asc" | "desc" }
+  | { type: "sortRows"; tableId: string; keys: SortKey[] }
   /** at 列目の前に空の列を1列だけ足す */
   | { type: "addColumns"; tableId: string; at: number }
   | { type: "deleteColumns"; tableId: string; columnIds: string[] }

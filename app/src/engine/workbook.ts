@@ -24,7 +24,8 @@ import { toTsv } from "../shared/tsv";
 import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
 import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "./store/constant";
-import { Table, type SortDirection, type TableColumn } from "./store/table";
+import { Table, type SortKey, type TableColumn } from "./store/table";
+import { sortLabel } from "../shared/sort";
 import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
@@ -946,22 +947,32 @@ export class Workbook {
     };
   }
 
-  /** 1列の値で、テーブル全体の行を並べ替える（その時の1回だけ。元に戻すと前の順に戻る） */
-  sortRows(tableId: string, columnId: string, direction: SortDirection): void {
+  /**
+   * keys の列の値で、テーブル全体の行を並べ替える（その時の1回だけ。元に戻すと前の順に戻る）。
+   * 1つ目の列で並べ、同じ値の行は2つ目の列で、…
+   */
+  sortRows(tableId: string, keys: SortKey[]): void {
     const table = this.editable(tableId);
-    const { index, column } = this.column(table, columnId);
-    if (direction !== "asc" && direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
+    if (keys.length === 0) throw new EditError("並べ替える列を選んでください");
+    const seen = new Set<string>();
+    const columns = keys.map((key) => {
+      if (key.direction !== "asc" && key.direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
+      const { index, column } = this.column(table, key.columnId);
+      if (seen.has(key.columnId)) throw new EditError(`「${column.meta.name}」が2回あります。同じ列は1回だけ選んでください`);
+      seen.add(key.columnId);
+      return { index, name: column.meta.name };
+    });
     const before = table.order.slice(0, table.rowCount);
     const markBefore = table.sorted();
-    const after = table.sortedOrder(index, direction);
-    const markAfter = { columnId, direction };
+    const after = table.sortedOrder(keys.map((k, i) => ({ columnIndex: columns[i]!.index, direction: k.direction })));
+    const markAfter = keys.map((k) => ({ columnId: k.columnId, direction: k.direction }));
     const apply = () => {
       table.setOrder(after);
       table.markSorted(markAfter);
     };
     apply();
     this.commit({
-      label: `「${column.meta.name}」で${direction === "asc" ? "昇順" : "降順"}に並べ替え`,
+      label: sortLabel(keys.map((k, i) => ({ name: columns[i]!.name, direction: k.direction }))),
       undo: () => {
         table.setOrder(before);
         table.markSorted(markBefore);
