@@ -8,6 +8,7 @@ import {
   CELL_EUR,
   CELL_JPY,
   CELL_NUMBER,
+  CELL_PERCENT,
   CELL_TIME,
   CELL_USD,
   SheetGrid,
@@ -61,7 +62,8 @@ describe("表示形式から数の種類を決める", () => {
     expect(numberKindOfCode("[$€-x-euro2] #,##0.00")).toBe(CELL_EUR);
     expect(numberKindOfCode("#,##0.00")).toBe(CELL_NUMBER);
     expect(numberKindOfCode("0.00E+00")).toBe(CELL_NUMBER);
-    expect(numberKindOfCode("0%")).toBe(CELL_NUMBER);
+    // % は % で見せる数値の列にする（2026-12-09）
+    expect(numberKindOfCode("0%")).toBe(CELL_PERCENT);
     expect(numberKindOfCode("General")).toBe(CELL_NUMBER);
     expect(numberKindOfCode("#,##0_);[Red](#,##0)")).toBe(CELL_NUMBER);
     expect(numberKindOfCode("@")).toBe(CELL_NUMBER);

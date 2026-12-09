@@ -24,6 +24,8 @@ function isStrictNumber(s: string): boolean {
   return t !== "" && !Number.isNaN(parseNumber(t, 0, t.length, false, true));
 }
 
+const PERCENT_VALUE = /^[^%]+%$/;
+
 const SYMBOL_TO_CURRENCY: Record<string, CurrencyCode> = { "¥": "JPY", 円: "JPY", $: "USD", "€": "EUR" };
 
 /** 選択肢の一覧を作る（出てきた順。色は順に割り当てる） */
@@ -52,6 +54,10 @@ export function inferType(values: readonly string[], ctx: ParseContext): Inferre
   if (allBoolean && values.some((v) => !/^\s*[01]\s*$/.test(v))) return result("boolean");
 
   if (values.every(isStrictNumber)) return result("number");
+  // どの値も「12.5%」の形なら、% で見せる数値の列（値は 0.125）
+  if (values.every((v) => PERCENT_VALUE.test(v.normalize("NFKC").trim()) && isStrictNumber(v.normalize("NFKC").trim().replace(/\s*%$/, "")))) {
+    return result("number", { percent: true });
+  }
 
   let symbol: string | null = null;
   let sawSymbol = false;

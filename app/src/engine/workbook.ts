@@ -1286,6 +1286,7 @@ export class Workbook {
       name: c.meta.name,
       type: c.meta.type as ConstantType,
       currency: c.meta.format.currency,
+      percent: !!c.meta.format.percent,
       value: raw === null ? "" : editText(c.meta, raw),
       display: raw === null ? "" : formatValue(c.meta, raw),
       memo: c.memo,
@@ -1344,6 +1345,11 @@ export class Workbook {
       meta.type = changes.type;
     }
     if (changes.currency !== undefined) meta.format.currency = changes.currency;
+    // % は見せ方だけ（値はそのまま）。数値の定数で使う
+    if (changes.percent !== undefined) {
+      if (changes.percent) meta.format.percent = true;
+      else delete meta.format.percent;
+    }
     let memo = before.memo;
     if (changes.memo !== undefined) {
       if (changes.memo.length > MAX_CONSTANT_MEMO) throw new EditError(`メモは${MAX_CONSTANT_MEMO.toLocaleString("ja-JP")}字までです`);

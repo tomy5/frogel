@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 37;
+export const ENGINE_PROTOCOL_VERSION = 38;
 
 // ---- 絞り込み ----
 
@@ -104,6 +104,8 @@ export type ConstantInfo = {
   name: string;
   type: ConstantType;
   currency: CurrencyCode;
+  /** 数値の定数を % で見せる */
+  percent: boolean;
   /** 入力欄に出す形の値（空なら ""） */
   value: string;
   /** 一覧に出す形の値（空なら ""） */
@@ -114,7 +116,7 @@ export type ConstantInfo = {
 };
 
 /** 定数の変更（渡したものだけ変える）。value は入力した文字（"" で空にする） */
-export type ConstantChanges = { name?: string; type?: ConstantType; currency?: CurrencyCode; value?: string; memo?: string };
+export type ConstantChanges = { name?: string; type?: ConstantType; currency?: CurrencyCode; percent?: boolean; value?: string; memo?: string };
 
 export type WorkbookInfo = {
   tables: TableInfo[];

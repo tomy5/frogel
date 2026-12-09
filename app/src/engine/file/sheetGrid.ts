@@ -31,11 +31,13 @@ export const CELL_ERROR = 7;
 export const CELL_JPY = 8;
 export const CELL_USD = 9;
 export const CELL_EUR = 10;
+/** % の表示形式の付いた数（値は 0.1 のまま） */
+export const CELL_PERCENT = 11;
 
 const CURRENCY_OF: Partial<Record<number, CurrencyCode>> = { [CELL_JPY]: "JPY", [CELL_USD]: "USD", [CELL_EUR]: "EUR" };
 
 function isNumeric(kind: number): boolean {
-  return kind === CELL_NUMBER || kind === CELL_JPY || kind === CELL_USD || kind === CELL_EUR;
+  return kind === CELL_NUMBER || kind === CELL_JPY || kind === CELL_USD || kind === CELL_EUR || kind === CELL_PERCENT;
 }
 
 // ---- 表示形式 ----
@@ -57,6 +59,7 @@ const BUILTIN_KINDS: Record<number, number> = {
   34: CELL_TIME, 35: CELL_TIME, 36: CELL_DATE,
   50: CELL_DATE, 51: CELL_DATE, 52: CELL_DATE, 53: CELL_DATE, 54: CELL_DATE, 55: CELL_TIME, 56: CELL_TIME,
   57: CELL_DATE, 58: CELL_DATE,
+  9: CELL_PERCENT, 10: CELL_PERCENT,
 };
 
 export function numberKindOfCode(code: string): number {
@@ -74,6 +77,7 @@ export function numberKindOfCode(code: string): number {
   if (hasTime) return CELL_TIME;
   // m だけの形（mm:ss は時刻、m は月）。数字の記号がなければ日付・時刻とみなす
   if (/m/.test(plain) && !/[0#?]/.test(plain)) return /:/.test(plain) ? CELL_TIME : CELL_DATE;
+  if (/%/.test(plain)) return CELL_PERCENT;
   const shown = literals + tags + plain;
   if (/[¥￥円]/.test(shown)) return CELL_JPY;
   if (/€/.test(shown)) return CELL_EUR;
@@ -343,7 +347,8 @@ function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): I
     let spec: ImportColumnSpec | null = null;
     if (filled === 0) spec = { type: "text" };
     else if (all(CELL_BOOL)) spec = { type: "boolean" };
-    else if (all(CELL_NUMBER, CELL_JPY, CELL_USD, CELL_EUR)) {
+    else if (all(CELL_PERCENT)) spec = { type: "number", format: { ...DEFAULT_FORMAT, percent: true } };
+    else if (all(CELL_NUMBER, CELL_JPY, CELL_USD, CELL_EUR, CELL_PERCENT)) {
       const currencies = [CELL_JPY, CELL_USD, CELL_EUR].filter((k) => counts[k]! > 0);
       spec =
         currencies.length === 1 && counts[CELL_NUMBER] === 0

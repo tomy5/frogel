@@ -2,7 +2,7 @@ import type { SummaryResult } from "../../shared/protocol";
 import { summaryKindsFor, type ColumnMeta, type SummaryKind } from "../../shared/schema";
 import type { TextColumn, TypedColumn } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
-import { formatValue, fractionDigits } from "../types/values";
+import { formatValue, fractionDigits, shownNumber } from "../types/values";
 
 // 集計行：列ごとに、見えている行（絞り込み中は条件に合う行だけ）を1つの値にまとめる。
 // 表の下の空の行は数えない（値の入っている最後の行まで）。計算列の計算できない行は除き、除いた数を返す
@@ -110,7 +110,7 @@ function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Sta
     case "average": {
       if (count === 0) return out("");
       const average = sum / count;
-      const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(average)));
+      const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, average))));
       return out(formatValue(meta, average, digits));
     }
     case "median": {
@@ -118,7 +118,7 @@ function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Sta
       const median = medianOf(stats.collected);
       // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
       if (meta.type === "date" || meta.type === "datetime") return out(formatValue(meta, Math.floor(median), auto));
-      const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(median)));
+      const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, median))));
       return out(formatValue(meta, median, digits));
     }
     case "min":

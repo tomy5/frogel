@@ -180,6 +180,10 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
     if (typeof f.thousands !== "boolean") throw new FileFormatError(`${where}の桁区切りの設定が正しくありません`);
     format.thousands = f.thousands;
   }
+  if ("percent" in f) {
+    if (typeof f.percent !== "boolean") throw new FileFormatError(`${where}の % の表示の設定が正しくありません`);
+    if (f.percent) format.percent = true;
+  }
   if ("currency" in f) {
     if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(`${where}の通貨が正しくありません`);
     format.currency = f.currency as ColumnFormat["currency"];

@@ -88,6 +88,19 @@ export function ConstantPanel({
           </label>
         </section>
       )}
+      {constant.type === "number" && (
+        <section className="panel-section">
+          <label className="check">
+            <input
+              type="checkbox"
+              data-field="percent"
+              checked={constant.percent}
+              onChange={(e) => void ops.update(constant.id, { percent: e.target.checked })}
+            />
+            % で表示（0.1 → 10%。「10」と打つと 10%）
+          </label>
+        </section>
+      )}
       {constant.type === "boolean" ? (
         <section className="panel-section">
           <label className="check">

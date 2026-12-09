@@ -131,7 +131,8 @@ export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefi
   const body = (decimals: number, thousands: boolean) => `${thousands ? "#,##0" : "0"}${decimals > 0 ? `.${"0".repeat(decimals)}` : ""}`;
   switch (meta.type) {
     case "number":
-      return body(f.decimals ?? autoDecimals ?? 0, f.thousands);
+      // % は Excel のパーセントの表示形式にする（値は 0.1 のまま。Excel が 100 倍して 10% と見せる）
+      return body(f.decimals ?? autoDecimals ?? 0, f.thousands) + (f.percent ? "%" : "");
     case "currency": {
       const c = CURRENCIES[f.currency];
       const b = body(f.decimals ?? c.decimals, true);

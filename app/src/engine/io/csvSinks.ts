@@ -11,6 +11,7 @@ export type ImportRounded = { columnName: string; count: number };
 import { createColumn, TypedColumn, type Column } from "../store/column";
 import { Table, isDefaultColumnName } from "../store/table";
 import {
+  fromPercent,
   parseBoolean,
   parseCurrency,
   parseDate,
@@ -277,6 +278,12 @@ export class CsvImportSink implements CsvSink {
 
   private slowNumber(raw: string): number | null {
     const s = raw.normalize("NFKC").trim();
+    // 「12.5%」は 0.125（% の列でも、% のない数はそのままの値。CSV はほかのソフトの値なので）
+    if (s.endsWith("%")) {
+      const t = s.slice(0, -1).trimEnd();
+      const p = parseNumber(t, 0, t.length, true, true);
+      return Number.isNaN(p) ? null : fromPercent(p);
+    }
     const n = parseNumber(s, 0, s.length, true, true);
     return Number.isNaN(n) ? null : n;
   }

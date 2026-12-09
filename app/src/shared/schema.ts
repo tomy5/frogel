@@ -87,12 +87,14 @@ export function isKnownDatetimePattern(p: unknown): boolean {
   return DATETIME_PATTERNS.includes(p as DatetimePattern) || (typeof p === "string" && Object.hasOwn(RETIRED_DATETIME_PATTERNS, p));
 }
 
-/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
+/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands・percent、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
 export type ColumnFormat = {
   /** 小数の桁数。null は「自動」（数値の列は、列の中でいちばん長い小数の桁数にそろえる。通貨は通貨ごとの桁数） */
   decimals: number | null;
   /** 3桁ごとの桁区切り */
   thousands: boolean;
+  /** 数値を % で見せる（値 0.1 を 10% と出す。値はそのまま。小数の桁数は % の数字の桁数）。ないときは % にしない */
+  percent?: boolean;
   currency: CurrencyCode;
   datePattern: DatePattern;
   /** 前に保存したブックの列にはない（そのときは DEFAULT_FORMAT の形で出す） */

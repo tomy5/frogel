@@ -1,0 +1,56 @@
+import { expect, test, type Page } from "@playwright/test";
+import { cellText, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+
+// 数値の列の「% で表示」：値はそのままで 12.5% と見せる。% の列で「10」と打つと 10%
+const DATA = "商品,割引率\nりんご,0.125\nみかん,0.07\n";
+
+const grid = (page: Page) => page.getByRole("grid", { name: "表" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "列の設定" });
+const editor = (page: Page) => page.getByTestId("cell-editor");
+
+test.beforeEach(async ({ page }) => {
+  await openApp(page);
+  await importCsv(page, csv("割引.csv", DATA));
+  await waitForGridDrawn(page);
+});
+
+test("列の設定で % にすると 12.5% と見え、「10」と打つと 10%、ダブルクリックでは「12.5%」で直せる", async ({ page }) => {
+  await grid(page).press("ArrowRight");
+  await (await ribbonButton(page, "列の設定")).click();
+  // 付くのはエンジンの返事のあと（すぐには変わらないので check() ではなく押して待つ）
+  await panel(page).getByTestId("percent-format").click();
+  await expect(panel(page).getByTestId("percent-format")).toBeChecked();
+  await expect.poll(() => cellText(page, 0, 1)).toBe("12.5%");
+  expect(await cellText(page, 1, 1)).toBe("7.0%");
+
+  const box = (await grid(page).boundingBox())!;
+  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(1, 1)))!;
+  await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type("10");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 1)).toBe("10.0%");
+
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("F2");
+  await expect(editor(page)).toHaveValue("12.5%");
+  await page.keyboard.press("Escape");
+
+  // 外すと値のまま見える
+  await panel(page).getByTestId("percent-format").click();
+  await expect.poll(() => cellText(page, 0, 1)).toBe("0.125");
+  expect(await cellText(page, 1, 1)).toBe("0.100");
+});
+
+test("定数も % で見せられる", async ({ page }) => {
+  await page.getByRole("button", { name: "新しい定数" }).click();
+  const constant = page.getByTestId("constant-panel");
+  await expect(constant.locator("[data-field=name]")).toHaveValue(/^定数\d+$/);
+  await constant.locator("[data-field=percent]").click();
+  await expect(constant.locator("[data-field=percent]")).toBeChecked();
+  await constant.locator("[data-field=value]").fill("8");
+  await constant.locator("[data-field=value]").press("Enter");
+  await expect(page.locator(".constant-item")).toContainText("8%");
+  await expect(constant.locator("[data-field=value]")).toHaveValue("8%");
+});

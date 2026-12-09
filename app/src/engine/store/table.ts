@@ -1,7 +1,7 @@
 import type { ColumnMeta } from "../../shared/schema";
 import type { ColumnFilter, SummaryResult, TableInfo } from "../../shared/protocol";
 import { columnSummary } from "../query/summary";
-import { formatValue, fractionDigits } from "../types/values";
+import { formatValue, fractionDigits, toPercent } from "../types/values";
 import type { Column, TypedColumn } from "./column";
 import type { FormulaErrors } from "../formula/recalc";
 
@@ -87,7 +87,7 @@ export class Table {
   private filterVersion = 0;
   /** 見えている行 → 表示順の位置（絞り込み中だけ。表示順か見せる行が変わったら作り直す） */
   private viewCache: { orderVersion: number; shownVersion: number; rowCount: number; positions: Uint32Array } | null = null;
-  private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; digits: number }>();
+  private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; percent: boolean; digits: number }>();
 
   constructor(
     readonly id: string,
@@ -271,8 +271,10 @@ export class Table {
    */
   autoDecimals({ meta, data }: TableColumn): number | undefined {
     if (meta.type !== "number" || meta.format.decimals !== null) return undefined;
+    // % の列は % の数字（0.125 → 12.5）の桁数。% を切り替えたら数え直す
+    const percent = !!meta.format.percent;
     const cached = this.decimalsCache.get(data);
-    if (cached && cached.version === data.version && cached.orderVersion === this.orderVersion) return cached.digits;
+    if (cached && cached.version === data.version && cached.orderVersion === this.orderVersion && cached.percent === percent) return cached.digits;
     const values = (data as TypedColumn).values as Float64Array;
     let digits = 0;
     for (let r = 0; r < this.rowCount; r++) {
@@ -280,10 +282,10 @@ export class Table {
       const v = values[slot]!;
       // 整数（ほとんどの値）は数えずに飛ばす
       if (Number.isInteger(v) || data.isNull(slot)) continue;
-      const d = fractionDigits(v);
+      const d = fractionDigits(percent ? toPercent(v) : v);
       if (d > digits) digits = d;
     }
-    this.decimalsCache.set(data, { version: data.version, orderVersion: this.orderVersion, digits });
+    this.decimalsCache.set(data, { version: data.version, orderVersion: this.orderVersion, percent, digits });
     return digits;
   }
 

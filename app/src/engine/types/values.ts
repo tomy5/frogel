@@ -262,6 +262,49 @@ function tooManyDigitsMessage(input: string): string | null {
   }
 }
 
+// ---- % ----
+
+const PERCENT_SUFFIX = /\s*%$/;
+
+/** % の数字（12.5）を値（0.125）にする。0.07 が 0.07000000000000001 にならないよう、有効数字15桁にそろえる */
+export function fromPercent(n: number): number {
+  return Number((n / 100).toPrecision(MAX_SIGNIFICANT_DIGITS));
+}
+
+/** 値（0.125）を % の数字（12.5）にする */
+export function toPercent(v: number): number {
+  return Number((v * 100).toPrecision(MAX_SIGNIFICANT_DIGITS));
+}
+
+/** 数値の列で見せる数（% の列なら % の数字） */
+export function shownNumber(meta: ColumnMeta, v: number): number {
+  return meta.type === "number" && meta.format.percent ? toPercent(v) : v;
+}
+
+/**
+ * 「10%」（全角の ％ も）のように末尾に % があれば、% の数字として読んで値（0.1）にする。
+ * asPercent なら % がなくても % の数字として読む（% の列で「10」と打ったら 10%）。
+ * % として読まないときは undefined、読めなければ理由
+ */
+function parsePercent(input: string, asPercent: boolean): ParseResult | undefined {
+  // ふつうの数の入力（大量の貼り付けも）では正規化をくり返さない
+  if (!asPercent && !input.includes("%") && !input.includes("％")) return undefined;
+  const s = input.normalize("NFKC").trim();
+  const marked = PERCENT_SUFFIX.test(s);
+  if (!marked && !asPercent) return undefined;
+  const body = marked ? s.replace(PERCENT_SUFFIX, "") : s;
+  const n = parseNumberInput(body);
+  if (n === null) {
+    const digits = tooManyDigitsMessage(body);
+    return { ok: false, message: digits ?? `数値として読めません：「${quote(input)}」` };
+  }
+  // 値の小数の桁は % の数字より2桁多い（12.34567891% → 0.1234567891）
+  if (fractionDigits(n) > MAX_FRACTION_DIGITS - 2) {
+    return { ok: false, message: `% の小数は${MAX_FRACTION_DIGITS - 2}桁までです：「${quote(input)}」。${MAX_FRACTION_DIGITS - 2}桁までに丸めて入れてください` };
+  }
+  return { ok: true, value: fromPercent(n) };
+}
+
 // ---- 入力 → 値 ----
 
 function quote(input: string): string {
@@ -279,6 +322,9 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       return over === null ? { ok: true, value: input } : { ok: false, message: textTooLongMessage(over), tooLong: over };
     }
     case "number": {
+      // 「10%」は 0.1。% の列では「10」も 10%（Excel と同じ。2026-12-09 に利用者が決めた）
+      const percent = parsePercent(input, !!meta.format.percent);
+      if (percent) return percent;
       const n = parseNumberInput(input);
       if (n !== null) return { ok: true, value: n };
       return { ok: false, message: tooManyDigitsMessage(input) ?? `数値として読めません：「${quote(input)}」` };
@@ -415,8 +461,10 @@ export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: numbe
   switch (meta.type) {
     case "text":
       return raw as string;
-    case "number":
-      return numberFormat(meta.format.decimals ?? autoDecimals ?? null, meta.format.thousands).format(raw as number);
+    case "number": {
+      const f = numberFormat(meta.format.decimals ?? autoDecimals ?? null, meta.format.thousands);
+      return meta.format.percent ? `${f.format(toPercent(raw as number))}%` : f.format(raw as number);
+    }
     case "currency": {
       const c = CURRENCIES[meta.format.currency];
       const n = raw as number;
@@ -438,6 +486,9 @@ export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: numbe
 export function editText(meta: ColumnMeta, raw: CellRaw): string {
   switch (meta.type) {
     case "number":
+      // % の列は見えているとおり「10%」で出す（打ち直しても同じ値に読める）
+      if (meta.format.percent) return `${plainNumber(toPercent(raw as number))}%`;
+      return plainNumber(raw as number);
     case "currency":
       // 1e21 のような指数の形にしない（入力欄で読み直せなくなるため）
       return plainNumber(raw as number);
