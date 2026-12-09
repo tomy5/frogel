@@ -25,6 +25,7 @@ export type ManifestTable = {
   frozenColumns: number;
   rowStripes?: boolean;
   columnStripes?: boolean;
+  summaryRow?: boolean;
   nextColumnId: number;
   slotCount: number;
   rowCount: number;
@@ -84,6 +85,7 @@ export function manifestOf(wb: Workbook): Manifest {
       frozenColumns: t.frozenColumns,
       ...(t.rowStripes && { rowStripes: true }),
       ...(t.columnStripes && { columnStripes: true }),
+      ...(t.summaryRow && { summaryRow: true }),
       nextColumnId: t.nextColumnId,
       slotCount: t.slotCount,
       rowCount: t.rowCount,
@@ -206,6 +208,7 @@ export async function restoreInto(wb: Workbook, store: KeyValueStore): Promise<b
     table.frozenColumns = mt.frozenColumns;
     table.rowStripes = mt.rowStripes === true;
     table.columnStripes = mt.columnStripes === true;
+    table.summaryRow = mt.summaryRow === true;
     table.nextColumnId = mt.nextColumnId;
     const order = byKey.get(orderKey(mt.id));
     if (!(order instanceof Uint32Array) || order.length !== mt.rowCount) {

@@ -152,7 +152,56 @@ export type ColumnMeta = {
    * 型は数式の結果の型になる
    */
   formula?: string;
+  /** 表の下の集計行に出す集計（ない列は出さない）。列の型で選べるもの（summaryKindsFor）だけ */
+  summary?: SummaryKind;
 };
+
+/** 集計行の集計の種類 */
+export type SummaryKind = "sum" | "average" | "min" | "max" | "count" | "empty" | "distinct" | "true" | "false";
+
+export const SUMMARY_KINDS: readonly SummaryKind[] = ["sum", "average", "min", "max", "count", "empty", "distinct", "true", "false"];
+
+/** 集計の名前。日付・日時の min・max は「いちばん前」「いちばん後」と呼ぶ */
+export function summaryLabel(kind: SummaryKind, type: ColumnType): string {
+  const dated = type === "date" || type === "datetime";
+  switch (kind) {
+    case "sum":
+      return "合計";
+    case "average":
+      return "平均";
+    case "min":
+      return dated ? "いちばん前" : "最小";
+    case "max":
+      return dated ? "いちばん後" : "最大";
+    case "count":
+      return "件数";
+    case "empty":
+      return "空の数";
+    case "distinct":
+      return "種類の数";
+    case "true":
+      return "TRUE の数";
+    case "false":
+      return "FALSE の数";
+  }
+}
+
+/** 列の型で選べる集計（メニューの順） */
+export function summaryKindsFor(type: ColumnType): readonly SummaryKind[] {
+  switch (type) {
+    case "number":
+    case "currency":
+      return ["sum", "average", "min", "max", "count", "empty"];
+    case "date":
+    case "datetime":
+      return ["min", "max", "count", "empty"];
+    case "text":
+    case "choice":
+      return ["count", "empty", "distinct"];
+    case "boolean":
+      return ["true", "false", "empty"];
+  }
+}
 
 /** 1つのテーブルに持てる列の数の上限 */
 export const MAX_COLUMNS = 1000;

@@ -744,6 +744,9 @@ export function createEngine(options: EngineOptions = {}) {
       case "setStripes":
         wb.setStripes(request.tableId, request);
         return { workbook: wb.info() };
+      case "setSummaryRow":
+        wb.setSummaryRow(request.tableId, request.on);
+        return { workbook: wb.info() };
       case "setFrozen":
         wb.setFrozen(request.tableId, request.count);
         return { workbook: wb.info() };

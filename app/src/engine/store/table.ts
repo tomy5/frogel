@@ -1,5 +1,6 @@
 import type { ColumnMeta } from "../../shared/schema";
-import type { ColumnFilter, TableInfo } from "../../shared/protocol";
+import type { ColumnFilter, SummaryResult, TableInfo } from "../../shared/protocol";
+import { columnSummary } from "../query/summary";
 import { formatValue, fractionDigits } from "../types/values";
 import type { Column, TypedColumn } from "./column";
 import type { FormulaErrors } from "../formula/recalc";
@@ -60,6 +61,8 @@ export class Table {
   /** 1行おき・1列おきの縞模様（見た目だけの設定） */
   rowStripes = false;
   columnStripes = false;
+  /** 表の下の集計行を出すか（見た目だけの設定） */
+  summaryRow = false;
   nextColumnId = 1;
   /** 表示順が変わり、まだ保存していない */
   orderDirty = true;
@@ -99,6 +102,7 @@ export class Table {
     const filter = this.shown
       ? { conditions: this.filters, totalRows: this.rowCount, stale: countStale?.(this) ?? 0, outdated: this.filterOutdated, version: this.filterVersion }
       : undefined;
+    const dataRows = this.dataRows();
     return {
       id: this.id,
       name: this.name,
@@ -106,9 +110,11 @@ export class Table {
       frozenColumns: this.frozenColumns,
       rowStripes: this.rowStripes,
       columnStripes: this.columnStripes,
+      summaryRow: this.summaryRow,
+      ...(this.summaryRow && { summary: this.summary(dataRows) }),
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
-      dataRows: this.dataRows(),
+      dataRows,
       dataColumns: this.dataColumns(),
       ...(this.sorted() && { sorted: this.sorted()! }),
       ...(filter && { filter }),
@@ -117,6 +123,16 @@ export class Table {
       }),
       revision: ++infoRevision,
     };
+  }
+
+  /** 集計行の結果（集計を選んだ列だけ）。rows は値の入っている最後の行まで（dataRows） */
+  summary(rows = this.dataRows()): Record<string, SummaryResult> {
+    const out: Record<string, SummaryResult> = {};
+    for (const column of this.columns) {
+      const result = columnSummary(this, column, rows);
+      if (result) out[column.meta.id] = result;
+    }
+    return out;
   }
 
   /** 値がなく、名前も型も作ったときのままの列（選択肢を作った列も残す） */

@@ -11,6 +11,7 @@ import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
   TYPE_LABELS,
+  summaryKindsFor,
   type ColumnMeta,
   type ColumnType,
 } from "../shared/schema";
@@ -301,6 +302,7 @@ export class Workbook {
         copy.frozenColumns = table.columns.slice(0, table.frozenColumns).filter((c) => !removedColumns.has(c)).length;
         copy.rowStripes = table.rowStripes;
         copy.columnStripes = table.columnStripes;
+        copy.summaryRow = table.summaryRow;
         copy.nextColumnId = table.nextColumnId;
         const removedRows = new Set(blank.rows);
         const order = new Uint32Array(table.rowCount - blank.rows.length);
@@ -377,6 +379,7 @@ export class Workbook {
     table.frozenColumns = source.frozenColumns;
     table.rowStripes = source.rowStripes;
     table.columnStripes = source.columnStripes;
+    table.summaryRow = source.summaryRow;
     const order = source.order.slice(0, source.rowCount);
     table.loadOrder(order, source.slotCount);
     for (const c of table.columns) c.data.ensureLength(table.slotCount);
@@ -416,6 +419,7 @@ export class Workbook {
     copy.frozenColumns = source.frozenColumns;
     copy.rowStripes = source.rowStripes;
     copy.columnStripes = source.columnStripes;
+    copy.summaryRow = source.summaryRow;
     copy.resetOrder(source.rowCount);
     const add = () => {
       this.tables.splice(this.tables.indexOf(source) + 1, 0, copy);
@@ -1000,6 +1004,15 @@ export class Workbook {
       if (changes.hideRepeats) after.hideRepeats = true;
       else delete after.hideRepeats;
     }
+    if (changes.summary !== undefined) {
+      if (changes.summary === null) delete after.summary;
+      else {
+        if (!summaryKindsFor(before.type).includes(changes.summary)) {
+          throw new EditError(`「${before.name}」（${TYPE_LABELS[before.type]}）では、その集計は選べません`);
+        }
+        after.summary = changes.summary;
+      }
+    }
     if (changes.format !== undefined) {
       const decimals = changes.format.decimals;
       if (decimals !== null && (!Number.isInteger(decimals) || decimals < 0 || decimals > 10)) {
@@ -1049,7 +1062,7 @@ export class Workbook {
       return;
     }
     this.commit({
-      label: "列の設定の変更",
+      label: Object.keys(changes).every((k) => k === "summary") ? "集計の変更" : "列の設定の変更",
       undo: () => {
         cleared.undo();
         column.meta = before;
@@ -1207,6 +1220,12 @@ export class Workbook {
     const table = this.table(tableId);
     if (stripes.rows !== undefined) table.rowStripes = stripes.rows;
     if (stripes.columns !== undefined) table.columnStripes = stripes.columns;
+    this.viewChanged();
+  }
+
+  /** 表の下の集計行を出す・出さない（縞模様と同じく見た目だけの設定なので、元に戻す記録には残さない） */
+  setSummaryRow(tableId: string, on: boolean): void {
+    this.table(tableId).summaryRow = on;
     this.viewChanged();
   }
 

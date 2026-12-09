@@ -4,6 +4,7 @@ import {
   MIN_COLUMN_WIDTH,
   DEFAULT_FORMAT,
   isRightAligned,
+  summaryLabel,
   type ChoiceColor,
   type ColumnMeta,
 } from "../shared/schema";
@@ -118,6 +119,8 @@ export interface GridActions {
   readOnlyBlocked?(): void;
   /** 計算列のセルに入力しようとした（理由を出す） */
   formulaBlocked?(columnName: string): void;
+  /** 集計行のセル（集計を選ぶメニューを出す） */
+  summaryClicked?(col: number): void;
 }
 
 type Drag =
@@ -142,6 +145,8 @@ type Hit =
   | { kind: "typeIcon"; col: number }
   | { kind: "resize"; col: number }
   | { kind: "corner" }
+  /** 表の下の集計行（col は列。左端の「集計」の欄は -1） */
+  | { kind: "summary"; col: number }
   | { kind: "none" };
 
 /** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
@@ -730,7 +735,12 @@ export class GridView {
   }
 
   private bodyHeight(): number {
-    return Math.max(0, this.height - this.topHeight() - theme.scrollbarSize);
+    return Math.max(0, this.height - this.topHeight() - this.summaryHeight() - theme.scrollbarSize);
+  }
+
+  /** 表の下の集計行の高さ（出していなければ 0。入れ替えた表示では出さない） */
+  private summaryHeight(): number {
+    return !this.transposed && this.table?.summaryRow ? theme.rowHeight : 0;
   }
 
   private verticalTrack(): { start: number; length: number } {
@@ -990,6 +1000,12 @@ export class GridView {
     }
     ctx.restore();
 
+    if (table.summaryRow) {
+      this.drawSummary(scrollCols, frozenRight, left + bodyW);
+      if (this.frozen > 0) this.drawSummary(frozenCols, left, frozenRight);
+      this.drawSummaryLabel();
+    }
+
     // 見出し（上に固定）：列番号、列名と型
     ctx.fillStyle = c.headerBackground;
     ctx.fillRect(0, 0, width, headerH);
@@ -1004,14 +1020,14 @@ export class GridView {
     ctx.moveTo(0, headerH - 0.5);
     ctx.lineTo(width, headerH - 0.5);
     ctx.moveTo(left - 0.5, 0);
-    ctx.lineTo(left - 0.5, headerH + bodyH);
+    ctx.lineTo(left - 0.5, headerH + bodyH + this.summaryHeight());
     ctx.stroke();
     if (this.frozen > 0) {
       ctx.strokeStyle = c.frozenLine;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(frozenRight - 1, 0);
-      ctx.lineTo(frozenRight - 1, headerH + bodyH);
+      ctx.lineTo(frozenRight - 1, headerH + bodyH + this.summaryHeight());
       ctx.stroke();
       ctx.lineWidth = 1;
     }
@@ -1246,6 +1262,131 @@ export class GridView {
       if (value !== undefined) draw(value, sticky.y + rowH / 2);
     }
     return missing;
+  }
+
+  // ---- 集計行 ----
+
+  /** 集計行の上端の画面上の位置 */
+  private summaryTop(): number {
+    return theme.headerHeight + this.bodyHeight();
+  }
+
+  /** 集計行の列 cols を、画面の clipLeft から clipRight のあいだに描く。左に集計の名前、右に結果 */
+  private drawSummary(cols: { first: number; last: number }, clipLeft: number, clipRight: number): void {
+    const table = this.table!;
+    const { ctx } = this;
+    const c = theme.colors;
+    const top = this.summaryTop();
+    const h = theme.rowHeight;
+    const pad = theme.cellPaddingX;
+    if (clipRight <= clipLeft) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clipLeft, top, clipRight - clipLeft, h);
+    ctx.clip();
+    ctx.fillStyle = c.headerBackground;
+    ctx.fillRect(clipLeft, top, clipRight - clipLeft, h);
+    ctx.textBaseline = "middle";
+    const mid = top + h / 2;
+    ctx.strokeStyle = c.line;
+    ctx.beginPath();
+    for (let col = cols.first; col < cols.last; col++) {
+      const meta = table.columns[col];
+      if (!meta) continue;
+      const x = this.columnX(col);
+      const w = this.widths[col]!;
+      const xr = Math.round(x + w) - 0.5;
+      ctx.moveTo(xr, top);
+      ctx.lineTo(xr, top + h);
+      const cell = this.summaryCell(col);
+      if (!cell) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, top, w, h);
+      ctx.clip();
+      if (cell.excluded > 0) this.drawErrorMark(x, top);
+      ctx.font = theme.font;
+      ctx.textAlign = "right";
+      ctx.fillStyle = table.filter ? c.filteredRowNumber : c.text;
+      ctx.fillText(cell.text, x + w - pad, mid);
+      // 集計の名前は、結果と重ならないときだけ出す
+      ctx.font = `12px ${FONT_FAMILY}`;
+      const labelW = ctx.measureText(cell.label).width;
+      const textW = cell.text === "" ? 0 : (ctx.font = theme.font, ctx.measureText(cell.text).width);
+      if (pad + labelW + 8 + textW <= w - pad) {
+        ctx.font = `12px ${FONT_FAMILY}`;
+        ctx.textAlign = "left";
+        ctx.fillStyle = c.muted;
+        ctx.fillText(cell.label, x + pad, mid);
+      }
+      ctx.restore();
+    }
+    ctx.stroke();
+    // 表との境目は、見出しの下と同じ線
+    ctx.strokeStyle = c.headerLine;
+    ctx.beginPath();
+    ctx.moveTo(clipLeft, top + 0.5);
+    ctx.lineTo(clipRight, top + 0.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** 集計行の左端（行番号の欄）の「集計」。絞り込み中は絞り込んだ行番号と同じ色にする */
+  private drawSummaryLabel(): void {
+    const { ctx } = this;
+    const c = theme.colors;
+    const top = this.summaryTop();
+    const h = theme.rowHeight;
+    const left = this.rowNumberWidth;
+    ctx.fillStyle = c.headerBackground;
+    ctx.fillRect(0, top, left, h);
+    // 縦のスクロールバーの下（集計行の右端）も同じ色にする
+    ctx.fillRect(this.width - theme.scrollbarSize, top, theme.scrollbarSize, h);
+    ctx.strokeStyle = c.headerLine;
+    ctx.beginPath();
+    ctx.moveTo(0, top + 0.5);
+    ctx.lineTo(left, top + 0.5);
+    ctx.stroke();
+    ctx.font = `12px ${FONT_FAMILY}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    ctx.fillStyle = this.table!.filter ? c.filteredRowNumber : c.muted;
+    ctx.fillText("集計", left - theme.cellPaddingX, top + h / 2);
+  }
+
+  /** 集計行の列 col に出すもの（集計を選んでいなければ null）。テストからも使う */
+  summaryCell(col: number): { label: string; text: string; excluded: number } | null {
+    const table = this.table;
+    const meta = table?.columns[col];
+    if (!table?.summaryRow || !meta?.summary) return null;
+    const result = table.summary?.[meta.id];
+    if (!result) return null;
+    return { label: summaryLabel(meta.summary, meta.type), text: result.text, excluded: result.excluded ?? 0 };
+  }
+
+  /** 集計行の列 col のセルの画面（ビューポート）上の位置（メニューを出す場所）。見えていなければ null */
+  summaryScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null {
+    if (!this.table?.summaryRow || this.transposed || col >= this.cols) return null;
+    const x = this.columnX(col);
+    const w = this.widths[col]!;
+    const rect = this.canvas.getBoundingClientRect();
+    const z = this.zoom;
+    const top = this.summaryTop();
+    return { left: rect.left + x * z, top: rect.top + top * z, right: rect.left + (x + w) * z, bottom: rect.top + (top + theme.rowHeight) * z };
+  }
+
+  /** 集計行の上でマウスを乗せたときに出す説明 */
+  private summaryTitle(col: number): string {
+    const table = this.table!;
+    const filtered = table.filter ? `絞り込み中：見えている ${table.rowCount.toLocaleString("ja-JP")} 行だけを集計しています` : null;
+    if (col < 0) return filtered ?? "表の下の集計。列ごとに押して集計を選びます";
+    const meta = table.columns[col];
+    if (!meta) return "";
+    const cell = this.summaryCell(col);
+    const lines = [cell ? `「${meta.name}」の${cell.label}` : `押すと「${meta.name}」の集計を選べます`];
+    if (cell && cell.excluded > 0) lines.push(`${cell.excluded.toLocaleString("ja-JP")}行は計算できないため除いています`);
+    if (cell && filtered) lines.push(filtered);
+    return lines.join("\n");
   }
 
   /** 計算列で計算できなかったセルの印：左上の赤い三角（理由はマウスを乗せると出す）。x, y はセルの左上 */
@@ -1823,7 +1964,14 @@ export class GridView {
     if (this.transposed) return this.transposedHitTest(x, y);
     const left = this.rowNumberWidth;
     const headerH = theme.headerHeight;
-    if (x >= left + this.bodyWidth() || y >= headerH + this.bodyHeight()) return { kind: "none" };
+    if (x >= left + this.bodyWidth()) return { kind: "none" };
+    const summaryTop = headerH + this.bodyHeight();
+    if (y >= summaryTop) {
+      if (y >= summaryTop + this.summaryHeight()) return { kind: "none" };
+      if (x < left) return { kind: "summary", col: -1 };
+      const col = this.columnAtX(x);
+      return col >= 0 && col < (this.table?.columns.length ?? 0) ? { kind: "summary", col } : { kind: "none" };
+    }
     if (y < headerH) {
       if (x < left) return { kind: "corner" };
       const resize = this.resizeHandleAt(x);
@@ -2023,7 +2171,8 @@ export class GridView {
     if (event.button !== 0) return;
     const { x, y } = this.localPoint(event);
     const size = theme.scrollbarSize;
-    if (x >= this.width - size && y >= this.topHeight() && y < this.height - size) {
+    // 縦のスクロールバーは表の行の横だけ（集計行の横は含めない）
+    if (x >= this.width - size && y >= this.topHeight() && y < this.topHeight() + this.bodyHeight()) {
       this.startScrollDrag(event, "y", y - this.topHeight(), this.verticalThumb());
       return;
     }
@@ -2074,6 +2223,10 @@ export class GridView {
     }
     if (hit.kind === "typeIcon") {
       this.actions.typeIconClicked?.(hit.col);
+      return;
+    }
+    if (hit.kind === "summary") {
+      if (hit.col >= 0 && event.button === 0) this.actions.summaryClicked?.(hit.col);
       return;
     }
     // 選んである列の見出しをつかんだら、列を移すドラッグを始める
@@ -2232,6 +2385,14 @@ export class GridView {
         return;
       }
       const hit = this.hitTest(x, y);
+      if (hit.kind === "summary") {
+        if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+        const title = this.summaryTitle(hit.col);
+        this.hoverLink = title;
+        this.canvas.title = title;
+        this.canvas.style.cursor = hit.col >= 0 ? "pointer" : "default";
+        return;
+      }
       if (this.setLinkHover(hit, event)) return;
       this.canvas.style.cursor =
         hit.kind === "resize"

@@ -19,6 +19,7 @@ import {
   InfoIcon,
   KeyboardIcon,
   ThousandsIcon,
+  SummaryRowIcon,
   FormulaGuideIcon,
   MinusIcon,
   NewBookIcon,
@@ -50,7 +51,7 @@ import {
 } from "./icons";
 import type { BookInfo, CellRange, FileFormat, FilterCondition, RenamedName, SaveStatus, SavedBook, TableInfo, WorkbookInfo } from "../shared/protocol";
 import { NOTHING_TO_SAVE, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
-import type { ColumnType } from "../shared/schema";
+import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
@@ -262,6 +263,8 @@ const TRANSPOSED_BLOCKED = new Set([
   "textPanel",
   "rowStripes",
   "columnStripes",
+  "summaryRow",
+  "chooseSummary",
 ]);
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
@@ -315,6 +318,8 @@ export function App() {
   const [restoreSeconds, setRestoreSeconds] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState<{ kind: ContextMenuKind; x: number; y: number } | null>(null);
+  /** 集計行の集計を選ぶメニュー（列の id と、出す位置） */
+  const [summaryMenu, setSummaryMenu] = useState<{ columnId: string; x: number; y: number } | null>(null);
   /** 左の一覧で右クリックしたテーブルのメニュー */
   const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
   /** 左の一覧で名前を変えているテーブル */
@@ -325,6 +330,7 @@ export function App() {
   const startColumnRename = useRef<(col: number) => void>(() => {});
   /** 見出しの並べ替えのボタン（最初は昇順、昇順に並んでいる列でもう一度押すと降順） */
   const sortClicked = useRef<(col: number) => void>(() => {});
+  const summaryClicked = useRef<(col: number) => void>(() => {});
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
@@ -1194,6 +1200,7 @@ export function App() {
       hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
       filterClicked: (col) => filterClicked.current(col),
       typeIconClicked: (col) => typeIconClicked.current(col),
+      summaryClicked: (col) => summaryClicked.current(col),
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
@@ -1628,6 +1635,42 @@ export function App() {
       if (problem) setError(problem);
       else setTimeout(() => grid.current?.selectColumns(col));
     });
+  };
+
+  // ---- 集計行 ----
+
+  /** 集計行の列 col のところに、集計を選ぶメニューを出す（集計行を出していなければ先に出す） */
+  const openSummaryMenu = (col = activeCol) => {
+    const meta = activeTable?.columns[col];
+    if (!engine || !activeTable || !meta || busy !== null) return;
+    const show = (rect: { left: number; top: number } | null | undefined) =>
+      setSummaryMenu({ columnId: meta.id, x: rect?.left ?? 200, y: rect?.top ?? 200 });
+    if (activeTable.summaryRow) {
+      grid.current?.revealColumn(col);
+      show(grid.current?.summaryScreenRect(col));
+      return;
+    }
+    void tableOp(engine.request({ type: "setSummaryRow", tableId: activeTable.id, on: true })).then((r) => {
+      if (r) setTimeout(() => show(grid.current?.summaryScreenRect(col)));
+    });
+  };
+  summaryClicked.current = (col: number) => openSummaryMenu(col);
+
+  const chooseSummary = (columnId: string, kind: SummaryKind | null) => {
+    if (!panelOps) return;
+    void panelOps.update(columnId, { summary: kind }).then((problem) => problem && setError(problem));
+  };
+
+  const summaryMenuItems = (columnId: string): MenuItem[] => {
+    const meta = activeTable?.columns.find((c) => c.id === columnId);
+    if (!meta) return [];
+    const kinds = summaryKindsFor(meta.type);
+    const current = meta.summary && kinds.includes(meta.summary) ? meta.summary : null;
+    return [
+      { kind: "item", label: "なし", checked: current === null, onSelect: () => chooseSummary(columnId, null) },
+      { kind: "separator" },
+      ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
+    ];
   };
 
   // ---- 型のメニュー ----
@@ -2348,6 +2391,24 @@ export function App() {
         },
       };
     }),
+    {
+      id: "summaryRow",
+      group: "表示",
+      label: activeTable?.summaryRow ? "集計行を隠す" : "集計行を表示",
+      keywords: "集計 合計 平均 件数 最大 最小 フッター 小計 SUM AVERAGE COUNT",
+      disabledReason: noTable,
+      run: () => {
+        if (engine && activeTable) void tableOp(engine.request({ type: "setSummaryRow", tableId: activeTable.id, on: !activeTable.summaryRow }));
+      },
+    },
+    {
+      id: "chooseSummary",
+      group: "表示",
+      label: "選んだ列の集計を選ぶ",
+      keywords: "集計 合計 平均 件数 最大 最小 SUM AVERAGE COUNT",
+      disabledReason: noTable ?? (activeTable && !activeTable.columns[activeCol] ? "集計する列を選んでください（右端の空の列には値がありません）" : null),
+      run: () => openSummaryMenu(),
+    },
   ];
   // 行と列を入れ替えた表示のあいだは、値などを変える操作を止める（ほかの理由で使えないときは、その理由のまま）
   const viewCommands = transposed
@@ -2433,6 +2494,7 @@ export function App() {
     },
     rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: "行の縞", pressed: !!activeTable?.rowStripes },
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
+    summaryRow: { command: cmd("summaryRow"), icon: SummaryRowIcon, label: "集計行", title: "表の下に集計行を出す・隠す（列ごとに押して合計・平均などを選ぶ）", pressed: !!activeTable?.summaryRow },
     about: { command: cmd("about"), icon: InfoIcon },
     shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: "ショートカットキー" },
     formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
@@ -2644,6 +2706,9 @@ export function App() {
               <RibbonGroup label="縞模様">
                 {R("rowStripes")}
                 {R("columnStripes")}
+              </RibbonGroup>
+              <RibbonGroup label="集計">
+                {R("summaryRow")}
               </RibbonGroup>
             </>
           )}
@@ -2987,6 +3052,18 @@ export function App() {
           onClose={closeMenu}
         />
       )}
+      {summaryMenu && (
+        <ContextMenu
+          x={summaryMenu.x}
+          y={summaryMenu.y}
+          label="集計のメニュー"
+          items={summaryMenuItems(summaryMenu.columnId)}
+          onClose={() => {
+            setSummaryMenu(null);
+            grid.current?.focus();
+          }}
+        />
+      )}
       {quickMenu && (
         <ContextMenu
           x={quickMenu.x}
@@ -3046,7 +3123,7 @@ const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
+  "textPanel", "rowStripes", "columnStripes", "summaryRow", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [

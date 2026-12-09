@@ -19,9 +19,11 @@ import {
   MAX_COLUMNS,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
+  SUMMARY_KINDS,
   type ColumnFormat,
   type ColumnMeta,
   type ChoiceOption,
+  type SummaryKind,
 } from "../../shared/schema";
 import { TextColumn, TypedColumn, createColumn, storageFor, type Column, type Storage } from "../store/column";
 import { Table } from "../store/table";
@@ -46,6 +48,7 @@ export type FileTable = {
   /** 縞模様（オンのときだけ書く） */
   rowStripes?: boolean;
   columnStripes?: boolean;
+  summaryRow?: boolean;
   nextColumnId: number;
   columns: FileColumn[];
 };
@@ -129,6 +132,7 @@ export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: D
     frozenColumns: t.frozenColumns,
     ...(t.rowStripes && { rowStripes: true }),
     ...(t.columnStripes && { columnStripes: true }),
+    ...(t.summaryRow && { summaryRow: true }),
     nextColumnId: t.nextColumnId,
     columns: t.columns.map(({ meta, data: column }) => ({ ...meta, encoding: encodeColumn(t, meta, column, data) })),
   }));
@@ -212,6 +216,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(`${named}の列幅が正しくありません`);
   if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
   if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
+  if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(`${named}の集計が正しくありません`);
   const meta: FileColumn = {
     id: raw.id,
     name: raw.name,
@@ -224,6 +229,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   if (raw.autoType === true) meta.autoType = true;
   if (raw.hideRepeats === true) meta.hideRepeats = true;
   if (typeof raw.formula === "string") meta.formula = raw.formula;
+  if (raw.summary !== undefined) meta.summary = raw.summary as SummaryKind;
   return meta;
 }
 
@@ -265,6 +271,7 @@ function checkManifest(raw: unknown): FileManifest {
       frozenColumns: isInt(t.frozenColumns, 0, columns.length) ? t.frozenColumns : 0,
       ...(t.rowStripes === true && { rowStripes: true }),
       ...(t.columnStripes === true && { columnStripes: true }),
+      ...(t.summaryRow === true && { summaryRow: true }),
       nextColumnId: isInt(t.nextColumnId, 1, 0x7fffffff) ? t.nextColumnId : columns.length + 1,
       columns,
     };
@@ -386,6 +393,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
       table.frozenColumns = t.frozenColumns;
       table.rowStripes = t.rowStripes === true;
       table.columnStripes = t.columnStripes === true;
+      table.summaryRow = t.summaryRow === true;
       table.nextColumnId = t.nextColumnId;
       for (const meta of t.columns) {
         const { encoding: _, ...columnMeta } = meta;

@@ -49,6 +49,25 @@ test("計算列", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/formula.png` });
 });
 
+test("集計行", async ({ page }) => {
+  await open(page, "01_売上_基本.csv");
+  await (await ribbonButton(page, "集計行")).click();
+  const clickSummary = async (col: number) => {
+    await expect.poll(() => page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col)).not.toBeNull();
+    const r = (await page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col))!;
+    await page.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  };
+  // 日付（1列目）はいちばん後、金額（8列目）は合計。最後に金額の一覧を開いたまま撮る
+  await clickSummary(0);
+  await page.getByRole("menuitemradio", { name: "いちばん後" }).click();
+  await clickSummary(7);
+  await page.getByRole("menuitemradio", { name: "合計" }).click();
+  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryCell(7)?.label)).toBe("合計");
+  await clickSummary(7);
+  await expect(page.getByRole("menu", { name: "集計のメニュー" })).toBeVisible();
+  await page.screenshot({ path: `${OUT}/summary.png` });
+});
+
 test("同じ値を隠す（前と後）", async ({ page }) => {
   await open(page, "13_同じ値を隠す.csv");
   // 選んだセルは隠さないので、金額の列を選んでおく

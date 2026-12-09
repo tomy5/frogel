@@ -26,6 +26,8 @@ declare global {
         typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null;
         typeIconName(col: number): string | null;
         cellError(row: number, col: number): string | null;
+        summaryCell(col: number): { label: string; text: string; excluded: number } | null;
+        summaryScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null;
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
         isTransposed: boolean;

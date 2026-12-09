@@ -1,11 +1,11 @@
 // 画面側と Worker のあいだでやり取りするメッセージの型。
 // 両側から import されるので、DOM にも Worker 固有の API にも依存しない。
 
-import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType } from "./schema";
+import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } from "./schema";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 29;
+export const ENGINE_PROTOCOL_VERSION = 30;
 
 // ---- 絞り込み ----
 
@@ -47,6 +47,14 @@ export type FilterInfo = {
   version: number;
 };
 
+/** 集計行の1列分の結果 */
+export type SummaryResult = {
+  /** 表示用の文字（集計する値がなければ空） */
+  text: string;
+  /** 計算列の計算できない行を除いた数（0 ならない） */
+  excluded?: number;
+};
+
 export type TableInfo = {
   id: string;
   name: string;
@@ -57,6 +65,10 @@ export type TableInfo = {
   /** 1行おき（見えている並びで）・1列おきに薄い色を付けるか */
   rowStripes: boolean;
   columnStripes: boolean;
+  /** 表の下に集計行を出すか（見た目だけの設定） */
+  summaryRow: boolean;
+  /** 集計行を出していれば、集計を選んだ列の結果（列の id → 結果）。出していなければない */
+  summary?: Record<string, SummaryResult>;
   columns: ColumnMeta[];
   /** 型がまだ決まっていない列（autoType で、値が1つもない列）の id */
   undecided: string[];
@@ -156,6 +168,8 @@ export type ColumnChanges = {
   width?: number;
   options?: ChoiceOption[];
   hideRepeats?: boolean;
+  /** 集計行に出す集計。null で出さない */
+  summary?: SummaryKind | null;
 };
 
 export type TypeChangePreview = {
@@ -246,6 +260,8 @@ export type EngineRequestBody =
   | { type: "setFrozen"; tableId: string; count: number }
   /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
+  /** 表の下の集計行を出す・出さない（見た目だけの設定） */
+  | { type: "setSummaryRow"; tableId: string; on: boolean }
   | { type: "renameTable"; tableId: string; name: string }
   | { type: "deleteTable"; tableId: string }
   | { type: "duplicateTable"; tableId: string }
@@ -365,6 +381,7 @@ export type EngineResultMap = {
   setFormula: EditResult;
   setFrozen: { workbook: WorkbookInfo };
   setStripes: { workbook: WorkbookInfo };
+  setSummaryRow: { workbook: WorkbookInfo };
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };
   duplicateTable: { tableId: string; workbook: WorkbookInfo };
