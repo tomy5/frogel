@@ -320,13 +320,10 @@ export function App() {
   const suppressTableClick = useRef(false);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
-  /**
-   * テキストの列のセルを押したときに全文のパネルを自動で開くか。パネルを自分で閉じたら（×・「全文」・⌥⌘P）、
-   * そのブックを開いているあいだは開かない。自分で開き直すか、別のブックを開くと、また自動で開く
-   */
-  const textPanelAuto = useRef(true);
-  /** テキストの列のセルを押したとき（App の state を見るので、描くたびに入れ替える） */
-  const cellClicked = useRef<(row: number, col: number) => void>(() => {});
+  /** 列の見出しを押して列ごと選んだところか（そのときは選んだセルが変わっても、開いた列の設定を全文のパネルに入れ替えない） */
+  const headerPicked = useRef(false);
+  /** ブックを開いた回数（開き直すとテーブルの id が前と同じでも、選んだセルに合わせて全文のパネルを開け閉めし直すため） */
+  const [bookOpened, setBookOpened] = useState(0);
   const [save, setSave] = useState<SaveStatus>("saved");
   /** 開いているブックを、このページで保存（ダウンロード）したか。保存先のファイルがないブックでも、保存したあとは「保存済み」を出す */
   const [downloaded, setDownloaded] = useState(false);
@@ -780,7 +777,7 @@ export function App() {
       setBook(next.book);
       setDownloaded(false);
       setTransposed(false);
-      textPanelAuto.current = true;
+      setBookOpened((n) => n + 1);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
       // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
       requestAnimationFrame(() => {
@@ -1084,8 +1081,9 @@ export function App() {
       undo: () => void undo(),
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
-      cellClicked: (row, col) => cellClicked.current(row, col),
       headerClicked: () => {
+        headerPicked.current = true;
+        requestAnimationFrame(() => (headerPicked.current = false));
         // 読み取り専用のテーブルでは列の設定（値を変えるパネル）を開かない
         if (!lockRef.current) setPanelOpen(true);
       },
@@ -1941,26 +1939,36 @@ export function App() {
     if (textPanelOpen) {
       if (!(await textPanel.current?.commit()) && textPanel.current) return;
       setSidePanel(null);
-      textPanelAuto.current = false;
       grid.current?.focus();
     } else {
       setSidePanel("text");
-      textPanelAuto.current = true;
     }
   };
   /**
-   * テキストの列のセルを押したら、全文のパネルを開く（改行や文字数にかかわらず。2026-12-09 に利用者が決めた）。
-   * 開かないとき：計算列・型がまだ決まっていない列・右端の空の列、列の設定のパネルを開いているとき、
-   * 自分で閉じたあと、行と列を入れ替えた表示・読み取り専用のテーブル。表のフォーカスは動かさない（押してそのまま打てばセルに入る）
+   * 選んだセル（起点）が移ったら、テキストの列なら全文のパネルを開き、それ以外の列なら閉じる（押す・Tab・矢印・検索など
+   * 移り方によらない。2026-12-09 に利用者が決めた）。列の設定を開いていてもテキストの列なら入れ替える（テキスト以外では列の設定のまま）。
+   * ×などで閉じても、次に移ったらまた開く。計算列・型がまだ決まっていない列・右端の空の列は、テキスト以外と同じに閉じる。
+   * 行と列を入れ替えた表示・読み取り専用のテーブルでは開かない。列の見出しを押して列ごと選んだときは何もしない（列の設定を開くため）。
+   * 表のフォーカスは動かさない（そのまま打てばセルに入る）。セルが移ったときだけ動かすので、閉じたパネルが勝手に開き直すことはない
    */
-  cellClicked.current = (_row: number, col: number) => {
-    const meta = activeTable?.columns[col];
-    if (!activeTable || !meta || meta.type !== "text" || meta.formula !== undefined || activeTable.undecided.includes(meta.id)) return;
-    if (sidePanel !== null || !textPanelAuto.current || lockMessage !== null) return;
-    // パネルの欄にフォーカスを移さない（前に「全文で書く」を頼んだ回数が残っていると、開いたときに欄へ移るため 0 に戻す）
-    setTextPanelFocus(0);
-    setSidePanel("text");
-  };
+  // パネルを閉じたら、セルから渡した書きかけの文章を捨てる（次に開いたとき、前の書きかけが出ないように）
+  useEffect(() => {
+    if (!textPanelOpen) setTextDraft(null);
+  }, [textPanelOpen]);
+  const anchorRow = selection.anchor.row;
+  const anchorCol = selection.anchor.col;
+  useEffect(() => {
+    if (headerPicked.current) return;
+    const meta = activeTable?.columns[anchorCol];
+    const text = !!activeTable && !!meta && meta.type === "text" && meta.formula === undefined && !activeTable.undecided.includes(meta.id) && lockMessage === null;
+    if (text) {
+      // パネルの欄にフォーカスを移さない（前に「全文で書く」を頼んだ回数が残っていると、開いたときに欄へ移るため 0 に戻す）
+      setTextPanelFocus(0);
+      setSidePanel("text");
+    } else setSidePanel((s) => (s === "text" ? null : s));
+    // 選んだセル・開いているテーブル・ブックが変わったときだけ動かす（パネルを閉じたあとや型を変えたときには動かさない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorRow, anchorCol, activeTable?.id, bookOpened]);
   /** 検索の欄を開く（開いていれば、その欄にフォーカスする） */
   /** 検索の欄を開く。replace（置換のショートカット）なら、開いている欄の置換の段を開け閉めする */
   const openFind = (replace: boolean) => {

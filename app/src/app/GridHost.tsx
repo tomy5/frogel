@@ -37,7 +37,6 @@ export function GridHost({ table, transposed = false, actions, onFrame, onReady 
       redo: () => latest().redo(),
       selectionChanged: (s) => latest().selectionChanged?.(s),
       headerClicked: (c) => latest().headerClicked?.(c),
-      cellClicked: (r, c) => latest().cellClicked?.(r, c),
       headerDoubleClicked: (c) => latest().headerDoubleClicked?.(c),
       sortClicked: (c) => latest().sortClicked?.(c),
       hideRepeatsClicked: (c) => latest().hideRepeatsClicked?.(c),

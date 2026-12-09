@@ -107,9 +107,8 @@ test("暗い画面", async ({ page }) => {
 
 test("全文のパネル", async ({ page }) => {
   await open(page, "02_引用符と改行.csv");
-  // 2行目の住所（改行を含む）を選んで「全文」を開く
+  // 2行目の住所（改行を含む）を選ぶと、全文のパネルが開く（テキストの列のため）
   await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 1, col: 1 }, focus: { row: 1, col: 1 } }));
-  await (await ribbonButton(page, "全文")).click();
   await expect(page.getByTestId("text-panel-input")).toHaveValue(/梅田ビル/);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(200);

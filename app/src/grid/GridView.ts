@@ -100,8 +100,6 @@ export interface GridActions {
   redo(): void;
   selectionChanged?(selection: Selection): void;
   headerClicked?(col: number): void;
-  /** セルをマウスなどで押した（Shift で範囲を広げたとき・真偽値のチェックを押したときは呼ばない）。キーボードで動いたときは呼ばない */
-  cellClicked?(row: number, col: number): void;
   /** 列の見出しのダブルクリック（列名をその場で変える） */
   headerDoubleClicked?(col: number): void;
   /** 見出しの並べ替えのボタン */
@@ -2307,7 +2305,6 @@ export class GridView {
           else this.toggleBoolean(hit);
           return;
         }
-        if (!event.shiftKey) this.actions.cellClicked?.(hit.row, hit.col);
         this.drag = { kind: "cells" };
         break;
       }

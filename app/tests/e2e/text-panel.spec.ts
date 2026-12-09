@@ -59,8 +59,10 @@ test("表の中では改行を「↵」にして1行で見せ、「全文」の�
   await expect.poll(() => cellText(page, 2, 1)).toBe("上\n中\n下！");
   await expect(panelInput(page)).toHaveValue("見積");
 
-  // 数値の列は読むだけ
+  // 数値の列に移ると閉じる。「全文」で開くと読むだけ
   await clickCell(page, 0, 2, W);
+  await expect(panel(page)).toBeHidden();
+  await button.click();
   await expect(panelInput(page)).toHaveValue("3");
   await expect(panelInput(page)).toHaveAttribute("readonly", "");
   await expect(panel(page)).toContainText("テキストの列だけ、ここで書けます");
@@ -158,52 +160,58 @@ test("左の境界線を引っ張ると、全文のパネルの幅が変わる",
   await expect.poll(async () => Math.round((await panel(page).boundingBox())!.width)).toBe(256);
 });
 
-test("テキストの列のセルを押すと、改行や長さにかかわらず全文のパネルが開く。表のフォーカスはそのままで、打てばセルに入る", async ({ page }) => {
-  await expect(panel(page)).toBeHidden();
-  // 数値の列では開かない
+test("選んだセルがテキストの列なら、改行や長さにかかわらず全文のパネルを開き、ほかの型の列に移ると閉じる。押しても Tab・矢印でも同じ", async ({ page }) => {
+  // 開いたときは1つ目のセル（テキスト）を選んでいるので開いている
+  await expect(panelInput(page)).toHaveValue("見積");
+  // 数値の列を押すと閉じる
   await clickCell(page, 1, 2, W);
   await expect(panel(page)).toBeHidden();
-  // 改行のない短い値でも開く
+  // 改行のない短い値でも、押すと開く。表のフォーカスはそのままで、打てばセルに入る
   await clickCell(page, 1, 0, W);
   await expect(panelInput(page)).toHaveValue("請求");
   await expect(page.getByTestId("cell-editor")).toBeFocused();
-  // ほかの型の列を押しても閉じない（表の幅が変わらないように）
-  await clickCell(page, 1, 2, W);
-  await expect(panel(page)).toBeVisible();
-  // キーボードで動いても中身は変わる
+  // Tab・矢印で動いても開け閉めする
+  await page.keyboard.press("Tab");
+  await expect(panelInput(page)).toHaveValue("短いメモ");
+  await page.keyboard.press("Tab");
+  await expect(panel(page)).toBeHidden();
   await page.keyboard.press("ArrowLeft");
   await expect(panelInput(page)).toHaveValue("短いメモ");
+  await page.keyboard.press("ArrowDown");
+  await expect(panelInput(page)).toHaveValue("上\n中\n下");
 });
 
-test("×で閉じたら、押しても開かない。「全文」で開き直すと、また押すと開く", async ({ page }) => {
-  await clickCell(page, 0, 0, W);
+test("×や「全文」で閉じても、次にテキストのセルへ移ると、また開く", async ({ page }) => {
   await expect(panel(page)).toBeVisible();
   await panel(page).getByRole("button", { name: /閉じる/ }).click();
   await expect(panel(page)).toBeHidden();
-  await clickCell(page, 1, 0, W);
-  await expect(panel(page)).toBeHidden();
-
-  await (await ribbonButton(page, "全文")).click();
+  await page.keyboard.press("ArrowDown");
   await expect(panelInput(page)).toHaveValue("請求");
   await (await ribbonButton(page, "全文")).click();
   await expect(panel(page)).toBeHidden();
-  // 「全文」で閉じたときも、押しても開かない
   await clickCell(page, 0, 0, W);
+  await expect(panelInput(page)).toHaveValue("見積");
+});
+
+test("列の設定を開いていても、テキストの列に移ると全文のパネルに入れ替わる。ほかの型の列では列の設定のまま。列の見出しを押すと列の設定を開く", async ({ page }) => {
+  const settings = page.getByRole("complementary", { name: "列の設定" });
+  await clickCell(page, 0, 2, W);
+  await (await ribbonButton(page, "列の設定")).click();
+  await expect(settings).toBeVisible();
+  await clickCell(page, 1, 2, W);
+  await expect(settings).toBeVisible();
+  await clickCell(page, 1, 1, W);
+  await expect(panelInput(page)).toHaveValue("短いメモ");
+  await expect(settings).toBeHidden();
+  // テキストの列の見出しを押したときは、列の設定を開く
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  await page.mouse.click(box.x + 48 + W[0]! / 2, box.y + 34);
+  await expect(settings).toBeVisible();
   await expect(panel(page)).toBeHidden();
 });
 
-test("キーボードで移ったとき・列の設定を開いているとき・右端の空の列では開かない", async ({ page }) => {
-  await clickCell(page, 1, 2, W);
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
-  await expect(panel(page)).toBeHidden();
-  // 右端の空の列
+test("右端の空の列・型がまだ決まっていない列では閉じる", async ({ page }) => {
+  await expect(panel(page)).toBeVisible();
   await clickCell(page, 0, 3, [...W, 120]);
-  await expect(panel(page)).toBeHidden();
-  // 列の設定を開いているときは、列の設定のまま
-  await (await ribbonButton(page, "列の設定")).click();
-  await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
-  await clickCell(page, 0, 0, W);
-  await expect(page.getByRole("complementary", { name: "列の設定" })).toBeVisible();
   await expect(panel(page)).toBeHidden();
 });
