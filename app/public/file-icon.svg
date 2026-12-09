@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="INOSHIKA のファイル（.ishk）：角を折った紙に朱の蝶">
+  <!-- 右上の角を折った紙（アプリのアイコンと同じ生成りの地と墨の縁） -->
+  <path d="M30 6 H84 L108 30 V112 Q108 122 98 122 H30 Q20 122 20 112 V16 Q20 6 30 6 Z" fill="#F4ECD8" stroke="#1A1A1A" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M84 6 V22 Q84 30 92 30 H108" fill="#E2D6BA" stroke="#1A1A1A" stroke-width="4" stroke-linejoin="round"/>
+  <!-- 蝶（アイコンと同じ形を小さく） -->
+  <g transform="translate(36 24) scale(0.875)">
+    <g stroke="#1A1A1A" stroke-width="2.6" stroke-linejoin="round" fill="#C8102E">
+      <path d="M32 30 C27 15 15 7 8 11 C2 15 7 28 30 33 Z"/>
+      <path d="M31 35 C19 35 11 43 15 51 C19 57 28 50 31 39 Z"/>
+      <path d="M32 30 C37 15 49 7 56 11 C62 15 57 28 34 33 Z"/>
+      <path d="M33 35 C45 35 53 43 49 51 C45 57 36 50 33 39 Z"/>
+    </g>
+    <g fill="#1A1A1A">
+      <path d="M10 13 C14 10 20 12 24 17 C18 15 13 16 10 19 Z"/>
+      <path d="M54 13 C50 10 44 12 40 17 C46 15 51 16 54 19 Z"/>
+    </g>
+    <g fill="#E8B931" stroke="#1A1A1A" stroke-width="1.4">
+      <circle cx="17" cy="23" r="3.2"/>
+      <circle cx="47" cy="23" r="3.2"/>
+      <circle cx="20" cy="46" r="2.6"/>
+      <circle cx="44" cy="46" r="2.6"/>
+    </g>
+    <rect x="30.2" y="24" width="3.6" height="24" rx="1.8" fill="#1A1A1A"/>
+    <path d="M31 25 C29 18 26 14 22 12 M33 25 C35 18 38 14 42 12" fill="none" stroke="#1A1A1A" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- 形式の帯（朱の地に ISHK） -->
+  <rect x="30" y="90" width="68" height="22" rx="4" fill="#C8102E"/>
+  <text x="64" y="106.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1.5" fill="#FFFFFF">ISHK</text>
+</svg>

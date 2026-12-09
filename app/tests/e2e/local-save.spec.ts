@@ -367,8 +367,15 @@ test("確定を待たずに ⌘S を押しても、確定し終えてから保�
 });
 
 test("インストールしたアプリで .ishk をダブルクリックして開くと（file_handlers）、そのファイルを開き、⌘S でそのファイルに上書きする", async ({ page, request }) => {
-  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as { file_handlers: { accept: Record<string, string[]> }[]; launch_handler: { client_mode: string } };
+  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as {
+    file_handlers: { accept: Record<string, string[]>; icons: { src: string; sizes: string }[] }[];
+    launch_handler: { client_mode: string };
+  };
   expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"]]);
+  // ファイルのアイコン（紙の形に蝶。アプリのアイコンとは別）
+  const icons = manifest.file_handlers[0]!.icons;
+  expect(icons.map((i) => i.sizes)).toEqual(["256x256", "512x512"]);
+  for (const icon of icons) expect((await request.get(`/${icon.src}`)).ok()).toBe(true);
   // ダブルクリックのたびに新しい窓で開く（開いている窓のブックを入れ替えない）
   expect(manifest.launch_handler.client_mode).toBe("navigate-new");
 
@@ -401,7 +408,7 @@ test("インストールしたアプリで .ishk をダブルクリックして�
   await expect(page.getByTestId("book-name")).toHaveText("見積");
   await expect(page.getByTestId("save-target")).toHaveText("見積.ishk");
   await waitForGridDrawn(page);
-  expect(await cellText(page, 0, 0)).toBe("1200");
+  await expect.poll(() => cellText(page, 0, 0)).toBe("1200");
 
   // 開いたファイルに、選ばずに上書きする
   await expect(page.getByTestId("cell-editor")).toBeFocused();

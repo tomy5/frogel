@@ -17,7 +17,10 @@
     {
       "action": "./",
       "accept": { "application/x-inoshika": [".ishk"] },
-      "icons": [{ "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }]
+      "icons": [
+        { "src": "file-icon-256.png", "sizes": "256x256", "type": "image/png" },
+        { "src": "file-icon-512.png", "sizes": "512x512", "type": "image/png" }
+      ]
     }
   ],
   "launch_handler": { "client_mode": "navigate-new" }
