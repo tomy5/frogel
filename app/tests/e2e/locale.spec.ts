@@ -65,6 +65,9 @@ test("英語の画面では、リボン・操作を探す・表の読み上げ�
 
   await page.getByTestId("locale-select").selectOption("ja");
   await expect(page.getByRole("grid", { name: "表" })).toBeVisible();
+  // 選んだあとは言語の一覧からフォーカスを外し、表に戻す
+  await expect(page.getByTestId("locale-select")).not.toBeFocused();
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
   await page.getByRole("tab", { name: "ホーム" }).click();
   await expect(page.getByRole("button", { name: "並べ替え", exact: true })).toBeVisible();
 });

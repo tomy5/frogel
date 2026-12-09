@@ -776,14 +776,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   /** 今の言語（変えると画面を描き直す。文言そのものは src/shared/i18n の msg が持つ） */
   const [uiLocale, setUiLocale] = useState<Locale>(locale);
+  /** 言語を変える。選んだあとは言語の一覧からフォーカスを外し、表に戻す（ほかのリボンの操作と同じ。2026-12-10 に開発者が決めた） */
   const changeLocale = async (next: Locale) => {
-    if (next === uiLocale) return;
+    if (next === uiLocale) return grid.current?.focus();
     try {
       await setLocale(next);
       await engine?.request({ type: "setLocale", locale: next });
     } catch (e) {
       fail(e);
       return;
+    } finally {
+      grid.current?.focus();
     }
     saveLocale(next);
     applyLocaleToPage(next);
