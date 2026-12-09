@@ -680,7 +680,6 @@ export const ja = {
       text: "文章",
       stripes: "縞模様",
       protect: "保護",
-      settings: "設定",
       help: "ヘルプ",
     },
     saveTitle: "手元のファイルに保存（開いたファイルには上書き）",

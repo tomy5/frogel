@@ -50,7 +50,6 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       検索: ["検索"],
     },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加", "計算列を追加"] },
-    // 画面そのものの設定（テーマ・言語）はいちばん右
     表示: {
       列: ["同じ値を隠す", "すべての列で隠す"],
       縞模様: ["行の縞", "列の縞"],
@@ -58,7 +57,6 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       文章: ["全文"],
       表示倍率: ["拡大", "縮小", "100%"],
       保護: ["読み取り専用"],
-      設定: ["テーマ"],
     },
     ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
   };
@@ -70,7 +68,6 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
     // まとまりの並びも確かめる
     expect(await ribbon.getByRole("group").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(Object.keys(groups));
     for (const [group, buttons] of Object.entries(groups)) {
-      // 「テーマ」のスイッチ（role="switch"）もボタンとして数える
       await expect(ribbon.getByRole("group", { name: group }).locator("button")).toHaveText(buttons);
     }
     // タブを切り替えても、下の表は動かない

@@ -658,7 +658,6 @@ export default {
       text: "Texte",
       stripes: "Bandes",
       protect: "Protéger",
-      settings: "Paramètres",
       help: "Aide",
     },
     saveTitle: "Enregistrer dans un fichier de cet ordinateur (par-dessus le fichier ouvert)",

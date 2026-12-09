@@ -658,7 +658,6 @@ export default {
       text: "文本",
       stripes: "镶边",
       protect: "保护",
-      settings: "设置",
       help: "帮助",
     },
     saveTitle: "保存到本机的文件（覆盖打开的文件）",

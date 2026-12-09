@@ -427,7 +427,7 @@ body,
   border-color: var(--selected-border);
 }
 
-/* テーマのスイッチ（リボンの「表示」タブ）。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマのマークの下に動く */
+/* テーマのスイッチ（上の帯の右端。「操作を探す」と言語の一覧のあいだ）。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマのマークの下に動く */
 .theme-switch {
   position: relative;
   display: flex;
@@ -1678,6 +1678,22 @@ body.resizing-panel {
   color: var(--muted);
   font: inherit;
   cursor: pointer;
+}
+
+/* テーマのスイッチを包むボタン（上の帯）。スイッチそのものに枠があるので、ボタンには枠を付けない */
+.theme-button {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 3px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.theme-button:hover {
+  background: var(--hover);
 }
 
 .palette-button:hover {

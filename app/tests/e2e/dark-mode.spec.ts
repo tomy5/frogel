@@ -11,7 +11,7 @@ const gridBackground = (page: Page) =>
   });
 const pageBackground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-test("「テーマ」のスイッチでライトとダークを切り替え、開き直しても覚えている", async ({ page }) => {
+test("上の帯の「テーマ」のスイッチでライトとダークを切り替え、開き直しても覚えている", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await openApp(page);
   // 初めは OS の色（いまはライト）
@@ -19,11 +19,13 @@ test("「テーマ」のスイッチでライトとダークを切り替え、�
   const light = await gridBackground(page);
   expect(light).toBe("255,255,255");
 
-  const button = await ribbonButton(page, "テーマ");
+  // 上の帯の右端（「操作を探す」と言語の一覧のあいだ）。リボンにはない
+  const button = page.getByRole("banner").getByRole("switch", { name: "テーマ" });
+  await expect(page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("switch")).toHaveCount(0);
   await expect(button).toHaveAttribute("role", "switch");
   await expect(button).toHaveAttribute("aria-checked", "false");
-  // マウスを当てると、ショートカットキーだけを出す（名前とマークで分かるので説明は出さない）
-  await expect(button).toHaveAttribute("title", /^(⇧⌥⌘D|Ctrl\+Alt\+Shift\+D)$/);
+  // マウスを当てると、名前とショートカットキーを出す（上の帯ではマークだけで、名前を書いていないので）
+  await expect(button).toHaveAttribute("title", /^テーマ（(⇧⌥⌘D|Ctrl\+Alt\+Shift\+D)）$/);
 
   // 押すとダーク：画面も表も暗くなる
   await button.click();

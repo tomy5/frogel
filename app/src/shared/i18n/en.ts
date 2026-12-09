@@ -658,7 +658,6 @@ export default {
       text: "Text",
       stripes: "Stripes",
       protect: "Protect",
-      settings: "Settings",
       help: "Help",
     },
     saveTitle: "Save to a file on this computer (saves over the file you opened)",

@@ -2834,6 +2834,28 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             <span>{msg.palette.title}</span>
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
           </button>
+          {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）は、どのタブを開いていてもすぐ切り替えられるように上の帯の右端に置く
+              （操作を探す・テーマ・言語の順。2026-12-10 に開発者が決めた） */}
+          {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
+          <button
+            type="button"
+            className="theme-button"
+            role="switch"
+            aria-checked={colorScheme === "dark"}
+            aria-label={msg.app.theme}
+            data-theme-value={colorScheme}
+            title={withShortcut(msg.app.theme, "toggleTheme")}
+            onClick={() => {
+              toggleColorScheme();
+              grid.current?.focus();
+            }}
+          >
+            <span className={`theme-switch ${colorScheme}`} aria-hidden="true">
+              <span className="theme-switch-knob" />
+              <SunIcon size={14} />
+              <MoonIcon size={14} />
+            </span>
+          </button>
           {/* 言語の切り替え。言語の名前はそれぞれの言語で書く（どの言語の画面からでも自分の言語を見つけられるように） */}
           {localeChoices.length > 1 && (
             <label className="locale-button" title={msg.language.title}>
@@ -2946,27 +2968,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.protect}>
                 {R("readOnly")}
-              </RibbonGroup>
-              {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）。いちばん右に置く。言語は上の帯の右端（どの言語の画面でもすぐ見つかるように） */}
-              <RibbonGroup label={msg.ribbon.groups.settings}>
-                {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
-                <button
-                  type="button"
-                  className="ribbon-button"
-                  role="switch"
-                  aria-checked={colorScheme === "dark"}
-                  aria-label={msg.app.theme}
-                  data-theme-value={colorScheme}
-                  title={formatShortcut(SHORTCUTS.toggleTheme)}
-                  onClick={toggleColorScheme}
-                >
-                  <span className={`theme-switch ${colorScheme}`} aria-hidden="true">
-                    <span className="theme-switch-knob" />
-                    <SunIcon size={14} />
-                    <MoonIcon size={14} />
-                  </span>
-                  <span className="ribbon-label">{msg.app.theme}</span>
-                </button>
               </RibbonGroup>
             </>
           )}
