@@ -344,3 +344,22 @@ test("裏で保存しているあいだは、ほかのファイルを開かず�
   await expect(page.getByTestId("error")).toContainText("保存しているところです。保存が終わってから、もう一度開いてください");
   await expect(status(page)).toHaveAttribute("data-status", "saved", { timeout: 5000 });
 });
+
+test("確定を待たずに ⌘S を押しても、確定し終えてから保存する（「型に合わない」とは出さない）", async ({ page }) => {
+  await setFs(page, { nextSave: "速い.ishk" });
+  const editor = page.getByTestId("cell-editor");
+  await editor.focus();
+  // Enter の確定がエンジンから返ってくる前に ⌘S を押す
+  await page.keyboard.type("1200");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("「速い.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByTestId("error")).toHaveCount(0);
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  // 入力中のまま ⌘S を押したときも、確定してから保存する
+  await page.keyboard.type("1500");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+  await expect(page.getByTestId("error")).toHaveCount(0);
+  await expect.poll(() => cellText(page, 1, 0)).toBe("1500");
+});

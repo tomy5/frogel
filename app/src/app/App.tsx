@@ -476,8 +476,16 @@ export function App() {
   const lockRef = useRef(lockMessage);
   lockRef.current = lockMessage;
 
+  /**
+   * ブックのすべてが空なら保存しない（保存のボタンも使えなくしてある。⌘S のときに理由を出す）。
+   * エンジンの返事を受け取った時点で入れ直す（入力の確定のすぐあとの ⌘S で、描き直す前の古い値を見ないように）
+   */
+  const blankRef = useRef(workbook.blank);
+  blankRef.current = workbook.blank;
+
   /** 操作の結果のワークブックを画面に反映する */
   const apply = useCallback((next: WorkbookInfo, activate?: string) => {
+    blankRef.current = next.blank;
     setWorkbook(next);
     setActiveId((current) => {
       const wanted = activate ?? current;
@@ -564,9 +572,6 @@ export function App() {
     [],
   );
 
-  /** ブックのすべてが空なら保存しない（保存のボタンも使えなくしてある。⌘S のときに理由を出す） */
-  const blankRef = useRef(workbook.blank);
-  blankRef.current = workbook.blank;
 
   /** はい・いいえを聞く */
   const askConfirm = useCallback(

@@ -62,6 +62,8 @@ export class CellEditor {
   private readonly choiceList: HTMLDivElement;
   private editing = false;
   private busy = false;
+  /** 今の確定（待つあいだに打った分を続けて確定し終えるまで）。確定していなければ null */
+  private inflight: Promise<boolean> | null = null;
   /** 確定を待つあいだに押された Enter・Tab（end はそのときの入力欄の文字数） */
   private queue: { move: AfterCommit; end: number }[] = [];
   private composing = false;
@@ -272,10 +274,29 @@ export class CellEditor {
   async commit(move: AfterCommit, addChoice = false, text = this.textarea.value): Promise<boolean> {
     if (!this.editing) return true;
     if (this.busy) {
+      // 確定を待っているあいだに頼まれた「確定だけ」（保存や操作の前の確定）は、今の確定（そのあいだに打った文字と
+      // Enter・Tab も含めて）が終わるのを待ってから、残りを確定する。待たずに false を返すと、型に合わないのと
+      // 見分けが付かず、保存などが「型に合わない」で止まってしまう
+      if (move === "none" && this.inflight) {
+        await this.inflight;
+        return this.commit("none");
+      }
       // 確定を待っているあいだに押した Enter や Tab は、そこまでに打った文字の区切りとして覚え、あとで順に行う
       this.queue.push({ move, end: this.textarea.value.length });
       return false;
     }
+    // 一番外の確定（待つあいだに打った分を続けて確定するところまで）を覚え、「確定だけ」の頼みが待てるようにする
+    const outer = this.inflight === null;
+    const run = this.commitNow(move, addChoice, text);
+    if (outer) this.inflight = run;
+    try {
+      return await run;
+    } finally {
+      if (outer) this.inflight = null;
+    }
+  }
+
+  private async commitNow(move: AfterCommit, addChoice: boolean, text: string): Promise<boolean> {
     this.busy = true;
     let result: CommitResult;
     try {
