@@ -206,6 +206,8 @@ export class GridView {
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
   private hoverButton: HeaderButton | null = null;
+  /** 表が広くなったときに残した、右の端より先のスクロール位置（0 ならない）。左へスクロールすると詰まる */
+  private slackX = 0;
   /** マウスを乗せている集計行の列（なければ -1）。集計を選んでいない列なら、薄く「集計」と出す */
   private summaryHoverCol = -1;
   /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
@@ -298,6 +300,7 @@ export class GridView {
       this.found = null;
       this.scrollX = 0;
       this.scrollY = 0;
+      this.slackX = 0;
       this.sel = single(0, 0);
       this.editor.cancel();
       this.cache.reset(fetch);
@@ -344,7 +347,9 @@ export class GridView {
   }
 
   scrollTo(x: number, y: number): void {
-    const nextX = clamp(x, 0, maxScroll(this.scrollContentWidth(), this.scrollViewWidth()));
+    const nextX = clamp(x, 0, maxScroll(this.horizontalExtent(), this.scrollViewWidth()));
+    // 右の空きは、左へスクロールした分だけ詰める（右へは今より先に進まない）
+    if (this.slackX > 0) this.slackX = nextX + this.scrollViewWidth() > this.scrollContentWidth() ? Math.min(this.slackX, nextX) : 0;
     const nextY = clamp(y, 0, maxScroll(this.contentHeight(), this.bodyHeight()));
     if (nextX === this.scrollX && nextY === this.scrollY) return;
     this.scrollX = nextX;
@@ -750,6 +755,14 @@ export class GridView {
     return this.rows * theme.rowHeight;
   }
 
+  /**
+   * 横にスクロールできる幅。表が広くなって右の端より先までスクロールしていたときは、その位置までを含める
+   * （右のパネルを閉じたときなどに、表が左右に動かないように。右に空いた分は空白で見せる）
+   */
+  private horizontalExtent(): number {
+    return Math.max(this.scrollContentWidth(), this.slackX + this.scrollViewWidth());
+  }
+
   private scrollContentWidth(): number {
     if (this.transposed) return (this.table?.rowCount ?? 0) * TRANSPOSED_CELL_WIDTH;
     return this.scrollOffsets[this.scrollOffsets.length - 1]!;
@@ -804,7 +817,7 @@ export class GridView {
 
   private horizontalThumb(): Thumb | null {
     return scrollbarThumb(
-      this.scrollContentWidth(),
+      this.horizontalExtent(),
       this.scrollViewWidth(),
       this.scrollX,
       this.horizontalTrack().length,
@@ -850,6 +863,9 @@ export class GridView {
 
   private resize(): void {
     const rect = this.container.getBoundingClientRect();
+    // 狭くなる前に選んだセルが見えていたか（狭くなって右に隠れたら、見えるところまでスクロールする）
+    const wasShown = !this.transposed && this.table !== null && this.anchorShownX();
+    const before = this.width;
     const dpr = window.devicePixelRatio || 1;
     const cssWidth = Math.max(0, Math.floor(rect.width));
     const cssHeight = Math.max(0, Math.floor(rect.height));
@@ -859,9 +875,25 @@ export class GridView {
     this.canvas.width = Math.floor(cssWidth * dpr);
     this.canvas.height = Math.floor(cssHeight * dpr);
     this.ctx.setTransform(dpr * this.zoom, 0, 0, dpr * this.zoom, 0, 0);
-    // 大きくなった分だけスクロール位置を戻す
+    // 広くなっても、横のスクロール位置は変えない（右に空いた分は空白で見せ、左へスクロールすれば詰まる。
+    // 右のパネルを閉じたときに表が左右に動かないように。2026-12-09 に利用者が決めた）
+    if (!this.transposed && this.width > before && this.scrollX > maxScroll(this.scrollContentWidth(), this.scrollViewWidth())) {
+      this.slackX = this.scrollX;
+    }
     this.scrollTo(this.scrollX, this.scrollY);
+    // 狭くなって選んだセルが右に隠れたら（右のパネルを開いたときなど）、見えるところまでスクロールする
+    if (wasShown && this.width < before && !this.anchorShownX()) this.reveal(this.sel.anchor);
     this.invalidate(true);
+  }
+
+  /** 選んだセル（起点）の列が、横に全部見えているか（固定した列はいつも見えている） */
+  private anchorShownX(): boolean {
+    const col = this.sel.anchor.col;
+    if (col < this.frozen) return true;
+    const w = this.widths[col];
+    if (w === undefined) return true;
+    const x = this.columnX(col);
+    return x >= this.rowNumberWidth + this.frozenWidth && x + w <= this.width - theme.scrollbarSize;
   }
 
   // ---- 選択 ----
@@ -2538,7 +2570,7 @@ export class GridView {
         position - this.drag.pointerOffset,
         thumb.length,
         this.horizontalTrack().length,
-        this.scrollContentWidth(),
+        this.horizontalExtent(),
         this.scrollViewWidth(),
       );
       this.scrollTo(x, this.scrollY);

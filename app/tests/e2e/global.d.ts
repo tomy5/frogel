@@ -29,6 +29,7 @@ declare global {
         summaryCell(col: number): { label: string; text: string; excluded: number } | null;
         readonly summaryHintColumn: number;
         summaryScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null;
+        headerScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null;
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
         isTransposed: boolean;
