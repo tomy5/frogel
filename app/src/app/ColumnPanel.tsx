@@ -21,7 +21,7 @@ import {
 import type { ConfirmRequest } from "./Modal";
 import { renderFormulaHighlight } from "../grid/formulaHighlightDom";
 import { IS_MAC } from "./shortcuts";
-import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ArgumentHint, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 
@@ -60,6 +60,8 @@ export type PanelOps = {
   /** 集計行の集計の式を確かめる・付ける（null は式をやめる）。失敗したら理由を返す */
   previewSummaryFormula(columnId: string, formula: string): Promise<FormulaPreview>;
   setSummaryFormula(columnId: string, formula: string | null): Promise<string | null>;
+  /** 計算列の、計算できない行だけに絞り込む */
+  filterFormulaErrors(columnId: string): void;
   setFrozen(count: number): void;
   deleteColumn(columnId: string): void;
   confirm(request: ConfirmRequest): void;
@@ -354,10 +356,13 @@ function FormulaField({
   /** 列名・関数名の候補（index は選んでいるもの） */
   const [suggest, setSuggest] = useState<{ at: FormulaSuggestions; index: number } | null>(null);
   const [focused, setFocused] = useState(false);
+  /** カーソルのある関数の括弧の中なら、その関数の書き方（今打っている引数に印） */
+  const [hint, setHint] = useState<ArgumentHint | null>(null);
   /** カーソルの位置の言葉から候補を出し直す */
   const refreshSuggestions = (value = input.current?.value ?? "", caret = input.current?.selectionStart ?? 0) => {
     const at = formulaSuggestions(value, caret, columns, constants);
     setSuggest(at ? { at, index: 0 } : null);
+    setHint(argumentHint(value, caret));
   };
   const acceptSuggestion = (index: number) => {
     const ta = input.current;
@@ -513,6 +518,7 @@ function FormulaField({
             }}
             onFocus={() => {
               setFocused(true);
+              refreshSuggestions();
               onColumnPicker?.(pickerRef.current);
             }}
             onBlur={() => {
@@ -567,8 +573,10 @@ function FormulaField({
             }}
           />
           <FormulaHighlight text={text} ref={highlight} />
-          {focused && suggest && (
+          {focused && (suggest || hint) && (
             <div className="formula-assist" onMouseDown={(e) => e.preventDefault()}>
+              {hint && <FormulaHint hint={hint} />}
+              {suggest && (
               <div className="formula-suggestions" role="listbox" aria-label="数式の候補">
                 {suggest.at.items.map((item, i) => (
                   <div
@@ -583,6 +591,7 @@ function FormulaField({
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
         </div>
@@ -629,10 +638,25 @@ function FormulaField({
       </div>
       {errorCount > 0 && (
         <p className="panel-note formula-error-count" data-testid="formula-error-count">
-          {nf.format(errorCount)}行は計算できません。左上に赤い印のあるセルにマウスを乗せると、理由が出ます。
+          {nf.format(errorCount)}行は計算できません。左上に赤い印のあるセルにマウスを乗せると、理由が出ます。{" "}
+          <button type="button" className="link-button" data-testid="filter-formula-errors" onClick={() => ops.filterFormulaErrors(column.id)}>
+            その行だけを見る
+          </button>
         </p>
       )}
     </section>
+  );
+}
+
+/** 関数の括弧の中で出す、引数の説明（今打っている引数を太字に） */
+function FormulaHint({ hint }: { hint: ArgumentHint }) {
+  return (
+    <div className="formula-hint" data-testid="formula-hint">
+      <code>
+        {hint.parts.map((p, i) => (p.active ? <strong key={i}>{p.text}</strong> : <span key={i}>{p.text}</span>))}
+      </code>
+      <span className="formula-hint-description">{hint.description}</span>
+    </div>
   );
 }
 

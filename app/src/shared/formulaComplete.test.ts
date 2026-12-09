@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyColumnPick, applySuggestion, columnPickRange, FORMULA_FUNCTIONS, formulaSuggestions, type ColumnPick } from "./formulaComplete";
+import { applyColumnPick, applySuggestion, columnPickRange, FORMULA_FUNCTIONS, formulaSuggestions, type ColumnPick, argumentHint } from "./formulaComplete";
 
 const COLUMNS = ["商品", "単価", "数量", "売上単価", "Status"];
 const at = (text: string, columns = COLUMNS) => formulaSuggestions(text, text.length, columns);
@@ -138,5 +138,42 @@ describe("定数の候補", () => {
     expect(sug("{税率} * [")?.items.map((i) => i.kind)).toEqual(["column", "column", "column", "column", "column"]);
     expect(sug('"{')).toBeNull();
     expect(columnPickRange("{税", 2, 2, null)).toBeNull();
+  });
+});
+
+describe("引数の説明", () => {
+  const hint = (textWithCaret: string) => {
+    const caret = textWithCaret.indexOf("|");
+    const h = argumentHint(textWithCaret.replace("|", ""), caret);
+    return h && h.parts.map((p) => (p.active ? `<${p.text}>` : p.text)).join("");
+  };
+
+  it("括弧の中なら、今打っている引数に印を付ける", () => {
+    expect(hint("ROUND(|")).toBe("ROUND(<数>, 小数の桁数)");
+    expect(hint("ROUND([単価] * 1.1, |")).toBe("ROUND(数, <小数の桁数>)");
+    expect(hint("round([単価], 2|")).toBe("ROUND(数, <小数の桁数>)");
+    expect(hint('SUM([金額], |')).toBe("SUM(値, <[条件]>)");
+    expect(hint("TODAY(|")).toBe("TODAY()");
+  });
+
+  it("入れ子ならいちばん内側。閉じたら外側に戻る", () => {
+    expect(hint("IF([数量] > 0, ROUND(|")).toBe("ROUND(<数>, 小数の桁数)");
+    expect(hint("IF([数量] > 0, ROUND([単価], 0), |")).toBe("IF(条件, 当てはまるとき, <当てはまらないとき>)");
+  });
+
+  it("文字・列名・定数名の中の記号は数えない", () => {
+    expect(hint('REPLACE([a,b], "x,(y", |')).toBe("REPLACE(テキスト, 探す文字, <置き換える文字>)");
+    expect(hint("ROUND({税,率}, |")).toBe("ROUND(数, <小数の桁数>)");
+  });
+
+  it("数の決まっていない引数は、最後の … に印を付ける", () => {
+    expect(hint("MIN(1, 2, 3, |")).toBe("MIN(値1, 値2, <…>)");
+  });
+
+  it("関数の外・知らない関数・ただの括弧では出さない", () => {
+    expect(hint("[単価] * |")).toBeNull();
+    expect(hint("FOO(|")).toBeNull();
+    expect(hint("([単価] + |")).toBeNull();
+    expect(hint("ROUND(1, 2)|")).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
 
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { ChoiceOption, ColumnMeta } from "../shared/schema";
-import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
 import { renderFormulaHighlight } from "./formulaHighlightDom";
 
@@ -72,6 +72,8 @@ export class CellEditor {
   /** 「=」から打つ数式の色分け。入力欄の上に重ね、入力欄の文字は透明にする */
   private readonly highlight: HTMLDivElement;
   private readonly formulaList: HTMLDivElement;
+  /** 関数の括弧の中で出す、引数の説明 */
+  private readonly formulaHint: HTMLDivElement;
   /** 「=」から打つと計算列になる列なら、候補に出す列名 */
   private formulaColumns: string[] | null = null;
   private formulaConstants: ConstantHint[] = [];
@@ -127,7 +129,11 @@ export class CellEditor {
     this.formulaList.className = "formula-suggestions";
     this.formulaList.setAttribute("role", "listbox");
     this.formulaList.setAttribute("aria-label", "数式の候補");
-    this.formulaAssist.append(note, this.formulaList);
+    this.formulaHint = document.createElement("div");
+    this.formulaHint.className = "formula-hint";
+    this.formulaHint.setAttribute("data-testid", "formula-hint");
+    this.formulaHint.hidden = true;
+    this.formulaAssist.append(note, this.formulaHint, this.formulaList);
     this.formulaAssist.addEventListener("mousedown", (e) => e.preventDefault());
 
     this.highlight = document.createElement("div");
@@ -417,6 +423,24 @@ export class CellEditor {
     this.suggestions = on && !this.suggestionsDismissed ? formulaSuggestions(ta.value, ta.selectionStart, this.formulaColumns!, this.formulaConstants) : null;
     this.suggestionIndex = 0;
     this.renderSuggestions();
+    this.renderHint(on ? argumentHint(ta.value, ta.selectionStart) : null);
+  }
+
+  /** 関数の括弧の中なら、その関数の書き方を出す（今打っている引数を太字に） */
+  private renderHint(hint: ReturnType<typeof argumentHint>): void {
+    const el = this.formulaHint;
+    el.hidden = hint === null;
+    if (!hint) return;
+    const code = document.createElement("code");
+    for (const p of hint.parts) {
+      const span = document.createElement(p.active ? "strong" : "span");
+      span.textContent = p.text;
+      code.append(span);
+    }
+    const description = document.createElement("span");
+    description.className = "formula-hint-description";
+    description.textContent = hint.description;
+    el.replaceChildren(code, description);
   }
 
   private renderSuggestions(): void {

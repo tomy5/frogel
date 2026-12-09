@@ -38,6 +38,7 @@ export function filterFitsType(kind: ColumnFilter["condition"]["kind"], type: Co
       return type === "text" || type === "choice" || type === "boolean";
     case "empty":
     case "notEmpty":
+    case "formulaErrors":
       return true;
   }
 }

@@ -200,3 +200,61 @@ export function applyColumnPick(text: string, at: { from: number; to: number }, 
   const caret = at.from + ref.length;
   return { text: next, caret, pick: { from: at.from, to: caret, text: next } };
 }
+
+/** 関数の書き方の1つ分（引数の説明を出すとき、今打っている引数は active） */
+export type HintPart = { text: string; active: boolean };
+
+/** カーソルのある関数の括弧の中で出す、引数の説明 */
+export type ArgumentHint = { name: string; description: string; parts: HintPart[] };
+
+/**
+ * text の caret の位置が関数の括弧の中なら、その関数の書き方を、今打っている引数に印を付けて返す。そうでなければ null。
+ * 入れ子なら、いちばん内側の関数。" " の中・[ ] の中・{ } の中の記号は数えない
+ */
+export function argumentHint(text: string, caret: number): ArgumentHint | null {
+  const before = text.slice(0, caret);
+  const stack: { name: string | null; arg: number }[] = [];
+  let inString = false;
+  for (let i = 0; i < before.length; i++) {
+    const raw = before[i]!;
+    const c = halfWidth(raw);
+    if (inString) {
+      if (c === '"' || raw === "“" || raw === "”") inString = false;
+      continue;
+    }
+    if (c === '"' || raw === "“" || raw === "”") inString = true;
+    else if (c === "[" || c === "{") {
+      // 閉じるまで飛ばす（]] と }} は閉じ記号そのもの）
+      const close = c === "[" ? "]" : "}";
+      let j = i + 1;
+      for (; j < before.length; j++) {
+        if (halfWidth(before[j]!) !== close) continue;
+        if (before[j + 1] === before[j]) j++;
+        else break;
+      }
+      i = j;
+    } else if (c === "(") {
+      const word = /([A-Za-zＡ-Ｚａ-ｚ][A-Za-z0-9_.Ａ-Ｚａ-ｚ０-９]*)\s*$/.exec(before.slice(0, i));
+      stack.push({ name: word ? halfWidth(word[1]!).toUpperCase() : null, arg: 0 });
+    } else if (c === ")") stack.pop();
+    else if ((c === "," || raw === "、") && stack.length > 0) stack[stack.length - 1]!.arg++;
+  }
+  if (inString && stack.length === 0) return null;
+  const top = stack.at(-1);
+  if (!top?.name) return null;
+  const fn = FORMULA_FUNCTIONS.find((f) => f.name === top.name);
+  if (!fn) return null;
+  const m = /^([A-Z0-9_.]+)\((.*)\)$/.exec(fn.usage);
+  if (!m) return { name: fn.name, description: fn.description, parts: [{ text: fn.usage, active: false }] };
+  // 「値[, 条件]」は「値, [条件]」として1つずつに分ける
+  const args = m[2] === "" ? [] : m[2]!.replace(/\[, /g, ", [").split(", ");
+  const variadic = args.at(-1) === "…";
+  const active = top.arg < args.length ? top.arg : variadic ? args.length - 1 : -1;
+  const parts: HintPart[] = [{ text: `${m[1]}(`, active: false }];
+  args.forEach((a, i) => {
+    if (i > 0) parts.push({ text: ", ", active: false });
+    parts.push({ text: a, active: i === active });
+  });
+  parts.push({ text: ")", active: false });
+  return { name: fn.name, description: fn.description, parts };
+}

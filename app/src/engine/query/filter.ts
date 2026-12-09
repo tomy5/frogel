@@ -34,6 +34,10 @@ export function predicateFor(column: TableColumn, condition: FilterCondition, ct
     throw new FilterError(`「${meta.name}」は${TYPE_LABELS[meta.type]}の列なので、この条件では絞り込めません`);
   }
   switch (condition.kind) {
+    case "formulaErrors":
+      if (meta.formula === undefined) throw new FilterError(`「${meta.name}」は計算列ではないので、計算できない行はありません`);
+      // 計算し直すたびにエラーの印は作り直すので、そのときの印を見る
+      return (slot) => (column.errors?.at[slot] ?? 0) !== 0;
     case "empty":
       return (slot) => data.isNull(slot);
     case "notEmpty":

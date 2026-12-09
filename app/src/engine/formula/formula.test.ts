@@ -299,3 +299,52 @@ describe("関数", () => {
     expect(compileError("CUMSUM([数量], [日付])")).toBe("「CUMSUM」という関数はありません");
   });
 });
+
+describe("2026-12-10 に足した関数", () => {
+  it("MOD：余りの符号は割る数に合わせる。0 では割れない", () => {
+    expect(value("MOD(7, 3)")).toBe(1);
+    expect(value("MOD(-1, 3)")).toBe(2);
+    expect(value("MOD(1, -3)")).toBe(-2);
+    expect(value("MOD(0.3, 0.1)")).toBe(0);
+    expect(run("MOD([単価], 500)")).toMatchObject({ value: 200, type: "通貨（¥）" });
+    expect(errorOf("MOD(1, 0)")).toBe("0 で割ることはできません");
+    expect(compileError("MOD(1, [単価])")).toContain("割る数には通貨ではなく数");
+  });
+
+  it("DATE：年・月・日から日付を作る。ない日付は計算できない行", () => {
+    expect(run("DATE(2026, 2, 28)")).toMatchObject({ value: day(2026, 2, 28), type: "日付" });
+    expect(value("DATE(YEAR([日付]), MONTH([日付]), 1)")).toBe(day(2026, 1, 1));
+    expect(errorOf("DATE(2026, 2, 30)")).toContain("2026年2月30日は日付になりません");
+    expect(errorOf("DATE(2026, 13, 1)")).toContain("日付になりません");
+    expect(errorOf("DATE(2026, 1.5, 1)")).toContain("日付になりません");
+  });
+
+  it("WEEKDAY：月曜が 1、日曜が 7", () => {
+    expect(value("WEEKDAY(DATE(2026, 12, 7))")).toBe(1);
+    expect(value("WEEKDAY(DATE(2026, 12, 13))")).toBe(7);
+    expect(value("WEEKDAY(DATE(1969, 12, 31))")).toBe(3);
+    // 2026-01-31 は土曜
+    expect(value("WEEKDAY([日時])")).toBe(6);
+  });
+
+  it("HOUR・MINUTE・SECOND：日時だけ", () => {
+    expect(value("HOUR([日時])")).toBe(9);
+    expect(value("MINUTE([日時])")).toBe(30);
+    expect(value("SECOND([日時])")).toBe(0);
+    expect(compileError("HOUR([日付])")).toContain("HOUR の引数には日時が要ります");
+  });
+
+  it("TEXT：列の書式と同じ形で文字にする", () => {
+    expect(run('TEXT([日付], "yyyy-MM")')).toMatchObject({ value: "2026-01", type: "テキスト" });
+    expect(value('TEXT([日時], "yyyy-MM-dd")')).toBe("2026-01-31");
+    expect(value('TEXT([日時], "HH:mm")')).toBe("09:30");
+    expect(value('TEXT(1234.5, "#,##0.00")')).toBe("1,234.50");
+    expect(value('TEXT(0.125, "0.0%")')).toBe("12.5%");
+    expect(value('TEXT([単価], "0")')).toBe("1200");
+    expect(errorOf('TEXT([空], "0")')).toBe("[空] が空のため計算できません");
+    expect(compileError('TEXT([日付], "HH:mm")')).toContain('"yyyy-MM-dd"');
+    expect(compileError('TEXT(1, "0.##")')).toContain("数の形は");
+    expect(compileError('TEXT([名前], "0")')).toContain("数か日付が要ります");
+    expect(compileError("TEXT(1, [名前])")).toContain('" で囲んで書いてください');
+  });
+});

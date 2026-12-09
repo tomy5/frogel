@@ -3,13 +3,14 @@
 // （関数を足したら、ここにも足す。足し忘れるとテストが落ちる）。
 
 /** 例で使う行（ヘルプの初めに表で出す）。名前・型・値 */
-export const GUIDE_SAMPLE_ROW: readonly { name: string; type: "text" | "number" | "currency" | "date" | "boolean"; value: string }[] = [
+export const GUIDE_SAMPLE_ROW: readonly { name: string; type: "text" | "number" | "currency" | "date" | "datetime" | "boolean"; value: string }[] = [
   { name: "商品", type: "text", value: "りんごジュース" },
   { name: "コード", type: "text", value: "ab-012" },
   { name: "単価", type: "currency", value: "980" },
   { name: "数量", type: "number", value: "3" },
   { name: "日付", type: "date", value: "2026-12-09" },
   { name: "納期", type: "date", value: "2026-12-20" },
+  { name: "受付", type: "datetime", value: "2026-12-09 09:30:15" },
   { name: "支払済", type: "boolean", value: "FALSE" },
   { name: "備考", type: "text", value: "" },
 ];
@@ -62,6 +63,7 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "CEILING", usage: "CEILING(数, 単位)", description: "単位の倍数に切り上げる（単位を省くと 1）", example: "CEILING([単価], 100)", result: "¥1,000" },
       { name: "ABS", usage: "ABS(数)", description: "絶対値（マイナスを取る）", example: "ABS([数量] - 10)", result: "7" },
       { name: "MIN", usage: "MIN(値1, 値2, …)", description: "いちばん小さい値（その行の中で比べる）。MIN([数量]) のように1つだけ書くと、列全体の最小（集計。下の「集計」と同じく条件も書ける）", example: "MIN([数量], 2)", result: "2" },
+      { name: "MOD", usage: "MOD(数, 割る数)", description: "割った余り（符号は割る数に合わせる）", example: "MOD([数量], 2)", result: "1" },
       { name: "MAX", usage: "MAX(値1, 値2, …)", description: "いちばん大きい値（その行の中で比べる）。MAX([日付]) のように1つだけ書くと、列全体の最大（集計）", example: "MAX([日付], [納期])", result: "2026-12-20" },
     ],
   },
@@ -77,6 +79,7 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "TRIM", usage: "TRIM(テキスト)", description: "前後の空白を取り、続いた空白を1つにする", example: 'TRIM("  りんご  ")', result: "りんご" },
       { name: "CONTAINS", usage: "CONTAINS(テキスト, 探す文字)", description: "探す文字が含まれていれば TRUE（大文字と小文字は区別する）", example: 'CONTAINS([商品], "ジュース")', result: "TRUE" },
       { name: "REPLACE", usage: "REPLACE(テキスト, 探す文字, 置き換える文字)", description: '探す文字をすべて置き換える。"" に置き換えると消える。改行は \\n、タブは \\t と書く（\\n は Windows の改行にも当たる）', example: 'REPLACE([コード], "-", "")', result: "ab012" },
+      { name: "TEXT", usage: 'TEXT(値, "形")', description: '数や日付を、決めた形の文字にする。形は列の書式と同じ（日付は "yyyy-MM-dd"・"yyyy-MM"・"yyyy" など、数は "0.00"・"#,##0"・"0%" など）', example: 'TEXT([日付], "yyyy-MM")', result: "2026-12" },
     ],
   },
   {
@@ -86,6 +89,11 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "YEAR", usage: "YEAR(日付)", description: "年", example: "YEAR([日付])", result: "2026" },
       { name: "MONTH", usage: "MONTH(日付)", description: "月", example: "MONTH([日付])", result: "12" },
       { name: "DAY", usage: "DAY(日付)", description: "日", example: "DAY([日付])", result: "9" },
+      { name: "DATE", usage: "DATE(年, 月, 日)", description: "年・月・日の数から日付を作る", example: "DATE(YEAR([日付]), MONTH([日付]), 1)", result: "2026-12-01" },
+      { name: "WEEKDAY", usage: "WEEKDAY(日付)", description: "曜日の番号。月曜が 1、日曜が 7（ISO と同じ）", example: "WEEKDAY([日付])", result: "3" },
+      { name: "HOUR", usage: "HOUR(日時)", description: "時（0〜23）", example: "HOUR([受付])", result: "9" },
+      { name: "MINUTE", usage: "MINUTE(日時)", description: "分", example: "MINUTE([受付])", result: "30" },
+      { name: "SECOND", usage: "SECOND(日時)", description: "秒", example: "SECOND([受付])", result: "15" },
       { name: "DATEADD", usage: 'DATEADD(日付, 足す数, "単位")', description: '日付に足す。単位は "year"・"month"・"day"（日時なら "hour"・"minute"・"second" も）。月末は月末にそろえる', example: 'DATEADD([日付], 1, "month")', result: "2027-01-09" },
       { name: "DATEDIFF", usage: 'DATEDIFF(始め, 終わり, "単位")', description: "終わり − 始め を単位で数える。単位は DATEADD と同じ", example: 'DATEDIFF([日付], [納期], "day")', result: "11" },
     ],

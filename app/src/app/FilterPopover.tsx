@@ -5,6 +5,7 @@
 // - 選択肢・真偽値：値を選ぶ
 // - 数値・通貨・日付・日時：範囲（以上・以下）
 // - すべての型：空のセル・空でないセル
+// - 計算列：計算できない行
 // 「絞り込む」（Enter）で決め、「条件を消す」でこの列の条件だけを消す。Esc で閉じる。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -23,10 +24,16 @@ const KIND_LABELS: Record<Kind, string> = {
   range: "範囲",
   empty: "空のセル",
   notEmpty: "空でないセル",
+  formulaErrors: "計算できない行",
 };
 
-/** 型ごとに使える条件（values は値の一覧が出せるときだけ） */
-function kindsFor(type: ColumnMeta["type"], valuesAvailable: boolean): Kind[] {
+/** 型ごとに使える条件（values は値の一覧が出せるときだけ）。計算列には「計算できない行」も足す */
+function kindsFor(column: ColumnMeta, valuesAvailable: boolean): Kind[] {
+  const kinds = kindsForType(column.type, valuesAvailable);
+  return column.formula !== undefined ? [...kinds, "formulaErrors"] : kinds;
+}
+
+function kindsForType(type: ColumnMeta["type"], valuesAvailable: boolean): Kind[] {
   switch (type) {
     case "text":
       return [...(valuesAvailable ? (["values"] as const) : []), "contains", "notContains", "equals", "empty", "notEmpty"];
@@ -69,7 +76,7 @@ type Props = {
 export function FilterPopover({ column, current, anchor, loadValues, apply, onClose }: Props) {
   const [values, setValues] = useState<FilterValuesResult | null>(null);
   const listable = column.type === "text" || column.type === "choice" || column.type === "boolean";
-  const kinds = kindsFor(column.type, column.type !== "text" || values === null || values.ok);
+  const kinds = kindsFor(column, column.type !== "text" || values === null || values.ok);
   const [kind, setKind] = useState<Kind>(current?.kind ?? (listable ? "values" : "range"));
   const [text, setText] = useState(current && "text" in current ? current.text : "");
   const [min, setMin] = useState(current?.kind === "range" ? current.min : "");
@@ -171,6 +178,7 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
         return { kind, min, max };
       case "empty":
       case "notEmpty":
+      case "formulaErrors":
         return { kind };
     }
   };

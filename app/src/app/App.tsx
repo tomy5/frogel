@@ -1612,6 +1612,7 @@ export function App() {
               return message(e);
             }
           },
+          filterFormulaErrors: (columnId) => void setFilter(columnId, { kind: "formulaErrors" }).then((problem) => problem && setError(problem)),
           setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
           deleteColumn: (columnId) => deleteColumns([columnId]),
           confirm: setConfirm,

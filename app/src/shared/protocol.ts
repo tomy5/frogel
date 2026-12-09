@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 39;
+export const ENGINE_PROTOCOL_VERSION = 40;
 
 // ---- 絞り込み ----
 
@@ -21,7 +21,9 @@ export type FilterCondition =
   | { kind: "range"; min: string; max: string }
   | { kind: "values"; values: string[]; empty: boolean }
   | { kind: "empty" }
-  | { kind: "notEmpty" };
+  | { kind: "notEmpty" }
+  /** 計算列の、計算できない行（赤い印のある行） */
+  | { kind: "formulaErrors" };
 
 export type ColumnFilter = { columnId: string; condition: FilterCondition };
 

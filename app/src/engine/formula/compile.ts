@@ -2,10 +2,10 @@
 // 型は保存の前に確かめる（[日付] + [テキスト] のような式は、行を計算する前にエラーにする）。
 // 行ごとの計算で起きたこと（空の値・0 で割る など）は、その行だけのエラー（RowError）にして、理由を日本語で持つ。
 
-import type { ColumnMeta, ColumnType, CurrencyCode } from "../../shared/schema";
-import { CURRENCIES } from "../../shared/schema";
+import type { ColumnMeta, ColumnType, CurrencyCode, DatePattern, DatetimePattern } from "../../shared/schema";
+import { CURRENCIES, DATETIME_PATTERNS, DATE_PATTERNS, DEFAULT_FORMAT } from "../../shared/schema";
 import type { Column } from "../store/column";
-import { SECONDS_PER_DAY, daysFromYmd, formatDate, isoDatetime, ymdFromDays } from "../types/values";
+import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
 import { FormulaError, parse, type BinaryOp, type Node } from "./parse";
 
 /** 式の値の型。通貨は通貨の種類まで持つ */
@@ -874,6 +874,98 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       return { type: DATE, e: () => today };
     },
   },
+  MOD: {
+    min: 2,
+    max: 2,
+    usage: "MOD(数, 割る数)",
+    compile(node, [a, b], h) {
+      numberArg("MOD", a!, node.args[0]!, "1つ目");
+      numberArg("MOD", b!, node.args[1]!, "2つ目（割る数）");
+      if (b!.type.kind === "currency") throw new FormulaError("MOD の割る数には通貨ではなく数を書いてください", node.args[1]!.at);
+      return {
+        type: a!.type,
+        // 余りの符号は割る数に合わせる（Excel と同じ。MOD(-1, 3) は 2）
+        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError("0 で割ることはできません") : finish((x as number) - (y as number) * Math.floor(finish((x as number) / (y as number)) as number)))),
+      };
+    },
+  },
+  DATE: {
+    min: 3,
+    max: 3,
+    usage: "DATE(年, 月, 日)",
+    compile(node, args, h) {
+      args.forEach((a, i) => numberArg("DATE", a, node.args[i]!, ["1つ目（年）", "2つ目（月）", "3つ目（日）"][i]!));
+      return {
+        type: DATE,
+        e: all(args, node.args, h, ([y, m, d]) => {
+          const days = Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) ? daysFromYmd(y as number, m as number, d as number) : null;
+          return days ?? new RowError(`${y}年${m}月${d}日は日付になりません（年は1000〜9999、月は1〜12、日はその月にある日）`);
+        }),
+      };
+    },
+  },
+  WEEKDAY: {
+    min: 1,
+    max: 1,
+    usage: "WEEKDAY(日付)",
+    compile(node, [a], h) {
+      timeArg("WEEKDAY", a!, node.args[0]!, "引数");
+      const datetime = a!.type.kind === "datetime";
+      // ISO と同じく月曜が 1、日曜が 7（1970-01-01 は木曜）
+      return {
+        type: NUMBER,
+        e: h.strict1(a!.e, node.args[0]!, (v) => {
+          const days = datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number);
+          return ((((days + 3) % 7) + 7) % 7) + 1;
+        }),
+      };
+    },
+  },
+  HOUR: timePart("HOUR", "h"),
+  MINUTE: timePart("MINUTE", "m"),
+  SECOND: timePart("SECOND", "s"),
+  TEXT: {
+    min: 2,
+    max: 2,
+    usage: 'TEXT(値, "形")',
+    compile(node, [a, f], h) {
+      const patternNode = node.args[1]!;
+      if (patternNode.k !== "str") throw new FormulaError('TEXT の形は "yyyy-MM" や "#,##0" のように、" で囲んで書いてください', patternNode.at);
+      void f;
+      const pattern = patternNode.v;
+      const t = a!.type;
+      if (isTime(t)) {
+        const datetime = t.kind === "datetime";
+        const dateOk = (DATE_PATTERNS as readonly string[]).includes(pattern);
+        const datetimeOk = datetime && (DATETIME_PATTERNS as readonly string[]).includes(pattern);
+        if (!dateOk && !datetimeOk) {
+          const list = datetime ? [...new Set([...DATE_PATTERNS, ...DATETIME_PATTERNS])] : DATE_PATTERNS;
+          throw new FormulaError(`TEXT の${typeName(t)}の形は ${list.map((p) => `"${p}"`).join("・")} のどれかです（"${pattern}" は使えません）`, patternNode.at);
+        }
+        const format = { ...DEFAULT_FORMAT, datePattern: pattern as DatePattern, datetimePattern: pattern as DatetimePattern };
+        return {
+          type: TEXT,
+          e: h.strict1(a!.e, node.args[0]!, (v) =>
+            datetimeOk ? formatDatetime(v as number, format) : formatDate(datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number), format),
+          ),
+        };
+      }
+      if (isNum(t) || t.kind === "empty") {
+        const m = /^(#,##)?0(?:\.(0{1,10}))?(%)?$/.exec(pattern);
+        if (!m) throw new FormulaError(`TEXT の数の形は "0"・"0.00"・"#,##0"・"#,##0.00"・"0%"・"0.0%" のように書いてください（"${pattern}" は使えません）`, patternNode.at);
+        const meta: ColumnMeta = {
+          id: "",
+          name: "",
+          type: "number",
+          format: { ...DEFAULT_FORMAT, decimals: m[2]?.length ?? 0, thousands: m[1] !== undefined, ...(m[3] && { percent: true }) },
+          options: [],
+          width: 0,
+        };
+        return { type: TEXT, e: h.strict1(a!.e, node.args[0]!, (v) => formatValue(meta, v as number)) };
+      }
+      throw new FormulaError(`TEXT の1つ目には数か日付が要りますが、${typeName(t)}になっています`, node.args[0]!.at);
+    },
+  },
   YEAR: datePart("YEAR", 0),
   MONTH: datePart("MONTH", 1),
   DAY: datePart("DAY", 2),
@@ -1031,6 +1123,21 @@ function datePart(name: string, index: 0 | 1 | 2): FunctionDef {
         type: NUMBER,
         e: h.strict1(a!.e, node.args[0]!, (v) => ymdFromDays(datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number))[index]),
       };
+    },
+  };
+}
+
+/** 日時の時・分・秒 */
+function timePart(name: string, part: "h" | "m" | "s"): FunctionDef {
+  return {
+    min: 1,
+    max: 1,
+    usage: `${name}(日時)`,
+    compile(node, [a], h) {
+      if (a!.type.kind !== "datetime" && a!.type.kind !== "empty") {
+        throw new FormulaError(`${name} の引数には日時が要りますが、${typeName(a!.type)}になっています`, node.args[0]!.at);
+      }
+      return { type: NUMBER, e: h.strict1(a!.e, node.args[0]!, (v) => partsFromDatetime(v as number)[part]) };
     },
   };
 }

@@ -197,3 +197,15 @@ describe("集計行の集計の式", () => {
     expect(back.table("t1").readRows(0, 1)[5]).toEqual(["0.1666666667"]);
   });
 });
+
+describe("計算できない行だけに絞り込む", () => {
+  it("計算列の赤い印のある行だけが残る。計算列でない列では理由を出す", async () => {
+    wb.setFormula("t1", "c6", "[売上] * 2");
+    const filters = [{ columnId: "c6", condition: { kind: "formulaErrors" as const } }];
+    const hits = await matchRows(t(), predicateForAll(t(), filters, defaultContext()), { shouldStop: () => false, pause: () => Promise.resolve() });
+    t().setFilter(filters, hits);
+    expect(t().viewCount()).toBe(1);
+    expect(t().readRows(0, 1)[0]).toEqual(["大阪"]);
+    expect(() => predicateForAll(t(), [{ columnId: "c2", condition: { kind: "formulaErrors" } }], defaultContext())).toThrow("「売上」は計算列ではないので");
+  });
+});

@@ -2453,6 +2453,38 @@ body.resizing-panel {
   background: var(--subtle);
 }
 
+/* 関数の括弧の中で出す、引数の説明。今打っている引数を太字にする */
+.formula-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.formula-hint[hidden] {
+  display: none;
+}
+
+.formula-hint:last-child {
+  border-bottom: none;
+}
+
+.formula-hint code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "BIZ UDGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+  color: var(--muted);
+}
+
+.formula-hint strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.formula-hint-description {
+  color: var(--muted);
+}
+
 .formula-suggestions {
   max-height: 260px;
   overflow-y: auto;
