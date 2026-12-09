@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Modal } from "./Modal";
 import { msg } from "../shared/i18n";
 
@@ -8,7 +9,8 @@ export function UnsavedDialog({
   onDiscard,
   onCancel,
 }: {
-  bookName: string;
+  /** 名前のないブック（新しいブック）は null */
+  bookName: string | null;
   onSave: () => void;
   onDiscard: () => void;
   onCancel: () => void;
@@ -32,6 +34,67 @@ export function UnsavedDialog({
       }
     >
       <p>{msg.unsaved.message(bookName)}</p>
+    </Modal>
+  );
+}
+
+/** ブックの名前の長さの上限（エンジンの MAX_BOOK_NAME と同じ） */
+const MAX_BOOK_NAME = 100;
+
+/** 名前のないブック（新しいブック）をダウンロードする前に、名前を聞く。名前がファイルの名前になる */
+export function BookNameDialog({ onDownload, onCancel }: { onDownload: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState(false);
+  const submit = () => {
+    if (name.trim() === "") {
+      setError(true);
+      return;
+    }
+    onDownload(name.trim());
+  };
+  return (
+    <Modal
+      title={msg.bookNameDialog.title}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onCancel}>
+            {msg.bookNameDialog.cancel}
+          </button>
+          <button type="button" className="btn primary" onClick={submit}>
+            {msg.bookNameDialog.download}
+          </button>
+        </>
+      }
+    >
+      <p>{msg.bookNameDialog.message}</p>
+      <form
+        className="field"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label className="field">
+          <span>{msg.bookNameDialog.label}</span>
+          <input
+            data-autofocus
+            aria-invalid={error}
+            aria-describedby={error ? "book-name-error" : undefined}
+            maxLength={MAX_BOOK_NAME}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(false);
+            }}
+          />
+        </label>
+        {error && (
+          <p id="book-name-error" className="field-error" role="alert">
+            {msg.bookNameDialog.empty}
+          </p>
+        )}
+      </form>
     </Modal>
   );
 }

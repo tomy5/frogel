@@ -84,6 +84,8 @@ export function createEngine(options: EngineOptions = {}) {
   let wb = new Workbook(defaultContext);
   /** 開いているブックの名前（開いたファイル・保存したファイルの名前から拡張子を除いたもの） */
   let bookName = NEW_BOOK_NAME;
+  /** ブックに名前が付いているか（ファイルを開いた・保存した・ダウンロードの前に名前を付けた）。付いていなければ上の帯に名前を出さない */
+  let bookNamed = false;
   /** 保存していない変更がある */
   let unsaved = false;
   /** 中身が変わるたびに増える番号（ファイルに書いているあいだに変わったかを見分ける） */
@@ -101,14 +103,15 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
-  const bookInfo = () => ({ name: bookName });
+  const bookInfo = () => ({ name: bookName, named: bookNamed });
 
   /**
    * ブックを切り替え、最初のテーブルを開く。テーブルがなければ（新しいブック）空の表を1つ用意する。開いたところを「保存済み」とする
    */
-  function switchBook(next: Workbook, name: string): string | null {
+  function switchBook(next: Workbook, name: string, named: boolean): string | null {
     wb = next;
     bookName = name;
+    bookNamed = named;
     // 計算列は式だけを保存しているので、開いたら計算する（TODAY() も今日の日付になる）
     wb.recalc();
     const activeTableId = wb.tables[0]?.id ?? wb.createTable(false);
@@ -132,14 +135,14 @@ export function createEngine(options: EngineOptions = {}) {
   function open(): EngineResult {
     if (!opened) {
       opened = true;
-      switchBook(new Workbook(defaultContext), NEW_BOOK_NAME);
+      switchBook(new Workbook(defaultContext), NEW_BOOK_NAME, false);
     }
     return { workbook: wb.info(), activeTableId: wb.tables[0]?.id ?? null, book: bookInfo() };
   }
 
   /** 新しいブックにする（今のブックの変更を保存するかは、画面側で確かめてから呼ぶ） */
   function newBook(): EngineResult {
-    const activeTableId = switchBook(new Workbook(defaultContext), NEW_BOOK_NAME);
+    const activeTableId = switchBook(new Workbook(defaultContext), NEW_BOOK_NAME, false);
     return { workbook: wb.info(), activeTableId, book: bookInfo() };
   }
 
@@ -169,7 +172,7 @@ export function createEngine(options: EngineOptions = {}) {
       next.addTable(table);
       // ファイルから開いただけなので、元に戻す操作の対象にも、保存していない変更にもしない
       next.history.clear();
-      const activeTableId = switchBook(next, bookNameFromFile(fileName));
+      const activeTableId = switchBook(next, bookNameFromFile(fileName), true);
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice };
     } catch (e) {
       if (!(e instanceof CsvLoadError)) throw e;
@@ -258,7 +261,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (read.hiddenSheets > 0) list.push(msg.handler.hiddenSheets(count(read.hiddenSheets)));
       const opened = msg.handler.opened(fileName, tables.map((t) => msg.handler.quotedTable(t.name)).join(msg.handler.tableSeparator));
       const notice = list.length > 0 ? [opened, ...list].join(msg.handler.sentenceSeparator) : null;
-      const activeTableId = switchBook(next, bookNameFromFile(fileName));
+      const activeTableId = switchBook(next, bookNameFromFile(fileName), true);
       return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo(), notice, font: read.font?.name ?? null };
     } catch (e) {
       if (e instanceof SpreadsheetError || e instanceof ZipError || e instanceof XmlError) return fail(e.message);
@@ -316,7 +319,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (!(e instanceof FileFormatError)) throw e;
       return { ok: false, message: msg.handler.cantOpen(fileName, e.message) };
     }
-    const activeTableId = switchBook(next, bookNameFromFile(fileName));
+    const activeTableId = switchBook(next, bookNameFromFile(fileName), true);
     return { ok: true, workbook: wb.info(), activeTableId, book: bookInfo() };
   }
 
@@ -364,6 +367,7 @@ export function createEngine(options: EngineOptions = {}) {
   /** 手元のファイルに書けた。書いているあいだに中身が変わっていなければ「保存済み」にする */
   function fileSaved(at: number, name: string): EngineResult {
     bookName = name.trim().slice(0, MAX_BOOK_NAME) || bookName;
+    bookNamed = true;
     const saved = at === revision;
     if (saved) {
       wb.markSaved();
@@ -371,6 +375,15 @@ export function createEngine(options: EngineOptions = {}) {
       notify({ type: "saveStatus", status: "saved" });
     }
     return { ok: true, book: bookInfo(), saved };
+  }
+
+  /** ダウンロードの前に、使う人が入力した名前をブックに付ける（空なら今の名前のまま） */
+  function setBookName(name: string): EngineResult {
+    const next = name.trim().slice(0, MAX_BOOK_NAME);
+    if (next === "") return { book: bookInfo() };
+    bookName = next;
+    bookNamed = true;
+    return { book: bookInfo() };
   }
 
   /** テーブル1つを CSV（delimiter が "\t" なら TSV）にする。ファイル名はテーブルの名前から作る */
@@ -517,6 +530,8 @@ export function createEngine(options: EngineOptions = {}) {
         return fileContent(request.format, onProgress);
       case "fileSaved":
         return fileSaved(request.revision, request.name);
+      case "setBookName":
+        return setBookName(request.name);
       case "exportCsv":
         return exportCsv(request.tableId, request.delimiter ?? ",", onProgress);
       case "exportXlsx":

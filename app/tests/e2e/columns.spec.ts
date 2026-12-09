@@ -213,7 +213,7 @@ test("選択肢の色は、色の見本を押して選ぶ。キーボードで�
   const saved = await saveBook(page);
   // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
   await openApp(page);
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await clickHeader(page, 1);
@@ -304,8 +304,8 @@ test("自動では保存せず、「保存」を押すと .ishk のファイル�
   await reloaded;
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
 
-  // 開き直すと、いつも新しいブック。保存したファイルは「開く」から開く
-  await expect(bookName).toHaveText("Book");
+  // 開き直すと、いつも名前のない新しいブック。保存したファイルは「開く」から開く
+  await expect(bookName).toHaveCount(0);
   await openSaved(page, saved);
   await expect(activeTable(page)).toHaveText("sales-small");
   await expect.poll(() => cellText(page, 0, 1)).toBe("仙台");

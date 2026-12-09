@@ -78,7 +78,7 @@ import {
   saveQuickAccess,
   saveRibbonCollapsed,
 } from "./quickAccess";
-import { UnsavedDialog } from "./BookDialogs";
+import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu, type DownloadFormat } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
@@ -439,8 +439,10 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [transposed, setTransposed] = useState(false);
   /** テーマ（ライト・ダーク） */
   const [colorScheme, setColorScheme] = useState<ColorScheme>(loadColorScheme);
-  /** 開いているブック（名前は、開いたファイルか、保存したファイルの名前。新しいブックは「Book」） */
-  const [book, setBook] = useState<BookInfo>({ name: "" });
+  /** 開いているブック（名前は、開いたファイルか、保存したファイルの名前。新しいブックは名前が付いていない） */
+  const [book, setBook] = useState<BookInfo>({ name: "", named: false });
+  /** 名前のないブックをダウンロードする前に、名前を聞いているところ（null は名前を付けずにやめた） */
+  const [nameAsk, setNameAsk] = useState<{ resolve: (name: string | null) => void } | null>(null);
   /** 「ダウンロード」のメニューを開く（ショートカットキーから。リボンのファイルのタブに切り替えてから開く） */
   const [downloadOpen, setDownloadOpen] = useState(false);
   /** 操作を探す画面（コマンドパレット） */
@@ -691,11 +693,28 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   }, [writeBook, fail]);
 
   /**
+   * ブックに名前が付いていなければ、ダウンロードの前に名前を聞いて付ける（ファイルの名前になり、上の帯にも出す）。
+   * 名前を付けずにやめたら false
+   */
+  const ensureBookName = useCallback(async (): Promise<boolean> => {
+    if (!engine) return false;
+    if (bookRef.current.named) return true;
+    const name = await new Promise<string | null>((resolve) => setNameAsk({ resolve }));
+    setNameAsk(null);
+    if (name === null) return false;
+    const r = await engine.request({ type: "setBookName", name });
+    bookRef.current = r.book;
+    setBook(r.book);
+    return r.book.named;
+  }, [engine]);
+
+  /**
    * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：INOSHIKA 形式（.ishk）のファイルをダウンロードする。
    * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
    */
   const downloadBook = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
+    if (!(await ensureBookName())) return false;
     const busyView = headerProgress(msg.app.savingProgress);
     try {
       const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
@@ -716,7 +735,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     } finally {
       busyView.done();
     }
-  }, [engine, fail, headerProgress]);
+  }, [engine, fail, headerProgress, ensureBookName]);
 
   /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -904,8 +923,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   }, []);
 
   useEffect(() => {
-    if (book.name) document.title = `${book.name} - INOSHIKA`;
-  }, [book.name]);
+    // 名前のないブック（新しいブック）は、アプリの名前だけ
+    document.title = book.named ? `${book.name} - INOSHIKA` : "INOSHIKA";
+  }, [book.name, book.named]);
 
   // ⌘O / Ctrl+O で「開く」：ファイルを選ぶ画面を出す（ブラウザの「ファイルを開く」は出さない）
   useEffect(() => {
@@ -933,6 +953,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         setError(msg.app.noTableFor(format.toUpperCase()));
         return;
       }
+      // ブック全体のファイルは、ブックの名前がファイルの名前になる（CSV・TSV はテーブルの名前）
+      if (!table && !(await ensureBookName())) return;
       // 表の真ん中には出さず、上の帯に「書き出し中… 45%」と出す（ブックのダウンロードは「保存中…」）
       const busyView = headerProgress(table || format === "xlsx" ? msg.app.exportingProgress : msg.app.savingProgress);
       try {
@@ -959,7 +981,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         busyView.done();
       }
     },
-    [engine, activeId, fail, headerProgress],
+    [engine, activeId, fail, headerProgress, ensureBookName],
   );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z
@@ -2804,7 +2826,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
             INOSHIKA
           </h1>
-          {book.name && (
+          {book.named && (
             <span className="book-title" data-testid="book-name" title={msg.app.bookName}>
               {book.name}
             </span>
@@ -2887,7 +2909,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     icon={<DownloadIcon size={22} />}
                     title={withShortcut(msg.ribbon.downloadNote, "download")}
                     disabledReason={cmd("download").disabledReason ?? null}
-                    bookName={book.name}
+                    bookName={book.named ? book.name : null}
                     tableName={activeTable?.name ?? null}
                     openNow={downloadOpen}
                     onOpened={() => setDownloadOpen(false)}
@@ -3309,12 +3331,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
       {unsavedAsk && (
         <UnsavedDialog
-          bookName={book.name}
+          bookName={book.named ? book.name : null}
           onSave={() => answerUnsaved("save")}
           onDiscard={() => answerUnsaved("discard")}
           onCancel={() => answerUnsaved("cancel")}
         />
       )}
+      {nameAsk && <BookNameDialog onDownload={(name) => nameAsk.resolve(name)} onCancel={() => nameAsk.resolve(null)} />}
       {sortDialog && activeTable && (
         <SortDialog
           columns={activeTable.columns}

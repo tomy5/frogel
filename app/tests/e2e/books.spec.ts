@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, chooseFileToOpen, clickCell, newBookTab, openApp, openSaved, saveBook, ribbonButton } from "./helpers";
+import { cellText, chooseFileToOpen, clickCell, nameBookIfAsked, newBookTab, openApp, openSaved, saveBook, ribbonButton } from "./helpers";
 
 const W = [120, 120];
 
@@ -17,24 +17,51 @@ async function typeValue(page: Page, value: string) {
 
 const unsavedDialog = (page: Page) => page.getByRole("dialog", { name: "保存していない変更があります" });
 
-test("開くといつも新しいブック「Book」。ブック名は押しても変えられず、保存すると「Book.ishk」をダウンロードする", async ({ page }) => {
-  const bookName = page.getByTestId("book-name");
-  await expect(bookName).toHaveText("Book");
+test("開くといつも名前のない新しいブック。上の帯に名前を出さず、保存する前に名前を聞いて、その名前でダウンロードする", async ({ page }) => {
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await expect(page.getByTestId("save-status")).toBeEmpty();
-  await expect(page).toHaveTitle("Book - INOSHIKA");
-  // ただの表示（ボタンでも入力欄でもない）
-  await expect(bookName).not.toHaveRole("button");
-  await bookName.click();
-  await expect(page.getByRole("textbox", { name: "ブック名の変更" })).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveTitle("INOSHIKA");
 
   await typeValue(page, "100");
-  const saved = await saveBook(page);
-  expect(saved.name).toBe("Book.ishk");
-  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
-  await expect(page.getByTestId("notice")).toHaveText("「Book.ishk」をダウンロードしました");
+  // 名前を聞く。キャンセルするとダウンロードしない
+  await (await ribbonButton(page, "保存")).click();
+  const ask = page.getByRole("dialog", { name: "ブックの名前を付ける" });
+  const nameInput = ask.getByRole("textbox", { name: "ブックの名前" });
+  await expect(nameInput).toBeFocused();
+  await ask.getByRole("button", { name: "キャンセル" }).click();
+  await expect(ask).toBeHidden();
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
+  await expect(page.getByTestId("save-status")).toHaveText("保存していない変更があります");
 
+  // 空の名前では進めない
+  await (await ribbonButton(page, "保存")).click();
+  await nameInput.press("Enter");
+  await expect(ask.getByRole("alert")).toHaveText("名前を入力してください");
+
+  const saved = await saveBookWithName(page, "12月の見積");
+  expect(saved.name).toBe("12月の見積.ishk");
+  await expect(page.getByTestId("save-status")).toHaveText("保存済み");
+  await expect(page.getByTestId("notice")).toHaveText("「12月の見積.ishk」をダウンロードしました");
+  // 付けた名前を上の帯とタブに出す。ただの表示（押しても変えられない）。次の保存では聞かない
+  const bookName = page.getByTestId("book-name");
+  await expect(bookName).toHaveText("12月の見積");
+  await expect(page).toHaveTitle("12月の見積 - INOSHIKA");
+  await expect(bookName).not.toHaveRole("button");
+  await bookName.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await typeValue(page, "200");
+  expect((await saveBook(page)).name).toBe("12月の見積.ishk");
 });
+
+/** 開いている名前の欄（「保存」を押したあと）に name を入れて Enter */
+async function saveBookWithName(page: Page, name: string) {
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("dialog", { name: "ブックの名前を付ける" }).getByRole("textbox", { name: "ブックの名前" }).fill(name);
+  await page.getByRole("dialog", { name: "ブックの名前を付ける" }).getByRole("textbox", { name: "ブックの名前" }).press("Enter");
+  const download = await downloading;
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved");
+  return { name: download.suggestedFilename() };
+}
 
 test("開いたファイルの名前がブックの名前になる", async ({ page }) => {
   await chooseFileToOpen(page, { name: "12月の売上.csv", mimeType: "text/csv", buffer: Buffer.from("品名,数量\nりんご,3\n") });
@@ -70,7 +97,7 @@ test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", a
   // キャンセル：そのまま続けられる
   await page.keyboard.press("ControlOrMeta+r");
   const dialog = unsavedDialog(page);
-  await expect(dialog).toContainText("「Book」への変更を保存しますか？");
+  await expect(dialog).toContainText("このブックへの変更を保存しますか？");
   await dialog.getByRole("button", { name: "キャンセル" }).click();
   await expect(dialog).toBeHidden();
   expect(await cellText(page, 0, 0)).toBe("100");
@@ -80,10 +107,11 @@ test("⌘R（Ctrl+R）で読み込み直す前に、保存するかを聞く", a
   const downloading = page.waitForEvent("download");
   const reloaded = page.waitForEvent("load");
   await dialog.getByRole("button", { name: "保存する" }).click();
-  const download = await downloading;
+  // 名前のないブックなので、名前を聞いてからダウンロードする
+  const download = await nameBookIfAsked(page, downloading);
   await reloaded;
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await expect.poll(() => cellText(page, 0, 0)).toBe("");
   await chooseFileToOpen(page, { name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: await download.createReadStream().then(toBuffer) });
   await expect.poll(() => cellText(page, 0, 0)).toBe("100");
@@ -131,7 +159,7 @@ test("保存していない変更があるとき、ファイルを開く前と�
   // 「新規」は新しいタブで開く。今のブックは変更を残したまま（確かめのダイアログも出ない）
   await typeValue(page, "4");
   const tab = await newBookTab(page);
-  await expect(tab.getByTestId("book-name")).toHaveText("Book");
+  await expect(tab.getByTestId("book-name")).toHaveCount(0);
   await expect(tab.getByTestId("table-size")).toHaveText("1行 × 1列");
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => cellText(page, 0, 0)).toBe("4");

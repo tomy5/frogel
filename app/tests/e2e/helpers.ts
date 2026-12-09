@@ -125,11 +125,25 @@ export async function clickCell(page: Page, row: number, col: number, widths: nu
 /** 保存したファイル（手元のファイルに保存できないブラウザでは、「保存」で .ishk をダウンロードする） */
 export type SavedFile = { name: string; mimeType: string; buffer: Buffer };
 
-/** 上の「保存」を押す（.ishk のダウンロード）。保存済みになるのを待ち、ダウンロードしたファイルを返す */
-export async function saveBook(page: Page): Promise<SavedFile> {
+/**
+ * 名前のないブック（新しいブック）をダウンロードするときに出る「ブックの名前を付ける」に、name を入れて進める。
+ * 名前の付いたブックでは何も出ないので、先にダウンロードが始まればそのまま返す
+ */
+export async function nameBookIfAsked<T>(page: Page, downloading: Promise<T>, name = "Book"): Promise<T> {
+  const dialog = page.getByRole("dialog", { name: "ブックの名前を付ける" });
+  const asked = await Promise.race([downloading.then(() => false), dialog.waitFor({ state: "visible", timeout: 120_000 }).then(() => true)]);
+  if (asked) {
+    await dialog.getByRole("textbox", { name: "ブックの名前" }).fill(name);
+    await dialog.getByRole("textbox", { name: "ブックの名前" }).press("Enter");
+  }
+  return downloading;
+}
+
+/** 上の「保存」を押す（.ishk のダウンロード）。名前のないブックなら name（初めは Book）を付ける。保存済みになるのを待ち、ダウンロードしたファイルを返す */
+export async function saveBook(page: Page, name = "Book"): Promise<SavedFile> {
   const downloading = page.waitForEvent("download", { timeout: 120_000 });
   await (await ribbonButton(page, "保存")).click();
-  const download = await downloading;
+  const download = await nameBookIfAsked(page, downloading, name);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "saved", { timeout: 120_000 });
   return { name: download.suggestedFilename(), mimeType: "application/octet-stream", buffer: readFileSync(await download.path()) };
 }
@@ -186,9 +200,9 @@ export async function ribbonButton(page: Page, name: string) {
 }
 
 /** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */
-export async function downloadAs(page: Page, format: "INOSHIKA" | "Excel" | "CSV" | "TSV", timeout?: number) {
+export async function downloadAs(page: Page, format: "INOSHIKA" | "Excel" | "CSV" | "TSV", timeout?: number, name = "Book") {
   await (await ribbonButton(page, "ダウンロード")).hover();
   const downloading = page.waitForEvent("download", timeout === undefined ? {} : { timeout });
   await page.getByRole("menu", { name: "ダウンロードする形式" }).getByRole("menuitem", { name: new RegExp(`^${format} 形式`) }).click();
-  return downloading;
+  return format === "CSV" || format === "TSV" ? downloading : nameBookIfAsked(page, downloading, name);
 }

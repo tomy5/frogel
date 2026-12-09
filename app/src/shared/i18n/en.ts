@@ -62,12 +62,20 @@ export default {
     quickAccess: "Quick Access Toolbar",
     quickAccessFull: (max: number) => `The Quick Access Toolbar holds up to ${max} buttons. Right-click a button you don’t use, choose “Remove from Quick Access Toolbar”, then add the new one`,
   },
+  bookNameDialog: {
+    title: "Name the workbook",
+    message: "This becomes the name of the downloaded file. The name is also shown in the bar at the top.",
+    label: "Workbook name",
+    empty: "Enter a name",
+    cancel: "Cancel",
+    download: "Download",
+  },
   unsaved: {
     title: "You have unsaved changes",
     discard: "Don’t save",
     cancel: "Cancel",
     save: "Save",
-    message: (book: string) => `Save changes to “${book}”? If you don’t save, your changes will be lost.`,
+    message: (book: string | null) => `Save changes to ${book === null ? "this workbook" : `“${book}”`}? If you don’t save, your changes will be lost.`,
   },
   palette: {
     title: "Search commands",
@@ -142,9 +150,9 @@ export default {
   download: {
     noTable: "No table is open. Choose a table in the list on the left",
     ishkTitle: "INOSHIKA format (.ishk)",
-    ishkDetail: (book: string) => `The whole workbook “${book}”, with types and formats. You can reopen it later with Open`,
+    ishkDetail: (book: string | null) => `The whole workbook${book === null ? "" : ` “${book}”`}, with types and formats. You can reopen it later with Open`,
     xlsxTitle: "Excel format (.xlsx)",
-    xlsxDetail: (book: string) => `The whole workbook “${book}”, one sheet per table. Excel opens them as tables`,
+    xlsxDetail: (book: string | null) => `The whole workbook${book === null ? "" : ` “${book}”`}, one sheet per table. Excel opens them as tables`,
     csvTitle: "CSV format (.csv)",
     csvDetail: (table: string) => `Only the values of the open table “${table}”, separated by commas`,
     tsvTitle: "TSV format (.tsv)",

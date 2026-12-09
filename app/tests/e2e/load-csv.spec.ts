@@ -66,7 +66,7 @@ test("壊れたCSVは、行番号付きの日本語のエラーを出し、今�
   await dropFile(page, csv("broken.csv", 'a,b\n1,2\n"3,4\n'));
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("「broken.csv」を開けませんでした。2行目：引用符（\"）が閉じられていません");
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await alert.getByRole("button", { name: "閉じる" }).click();
   await expect(alert).toBeHidden();
 });

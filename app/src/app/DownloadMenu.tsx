@@ -25,7 +25,8 @@ export function DownloadMenu({
   title: string;
   /** 使えない理由。あればボタンを押せなくする */
   disabledReason: string | null;
-  bookName: string;
+  /** ブックの名前。名前のないブック（新しいブック）は null */
+  bookName: string | null;
   /** 開いているテーブル。ないときは CSV・TSV を選べない */
   tableName: string | null;
   /** true ならメニューを開いて最初の項目へ移り、onOpened を呼ぶ（ショートカットキーから。タブを切り替えた直後でもよい） */

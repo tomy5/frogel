@@ -224,7 +224,7 @@ test("開き直すと、いつも空の表の新しいブックを出す", async
 
   await page.reload();
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(list).toHaveText([/テーブル1/]);
   // 起動したときの空の表は変更に数えない
@@ -297,7 +297,7 @@ test("左の一覧にはテーブル名だけを出し、行数は出さない",
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText(["sales-small"]);
 });
 
-test("テーブル名を変える入力欄に変わっても、位置と大きさは変わらない。保存の状態はブック名のすぐ右", async ({ page }) => {
+test("テーブル名を変える入力欄に変わっても、位置と大きさは変わらない。保存の状態はブック名（名前のないブックではアプリの名前）のすぐ右", async ({ page }) => {
   // 保存の状態は変更があると出る
   await clickCell(page, 0, 0, W);
   await page.keyboard.type("1");
@@ -313,8 +313,9 @@ test("テーブル名を変える入力欄に変わっても、位置と大き�
   expect(await plus.boundingBox()).toEqual(plusBox);
   await page.keyboard.press("Escape");
 
-  // 保存の状態はブック名のすぐ右
-  const bookBox = (await page.getByTestId("book-name").boundingBox())!;
+  // 保存の状態は、名前のないブックではアプリの名前のすぐ右
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
+  const bookBox = (await page.getByRole("heading", { name: "INOSHIKA" }).boundingBox())!;
   const statusBox = (await page.getByTestId("save-status").boundingBox())!;
   expect(statusBox.x - (bookBox.x + bookBox.width)).toBeLessThan(16);
 });

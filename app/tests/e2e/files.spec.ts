@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { ZipReader } from "../../src/engine/file/zip";
-import { SMALL_CSV, cellText, clickCell, importCsv, openApp, activeTable, downloadAs, ribbonButton } from "./helpers";
+import { SMALL_CSV, cellText, clickCell, importCsv, openApp, activeTable, downloadAs, nameBookIfAsked, ribbonButton } from "./helpers";
 
 const W = [120, 160, 160, 120];
 
@@ -33,7 +33,7 @@ test("「ダウンロード」で .ishk をダウンロードすると保存済�
   // 開き直してから、保存したファイルを開く
   // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
   await openApp(page);
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
   await openFromFile(page, { name: "12月の売上.ishk", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
@@ -145,7 +145,7 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
   // 保存する：今のブックを .ishk でダウンロードしてから開く
   const downloading = page.waitForEvent("download");
   await ask.getByRole("button", { name: "保存する" }).click();
-  expect((await downloading).suggestedFilename()).toBe("Book.ishk");
+  expect((await nameBookIfAsked(page, downloading)).suggestedFilename()).toBe("Book.ishk");
 
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
@@ -161,5 +161,5 @@ test("開けないファイルは、理由と選べるファイルを示す", as
 
   await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
   await expect(page.getByRole("alert")).toContainText("「壊れた.ishk」を開けませんでした。INOSHIKA のファイルとして読めません");
-  await expect(page.getByTestId("book-name")).toHaveText("Book");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
 });

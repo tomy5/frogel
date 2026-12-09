@@ -68,13 +68,22 @@ export const ja = {
     quickAccess: "クイックアクセスツールバー",
     quickAccessFull: (max: number) => `クイックアクセスツールバーに入れられるのは${max}個までです。使わないボタンを右クリックして「クイックアクセスツールバーから削除」を選んでから足してください`,
   },
+  /** ダウンロードの前に、名前のないブックに名前を付ける（app/BookDialogs.tsx） */
+  bookNameDialog: {
+    title: "ブックの名前を付ける",
+    message: "ダウンロードするファイルの名前になります。付けた名前は、画面の上の帯にも出ます。",
+    label: "ブックの名前",
+    empty: "名前を入力してください",
+    cancel: "キャンセル",
+    download: "ダウンロード",
+  },
   /** 保存していない変更の確かめ（app/BookDialogs.tsx） */
   unsaved: {
     title: "保存していない変更があります",
     discard: "保存しない",
     cancel: "キャンセル",
     save: "保存する",
-    message: (book: string) => `「${book}」への変更を保存しますか？保存しないと、変更は消えます。`,
+    message: (book: string | null) => `${book === null ? "このブック" : `「${book}」`}への変更を保存しますか？保存しないと、変更は消えます。`,
   },
   /** 操作を探す（app/CommandPalette.tsx） */
   palette: {
@@ -155,9 +164,9 @@ export const ja = {
   download: {
     noTable: "開いているテーブルがありません。左の一覧でテーブルを選んでください",
     ishkTitle: "INOSHIKA 形式（.ishk）",
-    ishkDetail: (book: string) => `ブック「${book}」全体を、型と書式ごと。あとで「開く」から開き直せます`,
+    ishkDetail: (book: string | null) => `${book === null ? "ブック" : `ブック「${book}」`}全体を、型と書式ごと。あとで「開く」から開き直せます`,
     xlsxTitle: "Excel 形式（.xlsx）",
-    xlsxDetail: (book: string) => `ブック「${book}」全体を、テーブルごとのシートに。Excel ではテーブルとして開きます`,
+    xlsxDetail: (book: string | null) => `${book === null ? "ブック" : `ブック「${book}」`}全体を、テーブルごとのシートに。Excel ではテーブルとして開きます`,
     csvTitle: "CSV 形式（.csv）",
     csvDetail: (table: string) => `開いているテーブル「${table}」の値だけを、カンマ区切りで`,
     tsvTitle: "TSV 形式（.tsv）",

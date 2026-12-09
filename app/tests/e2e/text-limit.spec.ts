@@ -69,7 +69,7 @@ test("10万字を超えるセルのある CSV は、切り詰めて開くか聞�
   await expect(dialog).toContainText("「メモ」の1件が、1セルに入る100,000字を超えています");
   await dialog.getByRole("button", { name: "やめる" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByTestId("book-name")).not.toHaveText("長文");
+  await expect(page.getByTestId("book-name")).toHaveCount(0);
 
   await page.getByTestId("open-file-input").setInputFiles(file);
   await dialog.getByRole("button", { name: "切り詰めて開く" }).click();

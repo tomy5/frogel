@@ -62,12 +62,20 @@ export default {
     quickAccess: "快速访问工具栏",
     quickAccessFull: (max: number) => `快速访问工具栏最多可放 ${max} 个按钮。请先右键单击不用的按钮，选择“从快速访问工具栏删除”，再添加`,
   },
+  bookNameDialog: {
+    title: "为工作簿命名",
+    message: "此名称将用作下载文件的名称，也会显示在顶部栏中。",
+    label: "工作簿名称",
+    empty: "请输入名称",
+    cancel: "取消",
+    download: "下载",
+  },
   unsaved: {
     title: "有未保存的更改",
     discard: "不保存",
     cancel: "取消",
     save: "保存",
-    message: (book: string) => `是否保存对“${book}”的更改？如果不保存，更改将会丢失。`,
+    message: (book: string | null) => `是否保存对${book === null ? "此工作簿" : `“${book}”`}的更改？如果不保存，更改将会丢失。`,
   },
   palette: {
     title: "搜索命令",
@@ -142,9 +150,9 @@ export default {
   download: {
     noTable: "没有打开的表。请在左侧列表中选择一个表",
     ishkTitle: "INOSHIKA 格式（.ishk）",
-    ishkDetail: (book: string) => `整个工作簿“${book}”，包括类型和格式。之后可以通过“打开”重新打开`,
+    ishkDetail: (book: string | null) => `整个工作簿${book === null ? "" : `“${book}”`}，包括类型和格式。之后可以通过“打开”重新打开`,
     xlsxTitle: "Excel 格式（.xlsx）",
-    xlsxDetail: (book: string) => `整个工作簿“${book}”，每个表一个工作表。在 Excel 中以表的形式打开`,
+    xlsxDetail: (book: string | null) => `整个工作簿${book === null ? "" : `“${book}”`}，每个表一个工作表。在 Excel 中以表的形式打开`,
     csvTitle: "CSV 格式（.csv）",
     csvDetail: (table: string) => `仅当前表“${table}”的值，以逗号分隔`,
     tsvTitle: "TSV 格式（.tsv）",

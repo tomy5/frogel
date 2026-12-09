@@ -62,12 +62,20 @@ export default {
     quickAccess: "Barre d’outils Accès rapide",
     quickAccessFull: (max: number) => `La barre d’outils Accès rapide contient au plus ${max} boutons. Cliquez avec le bouton droit sur un bouton inutilisé, choisissez « Supprimer de la barre d’outils Accès rapide », puis ajoutez le nouveau`,
   },
+  bookNameDialog: {
+    title: "Nommer le classeur",
+    message: "Ce nom sera celui du fichier téléchargé. Il s’affiche aussi dans la barre du haut.",
+    label: "Nom du classeur",
+    empty: "Saisissez un nom",
+    cancel: "Annuler",
+    download: "Télécharger",
+  },
   unsaved: {
     title: "Modifications non enregistrées",
     discard: "Ne pas enregistrer",
     cancel: "Annuler",
     save: "Enregistrer",
-    message: (book: string) => `Enregistrer les modifications de « ${book} » ? Si vous n’enregistrez pas, vos modifications seront perdues.`,
+    message: (book: string | null) => `Enregistrer les modifications ${book === null ? "de ce classeur" : `de « ${book} »`} ? Si vous n’enregistrez pas, vos modifications seront perdues.`,
   },
   palette: {
     title: "Rechercher une commande",
@@ -142,9 +150,9 @@ export default {
   download: {
     noTable: "Aucun tableau n’est ouvert. Choisissez un tableau dans la liste de gauche",
     ishkTitle: "Format INOSHIKA (.ishk)",
-    ishkDetail: (book: string) => `Tout le classeur « ${book} », avec les types et les formats. Vous pourrez le rouvrir avec Ouvrir`,
+    ishkDetail: (book: string | null) => `Tout le classeur${book === null ? "" : ` « ${book} »`}, avec les types et les formats. Vous pourrez le rouvrir avec Ouvrir`,
     xlsxTitle: "Format Excel (.xlsx)",
-    xlsxDetail: (book: string) => `Tout le classeur « ${book} », une feuille par tableau. Excel les ouvre comme des tableaux`,
+    xlsxDetail: (book: string | null) => `Tout le classeur${book === null ? "" : ` « ${book} »`}, une feuille par tableau. Excel les ouvre comme des tableaux`,
     csvTitle: "Format CSV (.csv)",
     csvDetail: (table: string) => `Seulement les valeurs du tableau ouvert « ${table} », séparées par des virgules`,
     tsvTitle: "Format TSV (.tsv)",

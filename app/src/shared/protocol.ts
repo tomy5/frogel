@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 42;
+export const ENGINE_PROTOCOL_VERSION = 43;
 
 // ---- 絞り込み ----
 
@@ -220,7 +220,8 @@ export type CellRange = { rowStart: number; rowEnd: number; colStart: number; co
 // ---- ブック ----
 
 /** 開いているブック。名前は開いたファイル・保存したファイルの名前（拡張子を除く）。新しいブックは「Book」 */
-export type BookInfo = { name: string };
+/** named：名前が付いているか（ファイルを開いた・保存した・ダウンロードの前に名前を付けた）。新しいブックは false で、上の帯に名前を出さない */
+export type BookInfo = { name: string; named: boolean };
 
 /** 手元のファイルに保存できる形式 */
 export type FileFormat = "ishk" | "xlsx" | "csv" | "tsv";
@@ -326,6 +327,8 @@ export type EngineRequestBody =
   | { type: "fileContent"; format: FileFormat }
   /** 手元のファイルに保存できた。revision のあと中身が変わっていなければ「保存済み」にし、ブックの名前を name にする（以後はファイルのブック） */
   | { type: "fileSaved"; revision: number; name: string }
+  /** ダウンロードの前に、使う人が入力した名前をブックに付ける */
+  | { type: "setBookName"; name: string }
   /** テーブル1つを CSV（UTF-8・BOM 付き）にする。値は書式を付けない元の値 */
   /** delimiter が "\t" なら TSV（.tsv）にする */
   | { type: "exportCsv"; tableId: string; delimiter?: "," | "\t" }
@@ -441,6 +444,7 @@ export type EngineResultMap = {
   /** fileName：ダウンロードするときのファイル名（ブックの名前から作る） */
   fileContent: { ok: true; file: Blob; fileName: string; revision: number; renamed: RenamedName[] } | { ok: false; message: string };
   fileSaved: { ok: true; book: BookInfo; saved: boolean };
+  setBookName: { book: BookInfo };
   exportCsv: { ok: true; file: Blob; fileName: string } | { ok: false; message: string };
   /** renamed：Excel の決まりに合わせて変えたシート名・テーブル名 */
   exportXlsx: { ok: true; file: Blob; fileName: string; renamed: RenamedName[] } | { ok: false; message: string };

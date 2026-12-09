@@ -9,8 +9,8 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
 
   await expect(page.getByRole("heading", { name: "INOSHIKA" })).toBeVisible();
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  // タブの名前は「ブックの名前 - INOSHIKA」（起動の途中は「INOSHIKA」）
-  await expect(page).toHaveTitle("Book - INOSHIKA");
+  // タブの名前は、名前のない新しいブックでは「INOSHIKA」だけ（名前が付くと「ブックの名前 - INOSHIKA」）
+  await expect(page).toHaveTitle("INOSHIKA");
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await expect(page.getByRole("button", { name: "新しいテーブル" })).toBeEnabled();
