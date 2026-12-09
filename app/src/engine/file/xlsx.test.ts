@@ -223,8 +223,31 @@ describe("Excel 形式の書き出し", () => {
     const error = await writeXlsx(wb.tables).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(XlsxError);
     expect((error as Error).message).toBe(
-      "テーブル「長文」の列「本文」の2行目の値が 32,767 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式でダウンロードしてください",
+      "テーブル「長文」の列「本文」の2行目の値が 32,767 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
     );
+  });
+
+  it("Excel に入らない値がいくつもあれば、件数と場所（10か所まで）を書いて止める。切り詰めては書かない", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "長文", [["本文", "メモ"], ["短い", "短い"]]);
+    const [body, memo] = wb.table(id).columns.map((c) => c.meta.id);
+    const long = "あ".repeat(32_768);
+    for (let r = 1; r <= 12; r++) wb.setCell(id, r, body!, long);
+    wb.setCell(id, 0, memo!, long);
+    wb.tables.splice(0, wb.tables.length - 1);
+    const error = await writeXlsx(wb.tables).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(XlsxError);
+    expect((error as Error).message).toBe(
+      "32,767 文字を超える値が 13 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目・4行目・5行目・6行目・7行目・8行目・9行目・10行目・11行目、ほか 3 セル）。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
+    );
+  });
+
+  it("32,767 文字ちょうどの値は書ける", async () => {
+    const wb = new Workbook(defaultContext);
+    const id = addTable(wb, "長文", [["本文"], ["短い"]]);
+    wb.setCell(id, 0, wb.table(id).columns[0]!.meta.id, "あ".repeat(32_767));
+    wb.tables.splice(0, wb.tables.length - 1);
+    await expect(writeXlsx(wb.tables)).resolves.toBeDefined();
   });
 
   it("書き出した行の数を、進み具合として知らせる", async () => {

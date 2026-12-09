@@ -214,7 +214,7 @@ function cellWriter(plan: SheetPlan, col: number, data: Column, strings: SharedS
   const stringId = (value: string, row: number) => {
     if (value.length > EXCEL_MAX_TEXT) {
       throw new XlsxError(
-        `${where(plan.table, meta, row)}の値が ${EXCEL_MAX_TEXT.toLocaleString("ja-JP")} 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式でダウンロードしてください`,
+        `${where(plan.table, meta, row)}の値が ${EXCEL_MAX_TEXT.toLocaleString("ja-JP")} 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください`,
       );
     }
     return strings.add(value);
@@ -433,6 +433,50 @@ export type XlsxProgress = (done: number, total: number) => void;
  */
 export const RECOMMENDED_FONT: ExcelFont = { name: "BIZ UDゴシック", size: 11, family: 3, charset: 128 };
 
+/** 長すぎる値の場所を、メッセージに書く数 */
+const LONG_TEXT_PLACES = 10;
+
+/**
+ * Excel の1セルに入らない（32,767 文字を超える）値を先にすべて探し、あれば件数と場所を書いて止める。
+ * 切り詰めては書かない（開いた .xlsx に上書きすると、削った分が戻らなくなるため。2026-12-09 に利用者が決めた）
+ */
+function checkLongTexts(tables: readonly Table[]): void {
+  const found: { table: Table; meta: ColumnMeta; rows: number[] }[] = [];
+  let count = 0;
+  for (const table of tables) {
+    for (const { meta, data } of table.columns) {
+      if (meta.type !== "text") continue;
+      const rows: number[] = [];
+      for (let r = 0; r < table.rowCount; r++) {
+        const slot = table.slot(r);
+        if (!data.isNull(slot) && (data.get(slot) as string).length > EXCEL_MAX_TEXT) rows.push(r);
+      }
+      if (rows.length > 0) found.push({ table, meta, rows });
+      count += rows.length;
+    }
+  }
+  if (count === 0) return;
+  const max = EXCEL_MAX_TEXT.toLocaleString("ja-JP");
+  const alternative = "値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください";
+  if (count === 1) {
+    const { table, meta, rows } = found[0]!;
+    throw new XlsxError(`${where(table, meta, rows[0]!)}の値が ${max} 文字を超えているため、Excel 形式にできません。${alternative}`);
+  }
+  // 場所は、テーブル・列ごとに行をまとめて書く（テーブル「長文」の列「本文」の2行目・5行目）
+  const places: string[] = [];
+  let left = LONG_TEXT_PLACES;
+  for (const { table, meta, rows } of found) {
+    if (left === 0) break;
+    const shown = rows.slice(0, left);
+    left -= shown.length;
+    places.push(`テーブル「${table.name}」の列「${meta.name}」の${shown.map((r) => `${(r + 1).toLocaleString("ja-JP")}行目`).join("・")}`);
+  }
+  const rest = count - (LONG_TEXT_PLACES - left);
+  throw new XlsxError(
+    `${max} 文字を超える値が ${count.toLocaleString("ja-JP")} セルあるため、Excel 形式にできません（${places.join("、")}${rest > 0 ? `、ほか ${rest.toLocaleString("ja-JP")} セル` : ""}）。${alternative}`,
+  );
+}
+
 /**
  * テーブルを Excel 形式にする。進み具合は行数で知らせる。
  * renamed：Excel の決まりに合わせて変えたシート名・テーブル名
@@ -450,6 +494,8 @@ export async function writeXlsx(
       );
     }
   }
+
+  checkLongTexts(tables);
 
   const renamed: RenamedName[] = [];
   const sheetNames = new Set<string>();
