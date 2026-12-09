@@ -1457,22 +1457,10 @@ body.resizing-panel {
 }
 
 /* 一覧の下の「＋」（新しいテーブル）。一覧の行と同じ幅で、ふだんは枠も背景もなく＋だけを見せる */
-.btn.add-table {
-  width: 100%;
-  flex: none;
-  height: 32px;
-  /* 一覧のすぐ下に付ける（.sidebar の gap を打ち消す） */
-  margin-top: -16px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-
-/* 乗せたときは白い背景と青い＋だけ（枠線は出さない） */
-.btn.add-table:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--surface);
-  color: var(--accent);
+/* 左の一覧の「テーブル」の見出しと一覧（見出しの右端に「＋」。定数と同じ形） */
+.table-section {
+  display: flex;
+  flex-direction: column;
 }
 
 /* 左の一覧の下の定数（名前と値）。押すと右に「定数の設定」を開く */
@@ -1498,12 +1486,14 @@ body.resizing-panel {
   color: var(--muted);
 }
 
+.btn.add-table,
 .btn.add-constant {
   border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
 
+.btn.add-table:hover:not(:disabled),
 .btn.add-constant:hover:not(:disabled) {
   background: var(--surface);
   color: var(--accent);

@@ -2948,6 +2948,20 @@ export function App() {
               if (file) void openFromFile(file);
             }}
           />
+          <div className="table-section">
+          <div className="sidebar-heading">
+            <h2>テーブル</h2>
+            <button
+              type="button"
+              className="btn icon add-table"
+              aria-label="新しいテーブル"
+              title={withShortcut("新しいテーブル", "newTable")}
+              disabled={!ready || busy !== null}
+              onClick={() => void createTable()}
+            >
+              <PlusIcon size={14} />
+            </button>
+          </div>
           <nav
             className="table-list"
             aria-label="テーブル"
@@ -3019,16 +3033,7 @@ export function App() {
               )
             )}
           </nav>
-          <button
-            type="button"
-            className="btn add-table"
-            aria-label="新しいテーブル"
-            title={withShortcut("新しいテーブル", "newTable")}
-            disabled={!ready || busy !== null}
-            onClick={() => void createTable()}
-          >
-            <PlusIcon size={18} />
-          </button>
+          </div>
           <section className="constant-list" aria-label="定数">
             <div className="sidebar-heading">
               <h2>定数</h2>
