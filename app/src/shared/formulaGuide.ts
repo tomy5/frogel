@@ -95,5 +95,4 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
 /** まだ使えないもの（「準備中」と出す） */
 export const GUIDE_PLANNED: readonly { name: string; description: string }[] = [
   { name: "SUM・AVERAGE・COUNT・COUNTIF・MIN・MAX", description: "列全体の合計・平均・件数などを、テーブルの下の集計行に出す" },
-  { name: "PREV・CUMSUM", description: "前の行の値（前月比など）と、累計" },
 ];

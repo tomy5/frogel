@@ -234,7 +234,6 @@
             <tr><td>セルごとに違う数式を書く</td><td>計算列（列全体に同じ式）。例外の行は列を足して <code>IF</code> で分ける</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>表の途中に小計の行を入れる</td><td>テーブルの下の集計行（いつも出ている）。グループごとの小計はグループ化で（準備中）</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>税率などを1つのセルに置いて参照する</td><td>左の一覧の「定数」に名前を付けて置き、数式で <code>{税率}</code> と使う</td><td><span class="badge done">使える</span></td></tr>
-            <tr><td>前の行を参照する（累計、前月比）</td><td>前の行を参照する関数 <code>PREV</code>、累計の関数 <code>CUMSUM</code></td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>行ごとに高さを変える（自動調整・1行だけ広げる）</td><td>行の高さはすべての行で同じ。長い文章や改行を含む値は、右のパネルで読み書きする</td><td><span class="badge todo">準備中</span></td></tr>
             <tr><td>セルごとに色・太字・文字の大きさなどを付ける</td><td>表示の形は「列の設定」で列ごとに決める。意味のある色分けは、選択肢の列の色で表す</td><td><span class="badge done">使える</span></td></tr>
             <tr><td>見積書・請求書を作る</td><td>右のサイドパネルの帳票で作る（表のデータを使い、レイアウトは帳票の側で作る）</td><td><span class="badge todo">あとで</span></td></tr>
@@ -291,7 +290,7 @@
           <li><div class="step-head">土台づくり <span class="badge done">できた</span></div><p>開発の道具（テスト・性能の計測の仕組み）をそろえ、空の画面が開くところまで。</p></li>
           <li><div class="step-head">データと表の表示 <span class="badge done">できた</span></div><p>100万行の CSV を3秒以内に開き、なめらかにスクロールできること。いちばん難しい所なので最初に確かめました。</p></li>
           <li><div class="step-head">型と編集 <span class="badge done">できた</span></div><p>型の付いた列、セルの編集、行・列の追加と削除、コピー＆貼り付け、元に戻す、保存（はじめはブラウザの中に保存し、のちに手元のファイルへの保存に変えました）。予定になかった Excel 形式などへの書き出し、オフラインでの利用も、ここで作りました。</p></li>
-          <li><div class="step-head">数式 <span class="badge doing">一部できた</span></div><p>列の名前で書く計算列、集計、名前付きの定数、前の行の参照・累計、約30個の関数、日本語のエラー表示。5つに分けて作り、1つ目の計算列（関数と日本語のエラー表示を含む）、2つ目の集計行（一覧から選ぶ集計）、3つ目の定数ができました。5つ目の入力の手助けのうち、列名・定数・関数名の候補は先に作りました。次は前の行の参照・累計です。式で書く集計（COUNTIF など）は、そのあとに作ります。</p></li>
+          <li><div class="step-head">数式 <span class="badge doing">一部できた</span></div><p>列の名前で書く計算列、集計、名前付きの定数、約30個の関数、日本語のエラー表示。段階に分けて作り、1つ目の計算列（関数と日本語のエラー表示を含む）、2つ目の集計行（一覧から選ぶ集計）、3つ目の定数ができました。5つ目の入力の手助けのうち、列名・定数・関数名の候補は先に作りました。前の行の参照・累計（PREV・CUMSUM）は、使う場面が少ないので作らないことにしました（要るとわかったら作ります）。次は、値を1つ変えたときに変わった行だけ計算し直すことと、式で書く集計（COUNTIF など）です。</p></li>
           <li><div class="step-head">並べ替え・絞り込み・書き出し <span class="badge doing">一部できた</span></div><p>複数の列での並べ替え、絞り込み、検索。CSV の書き出し、1つの列での並べ替え、検索と置換、絞り込みは先に作りました。ここまでできたら v0.1 の完成です。</p></li>
         </ol>
 
@@ -366,7 +365,6 @@
             <tr><td>計算列</td><td><code>[単価] * [数量]</code> のように、列全体に同じ式を書く。IF・ROUND・LEFT・DATEDIFF など約30個の関数</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>集計</td><td>合計・平均・中央値・最小・最大・件数・空の数・種類の数などを、テーブルの下の集計行に出す。列ごとに一覧から選ぶ（式で書く集計はまだ）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>名前付きの定数</td><td>税率などをブックに1つだけ持ち、<code>{税率}</code> で使う。名前を変えると使っている数式も書き換わり、値を変えると計算し直す</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>前の行の参照・累計</td><td><code>PREV</code>（前月比など）と <code>CUMSUM</code>（累計）</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>日本語のエラー</td><td>計算できない行のセルに赤い印を付け、マウスを乗せると「[数量] が空のため計算できません」のように理由を出す。数式の書き間違いは、書いているそばで理由と場所を出す</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>

@@ -425,7 +425,6 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     if (AGGREGATES.has(name)) {
       throw new FormulaError(`${name} は列全体を1つの値にまとめる集計の関数なので、計算列では使えません（表の下の集計は準備中です）`, node.at);
     }
-    if (name === "PREV" || name === "CUMSUM") throw new FormulaError(`${name}（前の行・累計）は準備中です`, node.at);
     const fn = FUNCTIONS[name];
     if (!fn) throw new FormulaError(`「${name}」という関数はありません`, node.at);
     const n = node.args.length;
