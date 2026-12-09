@@ -2831,6 +2831,19 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             <span>{msg.palette.title}</span>
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
           </button>
+          {/* 言語の切り替え。言語の名前はそれぞれの言語で書く（どの言語の画面からでも自分の言語を見つけられるように） */}
+          {localeChoices.length > 1 && (
+            <label className="locale-button" title={msg.language.title}>
+              <GlobeIcon size={16} />
+              <select aria-label={msg.language.label} data-testid="locale-select" value={uiLocale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
+                {LOCALES.filter((l) => localeChoices.includes(l.id)).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <Ribbon
           tab={ribbonTab}
@@ -2931,7 +2944,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               <RibbonGroup label={msg.ribbon.groups.protect}>
                 {R("readOnly")}
               </RibbonGroup>
-              {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）。いちばん右に置く */}
+              {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）。いちばん右に置く。言語は上の帯の右端（どの言語の画面でもすぐ見つかるように） */}
               <RibbonGroup label={msg.ribbon.groups.settings}>
                 {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
                 <button
@@ -2951,18 +2964,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                   </span>
                   <span className="ribbon-label">{msg.app.theme}</span>
                 </button>
-                {localeChoices.length > 1 && (
-                  <label className="ribbon-button ribbon-select" title={msg.language.title}>
-                    <GlobeIcon size={20} />
-                    <select aria-label={msg.language.label} data-testid="locale-select" value={uiLocale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
-                      {LOCALES.filter((l) => localeChoices.includes(l.id)).map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
               </RibbonGroup>
             </>
           )}

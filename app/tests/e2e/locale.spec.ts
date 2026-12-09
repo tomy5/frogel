@@ -3,22 +3,22 @@ import { waitForGridDrawn } from "./helpers";
 
 // 画面の言葉の切り替え（src/shared/i18n）。訳がそろうまでは、URL の ?lang= で開いたときだけ一覧に出る
 
-test("訳がそろうまでは、表示タブに言語の切り替えを出さない（日本語だけ）", async ({ page }) => {
+test("訳がそろうまでは、上の帯に言語の切り替えを出さない（日本語だけ）", async ({ page }) => {
   await page.goto("/?debug");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  await page.getByRole("tab", { name: "表示" }).click();
   await expect(page.getByTestId("locale-select")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 });
 
-test("?lang=fr で開くとフランス語。表示タブの言語の一覧で日本語に戻すと、覚えて次も日本語で開く", async ({ page }) => {
+test("?lang=fr で開くとフランス語。上の帯の右端の言語の一覧で日本語に戻すと、覚えて次も日本語で開く", async ({ page }) => {
   await page.goto("/?debug&lang=fr");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await waitForGridDrawn(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.getByRole("tab", { name: "Accueil" })).toBeVisible();
-  await page.getByRole("tab", { name: "Affichage" }).click();
-  const select = page.getByTestId("locale-select");
+  // リボンのタブを開かなくても、上の帯にいつも見えている
+  const select = page.getByRole("banner").getByRole("combobox", { name: "Langue" });
+  await expect(select).toBeVisible();
   await expect(select.locator("option")).toHaveText(["日本語", "English", "简体中文", "Français"]);
   await expect(select).toHaveValue("fr");
 
@@ -53,7 +53,6 @@ test("英語の画面では、リボン・操作を探す・表の読み上げ�
   await expect(page.getByRole("option", { name: /Insert row below/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("tab", { name: "View" }).click();
   await page.getByTestId("locale-select").selectOption("ja");
   await expect(page.getByRole("grid", { name: "表" })).toBeVisible();
   await page.getByRole("tab", { name: "ホーム" }).click();
