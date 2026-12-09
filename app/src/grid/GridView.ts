@@ -40,6 +40,10 @@ export const NEWLINE_MARK = "↵";
 /** 1つのセルに描く文字の数の上限（一番広い列でも入りきらない数） */
 const DRAWN_TEXT_MAX = 2000;
 
+/** 選んだ範囲の右下のつまみの大きさ（px）と、押せる広さ（中心からの距離） */
+const FILL_HANDLE_SIZE = 7;
+const FILL_HANDLE_HIT = 6;
+
 /** 右端のいつも空いている列の幅 */
 const GHOST_WIDTH = 120;
 /** 右端の空の列に入力するときの列の定義（型は入力した値で決まる） */
@@ -86,6 +90,8 @@ export interface GridActions {
     addChoice: boolean,
   ): Promise<{ ok: true; display: string; table: TableInfo | null } | { ok: false; message: string; notInChoices?: boolean }>;
   clearCells(tableId: string, range: CellRange): void;
+  /** 選んだ範囲の値の続きを、その下から最後の行まで入れる（右下のつまみのダブルクリック） */
+  fillDown?(tableId: string, range: CellRange): void;
   /** transposed なら、行と列を入れ替えた並び（見えているとおり）でクリップボードへ入れる */
   copyCells(tableId: string, range: CellRange, cut: boolean, transposed?: boolean): void;
   pasteCells(tableId: string, row: number, col: number, values: string[][]): void;
@@ -200,6 +206,8 @@ export class GridView {
   private hoverButton: HeaderButton | null = null;
   /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
   private hoverLink: string | null = null;
+  /** 選んだ範囲の右下のつまみの中心（入れ物の中の座標）。描いていなければ null */
+  private fillHandle: { x: number; y: number } | null = null;
   /** Mac の Ctrl+クリックでリンクを開いたとき、続けて来る右クリックのメニューを出さない */
   private suppressMenu = false;
   private offsets: Float64Array = new Float64Array(1);
@@ -421,6 +429,12 @@ export class GridView {
     if (!rect) return null;
     const z = this.zoom;
     return { x: rect.x * z, y: rect.y * z, width: rect.w * z, height: rect.h * z };
+  }
+
+  /** 右下のつまみの中心（キャンバスの左上からの CSS px）。出ていなければ null。テスト用 */
+  get fillHandlePoint(): { x: number; y: number } | null {
+    const h = this.fillHandle;
+    return h && { x: h.x * this.zoom, y: h.y * this.zoom };
   }
 
   /** 取り置いた表示用の値（テスト用） */
@@ -1161,6 +1175,19 @@ export class GridView {
       ctx.lineWidth = 2;
       ctx.strokeRect(this.columnX(col) + 1, this.rowTop(row) + 1, this.widths[col]! - 2, rowH - 2);
       ctx.lineWidth = 1;
+    }
+    // 右下のつまみ（ダブルクリックで、最後の行まで続きを入れる）。範囲の右下の角が見えていて、下に行があるときだけ
+    this.fillHandle = null;
+    const handleRange = this.fillRange();
+    if (handleRange && handleRange.rowEnd > rows.first && handleRange.rowEnd <= rows.last && handleRange.colEnd > cols.first && handleRange.colEnd <= cols.last) {
+      const hx = Math.round(this.columnX(handleRange.colEnd - 1) + this.widths[handleRange.colEnd - 1]!) - 1;
+      const hy = Math.round(this.rowTop(handleRange.rowEnd)) - 1;
+      const half = FILL_HANDLE_SIZE / 2;
+      ctx.fillStyle = c.background;
+      ctx.fillRect(hx - half - 1, hy - half - 1, FILL_HANDLE_SIZE + 2, FILL_HANDLE_SIZE + 2);
+      ctx.fillStyle = c.selectionLine;
+      ctx.fillRect(hx - half, hy - half, FILL_HANDLE_SIZE, FILL_HANDLE_SIZE);
+      this.fillHandle = { x: hx, y: hy };
     }
     ctx.restore();
     return missing;
@@ -2183,6 +2210,11 @@ export class GridView {
     }
     const table = this.table;
     if (!table) return;
+    // 右下のつまみ：選択はそのまま（ダブルクリックで続きを入れる）
+    if (this.onFillHandle(x, y) && !this.editor.isEditing) {
+      this.editor.focus();
+      return;
+    }
     const hit = this.hitTest(x, y);
     if (hit.kind === "none") return;
     // 入力中なら先に確定する（型に合わなければ選択を動かさない）
@@ -2384,6 +2416,14 @@ export class GridView {
         this.setLinkHover(this.hitTest(x, y), event);
         return;
       }
+      if (this.onFillHandle(x, y)) {
+        if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+        const title = "ダブルクリックで、最後の行まで続きを入れる";
+        this.hoverLink = title;
+        this.canvas.title = title;
+        this.canvas.style.cursor = "crosshair";
+        return;
+      }
       const hit = this.hitTest(x, y);
       if (hit.kind === "summary") {
         if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
@@ -2572,11 +2612,35 @@ export class GridView {
     this.invalidate();
   }
 
+  /**
+   * 右下のつまみで続きを入れる範囲：選んだ範囲を表の中（下の空の行・右端の空の列を除く）に縮めたもの。
+   * 入れ替えた表示のとき・下に行がないとき・範囲が表の外のときは null
+   */
+  private fillRange(): CellRange | null {
+    const table = this.table;
+    if (!table || this.transposed) return null;
+    const r = rangeOf(this.sel);
+    const range = { rowStart: r.rowStart, rowEnd: Math.min(r.rowEnd, table.rowCount), colStart: r.colStart, colEnd: Math.min(r.colEnd, table.columns.length) };
+    if (range.rowEnd <= range.rowStart || range.colEnd <= range.colStart || range.rowEnd >= table.rowCount) return null;
+    return range;
+  }
+
+  /** (x, y) が右下のつまみの上か */
+  private onFillHandle(x: number, y: number): boolean {
+    const h = this.fillHandle;
+    return h !== null && Math.abs(x - h.x) <= FILL_HANDLE_HIT && Math.abs(y - h.y) <= FILL_HANDLE_HIT;
+  }
+
   private readonly onDoubleClick = (event: MouseEvent): void => {
     const { x, y } = this.localPoint(event);
     const hit = this.hitTest(x, y);
     if (this.transposed) {
       if (hit.kind === "cell" || hit.kind === "header") this.actions.readOnlyBlocked?.();
+      return;
+    }
+    const range = this.onFillHandle(x, y) ? this.fillRange() : null;
+    if (range && this.table) {
+      this.actions.fillDown?.(this.table.id, range);
       return;
     }
     if (hit.kind === "cell" && !this.onCheckbox(hit, x)) void this.editor.begin();

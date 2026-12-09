@@ -48,6 +48,7 @@ export function GridHost({ table, transposed = false, actions, onFrame, onReady 
       editInTextPanel: (d) => latest().editInTextPanel?.(d),
       readOnlyBlocked: () => latest().readOnlyBlocked?.(),
       formulaBlocked: (name) => latest().formulaBlocked?.(name),
+      fillDown: (t, range) => latest().fillDown?.(t, range),
       summaryClicked: (c) => latest().summaryClicked?.(c),
     };
     const grid = new GridView(containerRef.current!, proxy);

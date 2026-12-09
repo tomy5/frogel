@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 31;
+export const ENGINE_PROTOCOL_VERSION = 32;
 
 // ---- 絞り込み ----
 
@@ -235,6 +235,8 @@ export type EngineRequestBody =
   /** 範囲に今日の日付か今の日時を入れる。値は画面側の時計で作る（date：2026-12-06、datetime：2026-12-06 14:30:05） */
   | { type: "insertNow"; tableId: string; range: CellRange; kind: "date" | "datetime"; now: { date: string; datetime: string } }
   | { type: "clearCells"; tableId: string; range: CellRange }
+  /** 選んだ範囲の値の続きを、その下から最後の行まで入れる。値のあるセルがあれば、overwrite でなければ数だけ返す */
+  | { type: "fillDown"; tableId: string; range: CellRange; overwrite?: boolean }
   | { type: "copyCells"; tableId: string; range: CellRange }
   /** 見えている at 行目の前に空の行を1行だけ足す（何行もまとめて足す道は作らない。空の行に値はないので） */
   | { type: "addRows"; tableId: string; at: number }
@@ -350,6 +352,11 @@ export type EngineResultMap = {
   pasteCells: PasteResult;
   insertNow: PasteResult;
   clearCells: { workbook: WorkbookInfo };
+  /** filled：入れたセルの数。needOverwrite：上書きする値のあるセルの数（何も変えていない） */
+  fillDown:
+    | { ok: true; workbook: WorkbookInfo; filled: number }
+    | { ok: false; needOverwrite: number }
+    | { ok: false; message: string };
   copyCells: { text: string };
   addRows: { workbook: WorkbookInfo };
   deleteRows: { workbook: WorkbookInfo };

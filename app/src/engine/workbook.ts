@@ -27,6 +27,7 @@ import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/comp
 import { renameColumnInFormula } from "./formula/parse";
 import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
+import { makeSeries, SeriesError } from "./types/series";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
 export class EditError extends Error {
@@ -706,6 +707,50 @@ export class Workbook {
     }
     if (changes.size === 0) return;
     this.commit({ label: "セルの消去", undo: () => changes.undo(), redo: () => changes.redo() });
+  }
+
+  /**
+   * 選んだ範囲（縦に続いたセル）の値の続きを、その下から表の最後の行まで入れる（列ごとに。決め方は types/series.ts）。
+   * 絞り込み中は見えている行だけに入れる。下に値の入ったセルがあれば、overwrite でなければ何も変えずにその数を返す
+   */
+  fillDown(tableId: string, cellRange: CellRange, overwrite: boolean): { filled: number; overwrite: number } {
+    const table = this.table(tableId);
+    const r = this.clampRange(table, cellRange);
+    const shown = table.viewCount();
+    if (r.rowEnd <= r.rowStart || r.colEnd <= r.colStart) throw new EditError("続きにするセルを選んでください");
+    if (r.rowEnd >= shown) throw new EditError("選んだセルより下に行がないので、続きを入れられません");
+    const columns = table.columns.slice(r.colStart, r.colEnd);
+    const formula = columns.find((c) => c.meta.formula !== undefined);
+    if (formula) throw new EditError(formulaCellMessage(formula.meta.name));
+    const sourceSlots: number[] = [];
+    for (let row = r.rowStart; row < r.rowEnd; row++) sourceSlots.push(table.viewSlot(row));
+    if (columns.every((c) => sourceSlots.every((slot) => c.data.isNull(slot)))) {
+      throw new EditError("選んだセルに値がないので、続きを入れられません。上のセルに値を入れてから選んでください");
+    }
+    // 上書きする値のあるセルを数える
+    let existing = 0;
+    for (const { data } of columns) {
+      for (let row = r.rowEnd; row < shown; row++) if (!data.isNull(table.viewSlot(row))) existing++;
+    }
+    if (existing > 0 && !overwrite) return { filled: 0, overwrite: existing };
+    const changes = new CellChanges(table);
+    try {
+      for (const { meta, data } of columns) {
+        const series = makeSeries(meta, sourceSlots.map((slot) => data.value(slot)));
+        for (let row = r.rowEnd, k = 0; row < shown; row++, k++) {
+          const slot = table.viewSlot(row);
+          const value = series.at(k);
+          if (data.value(slot) !== value) changes.record(data, slot, value);
+        }
+      }
+    } catch (e) {
+      changes.undo();
+      if (e instanceof SeriesError) throw new EditError(e.message);
+      throw e;
+    }
+    const filled = (shown - r.rowEnd) * columns.length;
+    if (changes.size > 0) this.commit({ label: "続きを入れる", undo: () => changes.undo(), redo: () => changes.redo() });
+    return { filled, overwrite: 0 };
   }
 
   /** 範囲の値をタブ区切りのテキストにする（真偽値は TRUE / FALSE） */

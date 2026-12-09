@@ -180,6 +180,7 @@ const SHORTCUT_LABELS: [ShortcutId, string][] = [
   ["sortAscending", "昇順で並べ替え"],
   ["sortDescending", "降順で並べ替え"],
   ["filter", "絞り込み"],
+  ["fillDown", "最後の行まで続きを入れる"],
   ["insertToday", "今日の日付を入れる"],
   ["insertNow", "今の日時を入れる"],
   ["toggleTheme", "テーマの切り替え"],

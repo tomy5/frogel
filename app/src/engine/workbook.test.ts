@@ -828,3 +828,66 @@ describe("保存していない変更と、空のテーブル・行・列", () =
     expect(wb.table("t1").columns).toHaveLength(4);
   });
 });
+
+describe("最後の行まで続きを入れる", () => {
+  /** 金額（通貨）の列に 1〜6 行目を用意する（1行目 100、2行目 200、ほかは空） */
+  const sixRows = () => {
+    wb.addRows("t1", 3, 3);
+    wb.history.clear();
+  };
+  const amounts = () => wb.table("t1").readRows(0, wb.table("t1").rowCount)[1];
+
+  it("選んだ値の続きを最後の行まで入れ、1回の「元に戻す」で戻る", () => {
+    sixRows();
+    expect(wb.fillDown("t1", { rowStart: 0, rowEnd: 2, colStart: 1, colEnd: 2 }, false)).toEqual({ filled: 4, overwrite: 0 });
+    expect(amounts()).toEqual(["¥100", "¥200", "¥300", "¥400", "¥500", "¥600"]);
+    expect(wb.info().undoLabel).toBe("続きを入れる");
+    wb.undo();
+    expect(amounts()).toEqual(["¥100", "¥200", "", "", "", ""]);
+  });
+
+  it("下に値のあるセルがあれば、何も変えずにその数を返す。overwrite なら上書きする", () => {
+    sixRows();
+    wb.setCell("t1", 4, "c2", "999");
+    wb.history.clear();
+    expect(wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }, false)).toEqual({ filled: 0, overwrite: 2 });
+    expect(amounts()).toEqual(["¥100", "¥200", "", "", "¥999", ""]);
+    expect(wb.info().undoLabel).toBeNull();
+    wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }, true);
+    expect(amounts()).toEqual(["¥100", "¥100", "¥100", "¥100", "¥100", "¥100"]);
+  });
+
+  it("いくつかの列を選べば、列ごとに続きを入れる（選択肢はくり返す）", () => {
+    sixRows();
+    wb.fillDown("t1", { rowStart: 0, rowEnd: 2, colStart: 1, colEnd: 3 }, true);
+    const rows = wb.table("t1").readRows(0, 6);
+    expect(rows[1]).toEqual(["¥100", "¥200", "¥300", "¥400", "¥500", "¥600"]);
+    expect(rows[2]).toEqual(["未着手", "完了", "未着手", "完了", "未着手", "完了"]);
+  });
+
+  it("下に行がない・値がない・計算列・範囲を超えるときは、理由を出して何も変えない", () => {
+    expect(() => wb.fillDown("t1", { rowStart: 2, rowEnd: 3, colStart: 0, colEnd: 1 }, false)).toThrow("下に行がない");
+    expect(() => wb.fillDown("t1", { rowStart: 2, rowEnd: 3, colStart: 1, colEnd: 2 }, false)).toThrow(EditError);
+    sixRows();
+    expect(() => wb.fillDown("t1", { rowStart: 3, rowEnd: 4, colStart: 1, colEnd: 2 }, false)).toThrow("値がない");
+    wb.setCell("t1", 0, "c1", "品2");
+    wb.setCell("t1", 1, "c1", "品1");
+    wb.history.clear();
+    expect(() => wb.fillDown("t1", { rowStart: 0, rowEnd: 2, colStart: 0, colEnd: 1 }, true)).toThrow("0より小さく");
+    expect(wb.table("t1").readRows(0, 6)[0]).toEqual(["品2", "品1", "ぶどう", "", "", ""]);
+    expect(wb.info().undoLabel).toBeNull();
+    wb.setFormula("t1", "c1", '"x"');
+    expect(() => wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, true)).toThrow("数式で計算している列");
+  });
+
+  it("絞り込み中は、見えている行だけに入れる", () => {
+    sixRows();
+    const t = wb.table("t1");
+    // 1・3・5 行目だけを見せる
+    t.setFilter([{ columnId: "c1", condition: { kind: "notEmpty" } }], new Uint8Array([1, 0, 1, 0, 1, 0]));
+    wb.setCell("t1", 0, "c3", "完了");
+    wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 2, colEnd: 3 }, true);
+    t.setFilter([], null);
+    expect(t.readRows(0, 6)[2]).toEqual(["完了", "完了", "完了", "", "完了", ""]);
+  });
+});

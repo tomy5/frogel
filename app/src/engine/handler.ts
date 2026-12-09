@@ -561,6 +561,15 @@ export function createEngine(options: EngineOptions = {}) {
       case "clearCells":
         wb.clearCells(request.tableId, request.range);
         return { workbook: wb.info() };
+      case "fillDown":
+        try {
+          const done = wb.fillDown(request.tableId, request.range, request.overwrite ?? false);
+          if (done.overwrite > 0) return { ok: false, needOverwrite: done.overwrite };
+          return { ok: true, workbook: wb.info(), filled: done.filled };
+        } catch (e) {
+          if (!(e instanceof EditError)) throw e;
+          return { ok: false, message: e.message };
+        }
       case "copyCells":
         return { text: wb.copyCells(request.tableId, request.range) };
       case "addRows":

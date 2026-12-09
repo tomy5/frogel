@@ -31,6 +31,7 @@ declare global {
         pasteText(text: string): void;
         scrollTo(x: number, y: number): void;
         isTransposed: boolean;
+        fillHandlePoint: { x: number; y: number } | null;
         cellBox(row: number, col: number): { x: number; y: number; width: number; height: number } | null;
         focus(): void;
       } | null;

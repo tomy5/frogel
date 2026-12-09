@@ -236,6 +236,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "paste",
   "insertToday",
   "insertNow",
+  "fillDown",
   "addRows",
   "addRowsAbove",
   "deleteRows",
@@ -326,6 +327,8 @@ export function App() {
   const startColumnRename = useRef<(col: number) => void>(() => {});
   /** 見出しの並べ替えのボタン（最初は昇順、昇順に並んでいる列でもう一度押すと降順） */
   const sortClicked = useRef<(col: number) => void>(() => {});
+  /** 選んだセルの続きを、最後の行まで入れる（右下のつまみのダブルクリックと ⌘D） */
+  const fillDown = useRef<(tableId: string, range: CellRange) => Promise<void>>(async () => {});
   const summaryClicked = useRef<(col: number) => void>(() => {});
   /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
@@ -1048,6 +1051,7 @@ export function App() {
       zoomChanged: (z) => setZoom(z),
       readOnlyBlocked: () => setNotice(TRANSPOSED_MESSAGE),
       formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
+      fillDown: (tableId, range) => void fillDown.current(tableId, range),
       editInTextPanel: (draft) => {
         setSidePanel("text");
         if (draft) setTextDraft((d) => ({ ...draft, n: (d?.n ?? 0) + 1 }));
@@ -1235,6 +1239,36 @@ export function App() {
     if (!r) return;
     const what = kind === "date" ? `今日の日付（${now.date}）` : `今の日時（${now.datetime}）`;
     setNotice(`${what}を入れました${r.typeNotice ? `。${r.typeNotice}` : ""}`);
+  };
+
+  fillDown.current = async (tableId: string, range: CellRange) => {
+    if (!engine || switching.current) {
+      if (switching.current) setError(SWITCHING_MESSAGE);
+      return;
+    }
+    try {
+      let r = await engine.request({ type: "fillDown", tableId, range });
+      if (!r.ok && "needOverwrite" in r) {
+        const ok = await askConfirm({
+          title: "最後の行まで続きを入れる",
+          message: <p>下の行に入っている {nf.format(r.needOverwrite)}件の値を上書きします。「元に戻す」で戻せます。</p>,
+          confirmLabel: "上書きして入れる",
+          danger: true,
+        });
+        if (!ok) return;
+        r = await engine.request({ type: "fillDown", tableId, range, overwrite: true });
+      }
+      if (!r.ok) {
+        if ("message" in r) setError(r.message);
+        return;
+      }
+      apply(r.workbook);
+      setNotice(`${nf.format(r.filled)}行に続きを入れました`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      grid.current?.focus();
+    }
   };
 
   const pasteFromClipboard = () => {
@@ -1923,6 +1957,15 @@ export function App() {
       shortcut: "insertNow",
       disabledReason: noTable,
       run: () => void insertNow("datetime"),
+    },
+    {
+      id: "fillDown",
+      group: "編集",
+      label: "最後の行まで続きを入れる",
+      keywords: "フィル 連番 オートフィル コピー 下へ",
+      shortcut: "fillDown",
+      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "続きの元になるセルを選んでください"),
+      run: () => (activeTable && dataRange ? fillDown.current(activeTable.id, dataRange) : undefined),
     },
     { id: "addRows", group: "行", label: "下に行を追加", keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
     { id: "addRowsAbove", group: "行", label: "上に行を追加", keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
