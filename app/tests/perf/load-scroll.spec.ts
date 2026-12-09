@@ -8,6 +8,9 @@ const FILE = "../samples/large/売上_100万行.csv";
 const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
 const EDIT_TARGET_MS = 50;
+/** 起動して表が出るまで・.ishk を開いて表が描けるまで（秒） */
+const STARTUP_TARGET_SECONDS = 1;
+const OPEN_TARGET_SECONDS = 1;
 /** 編集を測る列（9列目「数量」、数値） */
 const EDIT_COLUMN = 8;
 
@@ -163,6 +166,19 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   await withoutFilePickers(page);
   await page.goto("/?debug");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  // 起動して（ページを開き始めてから）、エンジンの準備ができ、新しいブックの表を描き終えるまで
+  const startupSeconds =
+    (await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const tick = () => {
+            const debug = window.__inoshika;
+            if (debug?.grid && debug.lastFrame?.missingCells === 0) resolve(performance.now());
+            else requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+    )) / 1000;
 
   // 「開く」で CSV を選ぶ（型は先頭の行から推測し、確かめる画面は出さない）。選んでから表が描けるまでを測る
   await page.getByTestId("open-file-input").setInputFiles(FILE);
@@ -276,6 +292,8 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
     browser: browserName,
     headless: testInfo.project.use.headless !== false,
     file: { path: FILE, sizeMb: Number(sizeMb.toFixed(1)) },
+    /** ページを開き始めてから、新しいブックの表を描き終えたと分かるまで（次の描画の時刻で見るので、少し長めに出る） */
+    startupSeconds,
     loadSeconds,
     scrollNormal: normal,
     scrollFast: fast,
@@ -309,6 +327,8 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   process.stdout.write(`\n性能計測の結果\n${JSON.stringify(results, null, 2)}\n`);
 
   expect.soft(loadSeconds, "読み込みから表示まで（秒）").toBeLessThan(LOAD_TARGET_SECONDS);
+  expect.soft(startupSeconds, "起動して表が出るまで（秒）").toBeLessThan(STARTUP_TARGET_SECONDS);
+  expect.soft(fileOpenSeconds, ".ishk を開いて表が描けるまで（秒）").toBeLessThan(OPEN_TARGET_SECONDS);
   // rAF の間隔の誤差を見込み、平均 58fps 以上を 60fps 相当とみなす
   expect.soft(normal.fps, "普通のスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(fast.fps, "速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);

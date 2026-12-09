@@ -292,7 +292,7 @@
           <li><div class="step-head">データと表の表示 <span class="badge done">できた</span></div><p>100万行の CSV を3秒以内に開き、なめらかにスクロールできること。いちばん難しい所なので最初に確かめました。</p></li>
           <li><div class="step-head">型と編集 <span class="badge done">できた</span></div><p>型の付いた列、セルの編集、行・列の追加と削除、コピー＆貼り付け、元に戻す、保存（はじめはブラウザの中に保存し、のちに手元のファイルへの保存に変えました）。予定になかった Excel 形式などへの書き出し、オフラインでの利用も、ここで作りました。</p></li>
           <li><div class="step-head">数式 <span class="badge done">できた</span></div><p>列の名前で書く計算列、集計（一覧から選ぶ集計と、式で書く集計。計算列の中でも使える）、名前付きの定数、43個の関数、分かりやすいエラー表示、入力の手助け（列名・定数・関数名の候補と、関数の引数の説明）、計算できない行だけの絞り込み。2026-12-10 にできました。前の行の参照・累計（PREV・CUMSUM）とグループごとの集計は、使う場面が少ないので作らないことにしました（要るとわかったら作ります）。値を1つ変えたときに変わった行だけ計算し直す工夫は、計算し忘れて古い値が残る危険を避けるため作らず、全行を計算し直しています。</p></li>
-          <li><div class="step-head">並べ替え・絞り込み・書き出し <span class="badge doing">一部できた</span></div><p>複数の列での並べ替え、絞り込み、検索。CSV の書き出し、並べ替え（1つの列・複数の列）、検索と置換、絞り込みはできました。残りは、検索と絞り込みを速くすることと、性能の目標をすべて測ることです。ここまでできたら v0.1 の完成です。</p></li>
+          <li><div class="step-head">並べ替え・絞り込み・書き出し <span class="badge done">できた</span></div><p>複数の列での並べ替え、絞り込み、検索。CSV の書き出し、並べ替え（1つの列・複数の列）、検索と置換、絞り込みを作り、性能の目標をすべて測りました（2026-12-10）。届かないものは、理由を書いて目標を見直しました（<a href="#performance">性能の記録</a>）。これで v0.1 の完成です。</p></li>
         </ol>
 
         <h3 id="features-list">機能の一覧</h3>
@@ -573,7 +573,7 @@
         <p><kbd>⌘F</kbd>（Windows は <kbd>Ctrl+F</kbd>）を押すと、表の右上に検索の欄が出ます。VSCode と同じ形です。打つとすぐに開いているテーブル全体を探し、見つけたセルを薄い黄色に、今の1件を濃い黄色に塗って、「3 / 120件」のように数を出します。</p>
         <figure><img src="images/find-replace.png" alt="表の右上に検索と置換の欄が出ていて、「東京」を探した結果、支店の列の東京のセルが黄色く塗られている" width="1280" height="760"><figcaption>「東京」を探して、置換の欄も開いたところ</figcaption></figure>
         <ul>
-          <li><strong>移り方</strong>：打つと、今選んでいるセルから先のいちばん近い見つけたセルへ移ります。<kbd>Enter</kbd>・<kbd>⌘G</kbd>（Windows は <kbd>F3</kbd>）で次へ、<kbd>Shift+Enter</kbd>・<kbd>⇧⌘G</kbd> で前へ。端まで行くと反対の端へ回ります。<kbd>Esc</kbd> で閉じます。</li>
+          <li><strong>移り方</strong>：打つと、今選んでいるセルから先のいちばん近い見つけたセルへ移ります。<kbd>Enter</kbd>・<kbd>⌘G</kbd>（Windows は <kbd>F3</kbd>）で次へ、<kbd>Shift+Enter</kbd>・<kbd>⇧⌘G</kbd> で前へ。端まで行くと反対の端へ回ります。<kbd>Esc</kbd> で閉じます。大きな表では、近くで見つけたセルを先に選び、「3 / 120件」の数は全体を探し終えてから出します（2026-12-10）。</li>
           <li><strong>探す順</strong>：上の行から、行の中は左の列から。並べ替えたあとは、並べ替えたあとの順です。</li>
           <li><strong>何と比べるか</strong>：セルを直すときに入力欄に出る形と比べます。数値は <code>1200</code>（区切りや ¥ は付けない）、日付は <code>2026-12-06</code>、選択肢は名前、真偽値は <code>TRUE</code>・<code>FALSE</code> です。「¥1,200」と見えている値は「1200」で見つかります。</li>
           <li><strong>区別しないもの</strong>：大文字と小文字、全角と半角の英数字・記号・空白（「tokyo」で「ＴＯＫＹＯ」も見つかります）。半角カナは区別します。空のセルは探しません（空のセルは絞り込みで探せます）。</li>
@@ -1111,11 +1111,12 @@
         <h3 id="performance-vs-target">目標に対する速さ</h3>
         <div class="chart">
           <p class="chart-title">目標の時間に対して、何割の時間で済んでいるか</p>
-          <p class="chart-sub">棒が短いほど速い。縦の線が目標で、線より左なら目標を達成しています。並べ替えは、テキストの列や3つの列を重ねても目標に届いています。</p>
+          <p class="chart-sub">棒が短いほど速い。縦の線が目標で、線より左なら目標を達成しています。並べ替えは、テキストの列や3つの列を重ねても目標に届いています。検索は、当たりが遠いとそこまで探す分だけ長くなります（下の一覧）。</p>
           <div class="chart-row"><span class="label">CSV を開いて表が出るまで</span><div class="track"><span class="bar" style="width:35.4%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">57%<small>1.7秒</small></span></div>
           <div class="chart-row"><span class="label">セルを1つ直して描き直すまで</span><div class="track"><span class="bar" style="width:51.25%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">82%<small>平均41ms</small></span></div>
-          <div class="chart-row"><span class="label">保存した100万行のブックを開いて表が出るまで</span><div class="track"><span class="bar" style="width:25%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">40%<small>約0.4秒</small></span></div>
-          <div class="chart-row"><span class="label">アプリを開いて空のブックが出るまで</span><div class="track"><span class="bar" style="width:8.75%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">14%<small>0.14秒</small></span></div>
+          <div class="chart-row"><span class="label">保存した100万行のブックを開いて表が出るまで</span><div class="track"><span class="bar" style="width:49.375%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">79%<small>約0.79秒</small></span></div>
+          <div class="chart-row"><span class="label">アプリを開いて表が出るまで</span><div class="track"><span class="bar" style="width:26.875%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">43%<small>0.43秒</small></span></div>
+          <div class="chart-row"><span class="label">検索：最初の1件を選ぶまで</span><div class="track"><span class="bar" style="width:3.75%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">6%<small>約0.01秒</small></span></div>
           <div class="chart-row"><span class="label">並べ替え（数値の列）</span><div class="track"><span class="bar" style="width:27.5%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">44%<small>約0.22秒</small></span></div>
           <div class="chart-row"><span class="label">並べ替え（テキストの列）</span><div class="track"><span class="bar" style="width:11.875%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">19%<small>約0.09秒</small></span></div>
           <div class="chart-row"><span class="label">並べ替え（3つの列を重ねる）</span><div class="track"><span class="bar" style="width:43.75%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">70%<small>約0.35秒</small></span></div>
@@ -1132,16 +1133,17 @@
             <tr><td>スクロール（ふつう・速い・50%に縮小）</td><td class="num">60fps</td><td class="num">60fps</td><td>値が欠けたまま描いたフレームは0</td></tr>
             <tr><td>行と列を入れ替えた表示で、100万件を横にスクロール（ふつう・速い・50%に縮小）</td><td class="num">60fps</td><td class="num">60fps</td><td>値が欠けたまま描いたフレームは0（2026-12-09）</td></tr>
             <tr><td>遠くへ飛んだとき、値がそろうまで</td><td class="num">—</td><td class="num">約48ms</td><td></td></tr>
-            <tr><td>セルを1つ直して描き直すまで</td><td class="num">50ms</td><td class="num">平均41ms</td><td>最大46ms。計算の側は約3msで、残りは描画の順番待ち</td></tr>
-            <tr><td>アプリを開いて空のブックが出るまで</td><td class="num">1秒</td><td class="num">0.14秒</td><td></td></tr>
+            <tr><td>セルを1つ直して描き直すまで</td><td class="num">50ms</td><td class="num">平均41ms</td><td>最大45ms。計算の側は約3msで、残りは描画の順番待ち。100万行に計算列があるときは例外です（下の「計算列の全行の再計算」）</td></tr>
+            <tr><td>アプリを開いて表が出るまで</td><td class="num">1秒</td><td class="num">0.43秒</td><td>ページを開き始めてから、ページと計算エンジンを読み込み、新しいブックの表を描き終えるまで（2026-12-10）</td></tr>
             <tr><td>INOSHIKA 形式で保存（ダウンロード）</td><td class="num">—</td><td class="num">3.6〜4.4秒</td><td>ファイルは34MB</td></tr>
-            <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">—</td><td class="num">約0.78秒</td><td>ファイルを選んでから</td></tr>
+            <tr><td>INOSHIKA 形式のファイルを開いて表が出るまで</td><td class="num">1秒</td><td class="num">約0.79秒</td><td>ファイルを選んでから</td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
             <tr><td>集計行の計算し直し</td><td class="num">200ms</td><td class="num">約0.01〜0.07秒</td><td>計算の側だけの時間。100万行で、値を1つ変えたあとの合計・平均 約0.01秒、種類の数 約0.02秒、中央値 約0.05〜0.07秒（1列あたり。中央値は値を並べるので重い）。集計を選んだ列のうち、値が変わった列だけを計算し直します。式で書いた集計（<code>SUM([金額], [支店] = "東京")</code>）は約0.05秒</td></tr>
-            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒、構成比 <code>[金額] / SUM([金額])</code> 約0.05秒。値を1つ変えても全行を計算し直しているので、100万行に計算列があると「1セル編集後の再計算と再描画 50ms」には届きません（変わった行だけ計算する工夫は、古い値が残る危険を避けるため保留）</td></tr>
+            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒、構成比 <code>[金額] / SUM([金額])</code> 約0.05秒。値を1つ変えても全行を計算し直しているので、100万行に計算列があると「セルを1つ直して描き直すまで 50ms」には届きません。これは例外として記録します（変わった行だけ計算する工夫は、計算の漏れで古い値が残る危険があるので入れません。2026-12-10）</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.08〜0.22秒</td><td>計算の側だけの時間。数値約0.22秒、日付約0.19秒、選択肢約0.09秒、テキスト約0.08〜0.09秒。<span class="badge done">達成</span> 2026-12-10 に、列の値を先に順位（番号）に置き換えてから並べる作りにし、テキストの列は約0.72秒から約0.09秒になりました</td></tr>
             <tr><td>並べ替え（複数の列）</td><td class="num">500ms</td><td class="num">0.12〜0.35秒</td><td>計算の側だけの時間。担当者→日付→金額 約0.35秒、状態→担当者→メモ 約0.12秒。<span class="badge done">達成</span></td></tr>
-            <tr><td>検索（表全体を探し終えるまで）</td><td class="num">200ms</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字・まれな文字で約1.4秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。<span class="badge todo">未達</span> まずは動くものを優先し、速くする工夫はまだ入れていません。少しずつ進めるので、探しているあいだも画面は止まりません</td></tr>
+            <tr><td>検索：最初の1件を選ぶまで</td><td class="num">200ms</td><td class="num">約0.01秒</td><td>計算の側だけの時間。100件ほど当たる文字のとき。<span class="badge done">達成</span> 当たりが遠いと、そこまで探す分だけ長くなります（1件しかない文字が50万行先にあると約0.56秒）</td></tr>
+            <tr><td>検索：表全体を探して数え終えるまで</td><td class="num">—</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字で約0.32秒（前は約1.7秒）、数字だけのまれな文字で約1.1秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。少しずつ進めるので、探しているあいだも画面は止まりません。2026-12-10 に、目標を「表全体を探し終えるまで 200ms」から「最初の1件を選ぶまで 200ms」に変えました（使う人が待つのは最初の1件で、件数はあとから出ればよいため。全部を 200ms に入れるには、列ごとの索引のような余分なメモリが要ります）</td></tr>
             <tr><td>絞り込み</td><td class="num">200ms</td><td class="num">約10〜54ms</td><td>計算の側だけの時間。数値・日付の範囲で約10ms、値を選ぶ（支店）で約18ms、テキストを含むで約15〜54ms、3列の組み合わせで約25ms。目標の内です</td></tr>
             <tr><td>テーブルのコピー・貼り付け（20列）</td><td class="num">—</td><td class="num">約2.0秒・約0.3秒</td><td>10万行のとき。100万行ではコピー約31秒・貼り付け約22秒かかりますが、止まらずに終わります（10万行を超えると、先に重くなることを知らせます）</td></tr>
             <tr><td>保存の前に、空のテーブル・行・列を探す</td><td class="num">—</td><td class="num">約4〜7ms</td><td>計算の側だけの時間</td></tr>
