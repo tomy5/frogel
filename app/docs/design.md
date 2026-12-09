@@ -747,6 +747,13 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 - **確かめ方**：E2E（tests/e2e/subpath.spec.ts）で、テストの中に作った小さな静的ファイルのサーバーから dist/ を /tools/inoshika/ に配り、CSV を開く・フォント・アイコン・ライセンスの一覧が同じ場所から届く・Service Worker の範囲が /tools/inoshika/ になる・置いた場所の外を読みにいかない・ネットを切って開き直しても CSV を開ける、を確かめる。サーバーが返す Content-Type は、説明書の手順の表と同じ
 - **置き方の手順**は説明書の「社内のサーバーに置く」（HTTPS が要ること・Content-Type・更新のしかた）。GitHub Releases に載せるのは版の番号を付けるとき（memo/todo.md）
 
+### 版と変更の履歴（2026-12-10 に作った）
+
+- **版の番号**：package.json の version。0.1.0 のような3つの数で、git のタグは v0.1.0。1.0.0（正式リリース）までは、機能を足したら真ん中、直しだけなら右を上げる。次の版を作っているあいだは末尾に -dev を付ける（今は 0.1.0-dev。v0.1.0 は「企業で使ってもらう準備」が済んでから出す。2026-12-10 に開発者が決めた）
+- **アプリに出す**：vite.config.ts の buildInfo が、ビルドのときに版・ビルドしたコミット（git rev-parse --short HEAD。git がなければ空）・ビルドした日を define の __APP_BUILD__（型は src/app/build.d.ts）に埋める。ヘルプの「INOSHIKA について」の初めに「版 0.1.0-dev（2026-12-10 にビルド・6dc0fdf）。変更の履歴」と出す（help.version。変更の履歴は GitHub の docs/CHANGELOG.md を開く）。社内に置いたものが、どの版のどのコミットかを見分けられるように
+- **変更の履歴**：docs/CHANGELOG.md（人が読むもの。一番上に増やさないため docs/ に置いた。2026-12-10 に開発者が決めた）。版の番号の付け方と、版ごとの変更を書く。次の版を作っているあいだは「（まだ出していません）」の見出しに足していく。**.ishk の形（ishk.ts の FILE_VERSION）が変わるときは必ず書く**。正式リリースまでは .ishk の互換性は守らない（企業向けの説明にも「正式リリースまでは形が変わることがある」と事実だけを書く。2026-12-10 に開発者が決めた）
+- **版を出す手順**（開発者が指示したときだけ。push と同じ）：(1) package.json と package-lock.json の version から -dev を外す (2) CHANGELOG の見出しを「0.1.0（2026-12-xx）」にする (3) 全件のテストを流してコミットし、main に push する (4) git tag v0.1.0 を付けて push する (5) npm run package で zip を作り、gh release create v0.1.0 release/inoshika-0.1.0.zip で GitHub の Releases に載せる（説明は CHANGELOG のその版の節） (6) version を次の版の -dev（0.2.0-dev）にし、CHANGELOG に次の版の見出しを足す
+
 ### 確かめること（今のコードとの違い）
 
 - **日本語以外の画面での Excel のフォント**：英語・中国語・フランス語の画面で書き出すときは、Excel 形式の本文のフォントを Noto Sans Mono にする（engine/file/xlsx.ts の recommendedFont。2026-12-10 に開発者が決めた。前は Consolas の案だった）。日本語の画面では今までどおり BIZ UDゴシック。Noto Sans Mono は日本語・中国語の文字を持たないので、その文字は Excel がほかのフォントで表示する。Excel のファイルにはフォントを埋め込めないので、入っていないパソコンでも Excel がほかのフォントで表示する。上書きのときの「フォントを変えます」の確かめも、今の言語のフォントと比べる

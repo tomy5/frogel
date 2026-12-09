@@ -1954,6 +1954,11 @@ body.resizing-panel {
   font-size: 14px;
 }
 
+.help-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .help-points {
   display: flex;
   flex-direction: column;

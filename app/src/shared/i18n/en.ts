@@ -1096,6 +1096,8 @@ export default {
   help: {
     close: "Close",
     aboutLead: "INOSHIKA is a spreadsheet for handling table data **correctly and quickly**. Rather than trying to do everything Excel does, it is built around “tables whose columns have fixed types”, so that ways of working that break your data are impossible from the start.",
+    version: (version: string, date: string, commit: string, changelog: string) =>
+      `Version ${version} (built ${date}${commit ? `, ${commit}` : ""}). [Changelog](${changelog})`,
     aboutIntro: (url: string) => `To introduce INOSHIKA to others, please use the [introduction page](${url}) (also available in Japanese).`,
     principlesTitle: "What we value",
     typedTitle: "Every column has a type",

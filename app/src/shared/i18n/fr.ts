@@ -1096,6 +1096,8 @@ export default {
   help: {
     close: "Fermer",
     aboutLead: "INOSHIKA est un tableur pour manipuler des données en tableau **correctement et rapidement**. Plutôt que de chercher à tout faire comme Excel, il s’organise autour de « tableaux dont les colonnes ont un type fixe », afin que les usages qui abîment les données soient impossibles dès le départ.",
+    version: (version: string, date: string, commit: string, changelog: string) =>
+      `Version ${version} (compilée le ${date}${commit ? `, ${commit}` : ""}). [Historique des modifications](${changelog})`,
     aboutIntro: (url: string) => `Pour présenter INOSHIKA à d’autres personnes, utilisez la [page de présentation](${url}) (en anglais et en japonais).`,
     principlesTitle: "Ce qui compte pour nous",
     typedTitle: "Chaque colonne a un type",

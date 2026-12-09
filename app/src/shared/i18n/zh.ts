@@ -1096,6 +1096,8 @@ export default {
   help: {
     close: "关闭",
     aboutLead: "INOSHIKA（猪鹿）是一款用于**准确、快速**处理表格数据的电子表格软件。它并不追求与 Excel 功能相同，而是以“列具有固定类型的表”为核心，从一开始就让会破坏数据的用法无法实现。",
+    version: (version: string, date: string, commit: string, changelog: string) =>
+      `版本 ${version}（${date} 构建${commit ? `，${commit}` : ""}）。[更新记录](${changelog})`,
     aboutIntro: (url: string) => `向他人介绍时，请使用[介绍页面](${url})（也有日语版）。`,
     principlesTitle: "我们重视的事",
     typedTitle: "每列都有类型",

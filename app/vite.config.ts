@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -140,7 +141,22 @@ function licenses(): Plugin {
   };
 }
 
+/** アプリの版・ビルドしたコミット・ビルドした日（src/app/build.d.ts）。ヘルプの「INOSHIKA について」に出す */
+function buildInfo() {
+  let commit = "";
+  try {
+    commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    // git のない所でのビルド（zip を展開してビルドし直したときなど）は、コミットを出さない
+  }
+  const version = (JSON.parse(readFileSync("package.json", "utf-8")) as { version: string }).version;
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return { version, commit, date };
+}
+
 export default defineConfig({
+  define: { __APP_BUILD__: JSON.stringify(buildInfo()) },
   // 置く場所のパスによらず動くよう、相対パスでビルドする（GitHub Pages の /inoshika/ にも、社内のサーバーの
   // /tools/inoshika/ のような途中のパスにも、同じビルドをそのまま置ける。2026-12-10）
   base: "./",

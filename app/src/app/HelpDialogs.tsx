@@ -11,6 +11,8 @@ import { RichText } from "./RichText";
 /** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る。日本語の画面では日本語版、ほかの言語では英語版） */
 const INTRO_URL = "https://tomy5.github.io/inoshika/about/";
 const introUrl = () => (locale === "ja" ? INTRO_URL : `${INTRO_URL}en/`);
+/** 変更の履歴（docs/CHANGELOG.md。GitHub で読める形で開く） */
+const CHANGELOG_URL = "https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md";
 
 /** キーの書き方の {mod} を、Mac では ⌘、ほかでは Ctrl+ にする */
 const withMod = (keys: string) => keys.replace("{mod}", IS_MAC ? "⌘" : "Ctrl+");
@@ -41,6 +43,9 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           <RichText text={h.aboutIntro(introUrl())} />
+        </p>
+        <p className="help-version" data-testid="app-version">
+          <RichText text={h.version(__APP_BUILD__.version, __APP_BUILD__.date, __APP_BUILD__.commit, CHANGELOG_URL)} />
         </p>
 
         <h3>{h.principlesTitle}</h3>
