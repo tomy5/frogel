@@ -110,7 +110,7 @@ export interface GridActions {
   headerDoubleClicked?(col: number): void;
   /** 見出しの並べ替えのボタン */
   sortClicked?(col: number): void;
-  /** 見出しの「同じ値を隠す」のボタン */
+  /** 見出しの「重複データ非表示」のボタン */
   hideRepeatsClicked?(col: number): void;
   /** 見出しの絞り込みのボタン */
   filterClicked?(col: number): void;
@@ -183,7 +183,7 @@ function pickableColumn(hit: Hit): number | null {
 /** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
 const SORT_BUTTON = 20;
 const SORT_MARGIN = 4;
-/** これより狭い列には「同じ値を隠す」のボタンを置かない（並べ替えのボタンだけにする） */
+/** これより狭い列には「重複データ非表示」のボタンを置かない（並べ替えのボタンだけにする） */
 const HIDE_MIN_WIDTH = 96;
 
 /** 見出しのボタンの種類（filter は列番号の帯の右端に置き、列名の幅を減らさない） */
@@ -251,7 +251,7 @@ export class GridView {
   private frozenWidth = 0;
   /** 選択肢の列の、選択肢の名前 → 色の名前（実際の色は描くときに今の画面の色から取る） */
   private chipColors: (Map<string, ChoiceColor> | null)[] = [];
-  /** 「上と同じ値を隠す」列が、その設定の列の中で左から何番目か（設定していない列は -1） */
+  /** 「重複データ非表示」列が、その設定の列の中で左から何番目か（設定していない列は -1） */
   private repeatRank: number[] = [];
   private rowNumberWidth = 48;
   private width = 0;
@@ -423,7 +423,7 @@ export class GridView {
 
   /**
    * colStart 列目から colEnd 列目の手前までの列全体を選ぶ（見出しを押したときと同じ選び方）。スクロールの位置は動かさない。
-   * 並べ替えや「同じ値を隠す」のあとに、どの列に対して行ったかが分かるように使う
+   * 並べ替えや「重複データ非表示」のあとに、どの列に対して行ったかが分かるように使う
    */
   selectColumns(colStart: number, colEnd = colStart + 1): void {
     if (!this.table) return;
@@ -526,7 +526,7 @@ export class GridView {
   }
 
   /**
-   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端、同じ値を隠すはその左。
+   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端、重複データ非表示はその左。
    * 見せるかどうかは headerButtonShown で決める（見せないときも、列名はこの分をあけて描く）
    */
   private headerButtonRect(col: number, button: HeaderButton): { x: number; y: number; size: number } | null {
@@ -553,7 +553,7 @@ export class GridView {
 
   /**
    * 見出しのボタンを見せるか：マウスを乗せた列と選んでいるセルの列はどちらも。ほかに、並べ替えは最後に並べ替えた列、
-   * 同じ値を隠すはオンにしている列（押した見た目で、どの列がオンかが分かるように）
+   * 重複データ非表示はオンにしている列（押した見た目で、どの列がオンかが分かるように）
    */
   private headerButtonShown(col: number, button: HeaderButton): boolean {
     const meta = this.table?.columns[col];
@@ -614,14 +614,14 @@ export class GridView {
     return sortKeyOf(this.table!.sorted, this.table!.columns[col]!.id)?.direction ?? "idle";
   }
 
-  /** 同じ値を隠すのボタンの表示：hidden（見せない）・off・on。テスト用 */
+  /** 重複データ非表示のボタンの表示：hidden（見せない）・off・on。テスト用 */
   hideButtonState(col: number): "hidden" | "off" | "on" {
     if (!this.headerButtonBox(col, "hide")) return "hidden";
     return this.table!.columns[col]!.hideRepeats ? "on" : "off";
   }
 
   /**
-   * 「上と同じ値を隠す」列で、このセルの値をその行に描かないか（上の行と同じ値で、選んでいるセルでもない）。
+   * 「重複データ非表示」列で、このセルの値をその行に描かないか（上の行と同じ値で、選んでいるセルでもない）。
    * 画面の一番上にかかっているまとまりの値は、stickyRepeat の位置に1つだけ描く
    */
   isRepeatHidden(row: number, col: number): boolean {
@@ -630,14 +630,14 @@ export class GridView {
     return !(row === this.sel.anchor.row && col === this.sel.anchor.col);
   }
 
-  /** 「上と同じ値を隠す」列で、この行の上の横線を引かないか（上の行と同じ値のまとまりの途中）。テスト用 */
+  /** 「重複データ非表示」列で、この行の上の横線を引かないか（上の行と同じ値のまとまりの途中）。テスト用 */
   isRowLineMerged(row: number, col: number): boolean {
     const rank = this.repeatRank[col] ?? -1;
     return rank >= 0 && row > 0 && row < (this.table?.rowCount ?? 0) && this.cache.isRepeat(row, rank);
   }
 
   /**
-   * 「上と同じ値を隠す」列で、画面の一番上にかかっている行（その行の値は、まとまりの値と同じ）と、
+   * 「重複データ非表示」列で、画面の一番上にかかっている行（その行の値は、まとまりの値と同じ）と、
    * その値を描く位置（行の上端の y）。値はまとまりの上の端に貼り付き、まとまりの最後の行が上へ抜けるときは一緒に押し上げられる
    * （スマートフォンの連絡先の「あ」「か」の見出しと同じ動き。一番上の行が入れ替わるたびに値が飛び移らないように）。
    * 隠す列でなければ null
@@ -1209,7 +1209,7 @@ export class GridView {
     ctx.beginPath();
     const lastX = Math.min(clipRight, this.columnX(cols.last - 1) + this.widths[cols.last - 1]!);
     const bottom = Math.min(headerH + bodyH, this.rowTop(rows.last));
-    // 「上と同じ値を隠す」列では、隠している行（上の行と同じ値）の上の横線を引かない（結合したセルのように見せる）
+    // 「重複データ非表示」列では、隠している行（上の行と同じ値）の上の横線を引かない（結合したセルのように見せる）
     const merged: { col: number; rank: number; x0: number; x1: number }[] = [];
     for (let col = cols.first; col < cols.last; col++) {
       const rank = this.repeatRank[col] ?? -1;
@@ -1301,7 +1301,7 @@ export class GridView {
 
   /**
    * 行の縞（見えている並びで2行目・4行目…）と列の縞（2列目・4列目…）を塗る。両方オンなら重なったところが少し濃くなる。
-   * 表の下の空の行と右端の空の列には付けない。「上と同じ値を隠す」列には行の縞を付けない（結合したような見た目を保つ）。
+   * 表の下の空の行と右端の空の列には付けない。「重複データ非表示」列には行の縞を付けない（結合したような見た目を保つ）。
    * 検索で見つけたセル・選んだ範囲・選択肢の札は、この上に描く
    */
   private drawStripes(cols: { first: number; last: number }, rows: { first: number; last: number }): void {
@@ -1609,7 +1609,7 @@ export class GridView {
   /**
    * 行と列を入れ替えた表示を描く。横に元の行（1件ずつ TRANSPOSED_CELL_WIDTH の同じ幅）、縦に元の列が並ぶ。
    * 上の帯に行番号（絞り込み中は絞り込む前の番号）、左の欄に型のアイコンと列名。
-   * 「上と同じ値を隠す」は使わず、すべての値を出す（横に並ぶと「上と同じ」の意味がなくなるため）。値が届いていないセルの数を返す
+   * 「重複データ非表示」は使わず、すべての値を出す（横に並ぶと「上と同じ」の意味がなくなるため）。値が届いていないセルの数を返す
    */
   private drawTransposed(): number {
     const table = this.table!;
@@ -2083,7 +2083,7 @@ export class GridView {
   }
 
   /**
-   * 同じ値を隠すのボタン：リボンと同じ絵（横線で区切った枠の中に、点線）。オンの列は押した見た目（青い背景と青い線）
+   * 重複データ非表示のボタン：リボンと同じ絵（横線で区切った枠の中に、点線）。オンの列は押した見た目（青い背景と青い線）
    */
   private drawHideButton(col: number, rect: { x: number; y: number; size: number }): void {
     const { ctx } = this;

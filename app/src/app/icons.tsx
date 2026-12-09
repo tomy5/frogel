@@ -248,7 +248,7 @@ export const ZoomResetIcon = (p: Props) => (
   </Icon>
 );
 
-/** 上と同じ値を隠す：縦に3つ並んだセルの、一番上にだけ文字があり、下の2つは「〃」 */
+/** 重複データ非表示：縦に3つ並んだセルの、一番上にだけ文字があり、下の2つは「〃」 */
 export const HideRepeatsIcon = (p: Props) => (
   <Icon {...p}>
     <rect x="5" y="3" width="14" height="18" rx="2" />
@@ -257,7 +257,7 @@ export const HideRepeatsIcon = (p: Props) => (
   </Icon>
 );
 
-/** すべての列で同じ値を隠す：横に並んだ2列の、どちらも一番上にだけ文字があり、下は「〃」 */
+/** すべての列で重複データ非表示：横に並んだ2列の、どちらも一番上にだけ文字があり、下は「〃」 */
 export const HideRepeatsAllIcon = (p: Props) => (
   <Icon {...p}>
     <rect x="3" y="3" width="18" height="18" rx="2" />

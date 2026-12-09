@@ -108,8 +108,8 @@ test("集計行", async ({ page }) => {
   await page.screenshot({ path: `${OUT}/summary.png` });
 });
 
-test("同じ値を隠す（前と後）", async ({ page }) => {
-  await open(page, "13_同じ値を隠す.csv");
+test("重複データ非表示（前と後）", async ({ page }) => {
+  await open(page, "13_重複データ非表示.csv");
   // 選んだセルは隠さないので、金額の列を選んでおく
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   const clickCell = (row: number, col: number) => page.mouse.click(box.x + 48 + col * 120 + 60, box.y + 48 + row * 28 + 14);
@@ -120,8 +120,8 @@ test("同じ値を隠す（前と後）", async ({ page }) => {
   await page.keyboard.down("Shift");
   await clickCell(0, 1);
   await page.keyboard.up("Shift");
-  await (await ribbonButton(page, "同じ値を隠す")).click();
-  await expect(await ribbonButton(page, "同じ値を隠す")).toHaveAttribute("aria-pressed", "true");
+  await (await ribbonButton(page, "重複データ非表示")).click();
+  await expect(await ribbonButton(page, "重複データ非表示")).toHaveAttribute("aria-pressed", "true");
   await clickCell(0, 5);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection.anchor)).toEqual({ row: 0, col: 5 });
   await expect.poll(() => page.evaluate(() => [window.__inoshika!.grid!.isRepeatHidden(1, 0), window.__inoshika!.grid!.isRepeatHidden(1, 1)])).toEqual([true, true]);

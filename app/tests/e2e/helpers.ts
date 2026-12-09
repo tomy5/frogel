@@ -97,7 +97,7 @@ export function cellText(page: Page, row: number, col: number): Promise<string |
   return page.evaluate(([r, c]) => window.__inoshika!.grid!.cellText(r!, c!), [row, col]);
 }
 
-/** 「上と同じ値を隠す」で、そのセルの値を描いていないか */
+/** 「重複データ非表示」で、そのセルの値を描いていないか */
 export function cellHidden(page: Page, row: number, col: number): Promise<boolean> {
   return page.evaluate(([r, c]) => window.__inoshika!.grid!.isRepeatHidden(r!, c!), [row, col]);
 }
@@ -181,8 +181,8 @@ const RIBBON_TAB: Record<string, string> = {
   拡大: "表示",
   縮小: "表示",
   "100%": "表示",
-  同じ値を隠す: "表示",
-  すべての列で隠す: "表示",
+  重複データ非表示: "表示",
+  すべての列で重複データ非表示: "表示",
   桁区切り: "ホーム",
   行の縞: "表示",
   列の縞: "表示",

@@ -212,7 +212,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "chooseSummary",
 ]);
 /**
- * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・同じ値を隠す・縞模様・集計行）と、
+ * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・重複データ非表示・縞模様・集計行）と、
  * 元に戻す・やり直す（エンジンが、読み取り専用のテーブルを変える操作だけを止める）は止めない
  */
 const READ_ONLY_BLOCKED = new Set([
@@ -339,7 +339,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** セルで数式を打つときの候補に出す定数（いつも最新のブックの定数） */
   const constantsRef = useRef<WorkbookInfo["constants"]>([]);
   constantsRef.current = workbook.constants;
-  /** 見出しの「同じ値を隠す」のボタン（その列だけを切り替える） */
+  /** 見出しの「重複データ非表示」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
   const typeIconClicked = useRef<(col: number) => void>(() => {});
@@ -1427,7 +1427,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (sidePanel === "constant" && !openedConstant) setSidePanel(null);
   }, [sidePanel, openedConstant]);
 
-  /** 選んだ列（なければ今の列）の「上と同じ値を隠す」を切り替える。今の列に合わせて、全部オンか全部オフにする */
+  /** 選んだ列（なければ今の列）の「重複データ非表示」を切り替える。今の列に合わせて、全部オンか全部オフにする */
   const toggleHideRepeats = async () => {
     const meta = activeTable?.columns[activeCol];
     if (!panelOps || !meta) return;
@@ -1463,7 +1463,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
   };
 
-  /** テーブルのすべての列の「上と同じ値を隠す」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
+  /** テーブルのすべての列の「重複データ非表示」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
   const allHideRepeats = !!activeTable && activeTable.columns.length > 0 && activeTable.columns.every((c) => c.hideRepeats);
   const toggleHideRepeatsAll = async () => {
     if (!panelOps || !activeTable || busy !== null) return;

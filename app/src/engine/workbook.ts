@@ -1109,9 +1109,9 @@ export class Workbook {
     }, table);
   }
 
-  /** 列名・書式・幅・選択肢・「上と同じ値を隠す」を変える。幅と「上と同じ値を隠す」だけの変更は元に戻す記録に残さない */
+  /** 列名・書式・幅・選択肢・「重複データ非表示」を変える。幅と「重複データ非表示」だけの変更は元に戻す記録に残さない */
   updateColumn(tableId: string, columnId: string, changes: ColumnChanges): void {
-    // 幅・「上と同じ値を隠す」・集計は見た目だけの設定なので、読み取り専用のテーブルでも変えられる
+    // 幅・「重複データ非表示」・集計は見た目だけの設定なので、読み取り専用のテーブルでも変えられる
     const lookOnly = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats" || k === "summary");
     const table = lookOnly ? this.table(tableId) : this.editable(tableId);
     const { column } = this.column(table, columnId);
@@ -1188,7 +1188,7 @@ export class Workbook {
     }
     column.meta = after;
     for (const r of rewritten) r.column.meta = r.after;
-    // 幅と「上と同じ値を隠す」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
+    // 幅と「重複データ非表示」は見た目だけの設定なので、元に戻す記録に残さない（列の固定と同じ）
     const onlyView = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats");
     if (onlyView) return;
     this.commit({
