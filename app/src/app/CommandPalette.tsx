@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { matchesQuery, type Command } from "./commands";
+import { searchCommands, type Command } from "./commands";
 import { formatShortcut, SHORTCUTS } from "./shortcuts";
 
 export type { Command };
@@ -14,7 +14,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   const listId = useId();
   const titleId = useId();
   const listRef = useRef<HTMLUListElement>(null);
-  const shown = useMemo(() => commands.filter((c) => matchesQuery(c, query)), [commands, query]);
+  const shown = useMemo(() => searchCommands(commands, query), [commands, query]);
   const enabled = shown.filter((c) => !c.disabledReason);
   const current = enabled[Math.min(active, enabled.length - 1)] ?? null;
 

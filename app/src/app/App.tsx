@@ -1321,10 +1321,10 @@ export function App() {
     const r = await tableOp(engine.request({ type: "decodeUrls", tableId: activeTable.id, range: dataRange }));
     if (!r) return;
     if (r.failed > 0) {
-      setError(`${nf.format(r.failed)}セルは UTF-8 として読めないため、戻しませんでした（${r.firstFailed ?? ""}。Shift_JIS などで作られたアドレスかもしれません）`);
+      setError(`${nf.format(r.failed)}セルは UTF-8 として読めないため、デコードしませんでした（${r.firstFailed ?? ""}。Shift_JIS などで作られたアドレスかもしれません）`);
     }
-    if (r.decoded > 0) setNotice(`${nf.format(r.decoded)}セルの URL を読める形に戻しました`);
-    else if (r.failed === 0) setNotice("読める形に戻せる URL はありません（日本語などが %E7%8C%AA のような形になった http・https のアドレスを戻します）");
+    if (r.decoded > 0) setNotice(`${nf.format(r.decoded)}セルをデコードしました`);
+    else if (r.failed === 0) setNotice("デコードできる URL はありません（日本語などが %E7%8C%AA のような形になった http・https のアドレスをデコードします）");
   };
 
   const pasteFromClipboard = () => {
@@ -1372,7 +1372,7 @@ export function App() {
       disabled: !canDeleteColumns,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
-    const decodeItem: MenuItem = { kind: "item", label: "URL を読める形に戻す", disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
+    const decodeItem: MenuItem = { kind: "item", label: "デコード", disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
     const filterOffItems: MenuItem[] = activeTable?.filter
       ? [{ kind: "item", label: "絞り込みをやめる（すべて表示）", onSelect: () => void clearFilter() }]
       : [];
@@ -2036,8 +2036,8 @@ export function App() {
     {
       id: "decodeUrls",
       group: "編集",
-      label: "URL を読める形に戻す（デコード）",
-      keywords: "URL アドレス リンク デコード パーセント エンコード %E3 日本語 文字化け",
+      label: "デコード",
+      keywords: "URL アドレス リンク 読める形に戻す パーセント エンコード %E3 日本語 文字化け",
       disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "戻すセルを選んでください"),
       run: () => void decodeUrls(),
     },

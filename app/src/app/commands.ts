@@ -23,3 +23,25 @@ export function matchesQuery(command: Command, query: string): boolean {
     .filter(Boolean)
     .every((word) => haystack.includes(word));
 }
+
+/**
+ * 合う操作の並べ方：名前がそのまま合う → 名前がその言葉で始まる → 名前に入っている → キーワードやまとまりだけに合う。
+ * 同じ段の中は元の順のまま（「デコード」と打って、「元に戻す：デコード」より「デコード」を先に出すため）
+ */
+export function matchRank(command: Command, query: string): number {
+  const normalize = (s: string) => s.normalize("NFKC").toLowerCase().trim();
+  const q = normalize(query);
+  const label = normalize(command.label);
+  if (q === "" || label === q) return 0;
+  if (label.startsWith(q)) return 1;
+  return label.includes(q) ? 2 : 3;
+}
+
+/** query に合う操作を、合い方のよい順に並べて返す */
+export function searchCommands<T extends Command>(commands: readonly T[], query: string): T[] {
+  return commands
+    .filter((c) => matchesQuery(c, query))
+    .map((c, i) => ({ c, i, rank: matchRank(c, query) }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.c);
+}

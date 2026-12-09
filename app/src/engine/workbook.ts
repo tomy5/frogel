@@ -769,7 +769,7 @@ export class Workbook {
         changes.record(data, slot, result);
       }
     }
-    if (changes.size > 0) this.commit({ label: "URL を読める形に戻す", undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    if (changes.size > 0) this.commit({ label: "デコード", undo: () => changes.undo(), redo: () => changes.redo() }, table);
     return { decoded: changes.size, failed, firstFailed };
   }
 

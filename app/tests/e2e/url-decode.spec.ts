@@ -26,7 +26,7 @@ test("列を選んで右クリックで戻す。記号と空白は残し、読�
   const canvas = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 選んだ範囲の中で右クリックすると、選択はそのまま
   await page.mouse.click(canvas.x + box.x + box.width / 2, canvas.y + box.y + box.height / 2, { button: "right" });
-  await page.getByRole("menu", { name: "セルのメニュー" }).getByRole("menuitem", { name: "URL を読める形に戻す" }).click();
+  await page.getByRole("menu", { name: "セルのメニュー" }).getByRole("menuitem", { name: "デコード" }).click();
 
   await expect.poll(() => urls(page)).toEqual([
     "https://ja.wikipedia.org/wiki/猪",
@@ -34,8 +34,8 @@ test("列を選んで右クリックで戻す。記号と空白は残し、読�
     "https://example.com/%82%A0",
     "%E7%8C%AA",
   ]);
-  await expect(page.getByTestId("notice")).toHaveText("2セルの URL を読める形に戻しました");
-  await expect(page.getByRole("alert")).toContainText("1セルは UTF-8 として読めないため、戻しませんでした（3行目の「URL」");
+  await expect(page.getByTestId("notice")).toHaveText("2セルをデコードしました");
+  await expect(page.getByRole("alert")).toContainText("1セルは UTF-8 として読めないため、デコードしませんでした（3行目の「URL」");
   await (await ribbonButton(page, "元に戻す")).click();
   await expect.poll(() => cellText(page, 0, 1)).toBe("https://ja.wikipedia.org/wiki/%E7%8C%AA");
 });
@@ -45,7 +45,7 @@ test("「操作を探す」からも戻せる。戻すものがなければそ�
   await page.keyboard.press("ControlOrMeta+KeyK");
   const palette = page.getByRole("dialog", { name: "操作を探す" });
   await page.keyboard.type("デコード");
-  await expect(palette.getByRole("option", { selected: true })).toContainText("URL を読める形に戻す");
+  await expect(palette.getByRole("option", { selected: true })).toContainText("デコード");
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("https://ja.wikipedia.org/wiki/猪");
 
@@ -53,7 +53,7 @@ test("「操作を探す」からも戻せる。戻すものがなければそ�
   await page.keyboard.press("ControlOrMeta+KeyK");
   await page.keyboard.type("デコード");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("notice")).toContainText("読める形に戻せる URL はありません");
+  await expect(page.getByTestId("notice")).toContainText("デコードできる URL はありません");
 });
 
 test("サンプル（samples/16_リンクとメールアドレス.csv）の10行目のアドレスを戻すと …/wiki/猪鹿蝶 になる", async ({ page }) => {
@@ -65,6 +65,6 @@ test("サンプル（samples/16_リンクとメールアドレス.csv）の10行
   await page.keyboard.press("ControlOrMeta+KeyK");
   await page.keyboard.type("デコード");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("notice")).toHaveText("1セルの URL を読める形に戻しました");
+  await expect(page.getByTestId("notice")).toHaveText("1セルをデコードしました");
   expect(await cellText(page, 9, 3)).toBe("https://ja.wikipedia.org/wiki/猪鹿蝶");
 });

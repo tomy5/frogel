@@ -958,7 +958,7 @@ describe("読み取り専用のテーブル", () => {
   });
 });
 
-describe("URL を読める形に戻す", () => {
+describe("URL のデコード", () => {
   const texts = () => wb.table("t1").readRows(0, wb.table("t1").rowCount)[0];
 
   it("範囲の中の Web のアドレスだけを戻し、1回の「元に戻す」で戻る。読めないものは数える", () => {
@@ -969,7 +969,7 @@ describe("URL を読める形に戻す", () => {
     const all = { rowStart: 0, rowEnd: 3, colStart: 0, colEnd: 3 };
     expect(wb.decodeUrls("t1", all)).toEqual({ decoded: 1, failed: 1, firstFailed: "2行目の「商品」" });
     expect(texts()).toEqual(["https://ja.wikipedia.org/wiki/猪", "https://example.com/%82%A0", "%E7%8C%AA"]);
-    expect(wb.info().undoLabel).toBe("URL を読める形に戻す");
+    expect(wb.info().undoLabel).toBe("デコード");
     wb.undo();
     expect(texts()![0]).toBe("https://ja.wikipedia.org/wiki/%E7%8C%AA");
   });
