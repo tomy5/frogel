@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { cellText, clickCell, csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
 
-// 時計を 2026-12-06 14:30:05（このパソコンの時刻）に止める
 /** 今日の日付：Mac は ⌥⌘;、Windows・Linux は Ctrl+; */
 const TODAY = process.platform === "darwin" ? "Meta+Alt+Semicolon" : "Control+Semicolon";
 /** 今の日時：Mac は ⌥⌘:、Windows・Linux は Ctrl+:（英語キーボードの配置なので Shift+;） */
 const NOW = process.platform === "darwin" ? "Meta+Alt+Shift+Semicolon" : "Control+Shift+Semicolon";
 
+// 時計を 2026-12-06 14:30:05（このパソコンの時刻）に止める
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 6, 14, 30, 5));
   await openApp(page);

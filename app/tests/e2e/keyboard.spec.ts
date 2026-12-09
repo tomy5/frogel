@@ -85,7 +85,7 @@ test("⌥⌘E で列の設定へ移り、Esc で表に戻る", async ({ page }) 
 test("入力中にショートカットキーを押すと、入力を確定してから実行する。型に合わなければ実行しない", async ({ page }) => {
   const editor = page.getByRole("textbox", { name: "セルの入力" });
   // 日付の列に日付でない値：確定できないので、テーブルは作らない
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
   await expect(editor).not.toHaveClass(/idle/);
   await expect(editor).not.toHaveValue("");
   await page.keyboard.press("ControlOrMeta+A");
@@ -97,7 +97,7 @@ test("入力中にショートカットキーを押すと、入力を確定し�
 
   // 文字の列（支店）なら確定してから作る
   await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
   await expect(editor).not.toHaveClass(/idle/);
   await expect(editor).not.toHaveValue("");
   await page.keyboard.press("ControlOrMeta+A");

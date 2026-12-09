@@ -73,7 +73,7 @@ test("表の中では改行を「↵」にして1行で見せ、「全文」の�
   await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
-test("入力中の Alt+Enter は右のパネルに移って続きを書く。改行を含むセルの Enter・F2 もパネルで編集する", async ({ page }) => {
+test("入力中の Alt+Enter は右のパネルに移って続きを書く。改行を含むセルの F2 もパネルで編集する", async ({ page }) => {
   // 入力中の Alt+Enter：打った文字の続きに改行を足してパネルへ
   await clickCell(page, 1, 0, W);
   await page.keyboard.type("新しい件名");
@@ -102,9 +102,9 @@ test("入力中の Alt+Enter は右のパネルに移って続きを書く。改
   await expect(page.getByRole("alert").filter({ hasText: "改行はテキストの列でだけ使えます" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // 改行を含むセルで Enter を押すと、パネルで編集する
+  // 改行を含むセルで F2 を押すと、パネルで編集する（Enter は下へ移る）
   await clickCell(page, 0, 1, W);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("F2");
   await expect(panelInput(page)).toBeFocused();
   await expect(panelInput(page)).toHaveValue("1行目\n2行目");
   await page.keyboard.press("Escape");

@@ -451,7 +451,8 @@ export class CellEditor {
         e.preventDefault();
         return;
       }
-      if (e.key === "Enter" || e.key === "F2") {
+      // 編集を始めるのは F2（Enter は下へ移る。GridView の idleKey）
+      if (e.key === "F2") {
         e.preventDefault();
         void this.begin();
       }

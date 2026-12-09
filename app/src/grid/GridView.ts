@@ -2702,6 +2702,15 @@ export class GridView {
       case "Tab":
         this.tabMove(e.shiftKey ? -1 : 1);
         return true;
+      case "Enter":
+        // 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ。Excel と同じ。2026-12-09 に利用者が決めた）。
+        // 範囲を選んでいても、起点のセルの下へ1つのセルとして移る。最後の行では一番下の「＋」の行へ移る（打てば行が足される）。
+        // Tab で横へ動いてきたあとなら、次の行の始めの列へ戻る。修飾キー付きは何もしない（編集は F2・ダブルクリック・打ち始め）
+        if (mod || e.altKey) return true;
+        if (!e.shiftKey && this.returnFromTabRun()) return true;
+        this.tabRun = null;
+        this.moveSelection(e.shiftKey ? -1 : 1, 0, false);
+        return true;
       case "PageDown":
         this.moveSelection(page, 0, e.shiftKey);
         return true;
@@ -2785,9 +2794,12 @@ export class GridView {
       case "End":
         this.moveSelection(far, mod ? far : 0, e.shiftKey);
         return true;
+      case "Enter":
+        // 見た目の下（元の次の列）へ移る。Shift+Enter は上へ
+        if (!mod && !e.altKey) this.moveSelection(0, e.shiftKey ? -1 : 1, false);
+        return true;
       case "Delete":
       case "Backspace":
-      case "Enter":
       case "F2":
         this.actions.readOnlyBlocked?.();
         return true;
