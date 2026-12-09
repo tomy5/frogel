@@ -212,6 +212,8 @@ test("選択肢の色は、色の見本を押して選ぶ。キーボードで�
   // 保存して開き直しても残る
   const saved = await saveBook(page);
   await (await ribbonButton(page, "新規")).click();
+  // 新しいブックに切り替わり終わってから開く（切り替えの途中で開くと、開いたブックが新しいブックで上書きされる）
+  await expect(page.getByTestId("book-name")).toHaveText("ブック1");
   await openSaved(page, saved);
   await waitForGridDrawn(page);
   await clickHeader(page, 1);

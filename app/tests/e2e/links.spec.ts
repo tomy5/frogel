@@ -64,8 +64,12 @@ test("ふつうのクリックは選ぶだけで開かない。値の一部だ�
 test("リンクのセルにマウスを乗せると、行き先と開き方が出る", async ({ page }) => {
   const canvas = page.getByRole("grid", { name: "表" });
   const site = await cellPoint(page, 0, 1);
-  await page.mouse.move(site.x, site.y);
-  await expect(canvas).toHaveAttribute("title", /^https:\/\/example\.com\/inoshika\n(⌘|Ctrl\+)クリックで開く$/);
+  // 値が届く前に乗せると何も出ないので、少しずつ動かしながら出るのを待つ（重いときのため）
+  let nudge = 0;
+  await expect(async () => {
+    await page.mouse.move(site.x + (nudge++ % 2), site.y);
+    await expect(canvas).toHaveAttribute("title", /^https:\/\/example\.com\/inoshika\n(⌘|Ctrl\+)クリックで開く$/, { timeout: 500 });
+  }).toPass();
   const mail = await cellPoint(page, 0, 2);
   await page.mouse.move(mail.x, mail.y);
   await expect(canvas).toHaveAttribute("title", /^taro@example\.com\n/);

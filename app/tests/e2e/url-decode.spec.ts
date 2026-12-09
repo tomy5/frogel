@@ -66,5 +66,5 @@ test("サンプル（samples/16_リンクとメールアドレス.csv）の10行
   await page.keyboard.type("デコード");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("notice")).toHaveText("1セルをデコードしました");
-  expect(await cellText(page, 9, 3)).toBe("https://ja.wikipedia.org/wiki/猪鹿蝶");
+  await expect.poll(() => cellText(page, 9, 3)).toBe("https://ja.wikipedia.org/wiki/猪鹿蝶");
 });

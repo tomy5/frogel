@@ -66,7 +66,8 @@ test("選んだ列の見出しを押して動かさずに離すと、その列�
   await expect.poll(() => selection(page)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 1, col: 1 } });
   await page.mouse.click(b.x, b.y);
   await expect.poll(() => selection(page)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 1, col: 1 } });
-  expect(await firstRow(page)).toEqual(["りんご", "100", "2026-01-15"]);
+  // 列の設定のパネルが開いて表の幅が変わると値を読み直すので、届くのを待つ
+  await expect.poll(() => firstRow(page)).toEqual(["りんご", "100", "2026-01-15"]);
 });
 
 test("ショートカットキーと右クリックのメニューで、列を左右へ移す。端では理由を出す", async ({ page }) => {
