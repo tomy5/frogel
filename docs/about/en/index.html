@@ -251,7 +251,7 @@
         <div class="downloads">
           <a href="https://tomy5.github.io/inoshika/samples/01_%E5%A3%B2%E4%B8%8A_%E5%9F%BA%E6%9C%AC.csv" download>Sales table<span>30 rows × 9 columns · 3 KB</span></a>
           <a href="https://tomy5.github.io/inoshika/samples/14_%E9%95%B7%E3%81%84%E6%96%87%E7%AB%A0.csv" download>Table with long text<span>12 rows × 6 columns · 26 KB</span></a>
-          <a href="https://tomy5.github.io/inoshika/samples/15_%E6%95%B0%E5%BC%8F.ishk" download>Tables with computed columns (formulas)<span>3 tables · 13 computed columns · 7 KB</span></a>
+          <a href="https://tomy5.github.io/inoshika/samples/15_%E6%95%B0%E5%BC%8F.ishk" download>Tables with computed columns (formulas)<span>4 tables · 17 computed columns · 9 KB</span></a>
           <a href="https://tomy5.github.io/inoshika/samples/large/%E5%A3%B2%E4%B8%8A_10%E4%B8%87%E8%A1%8C.csv" download>100,000 sales rows<span>100,000 rows × 20 columns · 18 MB</span></a>
         </div>
       </div>
@@ -272,6 +272,7 @@
               <li>Open Excel (.xlsx, .xls), CSV, TSV and INOSHIKA files; save back to the file you opened, or as Excel, CSV and more</li>
               <li>Calculated columns written with column names (<code>[Price] * [Quantity]</code>). Start typing “=” in an empty column to make one, with suggestions for column and function names and hints for function arguments. A plain reason for every row that cannot be calculated, and a filter to show just those rows</li>
               <li>A summary row below the table (sum, average, median, count and more; only the visible rows while filtering). Write your own with a formula such as <code>SUM([Amount], [Branch] = "Tokyo")</code>, and use aggregates inside calculated columns too, like <code>[Sales] / SUM([Sales])</code> for a share of the total</li>
+              <li>Look up values in another table (<code>LOOKUP([Product code], Products[Code], Products[Price])</code>) and check whether a value exists there (<code>EXISTS</code>). Rows with no match, or more than one, show the reason</li>
               <li>Named constants such as a tax rate (<code>{TaxRate}</code>). Change the value and every column that uses it recalculates; rename it and the formulas follow</li>
               <li>Sort (by several columns too), filter, find and replace</li>
               <li>Full-text side panel, hide duplicates, stripes, transposed view (rows and columns swapped, read-only), dark theme, Ctrl+click to open web and email addresses (and turn percent-encoded URLs back into readable text), a Quick Access Toolbar for your favorite buttons, and a collapsible ribbon for more room</li>

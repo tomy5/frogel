@@ -712,6 +712,7 @@ export default {
     sortSeparator: "→",
     sortMany: (keys: string) => `按${keys}排序`,
     suggestColumn: "列",
+    suggestTable: "表",
     suggestConstantEmpty: "常量（空）",
     suggestConstant: (value: string) => `常量　${value}`,
   },
@@ -801,6 +802,7 @@ export default {
   formula: {
     selfReference: "公式中不能使用此列本身",
     circular: (name: string) => `[${name}] 使用此列计算，因此不能在此使用（会形成循环引用）`,
+    circularTable: (ref: string) => `${ref} 使用此列计算，因此不能在此使用（会形成循环引用）`,
     invalid: (detail: string) => `公式不正确：${detail}`,
     resultTooLong: (max: string) => `结果超过 ${max} 个字符`,
     noCloseBracket: "列名末尾缺少 ]",
@@ -919,6 +921,15 @@ export default {
     emptyConstant: (name: string) => `{${name}} 为空，无法计算（请输入常量的值）`,
     emptyValue: "存在空值，无法计算",
     noSuchColumn: (name: string) => `没有名为“${name}”的列`,
+    tableRefOnlyInLookup: (ref: string) => `其他表的列（${ref}）只能在 LOOKUP、EXISTS 中使用（例：LOOKUP([商品代码], 商品[代码], 商品[单价])）`,
+    noSuchTable: (name: string) => `没有名为“${name}”的表`,
+    noSuchTableColumn: (table: string, name: string) => `“${table}”中没有名为“${name}”的列`,
+    lookupNeedsTableColumn: (fn: string, nth: number, usage: string) => `${fn} 的第 ${nth} 个参数请按 表名[列名] 的形式写列。写法：${usage}`,
+    lookupKeyType: (table: string, column: string, keyType: string, valueType: string) => `“${table}”的“${column}”是${keyType}，要查找的值是${valueType}，无法比较（类型不同的值，如 \"001\" 和 1，不会相等）`,
+    lookupSameTable: (fn: string, usage: string) => `${fn} 的查找列和返回列必须是同一个表的列。写法：${usage}`,
+    lookupFallbackType: (a: string, b: string) => `LOOKUP 的返回列（${a}）与找不到时的值（${b}）类型不一致`,
+    lookupNotFound: (table: string, column: string, value: string) => `“${table}”的“${column}”中没有“${value}”`,
+    lookupDuplicate: (table: string, column: string, value: string, count: string) => `“${table}”的“${column}”中有 ${count} 行“${value}”，无法确定是哪一行`,
     aggregateRowColumn: (name: string) => `在汇总行中，请将列写在 SUM 等汇总函数中（例：SUM([${name}])）`,
     noSuchConstant: (name: string) => `没有名为“${name}”的常量`,
     afterNot: "NOT 之后",
@@ -1075,6 +1086,9 @@ export default {
     duplicateChoice: (name: string) => `已有同名的选项：“${name}”`,
     formulaDecidesType: (name: string) => `“${name}”是用公式计算的列，类型由公式结果决定。要选择类型，请先单击“取消公式”`,
     typeUsedInFormula: (column: string, user: string, type: string, detail: string) => `“${column}”在“${user}”的公式中使用，无法改为${type}（${detail}）`,
+    tableInUse: (name: string, n: number, names: string, more: boolean) => `“${name}”在 ${n} 个列的公式（${names}${more ? " 等" : ""}）中使用，无法删除。请先从公式中移除`,
+    columnUsedByOtherTables: (column: string, n: number, names: string, more: boolean) => `“${column}”在其他表的 ${n} 个列的公式（${names}${more ? " 等" : ""}）中使用，无法删除。请先从公式中移除`,
+    typeUsedInOtherTable: (column: string, table: string, user: string, type: string, detail: string) => `“${column}”在“${table}”的“${user}”的公式中使用，无法改为${type}（${detail}）`,
     typeUsedInSummary: (column: string, user: string, type: string, detail: string) => `“${column}”在“${user}”的汇总行公式中使用，无法改为${type}（${detail}）`,
     enterSummaryFormula: "请输入汇总公式（例：SUM([金额])）",
     usedByColumn: (table: string, column: string) => `“${table}”的“${column}”`,
@@ -1269,6 +1283,7 @@ export default {
     formulaRules: [
       "列用方括号括起：`[列名]`（例：`[单价] * [数量]`）。列名中有 `]` 时写成 `]]`。",
       "像税率这样整个工作簿只有一个的值，在左侧列表的“常量”中创建，用花括号括起使用：`{常量名}`（例：`[单价] * (1 + {税率})`）。任何表的公式都可以使用。更改常量名称时，使用它的公式也会随之改写。更改值时，使用它的计算列会重新计算。",
+      "其他表的列写作 `表名[列名]`，在 `LOOKUP`、`EXISTS` 中使用（例：`LOOKUP([商品代码], 商品[代码], 商品[单价])`）。表名含空格或符号时，用 `'` 括起，如 `'销售 2026'[金额]`。类型不同的值不会相等（文本 `\"001\"` 与数字 `1` 不同）。修改表名或列名时，使用它的公式也会随之改写。公式中使用的表和列无法删除。",
       "文本用 `\"…\"` 括起。`\"` 本身写成 `\"\"`。换行写成 `\\n`，制表符写成 `\\t`，不可见字符用字符编号写成 `\\u00A0` 这样（也可以用 `¥` 代替 `\\`；`\\` 本身写成 `\\\\`）。逻辑值为 `TRUE` 和 `FALSE`。",
       "与日期比较时，可以写成 `[交货期] < \"2026-12-31\"`。",
       "开头的“=”可写可不写。函数名可以是小写，符号和数字也可以是全角。缺少结尾的“)”时，确认时会自动补上。",
@@ -1279,6 +1294,7 @@ export default {
     formulaEditorKeys: (key: string) => `在列设置的公式框中，Enter 换行，Tab 缩进，${key} 确认。`,
     formulaSampleTitle: "示例所用的行",
     formulaSampleText: "下表中的示例是用下面这一行计算的结果（假定今天是 2026-12-09）。",
+    formulaLookupSampleText: "LOOKUP、EXISTS 的示例从下面的“价格表”表中取值。",
     formulaEmpty: "（空）",
     formulaOperatorsTitle: "运算符",
     formulaFunctionsTitle: "函数",
@@ -1334,6 +1350,18 @@ export default {
         value: "",
       },
     ],
+    /** LOOKUP・EXISTS の例で引くテーブル（ヘルプでは例の行の下に出す） */
+    lookupTable: {
+      name: "价格表",
+      columns: [
+        { name: "编码", type: "text" },
+        { name: "定价", type: "currency" },
+      ],
+      rows: [
+        ["ab-012", "1000"],
+        ["cd-345", "500"],
+      ],
+    },
     aggregateUsage: (name: string) => `${name}(值[, 条件])`,
     operators: {
       title: "运算符",
@@ -1716,6 +1744,25 @@ export default {
           },
         ],
       },
+      {
+        title: "其他表",
+        entries: [
+          {
+            name: "LOOKUP",
+            usage: "LOOKUP(查找值, 表[查找列], 表[返回列][, 找不到时的值])",
+            description: "查找列中等于查找值的那一行的返回列的值。找不到或有两行以上时，该行无法计算（写了找不到时的值则使用该值）。不受筛选影响，在所有行中查找",
+            example: "LOOKUP([编码], 价格表[编码], 价格表[定价])",
+            result: "¥1,000",
+          },
+          {
+            name: "EXISTS",
+            usage: "EXISTS(查找值, 表[查找列])",
+            description: "查找列中有查找值时为 TRUE",
+            example: "EXISTS([编码], 价格表[编码])",
+            result: "TRUE",
+          },
+        ],
+      },
     ],
   },
   formulaAliases: {
@@ -1745,5 +1792,8 @@ export default {
     EDATE: "请写 DATEADD(日期, 月数, \"month\")，而不是 EDATE",
     NOW: "暂不支持 NOW。今天的日期是 TODAY()",
     SUBSTITUTE: "请写 REPLACE(文本, 查找内容, 替换内容)，而不是 SUBSTITUTE",
+    VLOOKUP: "请写 LOOKUP(查找值, 表[查找列], 表[返回列])，而不是 VLOOKUP（例：LOOKUP([商品代码], 商品[代码], 商品[单价])）",
+    HLOOKUP: "请写 LOOKUP(查找值, 表[查找列], 表[返回列])，而不是 HLOOKUP（例：LOOKUP([商品代码], 商品[代码], 商品[单价])）",
+    XLOOKUP: "请写 LOOKUP(查找值, 表[查找列], 表[返回列])，而不是 XLOOKUP（例：LOOKUP([商品代码], 商品[代码], 商品[单价])）",
   },
 } satisfies Messages;

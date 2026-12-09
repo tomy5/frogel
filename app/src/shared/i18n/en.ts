@@ -712,6 +712,7 @@ export default {
     sortSeparator: " → ",
     sortMany: (keys: string) => `Sort by ${keys}`,
     suggestColumn: "Column",
+    suggestTable: "Table",
     suggestConstantEmpty: "Constant (empty)",
     suggestConstant: (value: string) => `Constant  ${value}`,
   },
@@ -801,6 +802,7 @@ export default {
   formula: {
     selfReference: "A formula can’t use its own column",
     circular: (name: string) => `[${name}] is calculated from this column, so it can’t be used here (circular reference)`,
+    circularTable: (ref: string) => `${ref} is calculated from this column, so it can’t be used here (circular reference)`,
     invalid: (detail: string) => `The formula isn’t valid: ${detail}`,
     resultTooLong: (max: string) => `The result exceeds ${max} characters`,
     noCloseBracket: "Missing ] at the end of the column name",
@@ -919,6 +921,15 @@ export default {
     emptyConstant: (name: string) => `Can’t calculate because {${name}} is empty (enter a value for the constant)`,
     emptyValue: "Can’t calculate because a value is empty",
     noSuchColumn: (name: string) => `There’s no column named “${name}”`,
+    tableRefOnlyInLookup: (ref: string) => `A column of another table (${ref}) can only be used inside LOOKUP or EXISTS (e.g. LOOKUP([Product code], Products[Code], Products[Price]))`,
+    noSuchTable: (name: string) => `There’s no table named “${name}”`,
+    noSuchTableColumn: (table: string, name: string) => `“${table}” has no column named “${name}”`,
+    lookupNeedsTableColumn: (fn: string, nth: number, usage: string) => `Argument ${nth} of ${fn} must be a column written as Table[Column]. Usage: ${usage}`,
+    lookupKeyType: (table: string, column: string, keyType: string, valueType: string) => `“${column}” in “${table}” is ${keyType} but the value to find is ${valueType}, so they can’t be compared (values of different types, like \"001\" and 1, are never equal)`,
+    lookupSameTable: (fn: string, usage: string) => `In ${fn}, the column to search and the column to return must be in the same table. Usage: ${usage}`,
+    lookupFallbackType: (a: string, b: string) => `The column LOOKUP returns (${a}) and the value for when nothing is found (${b}) don’t have the same type`,
+    lookupNotFound: (table: string, column: string, value: string) => `“${value}” isn’t in “${column}” of “${table}”`,
+    lookupDuplicate: (table: string, column: string, value: string, count: string) => `“${value}” is in ${count} rows of “${column}” in “${table}”, so there’s no single row to use`,
     aggregateRowColumn: (name: string) => `In the total row, put columns inside an aggregate function such as SUM (e.g. SUM([${name}]))`,
     noSuchConstant: (name: string) => `There’s no constant named “${name}”`,
     afterNot: "after NOT",
@@ -1075,6 +1086,9 @@ export default {
     duplicateChoice: (name: string) => `A choice with this name already exists: “${name}”`,
     formulaDecidesType: (name: string) => `“${name}” is calculated by a formula, so its type comes from the result. To choose a type, click “Remove Formula” first`,
     typeUsedInFormula: (column: string, user: string, type: string, detail: string) => `“${column}” is used in the formula of “${user}”, so it can’t become ${type} (${detail})`,
+    tableInUse: (name: string, n: number, names: string, more: boolean) => `“${name}” is used in the formulas of ${n} columns (${names}${more ? ", etc." : ""}), so it can’t be deleted. Remove it from the formulas first`,
+    columnUsedByOtherTables: (column: string, n: number, names: string, more: boolean) => `“${column}” is used in the formulas of ${n} columns in other tables (${names}${more ? ", etc." : ""}), so it can’t be deleted. Remove it from the formulas first`,
+    typeUsedInOtherTable: (column: string, table: string, user: string, type: string, detail: string) => `“${column}” is used in the formula of “${user}” in “${table}”, so it can’t become ${type} (${detail})`,
     typeUsedInSummary: (column: string, user: string, type: string, detail: string) => `“${column}” is used in the total formula of “${user}”, so it can’t become ${type} (${detail})`,
     enterSummaryFormula: "Enter a total formula (e.g. SUM([Amount]))",
     usedByColumn: (table: string, column: string) => `“${column}” in “${table}”`,
@@ -1269,6 +1283,7 @@ export default {
     formulaRules: [
       "Enclose columns in square brackets: `[column name]` (e.g. `[Price] * [Qty]`). If a column name contains `]`, write `]]`.",
       "A single value for the whole workbook, such as a tax rate, is created as a “Constant” in the list on the left and used in curly braces: `{constant name}` (e.g. `[Price] * (1 + {TaxRate})`). It can be used in formulas of any table. Renaming a constant updates the formulas that use it. Changing its value recalculates the calculated columns that use it.",
+      "Columns of other tables are written `Table[Column]` and used inside `LOOKUP` and `EXISTS` (e.g. `LOOKUP([Product code], Products[Code], Products[Price])`). If a table name has spaces or symbols, enclose it in `'` like `'Sales 2026'[Amount]`. Values of different types are never equal (the text `\"001\"` and the number `1` differ). Renaming a table or column rewrites the formulas that use it. Tables and columns used in formulas can’t be deleted.",
       "Enclose text in `\"…\"`. Write `\"` itself as `\"\"`. Write a line break as `\\n`, a tab as `\\t`, and invisible characters by their code like `\\u00A0` (you may use `¥` instead of `\\`; write `\\` itself as `\\\\`). TRUE/FALSE values are `TRUE` and `FALSE`.",
       "To compare with a date, you can write `[Due] < \"2026-12-31\"`.",
       "The leading “=” is optional. Function names may be in lowercase, and full-width symbols and digits are also read. A missing closing “)” is added when you confirm.",
@@ -1279,6 +1294,7 @@ export default {
     formulaEditorKeys: (key: string) => `In the formula box of the column settings, Enter inserts a line break, Tab indents, and ${key} confirms.`,
     formulaSampleTitle: "The sample row",
     formulaSampleText: "The examples below are calculated with this one row (assuming today is 2026-12-09).",
+    formulaLookupSampleText: "The LOOKUP and EXISTS examples look up values in this “Prices” table.",
     formulaEmpty: "(empty)",
     formulaOperatorsTitle: "Operators",
     formulaFunctionsTitle: "Functions",
@@ -1334,6 +1350,18 @@ export default {
         value: "",
       },
     ],
+    /** LOOKUP・EXISTS の例で引くテーブル（ヘルプでは例の行の下に出す） */
+    lookupTable: {
+      name: "Prices",
+      columns: [
+        { name: "Code", type: "text" },
+        { name: "List price", type: "currency" },
+      ],
+      rows: [
+        ["ab-012", "1000"],
+        ["cd-345", "500"],
+      ],
+    },
     aggregateUsage: (name: string) => `${name}(value[, condition])`,
     operators: {
       title: "Operators",
@@ -1716,6 +1744,25 @@ export default {
           },
         ],
       },
+      {
+        title: "Other tables",
+        entries: [
+          {
+            name: "LOOKUP",
+            usage: "LOOKUP(value, Table[search column], Table[return column][, value if not found])",
+            description: "The return column’s value in the row whose search column equals the value. If no row or more than one row matches, the row can’t be calculated (unless a value if not found is given, which is then used). Searches all rows, regardless of filters",
+            example: "LOOKUP([Code], Prices[Code], Prices[List price])",
+            result: "¥1,000",
+          },
+          {
+            name: "EXISTS",
+            usage: "EXISTS(value, Table[search column])",
+            description: "TRUE if the value is in the search column",
+            example: "EXISTS([Code], Prices[Code])",
+            result: "TRUE",
+          },
+        ],
+      },
     ],
   },
   formulaAliases: {
@@ -1745,5 +1792,8 @@ export default {
     EDATE: "Write DATEADD(date, months, \"month\") instead of EDATE",
     NOW: "NOW isn’t available yet. Today’s date is TODAY()",
     SUBSTITUTE: "Write REPLACE(text, search text, replacement) instead of SUBSTITUTE",
+    VLOOKUP: "Write LOOKUP(value, Table[search column], Table[return column]) instead of VLOOKUP (e.g. LOOKUP([Product code], Products[Code], Products[Price]))",
+    HLOOKUP: "Write LOOKUP(value, Table[search column], Table[return column]) instead of HLOOKUP (e.g. LOOKUP([Product code], Products[Code], Products[Price]))",
+    XLOOKUP: "Write LOOKUP(value, Table[search column], Table[return column]) instead of XLOOKUP (e.g. LOOKUP([Product code], Products[Code], Products[Price]))",
   },
 } satisfies Messages;

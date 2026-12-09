@@ -4,7 +4,7 @@ import { TypeIcon } from "./TypeIcon";
 import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
 import { canSaveToFiles } from "./localFile";
-import { guideFunctions, guideOperators, guideSampleRow, type GuideGroup } from "../shared/formulaGuide";
+import { guideFunctions, guideLookupTable, guideOperators, guideSampleRow, type GuideGroup } from "../shared/formulaGuide";
 import { locale, msg } from "../shared/i18n";
 import { RichText } from "./RichText";
 
@@ -202,6 +202,7 @@ function GuideTable({ group, caption = true }: { group: GuideGroup; caption?: bo
 export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
   const sample = guideSampleRow();
+  const lookup = guideLookupTable();
   return (
     <Modal title={msg.commands.formulaGuide} wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="formula-guide">
@@ -234,6 +235,31 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
                   <td key={c.name}>{c.value === "" ? h.formulaEmpty : c.type === "currency" ? `¥${c.value}` : c.value}</td>
                 ))}
               </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>{h.formulaLookupSampleText}</p>
+        <div className="formula-sample">
+          <table className="help-table" data-testid="formula-lookup-sample">
+            <caption>{lookup.name}</caption>
+            <thead>
+              <tr>
+                {lookup.columns.map((c) => (
+                  <th key={c.name} scope="col">
+                    {c.name}
+                    <span className="formula-sample-type">{TYPE_LABELS[c.type]}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {lookup.rows.map((r) => (
+                <tr key={r[0]}>
+                  {lookup.columns.map((c, i) => (
+                    <td key={c.name}>{c.type === "currency" ? `¥${r[i]}` : r[i]}</td>
+                  ))}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

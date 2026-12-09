@@ -712,6 +712,7 @@ export default {
     sortSeparator: " → ",
     sortMany: (keys: string) => `Trier par ${keys}`,
     suggestColumn: "Colonne",
+    suggestTable: "Table",
     suggestConstantEmpty: "Constante (vide)",
     suggestConstant: (value: string) => `Constante  ${value}`,
   },
@@ -801,6 +802,7 @@ export default {
   formula: {
     selfReference: "Une formule ne peut pas utiliser sa propre colonne",
     circular: (name: string) => `[${name}] est calculée à partir de cette colonne et ne peut pas être utilisée ici (référence circulaire)`,
+    circularTable: (ref: string) => `${ref} est calculée à partir de cette colonne et ne peut pas être utilisée ici (référence circulaire)`,
     invalid: (detail: string) => `La formule n’est pas valide : ${detail}`,
     resultTooLong: (max: string) => `Le résultat dépasse ${max} caractères`,
     noCloseBracket: "Il manque ] à la fin du nom de colonne",
@@ -919,6 +921,15 @@ export default {
     emptyConstant: (name: string) => `Calcul impossible : {${name}} est vide (saisissez la valeur de la constante)`,
     emptyValue: "Calcul impossible : une valeur est vide",
     noSuchColumn: (name: string) => `Aucune colonne nommée « ${name} »`,
+    tableRefOnlyInLookup: (ref: string) => `Une colonne d’une autre table (${ref}) ne peut être utilisée que dans LOOKUP ou EXISTS (ex. : LOOKUP([Code produit], Produits[Code], Produits[Prix]))`,
+    noSuchTable: (name: string) => `Aucune table nommée « ${name} »`,
+    noSuchTableColumn: (table: string, name: string) => `« ${table} » n’a pas de colonne nommée « ${name} »`,
+    lookupNeedsTableColumn: (fn: string, nth: number, usage: string) => `L’argument ${nth} de ${fn} doit être une colonne écrite Table[Colonne]. Syntaxe : ${usage}`,
+    lookupKeyType: (table: string, column: string, keyType: string, valueType: string) => `« ${column} » de « ${table} » est de type ${keyType}, mais la valeur cherchée est de type ${valueType} : comparaison impossible (des valeurs de types différents, comme \"001\" et 1, ne sont jamais égales)`,
+    lookupSameTable: (fn: string, usage: string) => `Dans ${fn}, la colonne de recherche et la colonne renvoyée doivent appartenir à la même table. Syntaxe : ${usage}`,
+    lookupFallbackType: (a: string, b: string) => `La colonne renvoyée par LOOKUP (${a}) et la valeur si rien n’est trouvé (${b}) n’ont pas le même type`,
+    lookupNotFound: (table: string, column: string, value: string) => `« ${value} » ne figure pas dans « ${column} » de « ${table} »`,
+    lookupDuplicate: (table: string, column: string, value: string, count: string) => `« ${value} » figure sur ${count} lignes de « ${column} » dans « ${table} » : impossible de choisir une seule ligne`,
     aggregateRowColumn: (name: string) => `Dans la ligne de total, placez les colonnes dans une fonction d’agrégation comme SUM (ex. SUM([${name}]))`,
     noSuchConstant: (name: string) => `Aucune constante nommée « ${name} »`,
     afterNot: "après NOT",
@@ -1075,6 +1086,9 @@ export default {
     duplicateChoice: (name: string) => `Un choix porte déjà ce nom : « ${name} »`,
     formulaDecidesType: (name: string) => `« ${name} » est calculée par une formule : son type vient du résultat. Pour choisir un type, cliquez d’abord sur « Supprimer la formule »`,
     typeUsedInFormula: (column: string, user: string, type: string, detail: string) => `« ${column} » est utilisée dans la formule de « ${user} » : impossible de la passer en ${type} (${detail})`,
+    tableInUse: (name: string, n: number, names: string, more: boolean) => `« ${name} » est utilisée dans les formules de ${n} colonnes (${names}${more ? ", etc." : ""}) : suppression impossible. Retirez-la d’abord des formules`,
+    columnUsedByOtherTables: (column: string, n: number, names: string, more: boolean) => `« ${column} » est utilisée dans les formules de ${n} colonnes d’autres tables (${names}${more ? ", etc." : ""}) : suppression impossible. Retirez-la d’abord des formules`,
+    typeUsedInOtherTable: (column: string, table: string, user: string, type: string, detail: string) => `« ${column} » est utilisée dans la formule de « ${user} » de « ${table} » : impossible de la passer en ${type} (${detail})`,
     typeUsedInSummary: (column: string, user: string, type: string, detail: string) => `« ${column} » est utilisée dans la formule de total de « ${user} » : impossible de la passer en ${type} (${detail})`,
     enterSummaryFormula: "Saisissez une formule de total (ex. SUM([Montant]))",
     usedByColumn: (table: string, column: string) => `« ${column} » de « ${table} »`,
@@ -1269,6 +1283,7 @@ export default {
     formulaRules: [
       "Entourez les colonnes de crochets : `[nom de colonne]` (ex. `[Prix] * [Quantité]`). Si le nom contient `]`, écrivez `]]`.",
       "Une valeur unique pour tout le classeur, comme un taux de TVA, se crée comme « Constante » dans la liste de gauche et s’utilise entre accolades : `{nom de constante}` (ex. `[Prix] * (1 + {TauxTVA})`). Elle est utilisable dans les formules de tous les tableaux. Renommer une constante met à jour les formules qui l’utilisent. Changer sa valeur recalcule les colonnes calculées qui l’utilisent.",
+      "Les colonnes d’autres tables s’écrivent `Table[Colonne]` et s’utilisent dans `LOOKUP` et `EXISTS` (ex. : `LOOKUP([Code produit], Produits[Code], Produits[Prix])`). Si le nom de la table contient des espaces ou des symboles, entourez-le de `'` comme `'Ventes 2026'[Montant]`. Des valeurs de types différents ne sont jamais égales (le texte `\"001\"` et le nombre `1` diffèrent). Renommer une table ou une colonne réécrit les formules qui l’utilisent. Les tables et colonnes utilisées dans des formules ne peuvent pas être supprimées.",
       "Entourez le texte de `\"…\"`. Écrivez `\"` lui-même `\"\"`. Un saut de ligne s’écrit `\\n`, une tabulation `\\t`, et les caractères invisibles par leur code comme `\\u00A0` (vous pouvez utiliser `¥` au lieu de `\\` ; `\\` lui-même s’écrit `\\\\`). Les booléens sont `TRUE` et `FALSE`.",
       "Pour comparer avec une date, écrivez par exemple `[Échéance] < \"2026-12-31\"`.",
       "Le « = » initial est facultatif. Les noms de fonctions peuvent être en minuscules, et les symboles et chiffres pleine chasse sont aussi lus. Une « ) » finale manquante est ajoutée à la validation.",
@@ -1279,6 +1294,7 @@ export default {
     formulaEditorKeys: (key: string) => `Dans la zone de formule des paramètres de colonne, Entrée insère un saut de ligne, Tab indente et ${key} valide.`,
     formulaSampleTitle: "La ligne d’exemple",
     formulaSampleText: "Les exemples ci-dessous sont calculés sur cette ligne (on suppose qu’aujourd’hui est le 2026-12-09).",
+    formulaLookupSampleText: "Les exemples de LOOKUP et EXISTS cherchent dans cette table « Tarifs ».",
     formulaEmpty: "(vide)",
     formulaOperatorsTitle: "Opérateurs",
     formulaFunctionsTitle: "Fonctions",
@@ -1334,6 +1350,18 @@ export default {
         value: "",
       },
     ],
+    /** LOOKUP・EXISTS の例で引くテーブル（ヘルプでは例の行の下に出す） */
+    lookupTable: {
+      name: "Tarifs",
+      columns: [
+        { name: "Code", type: "text" },
+        { name: "Prix catalogue", type: "currency" },
+      ],
+      rows: [
+        ["ab-012", "1000"],
+        ["cd-345", "500"],
+      ],
+    },
     aggregateUsage: (name: string) => `${name}(valeur[, condition])`,
     operators: {
       title: "Opérateurs",
@@ -1716,6 +1744,25 @@ export default {
           },
         ],
       },
+      {
+        title: "Autres tables",
+        entries: [
+          {
+            name: "LOOKUP",
+            usage: "LOOKUP(valeur, Table[colonne cherchée], Table[colonne renvoyée][, valeur si absente])",
+            description: "La valeur de la colonne renvoyée sur la ligne dont la colonne cherchée est égale à la valeur. Si aucune ligne ou plusieurs lignes correspondent, la ligne ne peut pas être calculée (sauf si une valeur si absente est donnée : elle est alors utilisée). Cherche dans toutes les lignes, quels que soient les filtres",
+            example: "LOOKUP([Code], Tarifs[Code], Tarifs[Prix catalogue])",
+            result: "¥1,000",
+          },
+          {
+            name: "EXISTS",
+            usage: "EXISTS(valeur, Table[colonne cherchée])",
+            description: "TRUE si la valeur figure dans la colonne cherchée",
+            example: "EXISTS([Code], Tarifs[Code])",
+            result: "TRUE",
+          },
+        ],
+      },
     ],
   },
   formulaAliases: {
@@ -1745,5 +1792,8 @@ export default {
     EDATE: "Écrivez DATEADD(date, mois, \"month\") au lieu de EDATE",
     NOW: "NOW n’existe pas encore. La date du jour est TODAY()",
     SUBSTITUTE: "Écrivez REPLACE(texte, texte cherché, remplacement) au lieu de SUBSTITUTE",
+    VLOOKUP: "Écrivez LOOKUP(valeur, Table[colonne cherchée], Table[colonne renvoyée]) au lieu de VLOOKUP (ex. : LOOKUP([Code produit], Produits[Code], Produits[Prix]))",
+    HLOOKUP: "Écrivez LOOKUP(valeur, Table[colonne cherchée], Table[colonne renvoyée]) au lieu de HLOOKUP (ex. : LOOKUP([Code produit], Produits[Code], Produits[Prix]))",
+    XLOOKUP: "Écrivez LOOKUP(valeur, Table[colonne cherchée], Table[colonne renvoyée]) au lieu de XLOOKUP (ex. : LOOKUP([Code produit], Produits[Code], Produits[Prix]))",
   },
 } satisfies Messages;

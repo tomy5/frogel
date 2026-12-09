@@ -21,7 +21,7 @@ import {
 import type { ConfirmRequest } from "./Modal";
 import { renderFormulaHighlight } from "../grid/formulaHighlightDom";
 import { IS_MAC } from "./shortcuts";
-import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ArgumentHint, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
+import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ArgumentHint, type ColumnPick, type ConstantHint, type FormulaSuggestions, type TableHint } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
 import { msg } from "../shared/i18n";
@@ -88,10 +88,12 @@ type Props = {
   onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
   /** 数式の候補に出す定数 */
   constants?: readonly ConstantHint[];
+  /** 数式の候補に出すテーブル（LOOKUP・EXISTS のため） */
+  tables?: readonly TableHint[];
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, summaryFormulaRequest = null, onFormulaGuide, onColumnPicker, constants = [] }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, summaryFormulaRequest = null, onFormulaGuide, onColumnPicker, constants = [], tables = [] }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -160,6 +162,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           columns={table.columns.filter((c) => c.id !== column.id).map((c) => c.name)}
           tableColumns={table.columns}
           constants={constants}
+          tables={tables}
           errorCount={table.formulaErrors?.[column.id] ?? 0}
           ops={ops}
           focusRequest={formulaFocus}
@@ -177,6 +180,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           columns={table.columns.map((c) => c.name)}
           tableColumns={table.columns}
           constants={constants}
+          tables={tables}
           errorCount={0}
           ops={ops}
           focusRequest={summaryFocus}
@@ -321,6 +325,7 @@ function FormulaField({
   columns,
   tableColumns,
   constants,
+  tables,
   errorCount,
   ops,
   focusRequest,
@@ -336,6 +341,8 @@ function FormulaField({
   /** テーブルの列（表で押した列の名前を引く） */
   tableColumns: readonly ColumnMeta[];
   constants: readonly ConstantHint[];
+  /** 候補に出すテーブル（LOOKUP・EXISTS のため） */
+  tables: readonly TableHint[];
   onColumnPicker?: (picker: ((col: number) => boolean) | null) => void;
   errorCount: number;
   ops: PanelOps;
@@ -361,7 +368,7 @@ function FormulaField({
   const [hint, setHint] = useState<ArgumentHint | null>(null);
   /** カーソルの位置の言葉から候補を出し直す */
   const refreshSuggestions = (value = input.current?.value ?? "", caret = input.current?.selectionStart ?? 0) => {
-    const at = formulaSuggestions(value, caret, columns, constants);
+    const at = formulaSuggestions(value, caret, columns, constants, tables);
     setSuggest(at ? { at, index: 0 } : null);
     setHint(argumentHint(value, caret));
   };

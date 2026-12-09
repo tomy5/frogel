@@ -1,7 +1,7 @@
 import type { SummaryResult } from "../../shared/protocol";
 import { DEFAULT_FORMAT, summaryKindsFor, type ColumnMeta, type SummaryKind } from "../../shared/schema";
 import { RowError, columnShapeOf, type ValueType } from "../formula/compile";
-import { FormulaError } from "../formula/parse";
+import { FormulaError, referencedColumns } from "../formula/parse";
 import { checkSummaryFormula, type FormulaConstants } from "../formula/recalc";
 import type { TextColumn, TypedColumn } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
@@ -20,8 +20,8 @@ const cache = new WeakMap<TableColumn, Cached>();
 /** 件数の表示（行番号と同じく3桁ごとに区切る） */
 const countText = (n: number) => n.toLocaleString("ja-JP");
 
-/** 集計の式を計算するのに要るもの（ブックの定数と今日） */
-export type SummaryContext = { constants: FormulaConstants; today: number };
+/** 集計の式を計算するのに要るもの（ブックの定数と今日。tables はブックのテーブルで、LOOKUP・EXISTS でほかのテーブルを使うため） */
+export type SummaryContext = { constants: FormulaConstants; today: number; tables?: readonly Table[] };
 
 /** 列の集計。集計を選んでいないか、型で選べない集計なら null。集計の式は context がなければ出さない */
 export function columnSummary(table: Table, column: TableColumn, rows: number, context?: SummaryContext): SummaryResult | null {
@@ -53,6 +53,11 @@ function formulaSummary(table: Table, column: TableColumn, rows: number, context
     context.today,
     ...table.columns.map((c) => `${c.meta.id}:${c.meta.type}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}`),
     ...context.constants.map((c) => `${c.meta.id}:${c.meta.type}:${c.meta.format.currency}:${identity(c.data)}.${c.data.version}`),
+    // LOOKUP・EXISTS で使うほかのテーブル（名前・行・列の値）
+    ...referencedColumns(column.meta.summaryFormula!).flatMap((r) => {
+      const t = r.table === undefined ? null : context.tables?.find((x) => x.name === r.table);
+      return t ? [`${t.id}:${t.name}:${t.rowCount}:${t.orderVersion}`, ...t.columns.map((c) => `${c.meta.id}:${c.meta.name}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}`)] : [];
+    }),
   ].join("/");
   const cached = cache.get(column);
   if (cached && cached.key === key && cachedMeta.get(cached) === column.meta) return cached.result;
@@ -74,7 +79,7 @@ function identity(o: object): number {
 
 function evaluateSummaryFormula(table: Table, column: TableColumn, context: SummaryContext): SummaryResult {
   try {
-    const compiled = checkSummaryFormula(table, column.meta.summaryFormula!, context.today, context.constants);
+    const compiled = checkSummaryFormula(table, column.meta.summaryFormula!, context.today, context.constants, context.tables ?? [table]);
     // 列は集計の関数の中にしかないので、どの行で計算しても同じ値になる
     const v = compiled.evaluate(0);
     if (v instanceof RowError) return { text: "", error: v.message };

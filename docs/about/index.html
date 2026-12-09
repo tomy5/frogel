@@ -251,7 +251,7 @@
         <div class="downloads">
           <a href="https://tomy5.github.io/inoshika/samples/01_%E5%A3%B2%E4%B8%8A_%E5%9F%BA%E6%9C%AC.csv" download>売上の表<span>30行 × 9列・3KB</span></a>
           <a href="https://tomy5.github.io/inoshika/samples/14_%E9%95%B7%E3%81%84%E6%96%87%E7%AB%A0.csv" download>長い文章を含む表<span>12行 × 6列・26KB</span></a>
-          <a href="https://tomy5.github.io/inoshika/samples/15_%E6%95%B0%E5%BC%8F.ishk" download>計算列（数式）の入った表<span>3つの表・計算列13列・7KB</span></a>
+          <a href="https://tomy5.github.io/inoshika/samples/15_%E6%95%B0%E5%BC%8F.ishk" download>計算列（数式）の入った表<span>4つの表・計算列17列・9KB</span></a>
           <a href="https://tomy5.github.io/inoshika/samples/large/%E5%A3%B2%E4%B8%8A_10%E4%B8%87%E8%A1%8C.csv" download>10万行の売上<span>10万行 × 20列・18MB</span></a>
         </div>
       </div>
@@ -272,6 +272,7 @@
               <li>Excel 形式（.xlsx・.xls）・CSV・TSV・専用形式を開く、手元のファイルに上書き保存する、Excel 形式・CSV などで保存する</li>
               <li>列の名前で書く計算列（<code>[単価] * [数量]</code>）。空の列で「=」から打っても作れ、列名と関数名の候補と、関数の引数の説明が出る。計算できない行は理由を示し、その行だけに絞り込める</li>
               <li>表の下の集計行（合計・平均・中央値・件数など。絞り込み中は見えている行だけ）。<code>SUM([金額], [支店] = "東京")</code> のように式でも書け、計算列の中でも <code>[売上] / SUM([売上])</code>（構成比）のように使える</li>
+              <li>ほかのテーブルから値を引く（<code>LOOKUP([商品コード], 商品[コード], 商品[単価])</code>）、値があるかを確かめる（<code>EXISTS</code>）。見つからない行・1行に決まらない行は理由を示す</li>
               <li>税率などの定数（<code>{税率}</code>）。値を変えると使っている計算列をすぐ計算し直し、名前を変えると数式も書き換わる</li>
               <li>並べ替え（複数の列も）・絞り込み・検索と置換</li>
               <li>長い文章の全文のパネル、重複データ非表示、縞模様、行と列を入れ替えた表示（読み取りのみ）、ダークテーマ、Web のアドレスとメールアドレスを Ctrl+クリックで開く（日本語が %xx の形になった URL はデコードして読める形に戻せる）、よく使うボタンを並べるクイックアクセスツールバー、リボンを隠して表を広く</li>

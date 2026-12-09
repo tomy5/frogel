@@ -2,6 +2,7 @@
 // 書き方：列は [列名]、文字は "…"（" は "" と書く）、数は 1200 や 0.08、真偽値は TRUE・FALSE、関数は NAME(…)。
 // 演算子は弱い順に OR、AND、NOT、比較（= <> < <= > >=）、&（文字をつなぐ）、+ -、* /、符号の -、^。
 // 先頭の「=」は付けても読み飛ばす（Excel に慣れた人のくせ）。日本語入力で打った全角の記号・数字は半角として読む（"…" と [ ] の中はそのまま）
+// ほかのテーブルの列は テーブル名[列名]（LOOKUP・EXISTS の中で使う）。テーブル名に空白や記号があるときは '売上 2026'[金額] と ' で囲む（' は '' と書く）
 
 import type { ColumnMeta } from "../../shared/schema";
 import { msg } from "../../shared/i18n";
@@ -20,7 +21,8 @@ export type Node =
   | { k: "num"; v: number; at: number }
   | { k: "str"; v: string; at: number }
   | { k: "bool"; v: boolean; at: number }
-  | { k: "col"; name: string; at: number; end: number }
+  /** 列 [列名]。table はテーブル名を付けて書いたとき（商品[単価]）のテーブル名 */
+  | { k: "col"; name: string; table?: string; at: number; end: number }
   /** 定数 {名前} */
   | { k: "const"; name: string; at: number; end: number }
   | { k: "un"; op: "-" | "+" | "NOT"; x: Node; at: number }
@@ -32,7 +34,7 @@ export type BinaryOp = "+" | "-" | "*" | "/" | "^" | "&" | "=" | "<>" | "<" | "<
 type Token =
   | { t: "num"; v: number; at: number }
   | { t: "str"; v: string; at: number }
-  | { t: "col"; v: string; at: number; end: number }
+  | { t: "col"; v: string; table?: string; at: number; end: number }
   | { t: "const"; v: string; at: number; end: number }
   | { t: "ident"; v: string; at: number }
   | { t: "op"; v: string; at: number }
@@ -47,10 +49,36 @@ function halfWidth(c: string): string {
   return c;
 }
 
+/** 言葉（関数名・テーブル名）に使える文字。英字・数字・かな・漢字など（記号と空白は使えない） */
+const NAME_CHAR = /[\p{L}\p{N}\p{M}_.・]/u;
+
 export function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   const n = source.length;
+  /** i の [ から ] までを列名として読む。at は（テーブル名から書いたときは、その初めの）位置 */
+  const columnToken = (at: number, table: string | undefined): Token => {
+    const open = i;
+    let name = "";
+    i++;
+    for (;;) {
+      if (i >= n) throw new FormulaError(msg.formula.noCloseBracket, open);
+      const ch = source[i]!;
+      if (ch === "]" || ch === "］") {
+        if (source[i + 1] === "]") {
+          name += "]";
+          i += 2;
+          continue;
+        }
+        i++;
+        break;
+      }
+      name += ch;
+      i++;
+    }
+    if (name.trim() === "") throw new FormulaError(msg.formula.emptyColumnRef, open);
+    return table === undefined ? { t: "col", v: name, at, end: i } : { t: "col", v: name, table, at, end: i };
+  };
   // 先頭の「=」（全角も）は読み飛ばす
   while (i < n && /\s/.test(source[i]!)) i++;
   if (i < n && halfWidth(source[i]!) === "=") i++;
@@ -62,26 +90,31 @@ export function tokenize(source: string): Token[] {
     }
     const at = i;
     if (c === "[") {
-      // 列名。] は ]] と書く
+      tokens.push(columnToken(at, undefined));
+      continue;
+    }
+    if (c === "'") {
+      // ' で囲んだテーブル名（すぐあとに [列名] が続く）。そうでなければ、文字を ' で囲んだものとみなす
       let name = "";
-      i++;
-      for (;;) {
-        if (i >= n) throw new FormulaError(msg.formula.noCloseBracket, at);
-        const ch = source[i]!;
-        if (ch === "]" || ch === "］") {
-          if (source[i + 1] === "]") {
-            name += "]";
-            i += 2;
+      let j = i + 1;
+      let closed = false;
+      while (j < n) {
+        if (halfWidth(source[j]!) === "'") {
+          if (j + 1 < n && halfWidth(source[j + 1]!) === "'") {
+            name += "'";
+            j += 2;
             continue;
           }
-          i++;
+          closed = true;
+          j++;
           break;
         }
-        name += ch;
-        i++;
+        name += source[j]!;
+        j++;
       }
-      if (name.trim() === "") throw new FormulaError(msg.formula.emptyColumnRef, at);
-      tokens.push({ t: "col", v: name, at, end: i });
+      if (!closed || name.trim() === "" || j >= n || halfWidth(source[j]!) !== "[") throw new FormulaError(msg.formula.singleQuote, at);
+      i = j;
+      tokens.push(columnToken(at, name));
       continue;
     }
     if (c === '"') {
@@ -165,11 +198,23 @@ export function tokenize(source: string): Token[] {
       tokens.push({ t: "num", v, at });
       continue;
     }
-    if (/[A-Za-z_]/.test(c)) {
-      let text = "";
-      while (i < n && /[A-Za-z0-9_.]/.test(halfWidth(source[i]!))) text += halfWidth(source[i++]!);
-      tokens.push({ t: "ident", v: text.toUpperCase(), at });
-      continue;
+    if (NAME_CHAR.test(c)) {
+      // 言葉：すぐあとに [ があればテーブル名（商品[単価]）、英字の言葉なら関数名など
+      let j = i;
+      while (j < n && NAME_CHAR.test(halfWidth(source[j]!))) j++;
+      const raw = source.slice(i, j);
+      if (j < n && halfWidth(source[j]!) === "[") {
+        i = j;
+        tokens.push(columnToken(at, raw));
+        continue;
+      }
+      const text = [...raw].map(halfWidth).join("");
+      if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(text)) {
+        i = j;
+        tokens.push({ t: "ident", v: text.toUpperCase(), at });
+        continue;
+      }
+      throw new FormulaError(msg.formula.unknownWord(raw), at);
     }
     const two = c + halfWidth(source[i + 1] ?? " ");
     if (two === "<>" || two === "<=" || two === ">=") {
@@ -185,7 +230,6 @@ export function tokenize(source: string): Token[] {
       i++;
       continue;
     }
-    if (c === "'") throw new FormulaError(msg.formula.singleQuote, at);
     if (c === ";") throw new FormulaError(msg.formula.semicolon, at);
     throw new FormulaError(msg.formula.badChar(source[i]!), at);
   }
@@ -240,7 +284,7 @@ export function parse(source: string): Node {
             : t.t === "str"
               ? `"${t.v}"`
               : t.t === "col"
-                ? `[${t.v}]`
+                ? columnRefText(t.table, t.v)
                 : t.t === "const"
                   ? `{${t.v}}`
                   : String(t.v),
@@ -337,7 +381,7 @@ export function parse(source: string): Node {
         return { k: "str", v: t.v, at: t.at };
       case "col":
         p++;
-        return { k: "col", name: t.v, at: t.at, end: t.end };
+        return t.table === undefined ? { k: "col", name: t.v, at: t.at, end: t.end } : { k: "col", name: t.v, table: t.table, at: t.at, end: t.end };
       case "const":
         p++;
         return { k: "const", name: t.v, at: t.at, end: t.end };
@@ -386,8 +430,20 @@ export function parse(source: string): Node {
   return tree;
 }
 
-/** 数式の中の列名を書き換える（列名を変えたとき）。from の列を参照していなければ、元の文字のまま */
-export function renameColumnInFormula(source: string, from: string, to: string): string {
+/** テーブル名を数式に書く形（空白や記号があれば ' で囲む。' は '' と書く） */
+export function tableRefText(name: string): string {
+  const plain = [...name].every((c) => NAME_CHAR.test(halfWidth(c))) && !/^[0-9.]/.test(halfWidth(name[0] ?? "0"));
+  return plain ? name : `'${name.replaceAll("'", "''")}'`;
+}
+
+/** 列を数式に書く形（[単価]。テーブル名を付けるときは 商品[単価]） */
+export function columnRefText(table: string | undefined, name: string): string {
+  const col = `[${name.replaceAll("]", "]]")}]`;
+  return table === undefined ? col : tableRefText(table) + col;
+}
+
+/** 数式の中の列を、rewrite が返す形に書き換える（rewrite が null を返す列はそのまま）。読めない数式はそのまま */
+function rewriteColumns(source: string, rewrite: (table: string | undefined, name: string) => string | null): string {
   let tokens: Token[];
   try {
     tokens = tokenize(source);
@@ -397,20 +453,56 @@ export function renameColumnInFormula(source: string, from: string, to: string):
   let out = "";
   let last = 0;
   for (const t of tokens) {
-    if (t.t !== "col" || t.v !== from) continue;
-    out += source.slice(last, t.at) + `[${to.replaceAll("]", "]]")}]`;
+    if (t.t !== "col") continue;
+    const next = rewrite(t.table, t.v);
+    if (next === null) continue;
+    out += source.slice(last, t.at) + next;
     last = t.end;
   }
   return last === 0 ? source : out + source.slice(last);
 }
 
-/** 数式が参照している列名（重なりは1つに） */
-export function referencedNames(source: string): string[] {
+/**
+ * 数式の中の列名を書き換える（列名を変えたとき）。from の列を参照していなければ、元の文字のまま。
+ * table：列のあるテーブルの名前。own：数式がそのテーブルの列のものか（なら [列名] も書き換える）。
+ * table を省くと、テーブル名を付けずに書いた [列名] だけを書き換える
+ */
+export function renameColumnInFormula(source: string, from: string, to: string, table?: { name: string; own: boolean }): string {
+  return rewriteColumns(source, (t, name) => {
+    if (name !== from) return null;
+    const hit = t === undefined ? (table === undefined || table.own) : t === table?.name;
+    return hit ? columnRefText(t, to) : null;
+  });
+}
+
+/** 数式の中のテーブル名を書き換える（テーブルの名前を変えたとき） */
+export function renameTableInFormula(source: string, from: string, to: string): string {
+  return rewriteColumns(source, (t, name) => (t === from ? columnRefText(to, name) : null));
+}
+
+/** 数式が参照している列（table は、テーブル名を付けて書いたときのテーブル名。重なりは1つに） */
+export function referencedColumns(source: string): { table: string | undefined; name: string }[] {
+  let tokens: Token[];
   try {
-    return [...new Set(tokenize(source).flatMap((t) => (t.t === "col" ? [t.v] : [])))];
+    tokens = tokenize(source);
   } catch {
     return [];
   }
+  const seen = new Set<string>();
+  const out: { table: string | undefined; name: string }[] = [];
+  for (const t of tokens) {
+    if (t.t !== "col") continue;
+    const key = `${t.table ?? ""}\u0000${t.table === undefined ? "0" : "1"}\u0000${t.v}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ table: t.table, name: t.v });
+  }
+  return out;
+}
+
+/** 数式が参照している、同じテーブルの列名（テーブル名を付けずに書いたもの。重なりは1つに） */
+export function referencedNames(source: string): string[] {
+  return referencedColumns(source).flatMap((r) => (r.table === undefined ? [r.name] : []));
 }
 
 /** 数式の中の定数名を書き換える（定数の名前を変えたとき）。from の定数を使っていなければ、元の文字のまま */

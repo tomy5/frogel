@@ -177,3 +177,26 @@ describe("引数の説明", () => {
     expect(hint("ROUND(1, 2)|")).toBeNull();
   });
 });
+
+describe("テーブルの候補（LOOKUP・EXISTS）", () => {
+  const tables = [
+    { name: "商品", columns: ["コード", "単価"] },
+    { name: "売上 2026", columns: ["金額"] },
+  ];
+
+  it("言葉を打つと、その文字を含むテーブルを出し、選ぶと テーブル名[ まで入れる（空白があれば ' で囲む）", () => {
+    const at = formulaSuggestions("LOOKUP([コード], 商", 15, ["コード"], [], tables)!;
+    const item = at.items.find((i) => i.kind === "table")!;
+    expect(item).toMatchObject({ label: "商品[", text: "商品[" });
+    expect(applySuggestion("LOOKUP([コード], 商", at, item)).toEqual({ text: "LOOKUP([コード], 商品[", caret: 17 });
+    const sales = formulaSuggestions("売上", 2, [], [], tables)!.items.find((i) => i.kind === "table")!;
+    expect(sales.text).toBe("'売上 2026'[");
+  });
+
+  it("テーブル名のすぐあとの [ では、そのテーブルの列名を出す", () => {
+    expect(formulaSuggestions("商品[", 3, ["数量"], [], tables)!.items.map((i) => i.label)).toEqual(["[コード]", "[単価]"]);
+    expect(formulaSuggestions("'売上 2026'[", 10, ["数量"], [], tables)!.items.map((i) => i.label)).toEqual(["[金額]"]);
+    // テーブル名がなければ、このテーブルの列名
+    expect(formulaSuggestions("1 + [", 5, ["数量"], [], tables)!.items.map((i) => i.label)).toEqual(["[数量]"]);
+  });
+});

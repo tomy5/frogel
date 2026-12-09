@@ -3,6 +3,9 @@ import { test } from "vitest";
 import { importCsv, previewCsv } from "../src/engine/io/csvLoader";
 import { defaultContext } from "../src/engine/types/values";
 import { Workbook } from "../src/engine/workbook";
+import { Table } from "../src/engine/store/table";
+import { createColumn } from "../src/engine/store/column";
+import { DEFAULT_FORMAT } from "../src/shared/schema";
 
 // 100万行×20列での計算列の再計算。目標は 200ms 以内（エンジン側だけの時間）。
 // 値を1つ変えると、テーブルの計算列をすべて計算し直す（今は全行。変わった行だけにする工夫はまだ）。
@@ -35,6 +38,53 @@ test.skipIf(!existsSync(FILE))("計算列の再計算（100万行×20列）", as
     const value = col === "単価" ? "300" : col === "金額" ? "20000" : col === "支店" ? "福岡" : "2025-03-01";
     await bench(`${label}：${formula}`, () => {
       wb.setCell("t1", 0, idOf(col), value);
+      wb.undo();
+    }).run({ ...once, iterations: 3, warmupIterations: 1 });
+    wb.undo();
+  }
+});
+
+// LOOKUP：100万行の表から、ほかのテーブルの値を引く。引く先の値から行への表は、再計算のたびに作り直す（まず動くもの）
+test.skipIf(!existsSync(FILE))("LOOKUP の再計算（100万行×20列）", async ({ bench }) => {
+  const blob = await openAsBlob(FILE);
+  const ctx = defaultContext();
+  const preview = await previewCsv(blob, ctx);
+  const { table } = await importCsv(blob, preview.columns, { id: "t1", name: "sales", ctx });
+  const wb = new Workbook(defaultContext);
+  wb.addTable(table);
+  const idOf = (name: string) => table.columns.find((c) => c.meta.name === name)!.meta.id;
+
+  // 支店の一覧（支店・地域）。小さい表から引く
+  const branch = table.columns.find((c) => c.meta.name === "支店")!;
+  const names = new Set<string>();
+  for (let r = 0; r < table.rowCount; r++) {
+    // 支店は選択肢の列（値は選択肢の番号）
+    const v = branch.data.value(table.slot(r));
+    const label = typeof v === "number" ? branch.meta.options.find((o) => o.id === v)?.label : v;
+    if (typeof label === "string") names.add(label);
+  }
+  const master = new Table("t2", "支店一覧");
+  for (const [id, name, values] of [
+    ["c1", "支店", [...names]],
+    ["c2", "地域", [...names].map((n, i) => `地域${i % 5}-${n}`)],
+  ] as const) {
+    const data = createColumn("text");
+    for (const v of values) data.push(v);
+    master.columns.push({ meta: { id, name, type: "text", format: { ...DEFAULT_FORMAT }, options: [], width: 120 }, data });
+  }
+  master.nextColumnId = 3;
+  master.resetOrder(names.size);
+  wb.addTable(master);
+
+  const formulas: [string, string][] = [
+    [`小さい表（${names.size}行）から引く`, "LOOKUP([支店], 支店一覧[支店], 支店一覧[地域])"],
+    ["100万行の表から引く", "LOOKUP([ID], sales[ID], sales[金額])"],
+    ["100万行の表にあるか", "EXISTS([ID] + 1, sales[ID])"],
+  ];
+  for (const [label, formula] of formulas) {
+    wb.setFormula("t1", idOf("メモ"), formula);
+    await bench(`${label}：${formula}`, () => {
+      wb.setCell("t1", 0, idOf("単価"), "300");
       wb.undo();
     }).run({ ...once, iterations: 3, warmupIterations: 1 });
     wb.undo();

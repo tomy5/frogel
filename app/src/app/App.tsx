@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
+import type { TableHint } from "../shared/formulaComplete";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
 import {
@@ -339,6 +340,10 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** セルで数式を打つときの候補に出す定数（いつも最新のブックの定数） */
   const constantsRef = useRef<WorkbookInfo["constants"]>([]);
   constantsRef.current = workbook.constants;
+  /** 数式の候補に出すテーブル（LOOKUP・EXISTS で使う 商品[単価] のため） */
+  const formulaTables = useMemo<TableHint[]>(() => workbook.tables.map((t) => ({ name: t.name, columns: t.columns.map((c) => c.name) })), [workbook.tables]);
+  const formulaTablesRef = useRef<TableHint[]>([]);
+  formulaTablesRef.current = formulaTables;
   /** 見出しの「重複データ非表示」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
@@ -889,6 +894,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       typeIconClicked: (col) => typeIconClicked.current(col),
       summaryClicked: (col) => summaryClicked.current(col),
       formulaConstants: () => constantsRef.current,
+      formulaTables: () => formulaTablesRef.current,
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
@@ -2917,6 +2923,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 onFormulaGuide={() => setHelp("formula")}
                 onColumnPicker={setColumnPicker}
                 constants={workbook.constants}
+                tables={formulaTables}
                 onClose={() => {
                   setPanelOpen(false);
                   grid.current?.focus();

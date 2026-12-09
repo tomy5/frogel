@@ -736,6 +736,7 @@ export const ja = {
     sortSeparator: "→",
     sortMany: (keys: string) => `${keys}で並べ替え`,
     suggestColumn: "列",
+    suggestTable: "テーブル",
     suggestConstantEmpty: "定数（空）",
     suggestConstant: (value: string) => `定数　${value}`,
   },
@@ -828,6 +829,7 @@ export const ja = {
   formula: {
     selfReference: "数式の中で、この列自身は使えません",
     circular: (name: string) => `[${name}] はこの列を使って計算しているので、ここでは使えません（循環参照になります）`,
+    circularTable: (ref: string) => `${ref} はこの列を使って計算しているので、ここでは使えません（循環参照になります）`,
     invalid: (detail: string) => `数式が正しくありません：${detail}`,
     resultTooLong: (max: string) => `結果が${max}字を超えます`,
     noCloseBracket: "列名の終わりの ] がありません",
@@ -949,6 +951,15 @@ export const ja = {
     emptyConstant: (name: string) => `{${name}} が空のため計算できません（定数の値を入れてください）`,
     emptyValue: "空の値があるため計算できません",
     noSuchColumn: (name: string) => `「${name}」という列はありません`,
+    tableRefOnlyInLookup: (ref: string) => `ほかのテーブルの列（${ref}）は、LOOKUP・EXISTS の中でだけ使えます（例：LOOKUP([商品コード], 商品[コード], 商品[単価])）`,
+    noSuchTable: (name: string) => `「${name}」というテーブルはありません`,
+    noSuchTableColumn: (table: string, name: string) => `「${table}」に「${name}」という列はありません`,
+    lookupNeedsTableColumn: (fn: string, nth: number, usage: string) => `${fn} の${nth}つ目には、テーブル名[列名] の形で列を書いてください。書き方：${usage}`,
+    lookupKeyType: (table: string, column: string, keyType: string, valueType: string) => `「${table}」の「${column}」は${keyType}、探す値は${valueType}なので、比べられません（\"001\" と 1 のように、型が違う値は等しくなりません）`,
+    lookupSameTable: (fn: string, usage: string) => `${fn} の探す列と返す列は、同じテーブルの列にしてください。書き方：${usage}`,
+    lookupFallbackType: (a: string, b: string) => `LOOKUP の返す列（${a}）と、見つからないときの値（${b}）の型がそろっていません`,
+    lookupNotFound: (table: string, column: string, value: string) => `「${table}」の「${column}」に「${value}」がありません`,
+    lookupDuplicate: (table: string, column: string, value: string, count: string) => `「${table}」の「${column}」に「${value}」が${count}行あるため、1行に決まりません`,
     aggregateRowColumn: (name: string) => `集計行では、列は SUM などの集計の関数の中に書いてください（例：SUM([${name}])）`,
     noSuchConstant: (name: string) => `「${name}」という定数はありません`,
     afterNot: "NOT のあと",
@@ -1107,6 +1118,9 @@ export const ja = {
     duplicateChoice: (name: string) => `同じ名前の選択肢があります：「${name}」`,
     formulaDecidesType: (name: string) => `「${name}」は数式で計算している列なので、型は数式の結果で決まります。型を選ぶときは、先に「数式をやめる」を押してください`,
     typeUsedInFormula: (column: string, user: string, type: string, detail: string) => `「${column}」は「${user}」の数式で使っているので、${type}にはできません（${detail}）`,
+    tableInUse: (name: string, n: number, names: string, more: boolean) => `「${name}」は${n}つの列の数式（${names}${more ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
+    columnUsedByOtherTables: (column: string, n: number, names: string, more: boolean) => `「${column}」はほかのテーブルの${n}つの列の数式（${names}${more ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
+    typeUsedInOtherTable: (column: string, table: string, user: string, type: string, detail: string) => `「${column}」は「${table}」の「${user}」の数式で使っているので、${type}にはできません（${detail}）`,
     typeUsedInSummary: (column: string, user: string, type: string, detail: string) => `「${column}」は「${user}」の集計行の式で使っているので、${type}にはできません（${detail}）`,
     enterSummaryFormula: "集計の式を入力してください（例：SUM([金額])）",
     usedByColumn: (table: string, column: string) => `「${table}」の「${column}」`,
@@ -1302,6 +1316,7 @@ export const ja = {
     formulaRules: [
       "列は `[列名]` と角かっこで囲みます（例：`[単価] * [数量]`）。列名に `]` があるときは `]]` と書きます。",
       "税率のようにブックに1つだけ持つ値は、左の一覧の「定数」で作り、`{定数名}` と波かっこで囲んで使います（例：`[単価] * (1 + {税率})`）。どのテーブルの数式からも使えます。定数の名前を変えると、使っている数式も書き換わります。値を変えると、使っている計算列を計算し直します。",
+      "ほかのテーブルの列は `テーブル名[列名]` と書き、`LOOKUP`・`EXISTS` の中で使います（例：`LOOKUP([商品コード], 商品[コード], 商品[単価])`）。テーブル名に空白や記号があるときは `'売上 2026'[金額]` のように `'` で囲みます。型が違う値は等しくなりません（テキストの `\"001\"` と数の `1` は別）。テーブルや列の名前を変えると、使っている数式も書き換わります。数式で使っているテーブル・列は削除できません。",
       "文字は `\"…\"` で囲みます。`\"` そのものは `\"\"` と書きます。改行は `\\n`、タブは `\\t`、見えない文字は文字の番号で `\\u00A0` のように書きます（`\\` の代わりに `¥` でもかまいません。`\\` そのものは `\\\\`）。真偽値は `TRUE`・`FALSE`。",
       "日付と比べるときは `[納期] < \"2026-12-31\"` のように書けます。",
       "先頭の「=」は書いても書かなくてもかまいません。関数名は小文字でも、記号や数字は全角でも読みます。終わりの「)」が足りなければ、確定するときに足します。",
@@ -1312,6 +1327,7 @@ export const ja = {
     formulaEditorKeys: (key: string) => `列の設定の数式の欄では、Enter で改行、Tab で字下げ、${key} で確定します。`,
     formulaSampleTitle: "例で使う行",
     formulaSampleText: "下の表の例は、次の1行で計算した結果です（今日は 2026-12-09 とします）。",
+    formulaLookupSampleText: "LOOKUP・EXISTS の例は、次の「価格表」テーブルから引きます。",
     formulaEmpty: "（空）",
     formulaOperatorsTitle: "計算の記号",
     formulaFunctionsTitle: "関数",
@@ -1368,6 +1384,18 @@ export const ja = {
         value: "",
       },
     ],
+    /** LOOKUP・EXISTS の例で引くテーブル（ヘルプでは例の行の下に出す） */
+    lookupTable: {
+      name: "価格表",
+      columns: [
+        { name: "コード", type: "text" },
+        { name: "定価", type: "currency" },
+      ],
+      rows: [
+        ["ab-012", "1000"],
+        ["cd-345", "500"],
+      ],
+    },
     aggregateUsage: (name: string) => `${name}(値[, 条件])`,
     operators: {
       title: "計算の記号",
@@ -1750,6 +1778,25 @@ export const ja = {
           },
         ],
       },
+      {
+        title: "ほかのテーブル",
+        entries: [
+          {
+            name: "LOOKUP",
+            usage: "LOOKUP(探す値, テーブル[探す列], テーブル[返す列][, 見つからないときの値])",
+            description: "探す列で探す値と等しい行の、返す列の値。見つからないとき・2行以上あるときは計算できない行になる（見つからないときの値を書けば、その値にする）。絞り込みにかかわらず、すべての行から探す",
+            example: "LOOKUP([コード], 価格表[コード], 価格表[定価])",
+            result: "¥1,000",
+          },
+          {
+            name: "EXISTS",
+            usage: "EXISTS(探す値, テーブル[探す列])",
+            description: "探す列に探す値があれば TRUE",
+            example: "EXISTS([コード], 価格表[コード])",
+            result: "TRUE",
+          },
+        ],
+      },
     ],
   },
   /** よくある別の名前の関数を書いたときの案内（engine/formula/compile.ts） */
@@ -1780,5 +1827,8 @@ export const ja = {
     EDATE: "EDATE ではなく DATEADD(日付, 月数, \"month\") と書いてください",
     NOW: "NOW はまだありません。今日の日付は TODAY() です",
     SUBSTITUTE: "SUBSTITUTE ではなく REPLACE(テキスト, 探す文字, 置き換える文字) と書いてください",
+    VLOOKUP: "VLOOKUP ではなく LOOKUP(探す値, テーブル[探す列], テーブル[返す列]) と書いてください（例：LOOKUP([商品コード], 商品[コード], 商品[単価])）",
+    HLOOKUP: "HLOOKUP ではなく LOOKUP(探す値, テーブル[探す列], テーブル[返す列]) と書いてください（例：LOOKUP([商品コード], 商品[コード], 商品[単価])）",
+    XLOOKUP: "XLOOKUP ではなく LOOKUP(探す値, テーブル[探す列], テーブル[返す列]) と書いてください（例：LOOKUP([商品コード], 商品[コード], 商品[単価])）",
   },
 };

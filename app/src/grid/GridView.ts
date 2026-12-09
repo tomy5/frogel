@@ -1,5 +1,5 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
-import type { ConstantHint } from "../shared/formulaComplete";
+import type { ConstantHint, TableHint } from "../shared/formulaComplete";
 import { percentRatio } from "./percentBar";
 import {
   MAX_COLUMN_WIDTH,
@@ -135,6 +135,8 @@ export interface GridActions {
   summaryClicked?(col: number): void;
   /** 数式の候補に出す定数（ブックの定数） */
   formulaConstants?(): ConstantHint[];
+  /** 数式の候補に出すテーブル（ブックのテーブルと列名） */
+  formulaTables?(): TableHint[];
 }
 
 type Drag =
@@ -3014,6 +3016,7 @@ export class GridView {
       return table.columns.filter((_, i) => i !== col).map((c) => c.name);
     },
     formulaConstants: () => this.actions.formulaConstants?.() ?? [],
+    formulaTables: () => this.actions.formulaTables?.() ?? [],
     revealActive: () => this.reveal(this.sel.anchor),
     loadText: async () => {
       const table = this.table;

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta } from "../../shared/schema";
-import { guideFunctions, guideSampleRow } from "../../shared/formulaGuide";
+import { guideFunctions, guideLookupTable, guideSampleRow } from "../../shared/formulaGuide";
 import { msg, setLocale, type Locale } from "../../shared/i18n";
 import en from "../../shared/i18n/en";
 import fr from "../../shared/i18n/fr";
@@ -22,7 +22,7 @@ afterAll(async () => {
   await setLocale("ja");
 });
 
-/** 例の行が1行ある表と、結果を入れる列（「結果」） */
+/** 例の行が1行ある表と、結果を入れる列（「結果」）。LOOKUP・EXISTS の例で引くテーブルも作る */
 function sampleBook(): Workbook {
   const t = new Table("t1", "例");
   guideSampleRow().forEach((c, i) => {
@@ -35,6 +35,15 @@ function sampleBook(): Workbook {
   const wb = new Workbook(() => ({ currentYear: 2026 }));
   wb.addTable(t);
   wb.pasteCells("t1", 0, 0, [guideSampleRow().map((c) => c.value)]);
+  const lookup = guideLookupTable();
+  const t2 = new Table("t2", lookup.name);
+  lookup.columns.forEach((c, i) => {
+    const meta: ColumnMeta = { id: `c${i + 1}`, name: c.name, type: c.type, format: { ...DEFAULT_FORMAT }, options: [], width: 120 };
+    t2.columns.push({ meta, data: createColumn(c.type) });
+  });
+  t2.nextColumnId = lookup.columns.length + 1;
+  wb.addTable(t2);
+  wb.pasteCells("t2", 0, 0, lookup.rows.map((r) => [...r]));
   return wb;
 }
 

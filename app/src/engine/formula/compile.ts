@@ -6,7 +6,7 @@ import type { ColumnMeta, ColumnType, CurrencyCode, DatePattern, DatetimePattern
 import { CURRENCIES, DATETIME_PATTERNS, DATE_PATTERNS, DEFAULT_FORMAT } from "../../shared/schema";
 import type { Column } from "../store/column";
 import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
-import { FormulaError, parse, type BinaryOp, type Node } from "./parse";
+import { FormulaError, columnRefText, parse, type BinaryOp, type Node } from "./parse";
 import { msg } from "../../shared/i18n";
 import { aggregateUsage, functionUsage } from "../../shared/formulaGuide";
 
@@ -45,9 +45,23 @@ export type FormulaColumn = {
   errorAt?: (slot: number) => string | null;
 };
 
+/** 数式から見えるテーブル（テーブル名を付けて書いた列 商品[単価] のため） */
+export type FormulaTable = {
+  id: string;
+  name: string;
+  /** 数式のあるテーブルそのものか */
+  own: boolean;
+  column(name: string): FormulaColumn | null;
+  /** 行の数と、行のスロット（LOOKUP・EXISTS は絞り込みにかかわらず、すべての行から探す） */
+  rowCount: number;
+  slot(row: number): number;
+};
+
 export type FormulaEnv = {
   /** 名前で列を探す（同じテーブルの列だけ） */
   column(name: string): FormulaColumn | null;
+  /** 名前でテーブルを探す（なければ、ほかのテーブルの列は使えない） */
+  table?(name: string): FormulaTable | null;
   /** 名前で定数を探す（ブックの定数。値は data の 0 番目に1つだけ持つ） */
   constant?(name: string): FormulaColumn | null;
   /** 今日（TODAY()）の日数 */
@@ -74,6 +88,8 @@ export type Compiled = {
   refs: Set<string>;
   /** 使っている定数の id */
   constRefs: Set<string>;
+  /** 使っている、ほかのテーブルの列（tableRefKey の形） */
+  tableRefs: Set<string>;
   /** TODAY() を使うか（日付が変わると値が変わる） */
   volatile: boolean;
 };
@@ -124,6 +140,9 @@ export function columnTypeOf(t: ValueType): ColumnType {
       return "text";
   }
 }
+
+/** ほかのテーブルの列を表す文字（Compiled.tableRefs の要素） */
+export const tableRefKey = (tableId: string, columnId: string): string => `${tableId}\u0000${columnId}`;
 
 /** 計算の結果を入れるときの小数の桁（「数の桁の上限」と同じ10桁） */
 const ROUND_DIGITS = 1e10;
@@ -186,6 +205,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   const tree = parse(source);
   const refs = new Set<string>();
   const constRefs = new Set<string>();
+  const tableRefs = new Set<string>();
   let volatile = false;
   /** いま集計の関数の括弧の中にいるか（中では [列名] が列全体の値になる） */
   let aggregateDepth = 0;
@@ -209,6 +229,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       case "bool":
         return { type: BOOLEAN, e: () => node.v };
       case "col": {
+        if (node.table !== undefined) throw new FormulaError(msg.formulaCheck.tableRefOnlyInLookup(columnRefText(node.table, node.name)), node.at);
         const c = env.column(node.name);
         if (!c) throw new FormulaError(msg.formulaCheck.noSuchColumn(node.name), node.at);
         if (env.summary && aggregateDepth === 0) {
@@ -437,6 +458,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
 
   const call = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
     const name = node.name;
+    if (name === "LOOKUP" || name === "EXISTS") return lookup(node);
     const alias = Object.hasOwn(msg.formulaAliases, name) ? msg.formulaAliases[name as keyof typeof msg.formulaAliases] : undefined;
     if (alias) throw new FormulaError(alias, node.at);
     const n0 = node.args.length;
@@ -566,8 +588,104 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     };
   };
 
+  /** LOOKUP・EXISTS の、テーブル名を付けて書いた列の引数（nth は何番目か） */
+  const tableColumn = (node: Extract<Node, { k: "call" }>, nth: number, usage: string): { table: FormulaTable; column: FormulaColumn; name: string } => {
+    const arg = node.args[nth - 1]!;
+    if (arg.k !== "col" || arg.table === undefined) throw new FormulaError(msg.formulaCheck.lookupNeedsTableColumn(node.name, nth, usage), arg.at);
+    const table = env.table?.(arg.table) ?? null;
+    if (!table) throw new FormulaError(msg.formulaCheck.noSuchTable(arg.table), arg.at);
+    const column = table.column(arg.name);
+    if (!column) throw new FormulaError(msg.formulaCheck.noSuchTableColumn(table.name, arg.name), arg.at);
+    if (table.own) refs.add(column.meta.id);
+    else tableRefs.add(tableRefKey(table.id, column.meta.id));
+    return { table, column, name: arg.name };
+  };
+
+  /**
+   * LOOKUP(探す値, テーブル[探す列], テーブル[返す列][, 見つからないときの値])：探す列で探す値と等しい行の、返す列の値。
+   * 見つからなければ（見つからないときの値がなければ）その行は計算できない。2行以上あっても計算できない（1行に決まらないため）。
+   * EXISTS(探す値, テーブル[探す列])：探す列に探す値があるか。
+   * 探す行は、絞り込みにかかわらずテーブルのすべての行。行ごとに探さず、初めに一度だけ値から行への表を作る
+   */
+  const lookup = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
+    const name = node.name;
+    const usage = functionUsage(name);
+    const exists = name === "EXISTS";
+    const n = node.args.length;
+    const [min, max] = exists ? [2, 2] : [3, 4];
+    if (n < min || n > max) {
+      const want = min === max ? msg.formulaCheck.wantExact(min) : msg.formulaCheck.wantRange(min, max);
+      throw new FormulaError(msg.formulaCheck.argCount(name, want, n, usage), node.at);
+    }
+    const valueNode = node.args[0]!;
+    const value = compile(valueNode);
+    const key = tableColumn(node, 2, usage);
+    const keyType = columnValueType(key.column.meta);
+    const vt = value.type;
+    const comparable = vt.kind === "empty" || (unify(vt, keyType) !== null && !(isTime(vt) && isTime(keyType) && vt.kind !== keyType.kind));
+    if (!comparable) {
+      throw new FormulaError(msg.formulaCheck.lookupKeyType(key.table.name, key.name, typeName(keyType), typeName(vt)), valueNode.at);
+    }
+    const readKey = readColumn(key.column, key.name);
+    const target = key.table;
+    // 値から行への表（同じ値が2行以上あれば、その数を dups に持つ）
+    let index: Map<number | string | boolean, number> | null = null;
+    let dups: Map<number | string | boolean, number> | null = null;
+    const build = () => {
+      index = new Map();
+      dups = new Map();
+      for (let r = 0; r < target.rowCount; r++) {
+        const slot = target.slot(r);
+        const v = readKey(slot);
+        if (v === null || v instanceof RowError) continue;
+        if (index.has(v)) dups.set(v, (dups.get(v) ?? 1) + 1);
+        else index.set(v, slot);
+      }
+    };
+    if (exists) {
+      return {
+        type: BOOLEAN,
+        e: (s) => {
+          const v = value.e(s);
+          if (v instanceof RowError) return v;
+          if (v === null) return false;
+          if (!index) build();
+          return index!.has(v);
+        },
+      };
+    }
+    const result = tableColumn(node, 3, usage);
+    if (result.table.id !== key.table.id) throw new FormulaError(msg.formulaCheck.lookupSameTable(name, usage), node.args[2]!.at);
+    const resultType = columnValueType(result.column.meta);
+    const fallbackNode = node.args[3];
+    const fallback = fallbackNode ? compile(fallbackNode) : null;
+    let type = resultType;
+    if (fallback) {
+      const t = unify(resultType, fallback.type);
+      if (!t || (isTime(resultType) && isTime(fallback.type) && resultType.kind !== fallback.type.kind)) {
+        throw new FormulaError(msg.formulaCheck.lookupFallbackType(typeName(resultType), typeName(fallback.type)), fallbackNode!.at);
+      }
+      type = t;
+    }
+    const readResult = readColumn(result.column, result.name);
+    return {
+      type,
+      e: (s) => {
+        const v = value.e(s);
+        if (v instanceof RowError) return v;
+        if (v === null) return emptyError(valueNode);
+        if (!index) build();
+        const count = dups!.get(v);
+        if (count !== undefined) return new RowError(msg.formulaCheck.lookupDuplicate(target.name, key.name, textOf(vt, v), count.toLocaleString("ja-JP")));
+        const slot = index!.get(v);
+        if (slot === undefined) return fallback ? fallback.e(s) : new RowError(msg.formulaCheck.lookupNotFound(target.name, key.name, textOf(vt, v)));
+        return readResult(slot);
+      },
+    };
+  };
+
   const result = compile(tree);
-  return { type: result.type, evaluate: result.e, refs, constRefs, volatile };
+  return { type: result.type, evaluate: result.e, refs, constRefs, tableRefs, volatile };
 }
 
 // ---- 関数 ----
@@ -1167,7 +1285,7 @@ const AGGREGATE_NAMES = ["SUM", "AVERAGE", "MEDIAN", "COUNT", "MIN", "MAX"];
 const AGGREGATES = new Set(["SUM", "AVERAGE", "MEDIAN", "COUNT"]);
 
 /** 使える関数の名前（入力の候補やヘルプに使う） */
-export const FUNCTION_NAMES: readonly string[] = [...new Set([...Object.keys(FUNCTIONS), ...AGGREGATE_NAMES])].sort();
+export const FUNCTION_NAMES: readonly string[] = [...new Set([...Object.keys(FUNCTIONS), ...AGGREGATE_NAMES, "LOOKUP", "EXISTS"])].sort();
 
 /** 式の結果の型に合う、列の型と書式の通貨 */
 export function columnShapeOf(t: ValueType): { type: ColumnType; currency?: CurrencyCode } {

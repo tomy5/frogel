@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type GuideSampleColumn = { name: string; type: "text" | "number" | "currency" | "date" | "datetime" | "boolean"; value: string };
 
-/** 1つの項目。example を guideSampleRow() の行で計算すると result になる（TODAY() の今日は 2026-12-09 とする） */
+/** 1つの項目。example を guideSampleRow() の行で計算すると result になる（LOOKUP・EXISTS は guideLookupTable() のテーブルから引く）（TODAY() の今日は 2026-12-09 とする） */
 export type GuideEntry = {
   /** 関数名（演算子なら記号） */
   name: string;
@@ -24,6 +24,10 @@ export type GuideGroup = { title: string; entries: readonly GuideEntry[] };
 
 /** 例で使う行（ヘルプの初めに表で出す）。名前・型・値 */
 export const guideSampleRow = (): readonly GuideSampleColumn[] => msg.guide.sample as readonly GuideSampleColumn[];
+
+/** LOOKUP・EXISTS の例で引くテーブル（名前・列・行） */
+export type GuideLookupTable = { name: string; columns: readonly { name: string; type: GuideSampleColumn["type"] }[]; rows: readonly (readonly string[])[] };
+export const guideLookupTable = (): GuideLookupTable => msg.guide.lookupTable as GuideLookupTable;
 
 /** 計算の記号 */
 export const guideOperators = (): GuideGroup => msg.guide.operators;

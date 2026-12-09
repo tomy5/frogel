@@ -31,8 +31,8 @@ import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
 import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/compile";
-import { closeParens, formulasOf, referencedConstants, referencedNames, renameColumnInFormula, renameConstantInFormula, rewriteFormulas, type FormulaKey } from "./formula/parse";
-import { checkFormula, checkSummaryFormula, dependentsOf, recalcTable } from "./formula/recalc";
+import { closeParens, formulasOf, referencedConstants, referencedNames, renameColumnInFormula, renameConstantInFormula, renameTableInFormula, rewriteFormulas, type FormulaKey } from "./formula/parse";
+import { checkFormula, checkSummaryFormula, dependentsOf, foreignUsersOf, recalcBook, tableUsersOf } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
 import { readOnlyUnlock, readOnlyMessage } from "../shared/readOnly";
@@ -184,7 +184,7 @@ export class Workbook {
 
   /** 集計行の集計の式を計算するのに要るもの */
   private summaryContext(): SummaryContext {
-    return { constants: this.constants, today: todayDays() };
+    return { constants: this.constants, today: todayDays(), tables: this.tables };
   }
 
   /** 履歴の操作が中身を変えたテーブル */
@@ -305,7 +305,7 @@ export class Workbook {
   /** 計算列をすべて計算し直す（値を変える操作のあと・開いたあと）。計算列がなければ何もしない */
   recalc(): void {
     const today = todayDays();
-    for (const t of this.tables) recalcTable(t, today, this.constants);
+    recalcBook(this.tables, today, this.constants);
   }
 
   /** table：中身を変えたテーブル（読み取り専用にしたあとは、その操作を元に戻す・やり直すことを止める） */
@@ -500,16 +500,34 @@ export class Workbook {
       throw new EditError(msg.workbook.duplicateTableName(next));
     }
     const before = table.name;
-    table.name = next;
+    // ほかのテーブルの列を使う数式（商品[単価]）の中のテーブル名も書き換える（このテーブル自身の数式も）
+    const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
+    for (const t of this.tables) {
+      for (const c of t.columns) {
+        const after = rewriteFormulas(c.meta, (source) => renameTableInFormula(source, before, next));
+        if (after !== c.meta) rewritten.push({ column: c, before: c.meta, after });
+      }
+    }
+    const apply = (forward: boolean) => {
+      table.name = forward ? next : before;
+      for (const r of rewritten) r.column.meta = forward ? r.after : r.before;
+    };
+    apply(true);
     this.commit({
       label: msg.history.renameTable,
-      undo: () => (table.name = before),
-      redo: () => (table.name = next),
+      undo: () => apply(false),
+      redo: () => apply(true),
     });
   }
 
   deleteTable(tableId: string): void {
     const table = this.table(tableId);
+    // ほかのテーブルの数式（LOOKUP・EXISTS）で使っていれば消さない
+    const users = tableUsersOf(this.tables, table);
+    if (users.length > 0) {
+      const names = users.slice(0, 3).map((u) => msg.workbook.usedByColumn(u.table.name, u.column.meta.name)).join(msg.workbook.listSeparator);
+      throw new EditError(msg.workbook.tableInUse(table.name, users.length, names, users.length > 3));
+    }
     const neutral = this.isBlankTable(table);
     this.commit({ label: msg.history.deleteTable, neutral, ...this.removeTableStep(table) });
   }
@@ -1039,9 +1057,14 @@ export class Workbook {
     if (targets.length >= table.columns.length) {
       throw new EditError(msg.workbook.cantDeleteAllColumns);
     }
-    // 残す計算列の数式・集計行の式で使っている列は消せない
+    // 残す計算列の数式・集計行の式で使っている列は消せない（ほかのテーブルの LOOKUP・EXISTS で使っている列も）
     const removing = new Set(targets.map((t) => t.column.meta.id));
     for (const t of targets) {
+      const foreign = foreignUsersOf(this.tables, table, t.column.meta.id);
+      if (foreign.length > 0) {
+        const names = foreign.slice(0, 3).map((u) => msg.workbook.usedByColumn(u.table.name, u.column.meta.name)).join(msg.workbook.listSeparator);
+        throw new EditError(msg.workbook.columnUsedByOtherTables(t.column.meta.name, foreign.length, names, foreign.length > 3));
+      }
       const user = table.columns.find((c) => !removing.has(c.meta.id) && c.meta.formula !== undefined && dependentsOf(table, t.column.meta.id).has(c.meta.id));
       if (user) {
         throw new EditError(msg.workbook.usedInFormula(t.column.meta.name, user.meta.name));
@@ -1178,13 +1201,17 @@ export class Workbook {
     // 列名を変えたら、その列を使っている数式（計算列の数式と集計行の式。この列の集計の式も）の中の名前も書き換える
     const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
     if (after.name !== before.name) {
-      const rename = (source: string) => renameColumnInFormula(source, before.name, after.name);
-      for (const c of table.columns) {
-        if (c === column) continue;
-        const next = rewriteFormulas(c.meta, rename);
-        if (next !== c.meta) rewritten.push({ column: c, before: c.meta, after: next });
+      // ほかのテーブルの数式では、テーブル名を付けて書いたもの（商品[単価]）だけを書き換える
+      const rename = (source: string, own: boolean) => renameColumnInFormula(source, before.name, after.name, { name: table.name, own });
+      for (const t of this.tables) {
+        for (const c of t.columns) {
+          if (c === column) continue;
+          const next = rewriteFormulas(c.meta, (source) => rename(source, t === table));
+          if (next !== c.meta) rewritten.push({ column: c, before: c.meta, after: next });
+        }
       }
-      if (after.summaryFormula !== undefined) after.summaryFormula = rename(after.summaryFormula);
+      if (after.summaryFormula !== undefined) after.summaryFormula = rename(after.summaryFormula, true);
+      if (after.formula !== undefined) after.formula = rename(after.formula, true);
     }
     column.meta = after;
     for (const r of rewritten) r.column.meta = r.after;
@@ -1261,17 +1288,28 @@ export class Workbook {
     for (const id of dependentsOf(table, column.meta.id)) {
       const user = table.columns.find((c) => c.meta.id === id)!;
       try {
-        checkFormula(table, user, user.meta.formula!, today, this.constants);
+        checkFormula(table, user, user.meta.formula!, today, this.constants, this.tables);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         apply(before);
         throw new EditError(msg.workbook.typeUsedInFormula(column.meta.name, user.meta.name, TYPE_LABELS[type], e.message));
       }
     }
+    // ほかのテーブルの数式（LOOKUP・EXISTS）が成り立たなくなるときも変えない
+    for (const user of foreignUsersOf(this.tables, table, column.meta.id)) {
+      try {
+        if (user.column.meta.formula !== undefined) checkFormula(user.table, user.column, user.column.meta.formula, today, this.constants, this.tables);
+        if (user.column.meta.summaryFormula !== undefined) checkSummaryFormula(user.table, user.column.meta.summaryFormula, today, this.constants, this.tables);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        apply(before);
+        throw new EditError(msg.workbook.typeUsedInOtherTable(column.meta.name, user.table.name, user.column.meta.name, TYPE_LABELS[type], e.message));
+      }
+    }
     for (const user of table.columns) {
       if (user.meta.summaryFormula === undefined || !referencedNames(user.meta.summaryFormula).includes(column.meta.name)) continue;
       try {
-        checkSummaryFormula(table, user.meta.summaryFormula, today, this.constants);
+        checkSummaryFormula(table, user.meta.summaryFormula, today, this.constants, this.tables);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         apply(before);
@@ -1289,7 +1327,7 @@ export class Workbook {
     const table = this.table(tableId);
     const { column } = this.column(table, columnId);
     try {
-      const compiled = checkFormula(table, column, closeParens(formula), todayDays(), this.constants);
+      const compiled = checkFormula(table, column, closeParens(formula), todayDays(), this.constants, this.tables);
       let replaced = 0;
       if (column.meta.formula === undefined) {
         for (let r = 0; r < table.rowCount; r++) if (!column.data.isNull(table.slot(r))) replaced++;
@@ -1317,7 +1355,7 @@ export class Workbook {
     const table = this.table(tableId);
     this.column(table, columnId);
     try {
-      const compiled = checkSummaryFormula(table, closeParens(formula.trim().replace(/^[=＝]\s*/, "")), todayDays(), this.constants);
+      const compiled = checkSummaryFormula(table, closeParens(formula.trim().replace(/^[=＝]\s*/, "")), todayDays(), this.constants, this.tables);
       return { ok: true, typeLabel: typeName(compiled.type), replaced: 0 };
     } catch (e) {
       if (!(e instanceof FormulaError)) throw e;
@@ -1342,7 +1380,7 @@ export class Workbook {
       const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
       if (source === "") throw new EditError(msg.workbook.enterSummaryFormula);
       try {
-        checkSummaryFormula(table, source, todayDays(), this.constants);
+        checkSummaryFormula(table, source, todayDays(), this.constants, this.tables);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         throw new EditError(e.message);
@@ -1476,8 +1514,8 @@ export class Workbook {
       const today = todayDays();
       for (const { table, column, key } of this.constantUsers(meta.name)) {
         try {
-          if (key === "formula") checkFormula(table, column, column.meta.formula!, today, this.constants);
-          else checkSummaryFormula(table, column.meta.summaryFormula!, today, this.constants);
+          if (key === "formula") checkFormula(table, column, column.meta.formula!, today, this.constants, this.tables);
+          else checkSummaryFormula(table, column.meta.summaryFormula!, today, this.constants, this.tables);
         } catch (e) {
           if (!(e instanceof FormulaError)) throw e;
           apply(before, false);
@@ -1545,7 +1583,7 @@ export class Workbook {
       const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
       let compiled;
       try {
-        compiled = checkFormula(table, column, source, todayDays(), this.constants);
+        compiled = checkFormula(table, column, source, todayDays(), this.constants, this.tables);
       } catch (e) {
         if (!(e instanceof FormulaError)) throw e;
         throw new EditError(e.message);

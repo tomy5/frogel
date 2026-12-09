@@ -79,3 +79,18 @@ describe("定数の色分け", () => {
     expect(kinds("1 + {税")).toEqual(["number:1", "plain: + ", "constant:{税"]);
   });
 });
+
+describe("テーブル名を付けた列の色分け", () => {
+  it("商品[単価] や '売上 2026'[金額] は、テーブル名も一緒に列名にする", () => {
+    expect(highlightFormula("LOOKUP([コード], 商品[コード], '売上 2026'[金額])")).toEqual([
+      { kind: "function", text: "LOOKUP" },
+      { kind: "plain", text: "(" },
+      { kind: "column", text: "[コード]" },
+      { kind: "plain", text: ", " },
+      { kind: "column", text: "商品[コード]" },
+      { kind: "plain", text: ", " },
+      { kind: "column", text: "'売上 2026'[金額]" },
+      { kind: "plain", text: ")" },
+    ]);
+  });
+});

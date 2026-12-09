@@ -6,8 +6,8 @@ import { msg } from "./i18n";
 
 /** 候補の1つ。text を from〜to（元の文字の位置）と置き換え、caret をその中のカーソルの位置にする */
 export type FormulaSuggestion = {
-  kind: "column" | "function" | "constant";
-  /** 一覧に出す名前（列名なら [単価]、関数なら SUM、定数なら {税率}） */
+  kind: "column" | "function" | "constant" | "table";
+  /** 一覧に出す名前（列名なら [単価]、関数なら SUM、定数なら {税率}、テーブルなら 商品[） */
   label: string;
   /** 一覧で名前の右に出す説明（関数の書き方と説明） */
   detail: string;
@@ -47,6 +47,26 @@ function brace(name: string): string {
 
 /** 候補に出す定数（名前と、一覧で名前の右に出す値） */
 export type ConstantHint = { name: string; display: string };
+
+/** 候補に出すテーブル（LOOKUP・EXISTS で使う 商品[単価] のため。名前と列名） */
+export type TableHint = { name: string; columns: readonly string[] };
+
+/** 言葉（テーブル名）に使える文字（engine/formula/parse.ts と同じ） */
+const NAME_CHAR = /[\p{L}\p{N}\p{M}_.・]/u;
+
+/** テーブル名を数式に書く形（空白や記号があれば ' で囲む。engine/formula/parse.ts の tableRefText と同じ） */
+export function tableRefText(name: string): string {
+  const plain = [...name].every((c) => NAME_CHAR.test(halfWidth(c))) && !/^[0-9.]/.test(halfWidth(name[0] ?? "0"));
+  return plain ? name : `'${name.replaceAll("'", "''")}'`;
+}
+
+/** [ のすぐ前に書いたテーブル名（商品[ の「商品」、'売上 2026'[ の「売上 2026」）。なければ null */
+function tableBefore(before: string): string | null {
+  const quoted = /'((?:[^']|'')+)'$/.exec(before);
+  if (quoted) return quoted[1]!.replaceAll("''", "'");
+  const plain = /[\p{L}\p{N}\p{M}_.・]+$/u.exec(before);
+  return plain && !/^[0-9.０-９．]/.test(plain[0]) ? plain[0] : null;
+}
 
 /** 前から一致するものを先に、そのあと途中に含むものを、元の順のまま並べる */
 function rank<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
@@ -105,6 +125,7 @@ export function formulaSuggestions(
   caret: number,
   columns: readonly string[],
   constants: readonly ConstantHint[] = [],
+  tables: readonly TableHint[] = [],
 ): FormulaSuggestions | null {
   const before = text.slice(0, caret);
   const { inString, bracketAt, braceAt } = scan(before);
@@ -121,7 +142,10 @@ export function formulaSuggestions(
 
   if (bracketAt >= 0) {
     const query = halfWidth(before.slice(bracketAt + 1)).trim();
-    const items = rank(columns, (c) => c, query).slice(0, MAX_SUGGESTIONS).map((name) => columnItem(name));
+    // テーブル名のすぐあとの [ なら、そのテーブルの列名
+    const tableName = tableBefore(before.slice(0, bracketAt));
+    const table = tableName === null ? undefined : tables.find((t) => t.name === tableName);
+    const items = rank(table ? table.columns : columns, (c) => c, query).slice(0, MAX_SUGGESTIONS).map((name) => columnItem(name));
     return items.length > 0 ? { from: bracketAt, to: caret + closeAfter, items } : null;
   }
 
@@ -146,6 +170,13 @@ export function formulaSuggestions(
   for (const c of rank(constants, (c) => c.name, query)) {
     if (!halfWidth(c.name).toLowerCase().includes(query.toLowerCase())) continue;
     items.push(constantItem(c));
+  }
+  // テーブル名（打つと 商品[ まで入り、続けてそのテーブルの列名の候補が出る）
+  const tableQuery = query.replace(/^'/, "").toLowerCase();
+  for (const t of rank(tables, (t) => t.name, tableQuery)) {
+    if (!halfWidth(t.name).toLowerCase().includes(tableQuery)) continue;
+    const text = `${tableRefText(t.name)}[`;
+    items.push({ kind: "table", label: text, detail: msg.engineCommon.suggestTable, text, caret: text.length });
   }
   return items.length > 0 ? { from, to: caret, items: items.slice(0, MAX_SUGGESTIONS) } : null;
 }

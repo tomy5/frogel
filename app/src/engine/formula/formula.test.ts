@@ -90,7 +90,7 @@ describe("読み方", () => {
     expect(compileError("1 + 2)")).toBe("閉じかっこ ) が多すぎます");
     expect(compileError("1 2")).toContain("の前に演算子");
     expect(compileError("1 +")).toBe("数式が途中で終わっています");
-    expect(compileError("数量 * 2")).toContain("数式に使えない文字");
+    expect(compileError("数量 * 2")).toContain("「数量」が何か分かりません。列は [数量]");
     expect(compileError("price * 2")).toContain("[PRICE] のように [ ] で囲み");
     expect(compileError("1 != 2")).toContain("<> と書いて");
     expect(compileError("{税率}")).toContain("定数");

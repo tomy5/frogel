@@ -10,6 +10,52 @@ const DIGIT = /[0-9.０-９．]/;
 const WORD_START = /[A-Za-zＡ-Ｚａ-ｚ_]/;
 const WORD = /[A-Za-z0-9_.Ａ-Ｚａ-ｚ０-９]/;
 
+/** 言葉（テーブル名）に使える文字（engine/formula/parse.ts と同じ） */
+const NAME_CHAR = /[\p{L}\p{N}\p{M}_.・]/u;
+
+/** i から列名（[ ）が始まるなら、その [ の位置。テーブル名から書いていれば、そのあとの [ の位置。そうでなければ null */
+function tablePrefixEnd(text: string, i: number): number | null {
+  const c = text[i]!;
+  if (c === "[" || c === "［") return i;
+  let j = i;
+  if (c === "'" || c === "＇") {
+    j++;
+    while (j < text.length) {
+      if (text[j] === "'" || text[j] === "＇") {
+        if (text[j + 1] === "'" || text[j + 1] === "＇") {
+          j += 2;
+          continue;
+        }
+        j++;
+        break;
+      }
+      j++;
+    }
+  } else {
+    if (DIGIT.test(c)) return null;
+    while (j < text.length && NAME_CHAR.test(text[j]!)) j++;
+  }
+  return j > i && (text[j] === "[" || text[j] === "［") ? j : null;
+}
+
+/** open の [ から、閉じる ] のあとまで（閉じていなければ最後まで） */
+function bracketEnd(text: string, open: number): number {
+  const n = text.length;
+  let j = open + 1;
+  while (j < n) {
+    const d = text[j]!;
+    if (d === "]" || d === "］") {
+      if (text[j + 1] === "]") {
+        j += 2;
+        continue;
+      }
+      return j + 1;
+    }
+    j++;
+  }
+  return n;
+}
+
 export function highlightFormula(text: string): FormulaPart[] {
   const parts: FormulaPart[] = [];
   const push = (kind: FormulaPartKind, s: string) => {
@@ -22,21 +68,10 @@ export function highlightFormula(text: string): FormulaPart[] {
   let i = 0;
   while (i < n) {
     const c = text[i]!;
-    // 列名。] は ]] と書く。閉じていなければ最後まで
-    if (c === "[" || c === "［") {
-      let j = i + 1;
-      while (j < n) {
-        const d = text[j]!;
-        if (d === "]" || d === "］") {
-          if (text[j + 1] === "]") {
-            j += 2;
-            continue;
-          }
-          j++;
-          break;
-        }
-        j++;
-      }
+    // 列名。] は ]] と書く。閉じていなければ最後まで。前にテーブル名（商品[単価]・'売上 2026'[金額]）があれば一緒に
+    const open = tablePrefixEnd(text, i);
+    if (open !== null) {
+      const j = bracketEnd(text, open);
       push("column", text.slice(i, j));
       i = j;
       continue;

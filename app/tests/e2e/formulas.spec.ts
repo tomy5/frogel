@@ -124,7 +124,7 @@ test("計算列のサンプル（samples/15_数式.ishk）を開くと、計算�
   await dropFile(page, { name: "15_数式.ishk", mimeType: "application/zip", buffer });
   await expect(page.getByTestId("book-name")).toHaveText("15_数式");
   await expect(activeTable(page)).toHaveText("見積の明細");
-  await expect(page.getByRole("navigation", { name: "テーブル" }).locator(".table-name")).toHaveText(["見積の明細", "在庫", "社員名簿"]);
+  await expect(page.getByRole("navigation", { name: "テーブル" }).locator(".table-name")).toHaveText(["見積の明細", "在庫", "社員名簿", "受注"]);
   await waitForGridDrawn(page);
   // 小計（7列目）と区分（10列目）。8行目は単価が空なので計算できない
   await expect.poll(() => cellText(page, 0, 6)).toBe("¥9,600");
