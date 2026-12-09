@@ -104,9 +104,9 @@ function licenses(): Plugin {
 }
 
 export default defineConfig({
-  // 公開する場所のパス。GitHub Pages（https://tomy5.github.io/inoshika/）へ載せるときは BASE_PATH=/inoshika/ でビルドする。
-  // 開発・テストでは "/"
-  base: process.env.BASE_PATH ?? "/",
+  // 置く場所のパスによらず動くよう、相対パスでビルドする（GitHub Pages の /inoshika/ にも、社内のサーバーの
+  // /tools/inoshika/ のような途中のパスにも、同じビルドをそのまま置ける。2026-12-10）
+  base: "./",
   // licenses は serviceWorker より先に置く（licenses.txt も取り置く一覧に入れるため）
   plugins: [react(), licenses(), serviceWorker(), introSite()],
   worker: {

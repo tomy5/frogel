@@ -21,7 +21,8 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
 test("タブのアイコン（水たまりに飛び込むカエル）が読める", async ({ page, request }) => {
   await page.goto("/");
   const href = await page.locator('link[rel="icon"]').getAttribute("href");
-  expect(href).toBe("/icon.svg");
+  // 置く場所のパスによらず動くよう、相対パス
+  expect(href).toBe("./icon.svg");
   const icon = await request.get(href!);
   expect(icon.ok()).toBe(true);
   expect(icon.headers()["content-type"]).toContain("image/svg+xml");

@@ -17,7 +17,8 @@
     "bench:browser": "node scripts/gen-csv.ts --if-missing && playwright test -c playwright.perf.config.ts",
     "samples": "WRITE_SAMPLES=1 vitest run tests/unit/formulaSample.test.ts",
     "docs:screenshots": "playwright test -c playwright.docs.config.ts",
-    "stats": "node scripts/stats.ts"
+    "stats": "node scripts/stats.ts",
+    "package": "npm run build && node scripts/package.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

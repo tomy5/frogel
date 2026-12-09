@@ -4,7 +4,8 @@ import { HEADER_HEIGHT } from "./helpers";
 test("アプリとしてインストールできる情報（manifest）とアイコンがある", async ({ page, request }) => {
   await page.goto("/");
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
-  expect(href).toBe("/manifest.webmanifest");
+  // 置く場所のパスによらず動くよう、相対パス
+  expect(href).toBe("./manifest.webmanifest");
   const manifest = (await (await request.get(href!)).json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string }[] };
   expect(manifest).toMatchObject({ name: "INOSHIKA", display: "standalone", start_url: "./" });
   expect(manifest.icons.map((i) => i.sizes)).toEqual(["192x192", "512x512", "any"]);

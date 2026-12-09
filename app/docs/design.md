@@ -730,11 +730,19 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 企業で使ってもらうときに「データが手元から出ない」ことを説明できるよう、アプリが通信する先をすべて洗い出した。3つに分けて書く。
 
 1. **アプリを配るための取得**（すべて、アプリを置いた場所と同じ場所（オリジン）から）：index.html、assets/ の JavaScript（画面・計算エンジンの Worker・検索用の Worker・英語などの文言。文言は選んだときだけ読み込む）と CSS、fonts/ の Noto Sans Mono、アイコン、manifest.webmanifest、licenses.txt（「INOSHIKA について」のライブラリのライセンス）、sw.js。Service Worker（src/pwa/sw.js）は同じ場所の GET だけを扱い、アプリのファイルを取り置いて、ネットにつながらないときに使う。外のサーバーのフォント・解析・エラーの報告は使っていない
-2. **使う人が押したときだけの移動**（新しいタブで開く。データは送らない）：「INOSHIKA について」の紹介ページ（今は https://tomy5.github.io/inoshika/about/ の絶対アドレス。社内に置けるようにするとき、同じ場所の about/ に直す）、「GitHub」（https://github.com/tomy5/inoshika）、セルの値のリンク（⌘・Ctrl+クリック。http・https・mailto だけ）、「新規」（同じアプリを新しいタブで）
+2. **使う人が押したときだけの移動**（新しいタブで開く。データは送らない）：「INOSHIKA について」の紹介ページ（https://tomy5.github.io/inoshika/about/ の絶対アドレス。社内に置いた版からも公開の場所のものを開く）、「GitHub」（https://github.com/tomy5/inoshika）、セルの値のリンク（⌘・Ctrl+クリック。http・https・mailto だけ）、「新規」（同じアプリを新しいタブで）
 3. **データを送る通信**：ない。アプリのコードで fetch を使うのは Service Worker だけで、送るのは同じ場所への GET だけ。ファイルの読み書きはブラウザの中（File System Access API・ダウンロード・ファイルを選ぶ欄）で行い、サーバーには送らない。ブラウザの中（IndexedDB）にも業務データを置かない（2026-12-09 にやめた）
 
 - **確かめ方**：E2E（tests/e2e/no-external-traffic.spec.ts）で、CSV を開く・セルを直す・正規表現で探す・「INOSHIKA について」を開く・保存（.ishk）・CSV と Excel 形式の書き出し・開き直す・言語の切り替えを一通り行い、そのあいだのページ・Worker・Service Worker の通信がすべて同じ場所であることを確かめる（blob:・data: は通信ではないので除く）。わざと Worker から外へ fetch させると、このテストが落ちることも確かめた。使う人は、開発者ツールのネットワークのタブで同じことを確かめられる
 - 外へ通信しないことをブラウザに守らせる仕組み（Content-Security-Policy）は、このあと付ける（memo/todo.md の「企業で使ってもらう準備」）
+
+### 社内のサーバーに置く（2026-12-10 に作った）
+
+- **相対パスでビルドする**：vite.config.ts の base を "./" にした（前は GitHub Pages のために BASE_PATH=/inoshika/ でビルドしていた）。同じビルドを、GitHub Pages の /inoshika/ にも、社内のサーバーの /tools/inoshika/ のような途中のパスにも、そのまま置ける。index.html のアイコン・manifest・スクリプトは ./ から、CSS のフォントは ../fonts/ から、Worker は import.meta.url から読む。Service Worker は import.meta.env.BASE_URL（"./"）で登録するので、受け持つ範囲は置いた場所になる。.github/workflows/pages.yml からも BASE_PATH を外した
+- **紹介ページへのリンクは絶対アドレスのまま**（https://tomy5.github.io/inoshika/about/。2026-12-10 に開発者が決めた）。紹介ページは公開の場所のための宣伝のページで、社内に置いた版から開けなくても、アプリの動きには関わらないため。ライセンスの一覧（licenses.txt）は同じ場所のものを開く
+- **配布用の zip**：npm run package（scripts/package.ts）で、ビルドしてから app/release/inoshika-（package.json の版）.zip を作る（release/ は git に入れない）。中身は inoshika/ のフォルダに、dist/ のうちアプリのファイル（about/・images/・samples/ の紹介ページの分と .map は入れない）と、LICENSE・NOTICE・README.txt（置き方の短い説明。日本語と英語）。約0.6MB。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflateRawSync・crc32）で自前で書く（エンジンの zip.ts は i18n などを読むので、Node の型を外すだけの実行では使えないため）。単体テスト tests/unit/package.test.ts で、入れるファイルの選び方と、エンジンの ZipReader で読み戻せることを確かめる
+- **確かめ方**：E2E（tests/e2e/subpath.spec.ts）で、テストの中に作った小さな静的ファイルのサーバーから dist/ を /tools/inoshika/ に配り、CSV を開く・フォント・アイコン・ライセンスの一覧が同じ場所から届く・Service Worker の範囲が /tools/inoshika/ になる・置いた場所の外を読みにいかない・ネットを切って開き直しても CSV を開ける、を確かめる。サーバーが返す Content-Type は、説明書の手順の表と同じ
+- **置き方の手順**は説明書の「社内のサーバーに置く」（HTTPS が要ること・Content-Type・更新のしかた）。GitHub Releases に載せるのは版の番号を付けるとき（memo/todo.md）
 
 ### 確かめること（今のコードとの違い）
 

@@ -190,6 +190,7 @@
           <li class="toc-sub"><a href="#screens-keyboard">操作を探す・ショートカットキー</a></li>
           <li class="toc-sub"><a href="#screens-files">保存とファイル</a></li>
           <li class="toc-sub"><a href="#screens-errors">エラーが出る場所</a></li>
+          <li class="toc-sub"><a href="#screens-intranet">社内のサーバーに置く</a></li>
           <li class="toc-top"><a href="#decisions">決めたことと理由</a></li>
           <li class="toc-sub"><a href="#decisions-open">まだ決めていないこと</a></li>
           <li class="toc-sub"><a href="#decisions-policy">全体の方針</a></li>
@@ -742,6 +743,30 @@
           <li><strong>ダイアログや列の設定の中の誤り</strong>：その入力欄のそばに出します。</li>
         </ul>
         <p>どのエラーも、理由と代わりの方法を、画面の言葉（日本語・英語・中国語・フランス語）で書きます。</p>
+
+        <h3 id="screens-intranet">社内のサーバーに置く</h3>
+        <p>INOSHIKA は、HTML・JavaScript・フォントなどの静的なファイルだけでできています。動かすためのサーバーのプログラムやデータベースは要らず、社内の Web サーバー（IIS・nginx・Apache など）にファイルを置くだけで使えます。公開版（GitHub Pages）は、開発者が更新するたびに中身が変わります。社内で使う版を決めて管理したいときは、社内のサーバーに置いてください（2026-12-10）。</p>
+        <ol>
+          <li><strong>配布用の zip を用意する</strong>：ソースから <code>npm run package</code> を流すと、<code>app/release/inoshika-（版）.zip</code> ができます（約0.6MB）。中身は <code>inoshika/</code> のフォルダで、アプリのファイルと LICENSE・NOTICE・置き方の短い説明（README.txt）が入っています。紹介ページ・写真・サンプルは入れていません。版の番号を付けたら、GitHub の Releases にも載せる予定です。</li>
+          <li><strong>置く</strong>：<code>inoshika/</code> の中身を、Web サーバーの好きな場所にそのまま置きます。置く場所のパスは自由です（例：<code>https://intra.example.co.jp/tools/inoshika/</code>）。どこに置いても同じファイルで動きます。</li>
+          <li><strong>HTTPS で配る</strong>：アプリとしてのインストール、ネットにつながらないときの起動（Service Worker）、手元のファイルへの上書き保存（Chrome・Edge）は、ブラウザが HTTPS のときしか使わせません。HTTP で配ると、表を開く・直す・ダウンロードで保存することはできますが、これらは使えません。</li>
+          <li><strong>ファイルの種類（Content-Type）を確かめる</strong>：多くのサーバーは初めから正しく返します。返さないときは、下の表のとおりに設定します。</li>
+          <li><strong>更新する</strong>：新しい zip の中身で、フォルダの中身をすべて入れ替えます（古いファイルは消してかまいません）。開いていた人は、次に開いたときか、開き直したときに新しい版になります。</li>
+        </ol>
+        <div class="table-wrap"><table>
+          <thead><tr><th>拡張子</th><th>Content-Type</th></tr></thead>
+          <tbody>
+            <tr><td><code>.js</code></td><td><code>text/javascript</code></td></tr>
+            <tr><td><code>.webmanifest</code></td><td><code>application/manifest+json</code></td></tr>
+            <tr><td><code>.woff2</code></td><td><code>font/woff2</code></td></tr>
+            <tr><td><code>.svg</code></td><td><code>image/svg+xml</code></td></tr>
+            <tr><td><code>.html</code>・<code>.css</code>・<code>.png</code>・<code>.txt</code></td><td>ふつうの設定（<code>text/html</code>・<code>text/css</code>・<code>image/png</code>・<code>text/plain</code>）</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><strong>インターネットにつながらない社内でも</strong>：すべての機能が動きます。アプリは置いた場所以外へ通信しません。外へのリンク（「INOSHIKA について」の紹介ページ・GitHub）は、押しても開けないだけで、ほかの動きは止まりません。紹介ページは公開の場所のものを開きます。</li>
+          <li><strong>確かめ方</strong>：途中のパス（<code>/tools/inoshika/</code>）に置いて CSV を開くことと、ネットを切って開き直しても使えることを、自動のテストで毎回確かめています。</li>
+        </ul>
 
         <hr>
 
