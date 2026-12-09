@@ -1,6 +1,6 @@
 // 画面の言葉をどれにするか（src/shared/i18n）。ブックごとではなくブラウザに覚えさせる（localStorage。テーマと同じ）。
 // 初めて開いたときはブラウザの言語に合わせる（訳がそろった言語の中から）。URL に ?lang=en のように書くと、その言語で開く
-// （訳がそろう前の言語も選べる。作っている途中の確かめ用）。
+// （訳がそろう前の言語も選べる。言語を足すときの確かめ用）。
 
 import { LOCALES, READY_LOCALES, detectLocale, isLocale, type Locale } from "../shared/i18n";
 

@@ -1,13 +1,23 @@
 import { expect, test } from "@playwright/test";
 import { waitForGridDrawn } from "./helpers";
 
-// 画面の言葉の切り替え（src/shared/i18n）。訳がそろうまでは、URL の ?lang= で開いたときだけ一覧に出る
+// 画面の言葉の切り替え（src/shared/i18n）。E2E のブラウザの言語は日本語（playwright.config.ts）
 
-test("訳がそろうまでは、上の帯に言語の切り替えを出さない（日本語だけ）", async ({ page }) => {
+test("ブラウザの言語（日本語）で開き、上の帯の右端に4つの言語を、それぞれの言語の名前で出す", async ({ page }) => {
   await page.goto("/?debug");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  await expect(page.getByTestId("locale-select")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await expect(page.getByTestId("locale-select").locator("option")).toHaveText(["日本語", "English", "简体中文", "Français"]);
+});
+
+test.describe("ブラウザの言語が英語なら", () => {
+  test.use({ locale: "en-US" });
+  test("英語の画面で開く", async ({ page }) => {
+    await page.goto("/?debug");
+    await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("tab", { name: "Home" })).toBeVisible();
+  });
 });
 
 test("?lang=fr で開くとフランス語。上の帯の右端の言語の一覧で日本語に戻すと、覚えて次も日本語で開く", async ({ page }) => {

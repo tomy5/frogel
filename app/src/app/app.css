@@ -1703,6 +1703,8 @@ body.resizing-panel {
 }
 
 .locale-button select {
+  /* 言語の名前（简体中文 など）が右の矢印に重ならないように */
+  padding-right: 4px;
   border: none;
   background: transparent;
   color: inherit;

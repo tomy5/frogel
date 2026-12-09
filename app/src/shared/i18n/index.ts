@@ -25,9 +25,10 @@ export const LOCALES: readonly { id: Locale; name: string; html: string }[] = [
 
 /**
  * 訳がそろった言語。切り替えの一覧とブラウザの言語に合わせるときは、ここにある言語だけを使う。
- * 文言を言語ごとのファイルに移し終えるまでは日本語だけ（途中の状態で、半分だけ訳された画面を出さないため）
+ * 2026-12-10 に4言語ともそろえた。言語を足すときは、訳がそろうまでここに入れない（半分だけ訳された画面を出さないため。
+ * それまでは URL の ?lang= で開いて確かめる）
  */
-export const READY_LOCALES: readonly Locale[] = ["ja"];
+export const READY_LOCALES: readonly Locale[] = ["ja", "en", "zh", "fr"];
 
 /** 文言の表の形（ja.ts の文字列は string に広げる。関数は引数の形をそのまま） */
 type Widen<T> = T extends string ? string : T extends (...args: infer A) => string ? (...args: A) => string : { readonly [K in keyof T]: Widen<T[K]> };
