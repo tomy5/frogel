@@ -240,6 +240,12 @@ describe("Excel 形式の書き出し", () => {
     expect((error as Error).message).toBe(
       "32,767 文字を超える値が 13 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目・4行目・5行目・6行目・7行目・8行目・9行目・10行目・11行目、ほか 3 セル）。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
     );
+    // 10か所に収まれば、同じテーブルの2つ目の列からはテーブル名を書かない
+    for (let r = 3; r <= 12; r++) wb.setCell(id, r, body!, "短い");
+    const fewer = await writeXlsx(wb.tables).catch((e: unknown) => e);
+    expect((fewer as Error).message).toBe(
+      "32,767 文字を超える値が 3 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目、列「メモ」の1行目）。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
+    );
   });
 
   it("32,767 文字ちょうどの値は書ける", async () => {

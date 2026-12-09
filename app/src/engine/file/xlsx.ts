@@ -462,14 +462,18 @@ function checkLongTexts(tables: readonly Table[]): void {
     const { table, meta, rows } = found[0]!;
     throw new XlsxError(`${where(table, meta, rows[0]!)}の値が ${max} 文字を超えているため、Excel 形式にできません。${alternative}`);
   }
-  // 場所は、テーブル・列ごとに行をまとめて書く（テーブル「長文」の列「本文」の2行目・5行目）
+  // 場所は、テーブル・列ごとに行をまとめて書く（テーブル「長文」の列「本文」の2行目・5行目、列「メモ」の4行目）。
+  // 同じテーブルの2つ目の列からは、テーブル名を書かない
   const places: string[] = [];
   let left = LONG_TEXT_PLACES;
+  let lastTable: Table | null = null;
   for (const { table, meta, rows } of found) {
     if (left === 0) break;
     const shown = rows.slice(0, left);
     left -= shown.length;
-    places.push(`テーブル「${table.name}」の列「${meta.name}」の${shown.map((r) => `${(r + 1).toLocaleString("ja-JP")}行目`).join("・")}`);
+    const tablePart = table === lastTable ? "" : `テーブル「${table.name}」の`;
+    lastTable = table;
+    places.push(`${tablePart}列「${meta.name}」の${shown.map((r) => `${(r + 1).toLocaleString("ja-JP")}行目`).join("・")}`);
   }
   const rest = count - (LONG_TEXT_PLACES - left);
   throw new XlsxError(
