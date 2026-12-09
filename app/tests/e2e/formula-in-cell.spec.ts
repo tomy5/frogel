@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, chooseFileToOpen, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
 // セルで「=」から打つと計算列になる（型がまだ決まっていない空の列だけ）。打っているあいだは列名・関数名の候補を出す
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\nぶどう,,2\n";
@@ -99,4 +99,20 @@ test("列の設定の「数式」の欄でも、列名と関数名の候補を�
   // 候補が出ていなければ、Enter で数式を付ける
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("200");
+});
+
+test("CSV で値がひとつもない列は型がまだ決まっていない列になり、「=」から打てば計算列になる（サンプル 17）", async ({ page }) => {
+  await chooseFileToOpen(page, "../samples/17_続きを入れる.csv");
+  await expect(page.getByTestId("book-name")).toHaveText("17_続きを入れる");
+  await waitForGridDrawn(page);
+  // 金額（8列目）は「自動」、備考（9列目）は値があるのでテキスト
+  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(7))).toBe("自動（最初の値で決める）");
+  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(8))).toBe("テキスト");
+  await selectColumn(page, 7);
+  await page.keyboard.type("=[単価] * [数量]");
+  await expect(assist(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 11, 7)).toBe("10400");
+  expect(await cellText(page, 0, 7)).toBe("3300");
+  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(7))).toBe("数式（結果は数値）");
 });

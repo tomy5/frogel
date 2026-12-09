@@ -235,3 +235,12 @@ describe("uniqueNames / tableNameFromFile", () => {
     expect(tableNameFromFile(".csv")).toBe("無題");
   });
 });
+
+describe("値がひとつもない列", () => {
+  it("型がまだ決まっていない列にする（見出しが空欄で名前が「列N」の列は除く）", async () => {
+    const { table } = await load("商品,金額,,備考\nりんご,,,\nみかん,,,メモ\n");
+    expect(names(table)).toEqual(["商品", "金額", "列3", "備考"]);
+    expect(table.columns.map((c) => c.meta.autoType === true)).toEqual([false, true, false, false]);
+    expect(table.info().undecided).toEqual([table.columns[1]!.meta.id]);
+  });
+});

@@ -9,7 +9,7 @@ import { MAX_TEXT_LENGTH, textOverLimit, truncateText } from "../../shared/textL
 /** 桁が多いため丸めて読んだ値の数・10万字を超えた値の数（列ごと） */
 export type ImportRounded = { columnName: string; count: number };
 import { createColumn, TypedColumn, type Column } from "../store/column";
-import { Table } from "../store/table";
+import { Table, isDefaultColumnName } from "../store/table";
 import {
   parseBoolean,
   parseCurrency,
@@ -238,6 +238,12 @@ export class CsvImportSink implements CsvSink {
     table.columns = this.columns.map((data, i) => ({ meta: this.metas[i]!, data }));
     table.nextColumnId = this.columns.length + 1;
     table.resetOrder(this.rowCount);
+    // 値がひとつもない列は、型がまだ決まっていない列にする（新しく足した列と同じく、「=」から打てば計算列に、
+    // ふつうの値を打てばその値で型が決まる。2026-12-09 に利用者が決めた）。ただし見出しが空欄などで名前が
+    // 作ったときのまま（列3）の列は除く（空の列として保存のときに消えてしまうため）
+    for (const column of table.columns) {
+      if (!isDefaultColumnName(column.meta.name) && table.isEmpty(column.data)) column.meta.autoType = true;
+    }
     const rounded = this.metas.map((m, i) => ({ columnName: m.name, count: this.rounded[i] ?? 0 })).filter((r) => r.count > 0);
     const tooLong = this.metas.map((m, i) => ({ columnName: m.name, count: this.tooLong[i] ?? 0 })).filter((r) => r.count > 0);
     return { table, failures: this.failures.filter((f) => f.count > 0), rounded, tooLong };
