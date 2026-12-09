@@ -33,6 +33,8 @@ export interface EditorHost {
   paste(text: string): void;
   /** 読み取りのみか（行と列を入れ替えた表示）。そのあいだは入力を始めない */
   readOnly(): boolean;
+  /** 選択中のセルが計算列か。そのときは数式（「=」から）だけを直せる */
+  formulaColumn(): boolean;
   /** 読み取りのみのときに入力しようとした（理由を出す） */
   blocked(): void;
 }
@@ -206,6 +208,13 @@ export class CellEditor {
       this.host.blocked();
       return;
     }
+    // 計算列のセルで打ち始めたら、「=」からだけ（列の数式を置き換える）。ほかの文字は理由を出して止める
+    const formula = this.host.formulaColumn();
+    if (formula && text !== undefined && !FORMULA_START.test(text.trimStart())) {
+      if (!this.composing) this.textarea.value = "";
+      this.host.blocked();
+      return;
+    }
     const meta = this.host.activeColumn();
     if (!meta) return;
     this.host.revealActive();
@@ -218,7 +227,7 @@ export class CellEditor {
     const value = text ?? (await this.host.loadText());
     if (!this.editing) return;
     // 改行を含む値は、セルの中では1行に縮めて見せているので、右のパネルで編集する
-    if (text === undefined && (value.includes("\n") || value.includes("\r"))) {
+    if (text === undefined && !formula && (value.includes("\n") || value.includes("\r"))) {
       this.cancel();
       this.host.editInTextPanel(null);
       return;
@@ -569,6 +578,10 @@ export class CellEditor {
           // セルの中では改行しない。テキストの列なら、打った文字の続きに改行を足して、右のパネルで書き続ける
           e.preventDefault();
           const meta = this.host.activeColumn();
+          if (this.formulaColumns !== null && FORMULA_START.test(this.textarea.value.trimStart())) {
+            this.showError("数式の改行は、列の設定の数式の欄で入れてください", null);
+            return;
+          }
           if (meta?.type !== "text") {
             this.showError("改行はテキストの列でだけ使えます", null);
             return;

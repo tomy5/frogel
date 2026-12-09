@@ -2936,8 +2936,8 @@ export class GridView {
       if (!table) return null;
       const col = this.sel.anchor.col;
       const meta = table.columns[col];
-      // 型がまだ決まっていない空の列と、右端の空の列だけが、「=」で計算列になる
-      if (meta ? !table.undecided.includes(meta.id) : col !== table.columns.length) return null;
+      // 型がまだ決まっていない空の列と、右端の空の列は「=」で計算列になる。計算列は「=」から数式を直せる
+      if (meta ? meta.formula === undefined && !table.undecided.includes(meta.id) : col !== table.columns.length) return null;
       return table.columns.filter((_, i) => i !== col).map((c) => c.name);
     },
     revealActive: () => this.reveal(this.sel.anchor),
@@ -2973,7 +2973,8 @@ export class GridView {
     },
     idleKey: (e: KeyboardEvent) => this.idleKey(e),
     editInTextPanel: (draft: { text: string; caret: number } | null) => this.actions.editInTextPanel?.(draft),
-    readOnly: () => this.locked || this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
+    readOnly: () => this.locked,
+    formulaColumn: () => this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
     blocked: () => {
       const formula = this.table?.columns[this.sel.anchor.col];
       if (!this.locked && formula?.formula !== undefined) this.actions.formulaBlocked?.(formula.name);

@@ -54,7 +54,7 @@ test("列の設定の数式の欄：表の列を押すと列名が入り、選�
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("300");
 });
 

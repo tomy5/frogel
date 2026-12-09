@@ -20,7 +20,7 @@ test("REPLACE と \\n で、どの形の改行も消せる。¥n と書いても
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill('REPLACE([メモ], "¥n", " / ")');
   await expect(panel(page).getByTestId("formula-type")).toHaveText("結果の型：テキスト");
-  await formulaInput(page).press("Enter");
+  await formulaInput(page).press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 2)).toBe("1行目 / 2行目");
   expect(await cellText(page, 1, 2)).toBe("a / b / c");
 });

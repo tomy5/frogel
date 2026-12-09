@@ -104,7 +104,7 @@ test("計算列の計算できない行は除き、印と理由を出す", async
   await (await ribbonButton(page, "計算列を追加")).click();
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("[金額] / ([金額] - 500)");
-  await input.press("Enter");
+  await input.press("ControlOrMeta+Enter");
   // 計算列になり終わってから（列の設定のパネルで表の幅が変わり終わってから）押す
   await expect.poll(() => cellText(page, 0, 3)).not.toBe("");
   await clickSummary(page, 3);

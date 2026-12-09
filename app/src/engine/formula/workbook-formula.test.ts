@@ -113,6 +113,22 @@ describe("計算列", () => {
     expect(editError(() => wb.changeType("t1", "c4", "text"))).toContain("数式をやめる");
   });
 
+  it("計算列のセルを直すときは列の数式を出し、「=」から入れると列の数式を置き換える（元に戻せる）。改行や字下げはそのまま残す", () => {
+    wb.setFormula("t1", "c4", "[数量] * 2");
+    expect(wb.getEditText("t1", 1, "c4")).toBe("=[数量] * 2");
+    wb.setCell("t1", 1, "c4", "=IF([数量] > 0,\n    [数量] * 3,\n    0");
+    expect(col("計").meta.formula).toBe("IF([数量] > 0,\n    [数量] * 3,\n    0)");
+    expect(shown("計")).toEqual(["9", "0", "6"]);
+    // 一番下の空の行で直しても、行は足さない
+    wb.setCell("t1", 3, "c4", "＝[数量] + 1");
+    expect(t().rowCount).toBe(3);
+    expect(shown("計")).toEqual(["4", "1", "3"]);
+    wb.undo();
+    expect(shown("計")).toEqual(["9", "0", "6"]);
+    expect(editError(() => wb.setCell("t1", 0, "c4", "=[ない列]"))).toContain("ない列");
+    expect(col("計").meta.formula).toBe("IF([数量] > 0,\n    [数量] * 3,\n    0)");
+  });
+
   it("型の決まった列のセルに「=」で始まる式を打つと止める。テキストの列なら文字として入る", () => {
     expect(editError(() => wb.setCell("t1", 0, "c3", "=1+2"))).toBe(FORMULA_IN_CELL);
     wb.setCell("t1", 0, "c1", "=== 区切り ===");

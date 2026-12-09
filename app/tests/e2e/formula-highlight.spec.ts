@@ -44,7 +44,7 @@ test("列の設定の数式の欄：打っているあいだも、欄から離�
   const expected = ["function:IF", "column:[単価]", "column:[数量]", "number:300", 'string:"大口"', "function:ROUND", "column:[単価]", "number:0"];
   expect(await parts(page, "panel")).toEqual(expected);
   expect(await aligned(page, "aside .formula-input textarea", "aside .formula-highlight")).toEqual({ same: true, transparent: true, hidden: false });
-  await formulaInput(page).press("Enter");
+  await formulaInput(page).press("ControlOrMeta+Enter");
   await page.getByRole("grid", { name: "表" }).focus();
   expect(await parts(page, "panel")).toEqual(expected);
 });

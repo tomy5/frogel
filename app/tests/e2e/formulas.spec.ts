@@ -21,7 +21,7 @@ async function addFormulaColumn(page: Page, formula: string): Promise<void> {
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill(formula);
   await expect(panel(page).getByTestId("formula-type")).toBeVisible();
-  await formulaInput(page).press("Enter");
+  await formulaInput(page).press("ControlOrMeta+Enter");
 }
 
 test.beforeEach(async ({ page }) => {
@@ -38,7 +38,7 @@ test("計算列を追加して数式を書くと、すべての行を計算す�
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill("[単価] * [数量]");
   await expect(panel(page).getByTestId("formula-type")).toHaveText("結果の型：数値");
-  await formulaInput(page).press("Enter");
+  await formulaInput(page).press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("300");
   await waitForGridDrawn(page);
   expect(await cellText(page, 1, 3)).toBe("0");
@@ -68,7 +68,7 @@ test("正しくない数式は、理由を出して付けない", async ({ page 
   await (await ribbonButton(page, "計算列を追加")).click();
   await formulaInput(page).fill("[単価] + [ない列]");
   await expect(panel(page).getByTestId("formula-error")).toContainText("「ない列」という列はありません");
-  await formulaInput(page).press("Enter");
+  await formulaInput(page).press("ControlOrMeta+Enter");
   await expect(page.getByRole("button", { name: "計算列にする" })).toBeVisible();
   expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(3))).not.toContain("数式");
 });

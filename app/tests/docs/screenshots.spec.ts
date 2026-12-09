@@ -40,7 +40,7 @@ test("計算列", async ({ page }) => {
   const input = page.getByRole("textbox", { name: "数式" });
   await input.fill('IF([金額] >= 100000, "大口", "小口")');
   await expect(page.getByTestId("formula-type")).toBeVisible();
-  await input.press("Enter");
+  await input.press("ControlOrMeta+Enter");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 9))).toBe("大口");
   // 足した列が見えるよう、表を右端までスクロールする
   await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));

@@ -20,6 +20,7 @@ import {
 } from "../shared/schema";
 import type { ConfirmRequest } from "./Modal";
 import { highlightFormula } from "../shared/formulaHighlight";
+import { IS_MAC } from "./shortcuts";
 import { applyColumnPick, applySuggestion, columnPickRange, formulaSuggestions, type ColumnPick, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
@@ -354,6 +355,22 @@ function FormulaField({
   pickRef.current = pickColumn;
   const pickerRef = useRef((col: number) => pickRef.current(col));
   useEffect(() => () => onColumnPicker?.(null), [onColumnPicker]);
+  // 打った行数に合わせて欄を伸ばす（パネルの高さの半分まで。それより長ければ欄の中でスクロール）。
+  // 角を引っ張って広げたときは、その高さより縮めない
+  const autoHeight = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const ta = input.current;
+    if (!ta) return;
+    const current = ta.offsetHeight;
+    const manual = autoHeight.current !== null && current !== autoHeight.current;
+    ta.style.height = "auto";
+    const border = ta.offsetHeight - ta.clientHeight;
+    const max = Math.max(ta.offsetHeight, Math.floor((ta.closest("aside")?.clientHeight ?? window.innerHeight) / 2));
+    let next = Math.min(Math.max(ta.offsetHeight, ta.scrollHeight + border), max);
+    if (manual) next = Math.max(next, current);
+    ta.style.height = `${next}px`;
+    autoHeight.current = next;
+  }, [text]);
   // 元に戻すなどで数式が変わったら、欄も合わせる
   useEffect(() => setText(saved), [saved]);
   useEffect(() => {
@@ -484,9 +501,19 @@ function FormulaField({
                   return;
                 }
               }
-              if (e.key === "Enter" && !e.shiftKey) {
+              // ⌘Enter（Windows は Ctrl+Enter）で確定。Enter は改行（前の行の字下げを引き継ぐ）、Tab・Shift+Tab は字下げ
+              if (e.key === "Enter" && (IS_MAC ? e.metaKey : e.ctrlKey)) {
                 e.preventDefault();
                 void apply();
+              } else if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                const ta = e.currentTarget;
+                const lineStart = ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+                const indent = /^[ \t]*/.exec(ta.value.slice(lineStart, ta.selectionStart))![0];
+                insertText(ta, `\n${indent}`);
+              } else if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                indentLines(e.currentTarget, e.shiftKey);
               } else if (e.key === "Escape" && changed) {
                 // 書きかけを捨てる（もう一度 Esc でパネルを閉じる）
                 e.preventDefault();
@@ -517,7 +544,7 @@ function FormulaField({
       </label>
       {status}
       <p className="panel-note">
-        列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。
+        列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。{IS_MAC ? "⌘Enter" : "Ctrl+Enter"} で確定、Enter で改行、Tab で字下げ。
         {onGuide && (
           <>
             {" "}
@@ -553,6 +580,54 @@ function FormulaField({
       )}
     </section>
   );
+}
+
+/** 字下げ1つ分 */
+const INDENT = "    ";
+
+/** カーソルの位置に文字を入れる（入力欄の「元に戻す」で戻せるように、ブラウザの入力として入れる） */
+function insertText(ta: HTMLTextAreaElement, text: string): void {
+  if (!document.execCommand("insertText", false, text)) {
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+/**
+ * Tab：選んでいる範囲が1行の中ならカーソルの位置に空白4つを入れ、複数行なら各行の先頭に空白4つを足す。
+ * Shift+Tab：カーソルのある行（選んでいる各行）の先頭の空白を4つまで取る
+ */
+function indentLines(ta: HTMLTextAreaElement, outdent: boolean): void {
+  const { value, selectionStart: start, selectionEnd: end } = ta;
+  const multi = value.slice(start, end).includes("\n");
+  if (!outdent && !multi) {
+    insertText(ta, INDENT);
+    return;
+  }
+  const from = value.lastIndexOf("\n", start - 1) + 1;
+  // 選んだ範囲が行の先頭で終わっていれば、その行は含めない
+  const lastEnd = end > start && value[end - 1] === "\n" ? end - 1 : end;
+  const toBreak = value.indexOf("\n", lastEnd);
+  const to = toBreak === -1 ? value.length : toBreak;
+  const lines = value.slice(from, to).split("\n");
+  let removedFirst = 0;
+  let removedAll = 0;
+  const next = lines.map((line, i) => {
+    if (!outdent) return INDENT + line;
+    const n = /^ {0,4}/.exec(line)![0].length || (line.startsWith("\t") ? 1 : 0);
+    if (i === 0) removedFirst = n;
+    removedAll += n;
+    return line.slice(n);
+  });
+  const block = next.join("\n");
+  if (block === value.slice(from, to)) return;
+  ta.setSelectionRange(from, to);
+  insertText(ta, block);
+  // 選んでいた範囲（カーソル）を、字下げを足した・取ったあとの位置に戻す
+  const added = outdent ? -removedFirst : INDENT.length;
+  const newStart = Math.max(from, start + added);
+  const newEnd = multi ? from + block.length - (to - lastEnd) + (end - lastEnd) : Math.max(from, end + (outdent ? -removedAll : INDENT.length));
+  ta.setSelectionRange(newStart, Math.max(newStart, newEnd));
 }
 
 /** 数式の欄の上に重ねる、色を付けた文字（欄の文字は透明にしてある） */

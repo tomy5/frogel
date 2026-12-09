@@ -96,8 +96,8 @@ test("列の設定の「数式」の欄でも、列名と関数名の候補を�
   await expect(input).toHaveValue("[単価]");
   await page.keyboard.type(" * 2");
   await expect(suggestions(page)).toHaveCount(0);
-  // 候補が出ていなければ、Enter で数式を付ける
-  await page.keyboard.press("Enter");
+  // 候補が出ていなければ、⌘Enter（Windows は Ctrl+Enter）で数式を付ける（Enter は改行）
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("200");
 });
 
@@ -131,7 +131,7 @@ test("終わりの「)」を書かなくても、確定すると足して計算�
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("IF([数量] > 1, ROUND([単価] * 2, 0), 0");
   await expect(page.getByRole("complementary", { name: "列の設定" }).getByRole("alert")).toHaveCount(0);
-  await input.press("Enter");
+  await input.press("ControlOrMeta+Enter");
   await expect(input).toHaveValue("IF([数量] > 1, ROUND([単価] * 2, 0), 0)");
   await expect.poll(() => cellText(page, 0, 3)).toBe("200");
 });

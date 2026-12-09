@@ -494,6 +494,8 @@ export class Workbook {
     const table = this.table(tableId);
     this.checkRow(table, row);
     const { column } = this.column(table, columnId);
+    // 計算列のセルを直すときは、値ではなく列の数式を出す
+    if (column.meta.formula !== undefined) return `=${column.meta.formula}`;
     const slot = table.viewSlot(row);
     return column.data.isNull(slot) ? "" : editText(column.meta, column.data.get(slot));
   }
@@ -504,6 +506,7 @@ export class Workbook {
    * 型がまだ決まっていない列なら、入力した値から型を決める。
    * 「=」で始まる入力は数式：型がまだ決まっていない空の列（右端の空の列も）なら、その列を計算列にする。
    * テキストの列なら今までどおり文字として入れ、ほかの型の決まった列なら EditError（計算列の作り方を示す）。
+   * 計算列なら、「=」で始まる入力でその列の数式を置き換える（ほかの入力は EditError）。
    */
   setCell(
     tableId: string,
@@ -520,7 +523,11 @@ export class Workbook {
     if (input.trim() === "" && (row === shownRows || existing === null)) {
       return { col: existing?.index ?? -1, typeNotice: null };
     }
-    if (existing?.column.meta.formula !== undefined) throw new EditError(formulaCellMessage(existing.column.meta.name));
+    if (existing?.column.meta.formula !== undefined) {
+      // 計算列のセルに「=」から入れたら、列の数式を置き換える（Excel で数式のセルを直すのと同じ。値は直接変えられない）
+      if (FORMULA_START.test(input.trim())) return this.formulaFromCell(table, existing, input);
+      throw new EditError(formulaCellMessage(existing.column.meta.name));
+    }
     if (FORMULA_START.test(input.trim())) {
       if (existing === null || this.undecided(table, existing.column)) return this.formulaFromCell(table, existing, input);
       if (existing.column.meta.type !== "text") throw new EditError(FORMULA_IN_CELL);
