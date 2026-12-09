@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { msg } from "../../shared/i18n";
 import type { BookInfo, EngineRequestBody, FileFormat } from "../../shared/protocol";
-import { BookFiles, type BookEngine, type BookFilesUi, type ConfirmAsk, type FileTarget } from "./bookFiles";
+import { BookFiles, type BookEngine, type BookFilesUi, type ConfirmAsk, type FileTarget, type OpenedBook, type UnsavedChoice } from "./bookFiles";
 import type { DownloadOnlyFileAccess, LocalFileAccess, OpenedFile } from "./fileAccess";
 
 // 保存・読み込みの入口（BookFiles）の手順。エンジン・ブラウザ・画面は偽物にする
@@ -30,6 +31,15 @@ function fakeEngine(initial: BookInfo = { name: "Book", named: false }) {
           return { book };
         case "exportXlsx":
           return { ok: true, file: new Blob(["x"]), fileName: `${book.name}.xlsx`, renamed: [] };
+        case "openFile":
+        case "openCsv":
+        case "openExcel": {
+          if (body.file.size === 0) return { ok: false, message: `「${body.fileName}」を開けませんでした` };
+          if (body.type !== "openFile" && body.file.size > 100 && !body.truncateLongText) return { ok: false, message: "長い", needTruncate: true };
+          book = { name: body.fileName.replace(/\.[^.]*$/, ""), named: true };
+          const opened = { ok: true, workbook: { tables: [], constants: [], undoLabel: null, redoLabel: null, blank: false }, activeTableId: "t1", book, notice: null };
+          return body.type === "openExcel" ? { ...opened, font: "游ゴシック" } : opened;
+        }
         case "exportCsv":
           return { ok: true, file: new Blob(["x"]), fileName: `テーブル1.${body.delimiter === "\t" ? "tsv" : "csv"}` };
         default:
@@ -52,7 +62,17 @@ function fakeEngine(initial: BookInfo = { name: "Book", named: false }) {
   };
 }
 
-type Answers = { confirm?: boolean[]; bookName?: (string | null)[]; commitEdit?: boolean; blank?: boolean; activeTableId?: string | null };
+type Answers = {
+  confirm?: boolean[];
+  bookName?: (string | null)[];
+  commitEdit?: boolean;
+  blank?: boolean;
+  activeTableId?: string | null;
+  unsaved?: boolean;
+  unsavedChoice?: UnsavedChoice;
+  truncate?: boolean;
+  busy?: boolean;
+};
 
 /** 偽物の画面。出したもの（確かめ・知らせ・誤り）を覚え、聞かれたら answers の順に答える */
 function fakeUi(engine: BookEngine, answers: Answers = {}) {
@@ -62,6 +82,11 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
   let book: BookInfo = { name: "Book", named: false };
   let askedName = 0;
   let downloadMenu = 0;
+  const shown: OpenedBook[] = [];
+  const switching: boolean[] = [];
+  const truncateAsks: string[] = [];
+  const measured: string[] = [];
+  let askedUnsaved = 0;
   const confirmAnswers = [...(answers.confirm ?? [])];
   const nameAnswers = [...(answers.bookName ?? [])];
   const ui: BookFilesUi = {
@@ -84,6 +109,21 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
     fail: (e) => errors.push(String(e)),
     openDownloadMenu: () => downloadMenu++,
     activeTableId: () => (answers.activeTableId === undefined ? "t1" : answers.activeTableId),
+    hasUnsaved: () => answers.unsaved ?? false,
+    askUnsaved: async () => {
+      askedUnsaved++;
+      return answers.unsavedChoice ?? "cancel";
+    },
+    isBusy: () => answers.busy ?? false,
+    setBusy: () => {},
+    setSwitching: (on) => switching.push(on),
+    askTruncate: async (title) => {
+      truncateAsks.push(title);
+      return answers.truncate ?? false;
+    },
+    showBook: (b) => shown.push(b),
+    measureLoad: (tableId) => measured.push(tableId),
+    focusGrid: () => {},
   };
   return {
     ui,
@@ -94,6 +134,11 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
     setBook: (b: BookInfo) => (book = b),
     askedName: () => askedName,
     downloadMenu: () => downloadMenu,
+    shown,
+    switching,
+    truncateAsks,
+    measured,
+    askedUnsaved: () => askedUnsaved,
   };
 }
 
@@ -306,5 +351,100 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     const files = new BookFiles(fakeDownloadOnly().access, fakeUi(fakeEngine().engine).ui);
     files.bookOpened(opened("見積.ishk", "ishk"));
     expect(files.getState().target).toBeNull();
+  });
+});
+
+const file = (name: string, size = 10) => new File(["x".repeat(size)], name);
+
+describe("BookFiles：開く", () => {
+  it("開いたブックを表示し、Chrome・Edge なら開いたファイルを保存先として覚える（Excel は本文のフォントも）。CSV・Excel は表が描けるまでを測る", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(fakeLocal().access, u.ui);
+    await files.open({ file: file("売上.xlsx"), handle: handle("売上.xlsx") });
+    expect(u.shown).toHaveLength(1);
+    expect(files.getState().target).toMatchObject({ name: "売上.xlsx", format: "xlsx", overwriteChecked: false, font: "游ゴシック" });
+    expect(u.measured).toEqual(["t1"]);
+    expect(u.notices.at(-1)).toBe("「売上.xlsx」を開きました");
+    // 切り替えのあいだだけ表への入力を止める
+    expect(u.switching).toEqual([true, false]);
+
+    await files.open({ file: file("見積.ishk"), handle: null });
+    expect(u.measured).toEqual(["t1"]);
+    expect(files.getState().target).toMatchObject({ name: "見積.ishk", handle: null, lastModified: null });
+  });
+
+  it("開けない種類のファイルは理由を出して断る（.xlsb は別の案内）", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(fakeLocal().access, u.ui);
+    await files.open({ file: file("メモ.docx"), handle: null });
+    await files.open({ file: file("売上.xlsb"), handle: null });
+    expect(u.errors).toHaveLength(2);
+    expect(u.errors[0]).toContain("「メモ.docx」は開けません");
+    expect(u.errors[1]).not.toBe(u.errors[0]);
+    expect(e.requests).toEqual([]);
+  });
+
+  it("保存していない変更があれば聞く。キャンセルなら開かない。保存中は開かない", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine, { unsaved: true, unsavedChoice: "cancel" });
+    const files = new BookFiles(fakeLocal().access, u.ui);
+    await files.open({ file: file("売上.csv"), handle: null });
+    expect(u.askedUnsaved()).toBe(1);
+    expect(u.shown).toEqual([]);
+    expect(u.switching).toEqual([true, false]);
+
+    const discard = fakeUi(e.engine, { unsaved: true, unsavedChoice: "discard" });
+    await new BookFiles(fakeLocal().access, discard.ui).open({ file: file("売上.csv"), handle: null });
+    expect(discard.shown).toHaveLength(1);
+
+    const saving = fakeUi(e.engine);
+    const f = fakeLocal();
+    const files2 = new BookFiles(f.access, saving.ui);
+    files2.bookOpened(opened("見積.ishk", "ishk", { lastModified: null }));
+    const release = e.holdContent();
+    const save = files2.save();
+    await Promise.resolve();
+    await files2.open({ file: file("売上.csv"), handle: null });
+    await files2.chooseToOpen();
+    expect(saving.errors).toEqual([msg.app.saving, msg.app.saving]);
+    expect(saving.shown).toEqual([]);
+    release();
+    await save;
+  });
+
+  it("10万字を超えるセルがあれば、切り詰めて開くか聞く。やめたら開かない。切り詰めるなら開き直す", async () => {
+    const e = fakeEngine();
+    const no = fakeUi(e.engine, { truncate: false });
+    await new BookFiles(fakeLocal().access, no.ui).open({ file: file("長文.csv", 200), handle: null });
+    expect(no.truncateAsks).toEqual([msg.app.openTitle("長文.csv")]);
+    expect(no.shown).toEqual([]);
+
+    const yes = fakeUi(e.engine, { truncate: true });
+    await new BookFiles(fakeLocal().access, yes.ui).open({ file: file("長文.csv", 200), handle: null });
+    expect(yes.shown).toHaveLength(1);
+    expect(e.requests.filter((r) => r.type === "openCsv").map((r) => r.type === "openCsv" && r.truncateLongText)).toEqual([undefined, undefined, true]);
+  });
+
+  it("読めなかったファイルは、エンジンの理由を出し、今のブックのまま", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(fakeLocal().access, u.ui);
+    await files.open({ file: file("壊れた.ishk", 0), handle: null });
+    expect(u.errors).toEqual(["「壊れた.ishk」を開けませんでした"]);
+    expect(u.shown).toEqual([]);
+  });
+
+  it("「開く」とドロップは、FileAccess から受け取ったファイルを開く", async () => {
+    const e = fakeEngine();
+    const u = fakeUi(e.engine);
+    const f = fakeLocal();
+    f.access.pickToOpen = async () => ({ file: file("a.csv"), handle: handle("a.csv") });
+    f.access.fromDrop = async () => ({ file: file("b.tsv"), handle: null });
+    const files = new BookFiles(f.access, u.ui);
+    await files.chooseToOpen();
+    await files.openDropped({} as DataTransfer);
+    expect(u.notices).toEqual(["「a.csv」を開きました", "「b.tsv」を開きました"]);
   });
 });

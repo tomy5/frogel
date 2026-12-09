@@ -91,15 +91,13 @@ import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
 import { formatOfName } from "./localFile";
 import { browserFileAccess } from "./files/fileAccess";
-import { BookFiles } from "./files/bookFiles";
+import { BookFiles, type UnsavedChoice } from "./files/bookFiles";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
 type Busy = { label: string; loaded: number; total: number };
 
 /** まっさらなブックで「新規」を使えない理由 */
-/** 保存していない変更があるときの答え */
-type UnsavedChoice = "save" | "discard" | "cancel";
 
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
@@ -108,21 +106,6 @@ const nf = new Intl.NumberFormat("ja-JP");
 const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], constants: [], undoLabel: null, redoLabel: null, blank: true };
 
 const saveLabel = (status: SaveStatus): string => (status === "saved" ? msg.app.saved : msg.app.unsaved);
-
-/** CSV・TSV（区切りは計算エンジンがファイル名と中身から決める） */
-function isCsvFile(file: File): boolean {
-  return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
-}
-
-/** Excel 形式（.xlsx・.xlsm・.xls） */
-function isExcelFile(file: File): boolean {
-  return /\.(xlsx|xlsm|xls)$/i.test(file.name);
-}
-
-/** 専用ファイル（.ishk） */
-function isIshkFile(file: File): boolean {
-  return /\.ishk$/i.test(file.name);
-}
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -312,6 +295,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   }, []);
   const headerProgressRef = useRef(headerProgress);
   const [busy, setBusy] = useState<Busy | null>(null);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
   const [focusTableItem, setFocusTableItem] = useState<string | null>(null);
   useEffect(() => {
@@ -410,8 +395,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
    */
   const [access] = useState(() => browserFileAccess(() => openFileInput.current?.click()));
   const FILE_SAVE = access.canWriteInPlace;
-  /** 「開く」（下で決める） */
-  const chooseFileRef = useRef<() => void>(() => {});
   const timing = useRef<LoadTiming | null>(null);
   const grid = useRef<GridView | null>(null);
   /** 列の設定の数式の欄で打っているあいだ、表の列を押したら列名を入れる */
@@ -583,6 +566,23 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           setDownloadOpen(true);
         },
         activeTableId: () => activeIdRef.current,
+        hasUnsaved: () => hasUnsavedRef.current,
+        askUnsaved: () => new Promise<UnsavedChoice>((resolve) => setUnsavedAsk({ resolve })),
+        isBusy: () => busyRef.current !== null,
+        setBusy: (b) => {
+          busyRef.current = b;
+          setBusy(b);
+        },
+        setSwitching: (on) => {
+          switching.current = on;
+        },
+        askTruncate: (title, text, label) => askTruncate(title, text, label),
+        showBook: (opened) => showBookRef.current(opened),
+        measureLoad: (tableId, startedAt) => {
+          timing.current = { tableId, startedAt };
+          setLoadSeconds(null);
+        },
+        focusGrid: () => grid.current?.focus(),
       }),
   );
   const filesState = useSyncExternalStore(files.subscribe, files.getState);
@@ -646,17 +646,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 「保存しない」を選んで画面を読み込み直すときは、ブラウザの確認を出さない */
   const leaving = useRef(false);
 
-  /**
-   * 保存していない変更があれば「保存する／保存しない／キャンセル」を聞く。
-   * 続けてよければ true（保存できなかったときやキャンセルなら false）
-   */
-  const confirmDiscard = useCallback(async (): Promise<boolean> => {
-    if (!hasUnsavedRef.current) return true;
-    const choice = await new Promise<UnsavedChoice>((resolve) => setUnsavedAsk({ resolve }));
-    if (choice === "cancel") return false;
-    if (choice === "discard") return true;
-    return saveNow();
-  }, [saveNow]);
+  const confirmDiscard = files.confirmDiscard;
 
   const answerUnsaved = (choice: UnsavedChoice) => {
     unsavedAsk?.resolve(choice);
@@ -720,6 +710,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     },
     [apply],
   );
+  const showBookRef = useRef(showBook);
+  showBookRef.current = showBook;
 
   /**
    * 「新規」：新しいタブで新しいブックを開く（今のブックはそのまま残す。2026-12-09 に開発者が決めた）。
@@ -740,7 +732,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "o") return;
       e.preventDefault();
       if (document.querySelector("[role=dialog]") || status.kind !== "ready" || busy) return;
-      chooseFileRef.current();
+      void files.chooseToOpen();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -806,89 +798,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-
-  // ---- ファイルから開く ----
-
-  /**
-   * ファイルを新しいブックとして開く（「開く」と、ドラッグ＆ドロップ）。
-   * CSV・TSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
-   */
-  const openFromFile = async (file: File, handle: FileSystemFileHandle | null = null) => {
-    if (!engine || busy) return;
-    if (files.isSaving) {
-      setError(savingMessage());
-      return;
-    }
-    const excel = isExcelFile(file);
-    const csv = !excel && isCsvFile(file);
-    if (!csv && !excel && !isIshkFile(file)) {
-      setError(
-        /\.xlsb$/i.test(file.name)
-          ? msg.app.cannotOpenXlsb(file.name)
-          : msg.app.cannotOpen(file.name),
-      );
-      return;
-    }
-    if (grid.current && !(await grid.current.commitEdit())) {
-      setError(msg.app.invalidEditOpen);
-      return;
-    }
-    switching.current = true;
-    if (!(await confirmDiscard())) {
-      switching.current = false;
-      return;
-    }
-    const startedAt = performance.now();
-    const label = msg.app.opening(file.name);
-    setBusy({ label, loaded: 0, total: 0 });
-    try {
-      const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
-      const request = { file, fileName: file.name };
-      const kind = csv ? "openCsv" : excel ? "openExcel" : null;
-      let r = kind
-        ? await engine.request({ type: kind, ...request }, onProgress)
-        : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
-      // 10万字を超えるセルがあれば、切り詰めて開くか聞いてから開き直す（黙って削らない）
-      if (kind && !r.ok && "needTruncate" in r && r.needTruncate) {
-        setBusy(null);
-        if (!(await askTruncate(msg.app.openTitle(file.name), r.message, msg.app.truncateOpen))) return;
-        setBusy({ label, loaded: 0, total: 0 });
-        r = await engine.request({ type: kind, ...request, truncateLongText: true }, onProgress);
-      }
-      if (!r.ok) {
-        setError(r.message);
-        return;
-      }
-      showBook(r);
-      // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
-      files.bookOpened({ handle, name: file.name, format: formatOfName(file.name), lastModified: handle ? file.lastModified : null, overwriteChecked: false, font: "font" in r && typeof r.font === "string" ? r.font : null });
-      if (kind && r.activeTableId) {
-        // 読み込みを始めてから、表が描けるまでを測る
-        timing.current = { tableId: r.activeTableId, startedAt };
-        setLoadSeconds(null);
-      }
-      setNotice(r.notice ?? msg.app.opened(file.name));
-      grid.current?.focus();
-    } catch (e) {
-      fail(e);
-    } finally {
-      switching.current = false;
-      setBusy(null);
-    }
-  };
-
-  /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
-  const chooseFile = () => {
-    if (files.isSaving) {
-      setError(savingMessage());
-      return;
-    }
-    void (async () => {
-      const picked = await access.pickToOpen();
-      if (picked) await openFromFile(picked.file, picked.handle);
-    })().catch(fail);
-  };
-  chooseFileRef.current = chooseFile;
 
   // ---- グリッドからの操作 ----
 
@@ -1916,7 +1825,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     event.preventDefault();
     setDragging(false);
     // 手元のファイルに保存できるなら、ファイルの場所も受け取る。「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る）
-    void access.fromDrop(event.dataTransfer).then((opened) => opened && openFromFile(opened.file, opened.handle));
+    void files.openDropped(event.dataTransfer);
   };
 
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
@@ -2024,7 +1933,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const C = msg.commands;
   const WHY = msg.commands.reasons;
   const allCommands: Command[] = [
-    { id: "open", group: G.book, label: C.open, keywords: C.openKeywords, shortcut: "open", disabledReason: noBook, run: () => chooseFile() },
+    { id: "open", group: G.book, label: C.open, keywords: C.openKeywords, shortcut: "open", disabledReason: noBook, run: () => void files.chooseToOpen() },
     { id: "newBook", group: G.book, label: C.newBook, keywords: C.newBookKeywords, shortcut: "newBook", disabledReason: noBook ?? freshBook, run: newBook },
     {
       id: "save",
@@ -2766,7 +2675,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void openFromFile(file);
+              if (file) void files.open({ file, handle: null });
             }}
           />
           <div className="table-section">

@@ -4,10 +4,10 @@
 // 保存中にもう一度頼まれたら、終わってから1回だけ続けて保存する。
 
 import { locale, msg } from "../../shared/i18n";
-import { nothingToSave, type BookInfo, type FileFormat, type RenamedName } from "../../shared/protocol";
+import { nothingToSave, type BookInfo, type FileFormat, type RenamedName, type WorkbookInfo } from "../../shared/protocol";
 import type { EngineClient, Progress } from "../engineClient";
 import { FORMAT_LABELS, FileWriteError, baseName, formatOfName, type OpenedFormat } from "../localFile";
-import type { FileAccess } from "./fileAccess";
+import type { FileAccess, OpenedFile } from "./fileAccess";
 
 /** エンジンとのやり取り（単体テストでは偽物を渡す） */
 export type BookEngine = Pick<EngineClient, "request">;
@@ -35,6 +35,12 @@ export type BookFilesState = {
   saving: boolean;
 };
 
+/** 保存していない変更があるときの答え */
+export type UnsavedChoice = "save" | "discard" | "cancel";
+
+/** 開いたブック */
+export type OpenedBook = { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo };
+
 /** 確かめの窓。paragraphs は段落ごとの文 */
 export type ConfirmAsk = { title: string; paragraphs: string[]; confirmLabel: string; danger?: boolean };
 
@@ -59,6 +65,25 @@ export type BookFilesUi = {
   openDownloadMenu(): void;
   /** 開いているテーブル（CSV・TSV のダウンロードに使う） */
   activeTableId(): string | null;
+
+  // ---- 開く ----
+  /** 保存していない変更があるか */
+  hasUnsaved(): boolean;
+  /** 保存していない変更を「保存する／保存しない／キャンセル」のどれにするか聞く */
+  askUnsaved(): Promise<UnsavedChoice>;
+  /** 表の真ん中に進み具合を出している（ほかの読み込みなどの途中）か */
+  isBusy(): boolean;
+  /** 表の真ん中の進み具合（null で消す） */
+  setBusy(busy: { label: string; loaded: number; total: number } | null): void;
+  /** ブックを切り替えている途中か（そのあいだは表への入力を受け付けない） */
+  setSwitching(on: boolean): void;
+  /** 10万字を超えるセルを切り詰めて開くか聞く */
+  askTruncate(title: string, message: string, confirmLabel: string): Promise<boolean>;
+  /** 開いたブックを表示する */
+  showBook(opened: OpenedBook): void;
+  /** CSV・Excel を開いたとき、表が描けるまでの時間を測り始める（startedAt は読み込みを始めた時刻） */
+  measureLoad(tableId: string, startedAt: number): void;
+  focusGrid(): void;
 };
 
 /** 今の画面の言語で書き出す Excel 形式の本文のフォント（engine/file/xlsx.ts の recommendedFont と同じ） */
@@ -73,6 +98,21 @@ export function withRenamed(done: string, renamed: readonly RenamedName[]): stri
   const shown = renamed.slice(0, 3).map((r) => (r.kind === "sheet" ? msg.app.renamedSheet(r.from, r.to) : msg.app.renamedTable(r.from, r.to)));
   const more = renamed.length > 3 ? msg.app.renamedMore(renamed.length - 3) : "";
   return msg.app.sentences(done, msg.app.renamedNotice(shown.join(msg.app.listSeparator) + more));
+}
+
+/** CSV・TSV（区切りは計算エンジンがファイル名と中身から決める） */
+function isCsvFile(file: File): boolean {
+  return /\.(csv|tsv|txt)$/i.test(file.name) || file.type === "text/csv" || file.type === "text/tab-separated-values";
+}
+
+/** Excel 形式（.xlsx・.xlsm・.xls） */
+function isExcelFile(file: File): boolean {
+  return /\.(xlsx|xlsm|xls)$/i.test(file.name);
+}
+
+/** 専用ファイル（.ishk） */
+function isIshkFile(file: File): boolean {
+  return /\.ishk$/i.test(file.name);
 }
 
 export class BookFiles {
@@ -113,6 +153,109 @@ export class BookFiles {
   bookOpened(target: FileTarget | null): void {
     this.update({ target: this.access.canWriteInPlace ? target : null, downloaded: false });
   }
+
+  // ---- 開く ----
+
+  /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
+  chooseToOpen = async (): Promise<void> => {
+    if (this.isSaving) {
+      this.ui.error(msg.app.saving);
+      return;
+    }
+    try {
+      const picked = await this.access.pickToOpen();
+      if (picked) await this.open(picked);
+    } catch (e) {
+      this.ui.fail(e);
+    }
+  };
+
+  /** ドロップされたファイルを開く。「開く」から選んだときと同じく、新しいブックとして開く（開けないファイルは理由を出して断る） */
+  openDropped = async (data: DataTransfer): Promise<void> => {
+    const dropped = await this.access.fromDrop(data);
+    if (dropped) await this.open(dropped);
+  };
+
+  /**
+   * ファイルを新しいブックとして開く（「開く」・ドラッグ＆ドロップ・隠したファイル選択の欄）。
+   * CSV・TSV の型は値から推測し、確かめる画面は出さない（違っていれば「列の設定」で直してもらう）
+   */
+  open = async ({ file, handle }: OpenedFile): Promise<void> => {
+    const engine = this.ui.engine();
+    if (!engine || this.ui.isBusy()) return;
+    if (this.isSaving) {
+      this.ui.error(msg.app.saving);
+      return;
+    }
+    const excel = isExcelFile(file);
+    const csv = !excel && isCsvFile(file);
+    if (!csv && !excel && !isIshkFile(file)) {
+      this.ui.error(/\.xlsb$/i.test(file.name) ? msg.app.cannotOpenXlsb(file.name) : msg.app.cannotOpen(file.name));
+      return;
+    }
+    if (!(await this.ui.commitEdit())) {
+      this.ui.error(msg.app.invalidEditOpen);
+      return;
+    }
+    this.ui.setSwitching(true);
+    if (!(await this.confirmDiscard())) {
+      this.ui.setSwitching(false);
+      return;
+    }
+    const startedAt = performance.now();
+    const label = msg.app.opening(file.name);
+    this.ui.setBusy({ label, loaded: 0, total: 0 });
+    try {
+      const onProgress = (loaded: number, total: number) => this.ui.setBusy({ label, loaded, total });
+      const request = { file, fileName: file.name };
+      const kind = csv ? "openCsv" : excel ? "openExcel" : null;
+      let r = kind
+        ? await engine.request({ type: kind, ...request }, onProgress)
+        : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
+      // 10万字を超えるセルがあれば、切り詰めて開くか聞いてから開き直す（黙って削らない）
+      if (kind && !r.ok && "needTruncate" in r && r.needTruncate) {
+        this.ui.setBusy(null);
+        if (!(await this.ui.askTruncate(msg.app.openTitle(file.name), r.message, msg.app.truncateOpen))) return;
+        this.ui.setBusy({ label, loaded: 0, total: 0 });
+        r = await engine.request({ type: kind, ...request, truncateLongText: true }, onProgress);
+      }
+      if (!r.ok) {
+        this.ui.error(r.message);
+        return;
+      }
+      this.ui.showBook(r);
+      // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
+      this.bookOpened({
+        handle,
+        name: file.name,
+        format: formatOfName(file.name),
+        lastModified: handle ? file.lastModified : null,
+        overwriteChecked: false,
+        font: "font" in r && typeof r.font === "string" ? r.font : null,
+      });
+      // 読み込みを始めてから、表が描けるまでを測る
+      if (kind && r.activeTableId) this.ui.measureLoad(r.activeTableId, startedAt);
+      this.ui.notice(r.notice ?? msg.app.opened(file.name));
+      this.ui.focusGrid();
+    } catch (e) {
+      this.ui.fail(e);
+    } finally {
+      this.ui.setSwitching(false);
+      this.ui.setBusy(null);
+    }
+  };
+
+  /**
+   * 保存していない変更があれば「保存する／保存しない／キャンセル」を聞く（ファイルを開く前・読み込み直す前）。
+   * 続けてよければ true（保存できなかったときやキャンセルなら false）
+   */
+  confirmDiscard = async (): Promise<boolean> => {
+    if (!this.ui.hasUnsaved()) return true;
+    const choice = await this.ui.askUnsaved();
+    if (choice === "cancel") return false;
+    if (choice === "discard") return true;
+    return this.save();
+  };
 
   // ---- 保存 ----
 
