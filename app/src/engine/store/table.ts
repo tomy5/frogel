@@ -60,6 +60,8 @@ export class Table {
   frozenColumns = 0;
   /** 1行おき・1列おきの縞模様（見た目だけの設定） */
   rowStripes = false;
+  /** 読み取り専用（値・行・列を変えない。意図しない変更や削除を防ぐため。解除できる） */
+  readOnly = false;
   columnStripes = false;
   /** 表の下の集計行を出すか（見た目だけの設定） */
   summaryRow = false;
@@ -107,6 +109,7 @@ export class Table {
       rowCount: this.viewCount(),
       frozenColumns: this.frozenColumns,
       rowStripes: this.rowStripes,
+      readOnly: this.readOnly,
       columnStripes: this.columnStripes,
       summaryRow: this.summaryRow,
       ...(this.summaryRow && { summary: this.summary(dataRows) }),

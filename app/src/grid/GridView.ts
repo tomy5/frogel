@@ -375,11 +375,16 @@ export class GridView {
   /** 選んだ範囲をクリップボードへ（cut なら値を消す） */
   copySelection(cut: boolean): void {
     if (!this.table) return;
-    if (cut && this.transposed) {
+    if (cut && this.locked) {
       this.actions.readOnlyBlocked?.();
       return;
     }
     this.actions.copyCells(this.table.id, rangeOf(this.sel), cut, this.transposed);
+  }
+
+  /** 値を変えられないか（行と列を入れ替えた表示か、読み取り専用のテーブル） */
+  private get locked(): boolean {
+    return this.transposed || this.table?.readOnly === true;
   }
 
   /** 行と列を入れ替えた表示か */
@@ -2262,7 +2267,7 @@ export class GridView {
       return;
     }
     // 選んである列の見出しをつかんだら、列を移すドラッグを始める
-    if (hit.kind === "header" && !event.shiftKey && this.movableSelection(hit.col)) {
+    if (hit.kind === "header" && !event.shiftKey && !this.locked && this.movableSelection(hit.col)) {
       const range = rangeOf(this.sel);
       this.drag = {
         kind: "move",
@@ -2296,7 +2301,8 @@ export class GridView {
       }
       case "cell": {
         if (!event.shiftKey && this.onCheckbox(hit, x)) {
-          this.toggleBoolean(hit);
+          if (this.locked) this.actions.readOnlyBlocked?.();
+          else this.toggleBoolean(hit);
           return;
         }
         this.drag = { kind: "cells" };
@@ -2618,7 +2624,7 @@ export class GridView {
    */
   private fillRange(): CellRange | null {
     const table = this.table;
-    if (!table || this.transposed) return null;
+    if (!table || this.locked) return null;
     const r = rangeOf(this.sel);
     const range = { rowStart: r.rowStart, rowEnd: Math.min(r.rowEnd, table.rowCount), colStart: r.colStart, colEnd: Math.min(r.colEnd, table.columns.length) };
     if (range.rowEnd <= range.rowStart || range.colEnd <= range.colStart || range.rowEnd >= table.rowCount) return null;
@@ -2666,7 +2672,7 @@ export class GridView {
         return true;
       }
       if (k === "c" || k === "x") {
-        this.actions.copyCells(table.id, rangeOf(this.sel), k === "x");
+        this.copySelection(k === "x");
         return true;
       }
       if (k === "a") {
@@ -2710,11 +2716,13 @@ export class GridView {
         return true;
       case "Delete":
       case "Backspace":
-        this.actions.clearCells(table.id, rangeOf(this.sel));
+        if (this.locked) this.actions.readOnlyBlocked?.();
+        else this.actions.clearCells(table.id, rangeOf(this.sel));
         return true;
       case " ":
         if (table.columns[this.sel.anchor.col]?.type === "boolean" && !mod) {
-          this.toggleBoolean(this.sel.anchor);
+          if (this.locked) this.actions.readOnlyBlocked?.();
+          else this.toggleBoolean(this.sel.anchor);
           return true;
         }
         return false;
@@ -2843,16 +2851,16 @@ export class GridView {
     },
     idleKey: (e: KeyboardEvent) => this.idleKey(e),
     editInTextPanel: (draft: { text: string; caret: number } | null) => this.actions.editInTextPanel?.(draft),
-    readOnly: () => this.transposed || this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
+    readOnly: () => this.locked || this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
     blocked: () => {
       const formula = this.table?.columns[this.sel.anchor.col];
-      if (!this.transposed && formula?.formula !== undefined) this.actions.formulaBlocked?.(formula.name);
+      if (!this.locked && formula?.formula !== undefined) this.actions.formulaBlocked?.(formula.name);
       else this.actions.readOnlyBlocked?.();
     },
     paste: (text: string) => {
       const table = this.table;
       if (!table) return;
-      if (this.transposed) {
+      if (this.locked) {
         this.actions.readOnlyBlocked?.();
         return;
       }

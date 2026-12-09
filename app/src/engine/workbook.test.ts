@@ -891,3 +891,69 @@ describe("最後の行まで続きを入れる", () => {
     expect(t.readRows(0, 6)[2]).toEqual(["完了", "完了", "完了", "", "完了", ""]);
   });
 });
+
+describe("読み取り専用のテーブル", () => {
+  it("値・行・列を変える操作を止め、理由と解除の仕方を返す", () => {
+    wb.setReadOnly("t1", true);
+    expect(wb.info().tables[0]!.readOnly).toBe(true);
+    const message = "「売上」は読み取り専用なので変更できません。表示タブの「読み取り専用」を押すと解除できます";
+    expect(() => wb.setCell("t1", 0, "c2", "1")).toThrow(message);
+    expect(() => wb.pasteCells("t1", 0, 0, [["x"]])).toThrow(message);
+    expect(() => wb.clearCells("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toThrow(message);
+    expect(() => wb.fillDown("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, true)).toThrow(message);
+    expect(() => wb.addRows("t1", 0, 1)).toThrow(message);
+    expect(() => wb.deleteRows("t1", 0, 1)).toThrow(message);
+    expect(() => wb.sortRows("t1", "c2", "asc")).toThrow(message);
+    expect(() => wb.addColumns("t1", 0, 1)).toThrow(message);
+    expect(() => wb.deleteColumns("t1", ["c1"])).toThrow(message);
+    expect(() => wb.moveColumns("t1", 0, 1, 2)).toThrow(message);
+    expect(() => wb.updateColumn("t1", "c1", { name: "品名" })).toThrow(message);
+    expect(() => wb.changeType("t1", "c2", "number")).toThrow(message);
+    expect(() => wb.setFormula("t1", "c2", "1")).toThrow(message);
+    expect(() => wb.applyReplacements("t1", [{ col: 0, row: 0, text: "x" }], "置換")).toThrow(message);
+    expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
+    expect(wb.info().undoLabel).toBeNull();
+  });
+
+  it("見た目の設定（幅・同じ値を隠す・集計・縞・集計行）とテーブルの名前・移動・削除はできる", () => {
+    wb.setReadOnly("t1", true);
+    wb.updateColumn("t1", "c1", { width: 200, hideRepeats: true });
+    wb.updateColumn("t1", "c2", { summary: "sum" });
+    wb.setStripes("t1", { rows: true });
+    wb.setSummaryRow("t1", true);
+    expect(wb.info().undoLabel).toBe("集計の変更");
+    wb.undo();
+    wb.renameTable("t1", "売上2");
+    wb.deleteTable("t1");
+    expect(wb.tables).toHaveLength(0);
+    wb.undo();
+    expect(wb.table("t1").readOnly).toBe(true);
+  });
+
+  it("読み取り専用にする前の変更は、元に戻す・やり直すことも止める。解除すれば戻せる", () => {
+    wb.setCell("t1", 0, "c2", "1");
+    wb.setReadOnly("t1", true);
+    expect(() => wb.undo()).toThrow("「売上」は読み取り専用なので、「セルの編集」を元に戻せません。表示タブの「読み取り専用」を押すと解除できます");
+    expect(cells(wb)[1]![0]).toBe("¥1");
+    wb.setReadOnly("t1", false);
+    wb.undo();
+    wb.setReadOnly("t1", true);
+    expect(() => wb.redo()).toThrow("やり直せません");
+    expect(cells(wb)[1]![0]).toBe("¥100");
+  });
+
+  it("切り替えは元に戻す記録に残さず、保存していない変更にする（戻せば保存済み）", () => {
+    wb.markSaved();
+    wb.setReadOnly("t1", true);
+    expect(wb.contentChanged()).toBe(true);
+    expect(wb.info().undoLabel).toBeNull();
+    wb.setReadOnly("t1", false);
+    expect(wb.contentChanged()).toBe(false);
+  });
+
+  it("テーブルのコピーは読み取り専用にしない", () => {
+    wb.setReadOnly("t1", true);
+    const id = wb.duplicateTable("t1");
+    expect(wb.table(id).readOnly).toBe(false);
+  });
+});

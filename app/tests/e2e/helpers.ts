@@ -162,6 +162,7 @@ const RIBBON_TAB: Record<string, string> = {
   集計行: "表示",
   全文: "表示",
   行と列を入れ替え: "表示",
+  読み取り専用: "表示",
   GitHub: "ヘルプ",
 };
 

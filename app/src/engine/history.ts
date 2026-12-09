@@ -45,6 +45,16 @@ export class History {
     return command;
   }
 
+  /** 次に元に戻す操作（取り出さない） */
+  get nextUndo(): Command | null {
+    return this.undoStack.at(-1) ?? null;
+  }
+
+  /** 次にやり直す操作（取り出さない） */
+  get nextRedo(): Command | null {
+    return this.redoStack.at(-1) ?? null;
+  }
+
   get undoLabel(): string | null {
     return this.undoStack.at(-1)?.label ?? null;
   }

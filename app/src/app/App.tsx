@@ -38,6 +38,7 @@ import {
   HideRepeatsIcon,
   HideRepeatsAllIcon,
   RowStripesIcon,
+  LockIcon,
   ColumnStripesIcon,
   TransposeIcon,
   TextPanelIcon,
@@ -56,6 +57,7 @@ import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, ty
 import { single } from "../grid/selection";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { formulaCellMessage } from "../shared/formulaMessages";
+import { readOnlyMessage } from "../shared/readOnly";
 import { COLOR_SCHEME_LABELS, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
 import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
@@ -264,6 +266,33 @@ const TRANSPOSED_BLOCKED = new Set([
   "summaryRow",
   "chooseSummary",
 ]);
+/**
+ * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・同じ値を隠す・縞模様・集計行）と、
+ * 元に戻す・やり直す（エンジンが、読み取り専用のテーブルを変える操作だけを止める）は止めない
+ */
+const READ_ONLY_BLOCKED = new Set([
+  "cut",
+  "paste",
+  "insertToday",
+  "insertNow",
+  "fillDown",
+  "addRows",
+  "addRowsAbove",
+  "deleteRows",
+  "addColumns",
+  "addColumnsLeft",
+  "addFormulaColumn",
+  "deleteColumns",
+  "moveColumnsLeft",
+  "moveColumnsRight",
+  "renameColumn",
+  "thousands",
+  "sortAscending",
+  "sortDescending",
+  "replace",
+  "columnSettings",
+  "textPanel",
+]);
 const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
 
 export function App() {
@@ -381,6 +410,10 @@ export function App() {
 
   const tables = workbook.tables;
   const activeTable = tables.find((t) => t.id === activeId) ?? null;
+  /** 今のテーブルの値を変えられない理由（行と列を入れ替えた表示・読み取り専用のテーブル）。変えられるなら null */
+  const lockMessage = transposed ? TRANSPOSED_MESSAGE : activeTable?.readOnly ? readOnlyMessage(activeTable.name) : null;
+  const lockRef = useRef(lockMessage);
+  lockRef.current = lockMessage;
 
   /** 操作の結果のワークブックを画面に反映する */
   const apply = useCallback((next: WorkbookInfo, activate?: string) => {
@@ -1039,7 +1072,10 @@ export function App() {
       undo: () => void undo(),
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
-      headerClicked: () => setPanelOpen(true),
+      headerClicked: () => {
+        // 読み取り専用のテーブルでは列の設定（値を変えるパネル）を開かない
+        if (!lockRef.current) setPanelOpen(true);
+      },
       headerDoubleClicked: (col) => startColumnRename.current(col),
       sortClicked: (col) => sortClicked.current(col),
       hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
@@ -1049,7 +1085,7 @@ export function App() {
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
-      readOnlyBlocked: () => setNotice(TRANSPOSED_MESSAGE),
+      readOnlyBlocked: () => setNotice(lockRef.current ?? TRANSPOSED_MESSAGE),
       formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
       fillDown: (tableId, range) => void fillDown.current(tableId, range),
       editInTextPanel: (draft) => {
@@ -1144,9 +1180,15 @@ export function App() {
     setTimeout(() => grid.current?.selectColumns(col));
   };
 
+  /** 値を変えられないテーブルなら、理由を出して true */
+  const lockedNotice = (): boolean => {
+    if (lockMessage) setNotice(lockMessage);
+    return lockMessage !== null;
+  };
+
   sortClicked.current = (col: number) => {
     const meta = activeTable?.columns[col];
-    if (!meta || busy !== null) return;
+    if (!meta || busy !== null || lockedNotice()) return;
     const sorted = activeTable!.sorted;
     void sortRows(sorted?.columnId === meta.id && sorted.direction === "asc" ? "desc" : "asc", col);
   };
@@ -1191,7 +1233,7 @@ export function App() {
   };
 
   columnsDropped.current = (start, count, to) => {
-    if (busy !== null) return;
+    if (busy !== null || lockedNotice()) return;
     void moveColumns(start, count, to);
   };
 
@@ -1279,7 +1321,14 @@ export function App() {
       .finally(() => grid.current?.focus());
   };
 
+  /** 右クリックのメニュー。値を変えられないテーブルでは、見る・選ぶ・見た目を変える項目のほかは選べなくする */
   const menuItems = (kind: ContextMenuKind): MenuItem[] => {
+    const items = allMenuItems(kind);
+    if (!lockMessage) return items;
+    const allowed = /^(コピー|この値で絞り込む|絞り込み…|絞り込みをやめる|上と同じ値を隠す)/;
+    return items.map((item) => (item.kind === "item" && !allowed.test(item.label) ? { ...item, disabled: true } : item));
+  };
+  const allMenuItems = (kind: ContextMenuKind): MenuItem[] => {
     const clipboard: MenuItem[] = [
       { kind: "item", label: "切り取り", shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
       { kind: "item", label: "コピー", shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
@@ -1553,7 +1602,7 @@ export function App() {
 
   typeIconClicked.current = (col: number) => {
     const meta = activeTable?.columns[col];
-    if (!meta || busy !== null) return;
+    if (!meta || busy !== null || lockedNotice()) return;
     if (typeMenu) {
       setTypeMenu(null);
       return;
@@ -1660,7 +1709,7 @@ export function App() {
 
   startColumnRename.current = (col: number) => {
     const meta = activeTable?.columns[col];
-    if (!meta || busy !== null) return;
+    if (!meta || busy !== null || lockedNotice()) return;
     grid.current?.revealColumn(col);
     setRenamingColumn(meta.id);
   };
@@ -1771,11 +1820,27 @@ export function App() {
       .finally(() => setBusy(null));
   };
 
+  /** テーブルを読み取り専用にする・解除する。読み取り専用にするときは、値を変えるパネルやメニューを閉じる */
+  const toggleReadOnly = async (table: TableInfo | null) => {
+    if (!engine || !table) return;
+    const on = !table.readOnly;
+    if (on && table.id === activeId) {
+      await grid.current?.commitEdit();
+      closeEditingPanels();
+    }
+    const r = await tableOp(engine.request({ type: "setReadOnly", tableId: table.id, on }));
+    if (r) setNotice(on ? `「${table.name}」を読み取り専用にしました` : `「${table.name}」の読み取り専用を解除しました`);
+  };
+
   const deleteTable = (table: TableInfo | null) => {
     if (!engine || !table) return;
     setConfirm({
       title: "テーブルの削除",
-      message: <p>テーブル「{table.name}」を削除しますか？「元に戻す」で取り消せます。</p>,
+      message: table.readOnly ? (
+        <p>テーブル「{table.name}」は読み取り専用です。それでも削除しますか？「元に戻す」で取り消せます。</p>
+      ) : (
+        <p>テーブル「{table.name}」を削除しますか？「元に戻す」で取り消せます。</p>
+      ),
       confirmLabel: "削除する",
       danger: true,
       onConfirm: () => void tableOp(engine.request({ type: "deleteTable", tableId: table.id })),
@@ -1860,6 +1925,18 @@ export function App() {
     else if (replace) findRef.current?.toggleReplace();
     else findRef.current?.focus(false);
   };
+  /** 値を変えるパネル（列の設定・全文）とメニュー（型・列名の入力）を閉じる */
+  const closeEditingPanels = () => {
+    setSidePanel((s) => (s === "column" || s === "text" ? null : s));
+    setMenu(null);
+    setTypeMenu(null);
+    setRenamingColumn(null);
+  };
+  // 読み取り専用のテーブルに切り替えたら（ほかで読み取り専用にしても）、値を変えるパネルやメニューを閉じる
+  const activeReadOnly = activeTable?.readOnly === true;
+  useEffect(() => {
+    if (activeReadOnly) closeEditingPanels();
+  }, [activeId, activeReadOnly]);
   /** 行と列を入れ替えた表示にする・やめる。入れ替えるときは、値を変えるパネルやメニューを閉じる */
   const toggleTranspose = () => {
     const next = !transposed;
@@ -1867,8 +1944,7 @@ export function App() {
       setSidePanel(null);
       setMenu(null);
       setFilterOpen(null);
-      setTypeMenu(null);
-      setRenamingColumn(null);
+      closeEditingPanels();
     }
     setTransposed(next);
     setNotice(next ? "行と列を入れ替えて表示しました（読み取りのみ）" : "元の表示に戻しました");
@@ -2187,6 +2263,14 @@ export function App() {
     },
     { id: "renameTable", group: "テーブル", label: "テーブルの名前を変更", keywords: "名前を変更", disabledReason: noTable, run: () => setRenamingId(activeId) },
     { id: "duplicateTable", group: "テーブル", label: "テーブルをコピー", keywords: "複製", disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
+    {
+      id: "readOnly",
+      group: "テーブル",
+      label: activeTable?.readOnly ? "読み取り専用を解除" : "読み取り専用にする",
+      keywords: "保護 ロック 鍵 かぎ 編集禁止 誤操作 誤って消さない",
+      disabledReason: noTable,
+      run: () => void toggleReadOnly(activeTable),
+    },
     { id: "deleteTable", group: "テーブル", label: "テーブルを削除", keywords: "けす", disabledReason: noTable, run: () => deleteTable(activeTable) },
     ...tables.map(
       (t): Command => ({
@@ -2282,9 +2366,12 @@ export function App() {
     },
   ];
   // 行と列を入れ替えた表示のあいだは、値などを変える操作を止める（ほかの理由で使えないときは、その理由のまま）
+  // 読み取り専用のテーブルでも、値・行・列を変える操作を止める
   const viewCommands = transposed
     ? allCommands.map((c) => (TRANSPOSED_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: TRANSPOSED_MESSAGE } : c))
-    : allCommands;
+    : activeTable?.readOnly
+      ? allCommands.map((c) => (READ_ONLY_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: lockMessage } : c))
+      : allCommands;
   // 手元のファイルに保存できるブラウザでは、形式は「名前を付けて保存」で選ぶので、ダウンロードは置かない
   const commands = FILE_SAVE ? viewCommands.filter((c) => !c.id.startsWith("download")) : viewCommands;
   const commandById = new Map(commands.map((c) => [c.id, c]));
@@ -2363,6 +2450,7 @@ export function App() {
       title: "選んだセルの全文を右に出して読み書きする",
       pressed: textPanelOpen,
     },
+    readOnly: { command: cmd("readOnly"), icon: LockIcon, label: "読み取り専用", title: "このテーブルの値・行・列を変えられないようにする（もう一度押すと解除）", pressed: !!activeTable?.readOnly },
     rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: "行の縞", pressed: !!activeTable?.rowStripes },
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
     summaryRow: { command: cmd("summaryRow"), icon: SummaryRowIcon, label: "集計行", title: "表の下に集計行を出す・隠す（列ごとに押して合計・平均などを選ぶ）", pressed: !!activeTable?.summaryRow },
@@ -2554,6 +2642,9 @@ export function App() {
               <RibbonGroup label="集計">
                 {R("summaryRow")}
               </RibbonGroup>
+              <RibbonGroup label="保護">
+                {R("readOnly")}
+              </RibbonGroup>
             </>
           )}
           {ribbonTab === "help" && (
@@ -2643,6 +2734,11 @@ export function App() {
                     }}
                   >
                     <span className="table-name">{t.name}</span>
+                    {t.readOnly && (
+                      <span className="table-lock" title="読み取り専用" aria-label="読み取り専用" data-testid="table-lock">
+                        <LockIcon size={12} />
+                      </span>
+                    )}
                   </button>
                 ),
               )
@@ -2678,7 +2774,7 @@ export function App() {
                   table={activeTable}
                   grid={getGrid}
                   initialReplace={findBar.replace}
-                  readOnly={transposed ? TRANSPOSED_MESSAGE : null}
+                  readOnly={lockMessage}
                   handleRef={findRef}
                   commitEdit={() => grid.current?.commitEdit() ?? Promise.resolve(true)}
                   onReplaced={(r, all) => {
@@ -2789,6 +2885,15 @@ export function App() {
               {nf.format(activeTable.rowCount)}行 × {nf.format(activeTable.columns.length)}列
             </span>
           ))}
+        {activeTable?.readOnly && (
+          <span className="statusbar-readonly" data-testid="read-only">
+            <LockIcon size={13} />
+            読み取り専用
+            <button type="button" className="statusbar-link" onClick={() => void toggleReadOnly(activeTable)}>
+              解除
+            </button>
+          </span>
+        )}
         {activeTable?.filter && (activeTable.filter.stale > 0 || activeTable.filter.outdated) && (
           <span className="statusbar-filter-stale" data-testid="filter-stale">
             {activeTable.filter.stale > 0
@@ -2904,6 +3009,11 @@ export function App() {
           items={[
             { kind: "item", label: "名前を変更", onSelect: () => setRenamingId(tableMenu.tableId) },
             { kind: "item", label: "テーブルをコピー", onSelect: () => void duplicateTable(tableMenu.tableId) },
+            {
+              kind: "item",
+              label: tables.find((t) => t.id === tableMenu.tableId)?.readOnly ? "読み取り専用を解除" : "読み取り専用にする",
+              onSelect: () => void toggleReadOnly(tables.find((t) => t.id === tableMenu.tableId) ?? null),
+            },
             { kind: "separator" },
             ...(() => {
               const index = tables.findIndex((t) => t.id === tableMenu.tableId);
@@ -2946,7 +3056,7 @@ const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "summaryRow", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
+  "textPanel", "rowStripes", "columnStripes", "summaryRow", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
 const RIBBON_TABS: { id: RibbonTab; label: string }[] = [

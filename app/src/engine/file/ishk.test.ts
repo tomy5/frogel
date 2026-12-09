@@ -45,6 +45,16 @@ describe("専用ファイル（.ishk）", () => {
     expect(back.history.undoLabel).toBeNull();
   });
 
+  it("読み取り専用の設定も書いて読み戻す", async () => {
+    const { wb, tableId } = sample();
+    wb.setReadOnly(tableId, true);
+    const back = await roundTrip(wb);
+    expect(back.table(tableId).readOnly).toBe(true);
+    expect((await roundTrip(back)).table(tableId).readOnly).toBe(true);
+    back.setReadOnly(tableId, false);
+    expect((await roundTrip(back)).table(tableId).readOnly).toBe(false);
+  });
+
   it("「上と同じ値を隠す」の設定も書いて読み戻す。true / false 以外なら開かない", async () => {
     const { wb, tableId } = sample();
     const columnId = wb.table(tableId).columns[0]!.meta.id;

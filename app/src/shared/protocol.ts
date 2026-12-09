@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, SummaryKind } 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 32;
+export const ENGINE_PROTOCOL_VERSION = 33;
 
 // ---- 絞り込み ----
 
@@ -62,6 +62,8 @@ export type TableInfo = {
   rowCount: number;
   /** 左から何列を固定するか */
   frozenColumns: number;
+  /** 読み取り専用か（値・行・列を変える操作を止める） */
+  readOnly: boolean;
   /** 1行おき（見えている並びで）・1列おきに薄い色を付けるか */
   rowStripes: boolean;
   columnStripes: boolean;
@@ -257,6 +259,7 @@ export type EngineRequestBody =
   | { type: "setFrozen"; tableId: string; count: number }
   /** 行・列の縞模様のオン・オフ（渡した方だけ変える。見た目だけの設定） */
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
+  | { type: "setReadOnly"; tableId: string; on: boolean }
   /** 表の下の集計行を出す・出さない（見た目だけの設定） */
   | { type: "setSummaryRow"; tableId: string; on: boolean }
   | { type: "renameTable"; tableId: string; name: string }
@@ -373,6 +376,7 @@ export type EngineResultMap = {
   setFormula: EditResult;
   setFrozen: { workbook: WorkbookInfo };
   setStripes: { workbook: WorkbookInfo };
+  setReadOnly: { workbook: WorkbookInfo };
   setSummaryRow: { workbook: WorkbookInfo };
   renameTable: EditResult;
   deleteTable: { workbook: WorkbookInfo };

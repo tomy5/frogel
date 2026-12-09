@@ -275,6 +275,14 @@ export const RowStripesIcon = (p: Props) => (
   </Icon>
 );
 
+/** 読み取り専用：閉じた錠前 */
+export const LockIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </Icon>
+);
+
 /** 集計行：表の一番下の段が太い線で分かれ、右に Σ */
 export const SummaryRowIcon = (p: Props) => (
   <Icon {...p}>

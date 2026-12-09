@@ -28,6 +28,7 @@ import { renameColumnInFormula } from "./formula/parse";
 import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
+import { READ_ONLY_UNLOCK, readOnlyMessage } from "../shared/readOnly";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
 export class EditError extends Error {
@@ -172,6 +173,11 @@ export class Workbook {
     };
   }
 
+  /** 履歴の操作が中身を変えたテーブル */
+  private readonly commandTables = new WeakMap<Command, Table>();
+  /** 保存したときに読み取り専用だったテーブル（読み取り専用の切り替えも、保存していない変更に数える） */
+  private savedReadOnly = "";
+
   table(id: string): Table {
     const t = this.tables.find((x) => x.id === id);
     if (!t) throw new EditError("テーブルが見つかりません");
@@ -192,6 +198,7 @@ export class Workbook {
   /** 今の状態を「保存したとき」とする */
   markSaved(): void {
     this.savedMark = this.history.contentMark();
+    this.savedReadOnly = this.readOnlyKey();
   }
 
   /**
@@ -199,7 +206,7 @@ export class Workbook {
    * 元に戻すで保存したときの状態まで戻れば、変わっていないことになる
    */
   contentChanged(): boolean {
-    return this.history.contentMark() !== this.savedMark;
+    return this.history.contentMark() !== this.savedMark || this.readOnlyKey() !== this.savedReadOnly;
   }
 
   // ---- 空のテーブル・行・列 ----
@@ -265,6 +272,7 @@ export class Workbook {
         copy.rowStripes = table.rowStripes;
         copy.columnStripes = table.columnStripes;
         copy.summaryRow = table.summaryRow;
+        copy.readOnly = table.readOnly;
         copy.nextColumnId = table.nextColumnId;
         const removedRows = new Set(blank.rows);
         const order = new Uint32Array(table.rowCount - blank.rows.length);
@@ -287,9 +295,34 @@ export class Workbook {
     for (const t of this.tables) recalcTable(t, today);
   }
 
-  private commit(command: Command): void {
+  /** table：中身を変えたテーブル（読み取り専用にしたあとは、その操作を元に戻す・やり直すことを止める） */
+  private commit(command: Command, table: Table | null = null): void {
+    if (table) this.commandTables.set(command, table);
     this.history.push(command);
     this.changed();
+  }
+
+  /** 中身を変えるテーブル。読み取り専用なら、理由と解除の仕方を出して止める */
+  private editable(tableId: string): Table {
+    const table = this.table(tableId);
+    if (table.readOnly) throw new EditError(readOnlyMessage(table.name));
+    return table;
+  }
+
+  /** テーブルを読み取り専用にする・解除する（元に戻す記録には残さないが、保存していない変更にする） */
+  setReadOnly(tableId: string, on: boolean): void {
+    const table = this.table(tableId);
+    if (table.readOnly === on) return;
+    table.readOnly = on;
+    this.onChange?.();
+  }
+
+  /** 読み取り専用のテーブルの id を並べたもの（保存したときと比べるため） */
+  private readOnlyKey(): string {
+    return this.tables
+      .filter((t) => t.readOnly)
+      .map((t) => t.id)
+      .join("\n");
   }
 
   private column(table: Table, columnId: string): { index: number; column: TableColumn } {
@@ -479,7 +512,7 @@ export class Workbook {
     input: string,
     addChoice = false,
   ): { col: number; typeNotice: string | null } {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const shownRows = table.viewCount();
     if (!Number.isInteger(row) || row < 0 || row > shownRows) throw new EditError("行が見つかりません");
     const existing = columnId === null ? null : this.column(table, columnId);
@@ -520,7 +553,7 @@ export class Workbook {
       const changes = new CellChanges(table);
       changes.record(column.data, table.viewSlot(row), parsed.value);
       steps.push(changes);
-      this.commit({ label: "セルの編集", ...combine(steps) });
+      this.commit({ label: "セルの編集", ...combine(steps) }, table);
       return { col, typeNotice: typeNotice(decided ? [decided.decided] : []) };
     } catch (e) {
       combine(steps).undo();
@@ -572,7 +605,7 @@ export class Workbook {
    * 型がまだ決まっていない列は、貼り付ける値から型を決める
    */
   pasteCells(tableId: string, row: number, col: number, values: string[][], label = "貼り付け"): PasteSummary {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const cells = values.reduce((n, r) => n + r.length, 0);
     if (cells > MAX_CELLS_PER_CLIPBOARD) {
       throw new EditError(`一度に貼り付けられるのは${MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")}セルまでです`);
@@ -616,7 +649,7 @@ export class Workbook {
       }
     }
     steps.push(changes);
-    if (changes.size > 0 || steps.length > 1) this.commit({ label, ...combine(steps) });
+    if (changes.size > 0 || steps.length > 1) this.commit({ label, ...combine(steps) }, table);
     return { applied: changes.size, ...skipped.summary(), rowsAdded, columnsAdded, typeNotice: typeNotice(decided) };
   }
 
@@ -629,7 +662,7 @@ export class Workbook {
     edits: readonly { col: number; row: number; text: string }[],
     label: string,
   ): { applied: number; rejected: number; firstError: string | null; tooLong: number; firstTooLong: string | null } {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const ctx = this.context();
     const changes = new CellChanges(table);
     const skipped = new Skipped();
@@ -647,7 +680,7 @@ export class Workbook {
       }
       changes.record(column.data, table.viewSlot(row), parsed.value);
     }
-    if (changes.size > 0) this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() });
+    if (changes.size > 0) this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() }, table);
     return { applied: changes.size, ...skipped.summary() };
   }
 
@@ -658,7 +691,7 @@ export class Workbook {
    * ほかの型の列が範囲にあれば、何も入れずに理由を返す（日付を文字や数として入れないように）
    */
   insertNow(tableId: string, cellRange: CellRange, kind: "date" | "datetime", now: { date: string; datetime: string }): PasteSummary {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const { rowStart, rowEnd, colStart, colEnd } = cellRange;
     if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.viewCount() || colStart > table.columns.length) {
       throw new EditError("入れる場所が表の外です");
@@ -692,7 +725,7 @@ export class Workbook {
   }
 
   clearCells(tableId: string, cellRange: CellRange): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const r = this.clampRange(table, cellRange);
     const changes = new CellChanges(table);
     const formulas = table.columns.slice(r.colStart, r.colEnd).filter((c) => c.meta.formula !== undefined);
@@ -706,7 +739,7 @@ export class Workbook {
       }
     }
     if (changes.size === 0) return;
-    this.commit({ label: "セルの消去", undo: () => changes.undo(), redo: () => changes.redo() });
+    this.commit({ label: "セルの消去", undo: () => changes.undo(), redo: () => changes.redo() }, table);
   }
 
   /**
@@ -714,7 +747,7 @@ export class Workbook {
    * 絞り込み中は見えている行だけに入れる。下に値の入ったセルがあれば、overwrite でなければ何も変えずにその数を返す
    */
   fillDown(tableId: string, cellRange: CellRange, overwrite: boolean): { filled: number; overwrite: number } {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const r = this.clampRange(table, cellRange);
     const shown = table.viewCount();
     if (r.rowEnd <= r.rowStart || r.colEnd <= r.colStart) throw new EditError("続きにするセルを選んでください");
@@ -749,7 +782,7 @@ export class Workbook {
       throw e;
     }
     const filled = (shown - r.rowEnd) * columns.length;
-    if (changes.size > 0) this.commit({ label: "続きを入れる", undo: () => changes.undo(), redo: () => changes.redo() });
+    if (changes.size > 0) this.commit({ label: "続きを入れる", undo: () => changes.undo(), redo: () => changes.redo() }, table);
     return { filled, overwrite: 0 };
   }
 
@@ -783,14 +816,14 @@ export class Workbook {
   // ---- 行 ----
 
   addRows(tableId: string, at: number, count: number): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const shownRows = table.viewCount();
     if (!Number.isInteger(count) || count < 1 || at < 0 || at > shownRows) {
       throw new EditError("行を追加する位置が正しくありません");
     }
     // 見えている at 行目の前（絞り込み中は、その行の表示順の位置の前。いちばん下なら表の最後）
     const step = this.insertRowsStep(table, at < shownRows ? table.viewPosition(at) : table.rowCount, count);
-    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, neutral: true, ...step });
+    this.commit({ label: count === 1 ? "行の追加" : `${count.toLocaleString("ja-JP")}行の追加`, neutral: true, ...step }, table);
   }
 
   private insertRowsStep(table: Table, at: number, count: number): Step {
@@ -804,7 +837,7 @@ export class Workbook {
   }
 
   deleteRows(tableId: string, start: number, end: number): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     // 絞り込み中は、見えている行だけを消す（隠れた行は消さない）
     const rows = range(Math.max(0, start), Math.min(table.viewCount(), end)).map((r) => table.viewPosition(r));
     if (rows.length === 0) return;
@@ -813,7 +846,7 @@ export class Workbook {
       label: rows.length === 1 ? "行の削除" : `${rows.length.toLocaleString("ja-JP")}行の削除`,
       neutral,
       ...this.removeRowsStep(table, rows),
-    });
+    }, table);
   }
 
   /** 表示順の位置 rows（昇順）の行を消す */
@@ -827,7 +860,7 @@ export class Workbook {
 
   /** 1列の値で、テーブル全体の行を並べ替える（その時の1回だけ。元に戻すと前の順に戻る） */
   sortRows(tableId: string, columnId: string, direction: SortDirection): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const { index, column } = this.column(table, columnId);
     if (direction !== "asc" && direction !== "desc") throw new EditError("並べ替えの向きが正しくありません");
     const before = table.order.slice(0, table.rowCount);
@@ -846,17 +879,17 @@ export class Workbook {
         table.markSorted(markBefore);
       },
       redo: apply,
-    });
+    }, table);
   }
 
   // ---- 列 ----
 
   /** at 列目の前に、空の列を count 列足す。型は最初に入力した値で決める。足した列の id を返す */
   addColumns(tableId: string, at: number, count: number): string[] {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     if (!Number.isInteger(count) || count < 1) throw new EditError("追加する列の数が正しくありません");
     const { columns, step } = this.insertColumnsStep(table, at, count);
-    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, neutral: true, ...step });
+    this.commit({ label: count === 1 ? "列の追加" : `${count.toLocaleString("ja-JP")}列の追加`, neutral: true, ...step }, table);
     return columns.map((c) => c.meta.id);
   }
 
@@ -904,7 +937,7 @@ export class Workbook {
 
   /** 列を消す。すべての列は消せない（テーブルごと消すのは deleteTable） */
   deleteColumns(tableId: string, columnIds: readonly string[]): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const targets = [...new Set(columnIds)].map((id) => this.column(table, id)).sort((a, b) => a.index - b.index);
     if (targets.length === 0) return;
     if (targets.length >= table.columns.length) {
@@ -923,7 +956,7 @@ export class Workbook {
       label: targets.length === 1 ? "列の削除" : `${targets.length.toLocaleString("ja-JP")}列の削除`,
       neutral,
       ...this.removeColumnsStep(table, targets),
-    });
+    }, table);
   }
 
   /** 列を消す。targets は左から順 */
@@ -951,7 +984,7 @@ export class Workbook {
    * 固定する列の数は変えない（固定した範囲へ入れた列は固定され、外へ出した列は固定が外れる）
    */
   moveColumns(tableId: string, start: number, count: number, to: number): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const n = table.columns.length;
     if (!Number.isInteger(start) || !Number.isInteger(count) || !Number.isInteger(to) || count < 1 || start < 0 || start + count > n) {
       throw new Error("移す列の範囲が正しくありません");
@@ -969,12 +1002,14 @@ export class Workbook {
       neutral,
       undo: () => apply(to, start),
       redo: () => apply(start, to),
-    });
+    }, table);
   }
 
   /** 列名・書式・幅・選択肢・「上と同じ値を隠す」を変える。幅と「上と同じ値を隠す」だけの変更は元に戻す記録に残さない */
   updateColumn(tableId: string, columnId: string, changes: ColumnChanges): void {
-    const table = this.table(tableId);
+    // 幅・「上と同じ値を隠す」・集計は見た目だけの設定なので、読み取り専用のテーブルでも変えられる
+    const lookOnly = Object.keys(changes).every((k) => k === "width" || k === "hideRepeats" || k === "summary");
+    const table = lookOnly ? this.table(tableId) : this.editable(tableId);
     const { column } = this.column(table, columnId);
     const before = column.meta;
     const after: ColumnMeta = { ...before };
@@ -1060,7 +1095,7 @@ export class Workbook {
         for (const r of rewritten) r.column.meta = r.after;
         cleared.redo();
       },
-    });
+    }, lookOnly ? null : table);
   }
 
   countChoiceUse(tableId: string, columnId: string, optionId: number): number {
@@ -1083,7 +1118,7 @@ export class Workbook {
 
   /** 型を変える。変換できない値は空値にする（確認は画面側で previewTypeChange を使って行う） */
   changeType(tableId: string, columnId: string, type: ColumnType): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const { index, column } = this.column(table, columnId);
     if (column.meta.formula !== undefined) {
       throw new EditError(`「${column.meta.name}」は数式で計算している列なので、型は数式の結果で決まります。型を選ぶときは、先に「数式をやめる」を押してください`);
@@ -1094,7 +1129,7 @@ export class Workbook {
       const before = column.meta;
       const after = { ...before, autoType: false };
       column.meta = after;
-      this.commit({ label: "型の変更", undo: () => (column.meta = before), redo: () => (column.meta = after) });
+      this.commit({ label: "型の変更", undo: () => (column.meta = before), redo: () => (column.meta = after) }, table);
       return;
     }
     const conversion = convertColumn(table, index, type, this.context());
@@ -1118,7 +1153,7 @@ export class Workbook {
         throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の数式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
       }
     }
-    this.commit({ label: "型の変更", undo: () => apply(before), redo: () => apply(after) });
+    this.commit({ label: "型の変更", undo: () => apply(before), redo: () => apply(after) }, table);
   }
 
   /**
@@ -1146,10 +1181,10 @@ export class Workbook {
    * 数式が正しくなければ EditError
    */
   setFormula(tableId: string, columnId: string, formula: string | null): void {
-    const table = this.table(tableId);
+    const table = this.editable(tableId);
     const { column } = this.column(table, columnId);
     const change = this.formulaChange(table, column, formula);
-    if (change) this.commit(change);
+    if (change) this.commit(change, table);
   }
 
   /** 型がまだ決まっていない列か（作ったときの「自動」のままで、値がない） */
@@ -1161,14 +1196,14 @@ export class Workbook {
   private formulaFromCell(table: Table, existing: { column: TableColumn; index: number } | null, input: string): { col: number; typeNotice: string | null } {
     if (existing) {
       const change = this.formulaChange(table, existing.column, input);
-      if (change) this.commit(change);
+      if (change) this.commit(change, table);
       return { col: existing.index, typeNotice: null };
     }
     const added = this.insertColumnsStep(table, table.columns.length, 1);
     try {
       const change = this.formulaChange(table, added.columns[0]!, input);
       const steps = change ? [added.step, change] : [added.step];
-      this.commit({ label: "計算列にする", ...combine(steps) });
+      this.commit({ label: "計算列にする", ...combine(steps) }, table);
     } catch (e) {
       added.step.undo();
       throw e;
@@ -1242,14 +1277,25 @@ export class Workbook {
   // ---- 元に戻す／やり直し ----
 
   undo(): string | null {
+    this.checkHistory(this.history.nextUndo, "元に戻せません");
     const command = this.history.undo();
     if (command) this.changed();
     return command?.label ?? null;
   }
 
   redo(): string | null {
+    this.checkHistory(this.history.nextRedo, "やり直せません");
     const command = this.history.redo();
     if (command) this.changed();
     return command?.label ?? null;
   }
+
+  /** 次に元に戻す（やり直す）操作が、読み取り専用のテーブルを変えるものなら止める */
+  private checkHistory(command: Command | null, what: string): void {
+    const table = command && this.commandTables.get(command);
+    if (table?.readOnly && this.tables.includes(table)) {
+      throw new EditError(`「${table.name}」は読み取り専用なので、「${command!.label}」を${what}。${READ_ONLY_UNLOCK}`);
+    }
+  }
 }
+

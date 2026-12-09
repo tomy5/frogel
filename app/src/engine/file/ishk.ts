@@ -49,6 +49,8 @@ export type FileTable = {
   rowStripes?: boolean;
   columnStripes?: boolean;
   summaryRow?: boolean;
+  /** 読み取り専用（オンのときだけ書く） */
+  readOnly?: boolean;
   nextColumnId: number;
   columns: FileColumn[];
 };
@@ -133,6 +135,7 @@ export async function writeIshk(wb: Pick<Workbook, "tables">, options: { now?: D
     ...(t.rowStripes && { rowStripes: true }),
     ...(t.columnStripes && { columnStripes: true }),
     ...(t.summaryRow && { summaryRow: true }),
+    ...(t.readOnly && { readOnly: true }),
     nextColumnId: t.nextColumnId,
     columns: t.columns.map(({ meta, data: column }) => ({ ...meta, encoding: encodeColumn(t, meta, column, data) })),
   }));
@@ -272,6 +275,7 @@ function checkManifest(raw: unknown): FileManifest {
       ...(t.rowStripes === true && { rowStripes: true }),
       ...(t.columnStripes === true && { columnStripes: true }),
       ...(t.summaryRow === true && { summaryRow: true }),
+      ...(t.readOnly === true && { readOnly: true }),
       nextColumnId: isInt(t.nextColumnId, 1, 0x7fffffff) ? t.nextColumnId : columns.length + 1,
       columns,
     };
@@ -392,6 +396,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
       table.rowStripes = t.rowStripes === true;
       table.columnStripes = t.columnStripes === true;
       table.summaryRow = t.summaryRow === true;
+      table.readOnly = t.readOnly === true;
       table.nextColumnId = t.nextColumnId;
       for (const meta of t.columns) {
         const { encoding: _, ...columnMeta } = meta;

@@ -1900,6 +1900,23 @@ body.resizing-panel {
   color: var(--muted);
 }
 
+/* ---- 読み取り専用 ---- */
+
+/* 左の一覧の錠前と、下の欄の「読み取り専用」 */
+.table-lock {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--muted);
+}
+
+.statusbar .statusbar-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+
 /* ---- 絞り込み ---- */
 
 /* 下の欄：絞り込み中の行数と「すべて表示」 */
