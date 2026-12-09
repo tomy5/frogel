@@ -73,6 +73,8 @@ test("ショートカットキーと右クリックのメニューで、列を�
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("ControlOrMeta+Alt+Shift+ArrowRight");
   await expect.poll(() => firstRow(page)).toEqual(["100", "りんご", "2026-01-15"]);
+  // 選択が移した先へ動いてから次を押す（先に押すと、前の位置の列を動かしてしまう）
+  await expect.poll(() => selection(page).then((s) => s.anchor.col)).toBe(1);
   await page.keyboard.press("ControlOrMeta+Alt+Shift+ArrowRight");
   await expect.poll(() => firstRow(page)).toEqual(["100", "2026-01-15", "りんご"]);
   await expect.poll(() => selection(page)).toEqual({ anchor: { row: 0, col: 2 }, focus: { row: 1, col: 2 } });
