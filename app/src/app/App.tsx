@@ -348,6 +348,28 @@ export function App() {
   const savingRef = useRef<Promise<boolean> | null>(null);
   /** 保存中にもう一度保存を頼まれたら、今の保存が終わってから1回だけ続けて保存する */
   const queuedSaveRef = useRef<Promise<boolean> | null>(null);
+  /**
+   * 保存・ダウンロードの「〜しています…」の表示。0.5秒を過ぎても終わらないときだけ、表の真ん中に（進み具合つきで）出す。
+   * それまでは何も出さず、入力も止めない（保存する中身は頼んだ時点のもの。エンジンは頼まれた順に1つずつ処理する）
+   */
+  const delayedBusy = useCallback((label: string) => {
+    let shown = false;
+    let progress = { loaded: 0, total: 0 };
+    const timer = setTimeout(() => {
+      shown = true;
+      setBusy({ label, ...progress });
+    }, BACKGROUND_SAVE_SHOW_AFTER_MS);
+    return {
+      progress: (loaded: number, total: number) => {
+        progress = { loaded, total };
+        if (shown) setBusy({ label, loaded, total });
+      },
+      done: () => {
+        clearTimeout(timer);
+        if (shown) setBusy(null);
+      },
+    };
+  }, []);
   const [busy, setBusy] = useState<Busy | null>(null);
   /** 一覧に描かれたらフォーカスを置くテーブル（貼り付けたテーブル）。フレームを待つだけでは、まだ描かれていないことがある */
   const [focusTableItem, setFocusTableItem] = useState<string | null>(null);
@@ -597,26 +619,13 @@ export function App() {
           if (!ok) return false;
         }
       }
-      const label = `「${handle.name}」に保存しています…`;
-      // 上書き保存は裏で行う：表を覆う表示は 0.5秒を過ぎたときだけ出す。名前を付けて保存は、いままでどおりすぐ出す
-      const background = !isNew;
-      let shown = !background;
-      let progress = { loaded: 0, total: 0 };
-      if (shown) setBusy({ label, ...progress });
-      const timer = background
-        ? setTimeout(() => {
-            shown = true;
-            setBusy({ label, ...progress });
-          }, BACKGROUND_SAVE_SHOW_AFTER_MS)
-        : undefined;
-      if (background) setSavingInBackground(true);
+      // 保存は裏で行う：表の真ん中の表示は 0.5秒を過ぎたときだけ出す（上書き保存も名前を付けて保存も）
+      const busyView = delayedBusy(`「${handle.name}」に保存しています…`);
+      setSavingInBackground(true);
       const run = (async () => {
         try {
           // 保存する中身は、ここで頼んだ時点のもの（このあとの入力は次の保存に入る）
-          const r = await engine.request({ type: "fileContent", format }, (loaded, total) => {
-            progress = { loaded, total };
-            if (shown) setBusy({ label, loaded, total });
-          });
+          const r = await engine.request({ type: "fileContent", format }, busyView.progress);
           if (!r.ok) {
             setError(r.message);
             return false;
@@ -635,11 +644,9 @@ export function App() {
           else fail(e);
           return false;
         } finally {
-          clearTimeout(timer);
-          if (shown) setBusy(null);
+          busyView.done();
         }
       })();
-      if (!background) return run;
       savingRef.current = run;
       try {
         return await run;
@@ -648,7 +655,7 @@ export function App() {
         setSavingInBackground(false);
       }
     },
-    [engine, askConfirm, fail],
+    [engine, askConfirm, fail, delayedBusy],
   );
 
   /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls なら .xlsx、新しいブックなら .ishk）を出す */
@@ -677,10 +684,9 @@ export function App() {
    */
   const downloadBook = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
-    const label = "ファイルを作っています（圧縮しています）…";
-    setBusy({ label, loaded: 0, total: 0 });
+    const busyView = delayedBusy("ファイルを作っています（圧縮しています）…");
     try {
-      const r = await engine.request({ type: "fileContent", format: "ishk" }, (loaded, total) => setBusy({ label, loaded, total }));
+      const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
       if (!r.ok) {
         setError(r.message);
         return false;
@@ -696,9 +702,9 @@ export function App() {
       fail(e);
       return false;
     } finally {
-      setBusy(null);
+      busyView.done();
     }
-  }, [engine, fail]);
+  }, [engine, fail, delayedBusy]);
 
   /** 保存する。手元のファイルに保存できるなら、開いたファイルに上書きする（新しいブックなら保存先を聞く）。保存できたら true */
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -898,9 +904,9 @@ export function App() {
         : format === "xlsx"
           ? "Excel 形式のファイルを作っています…"
           : "ファイルを作っています（圧縮しています）…";
-      setBusy({ label, loaded: 0, total: 0 });
+      const busyView = delayedBusy(label);
       try {
-        const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
+        const onProgress = busyView.progress;
         let renamed: RenamedName[] = [];
         let r;
         if (table && tableId) {
@@ -920,10 +926,10 @@ export function App() {
       } catch (e) {
         fail(e);
       } finally {
-        setBusy(null);
+        busyView.done();
       }
     },
-    [engine, activeId, fail],
+    [engine, activeId, fail, delayedBusy],
   );
 
   // 入力欄の外（ボタンなど）にフォーカスがあるときの Ctrl/⌘+Z

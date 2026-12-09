@@ -284,12 +284,16 @@ test("ほかのフォントの Excel のファイルに上書きするときは�
   await expect(status(page)).toHaveAttribute("data-status", "saved");
 });
 
-test("上書き保存は裏で行い、保存中も入力できる。0.5秒を過ぎたときだけ「保存しています…」を出し、保存中にもう一度押すと終わってから1回だけ続けて保存する", async ({ page }) => {
+test("保存は裏で行い、保存中も入力できる。0.5秒を過ぎたときだけ「保存しています…」を出し、保存中にもう一度押すと終わってから1回だけ続けて保存する", async ({ page }) => {
   await typeFirstCell(page, "1");
-  await setFs(page, { nextSave: "裏.ishk" });
-  await page.keyboard.press("ControlOrMeta+s");
-  await expect(status(page)).toHaveAttribute("data-status", "saved");
   const busy = page.getByText("「裏.ishk」に保存しています…");
+  // 新しいブックの初めの保存（保存先を選ぶ）も同じ：すぐ終われば真ん中の表示は出さない
+  await setFs(page, { nextSave: "裏.ishk", closeDelay: 300 });
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(status(page)).toHaveText("保存中…");
+  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible();
+  await expect(busy).toHaveCount(0);
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
 
   // すぐ終わる保存：表を覆う表示は出さず、上の帯だけ「保存中…」
   await typeFirstCell(page, "2");
