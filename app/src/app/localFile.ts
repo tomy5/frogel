@@ -3,6 +3,7 @@
 // 開いたファイルの場所（FileSystemFileHandle）は、開いているあいだだけ覚える（最近使ったファイルの一覧は作らない）。
 
 import type { FileFormat } from "../shared/protocol";
+import { msg } from "../shared/i18n";
 
 type PickerType = { description: string; accept: Record<string, string[]> };
 
@@ -28,8 +29,12 @@ export function canSaveToFiles(): boolean {
 export type OpenedFormat = FileFormat | "xls";
 
 export const FORMAT_LABELS: Record<FileFormat, string> = {
-  ishk: "INOSHIKA 形式",
-  xlsx: "Excel 形式",
+  get ishk() {
+    return msg.files.ishk;
+  },
+  get xlsx() {
+    return msg.files.xlsx;
+  },
   csv: "CSV",
   tsv: "TSV",
 };
@@ -55,15 +60,17 @@ export function formatOfName(name: string): OpenedFormat | null {
 }
 
 const SAVE_TYPES: Record<FileFormat, PickerType> = {
-  ishk: { description: "INOSHIKA 形式", accept: { "application/octet-stream": [".ishk"] } },
-  xlsx: { description: "Excel 形式", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } },
-  csv: { description: "CSV（カンマ区切り）", accept: { "text/csv": [".csv"] } },
-  tsv: { description: "TSV（タブ区切り）", accept: { "text/tab-separated-values": [".tsv"] } },
+  ishk: { get description() { return msg.files.ishk; }, accept: { "application/octet-stream": [".ishk"] } },
+  xlsx: { get description() { return msg.files.xlsx; }, accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } },
+  csv: { get description() { return msg.files.csv; }, accept: { "text/csv": [".csv"] } },
+  tsv: { get description() { return msg.files.tsv; }, accept: { "text/tab-separated-values": [".tsv"] } },
 };
 
 const OPEN_TYPES: PickerType[] = [
   {
-    description: "INOSHIKA・Excel・CSV・TSV",
+    get description() {
+      return msg.files.openable;
+    },
     accept: {
       "application/octet-stream": [".ishk"],
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx", ".xlsm"],
@@ -124,7 +131,7 @@ export async function writeToFile(handle: FileSystemFileHandle, data: Blob): Pro
   try {
     if (h.queryPermission && (await h.queryPermission({ mode: "readwrite" })) !== "granted") {
       if (h.requestPermission && (await h.requestPermission({ mode: "readwrite" })) !== "granted") {
-        throw new FileWriteError(`「${handle.name}」に書き込む許可がありませんでした。もう一度保存して、ブラウザの確認で「許可」を選んでください`);
+        throw new FileWriteError(msg.files.noPermission(handle.name));
       }
     }
     const writable = await h.createWritable();
@@ -133,15 +140,15 @@ export async function writeToFile(handle: FileSystemFileHandle, data: Blob): Pro
   } catch (e) {
     if (e instanceof FileWriteError) throw e;
     if (e instanceof DOMException && e.name === "NotAllowedError") {
-      throw new FileWriteError(`「${handle.name}」に書き込む許可がありませんでした。もう一度保存して、ブラウザの確認で「許可」を選んでください`);
+      throw new FileWriteError(msg.files.noPermission(handle.name));
     }
     if (e instanceof DOMException && e.name === "NotFoundError") {
-      throw new FileWriteError(`「${handle.name}」が見つかりません（移動または削除された可能性があります）。「名前を付けて保存」で保存し直してください`);
+      throw new FileWriteError(msg.files.notFound(handle.name));
     }
     if (e instanceof DOMException && e.name === "QuotaExceededError") {
-      throw new FileWriteError(`ディスクの空きが足りないため、「${handle.name}」に保存できませんでした`);
+      throw new FileWriteError(msg.files.diskFull(handle.name));
     }
-    throw new FileWriteError(`「${handle.name}」に保存できませんでした（${e instanceof Error ? e.message : String(e)}）`);
+    throw new FileWriteError(msg.files.writeFailed(handle.name, e instanceof Error ? e.message : String(e)));
   }
   return lastModifiedOf(handle);
 }

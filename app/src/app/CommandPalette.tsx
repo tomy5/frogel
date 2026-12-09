@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { searchCommands, type Command } from "./commands";
 import { formatShortcut, SHORTCUTS } from "./shortcuts";
+import { msg } from "../shared/i18n";
 
 export type { Command };
 
@@ -34,16 +35,16 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
     <div className="modal-backdrop palette-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal palette" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className="visually-hidden">
-          操作を探す
+          {msg.palette.title}
         </h2>
         <input
           className="palette-input"
           role="combobox"
-          aria-label="操作を探す"
+          aria-label={msg.palette.title}
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={current ? `${listId}-${current.id}` : undefined}
-          placeholder="操作の名前を入力（例：行を追加、保存、テーブル）"
+          placeholder={msg.palette.placeholder}
           value={query}
           autoFocus
           onChange={(e) => setQuery(e.target.value)}
@@ -64,8 +65,8 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             }
           }}
         />
-        <ul ref={listRef} id={listId} className="palette-list" role="listbox" aria-label="操作">
-          {shown.length === 0 && <li className="palette-empty">「{query}」に合う操作はありません</li>}
+        <ul ref={listRef} id={listId} className="palette-list" role="listbox" aria-label={msg.palette.list}>
+          {shown.length === 0 && <li className="palette-empty">{msg.palette.none(query)}</li>}
           {shown.map((c) => {
             const disabled = !!c.disabledReason;
             return (
@@ -88,7 +89,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             );
           })}
         </ul>
-        <p className="palette-hint">↑↓ で選び、Enter で実行、Esc で閉じる</p>
+        <p className="palette-hint">{msg.palette.hint}</p>
       </div>
     </div>
   );

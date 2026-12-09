@@ -1,4 +1,5 @@
 import { Modal } from "./Modal";
+import { msg } from "../shared/i18n";
 
 /** 保存していない変更があるときに、続ける前に保存するかを聞く（保存する／保存しない／キャンセル） */
 export function UnsavedDialog({
@@ -14,23 +15,23 @@ export function UnsavedDialog({
 }) {
   return (
     <Modal
-      title="保存していない変更があります"
+      title={msg.unsaved.title}
       onClose={onCancel}
       footer={
         <>
           <button type="button" className="btn danger-outline modal-left" onClick={onDiscard}>
-            保存しない
+            {msg.unsaved.discard}
           </button>
           <button type="button" className="btn" onClick={onCancel}>
-            キャンセル
+            {msg.unsaved.cancel}
           </button>
           <button type="button" className="btn primary" data-autofocus onClick={onSave}>
-            保存する
+            {msg.unsaved.save}
           </button>
         </>
       }
     >
-      <p>「{bookName}」への変更を保存しますか？保存しないと、変更は消えます。</p>
+      <p>{msg.unsaved.message(bookName)}</p>
     </Modal>
   );
 }

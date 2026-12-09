@@ -19,6 +19,8 @@
 // - 行と列を入れ替えた表示は ⇧⌥⌘X（X は縦と横が交わる形。⌥⌘X は切り取りの ⌘X と押し間違えやすいので Shift を足す）
 // - ⌥ を押すと Mac では e.key が別の文字（⌥G →「©」）になるので、文字のキーは e.code（キーの位置）で見る
 
+import { msg } from "../shared/i18n";
+
 export const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export type Shortcut = {
@@ -139,5 +141,5 @@ export function formatShortcut(s: Shortcut, mac = IS_MAC): string {
 
 /** ボタンの説明（title）に付ける形：「保存（⌘S）」 */
 export function withShortcut(label: string, id: ShortcutId): string {
-  return `${label}（${formatShortcut(SHORTCUTS[id])}）`;
+  return msg.common.withKey(label, formatShortcut(SHORTCUTS[id]));
 }

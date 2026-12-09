@@ -24,6 +24,7 @@ import { IS_MAC } from "./shortcuts";
 import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ArgumentHint, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { typeIconLabel } from "../grid/typeIcons";
 import { requestTypeChange, TypeChoices } from "./TypeIcon";
+import { msg } from "../shared/i18n";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
@@ -112,7 +113,7 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
   }, [summaryFormulaRequest]);
   useEffect(() => {
     if (focusRequest === 0) return;
-    ref.current?.querySelector<HTMLElement>("input, select, button:not([aria-label='列の設定を閉じる'])")?.focus();
+    ref.current?.querySelector<HTMLElement>("input, select, button:not([data-panel-close])")?.focus();
   }, [focusRequest]);
   /** Esc で閉じて表に戻る（入力欄が Esc を使ったときは閉じない） */
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -122,8 +123,8 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
   };
   const header = (
     <div className="panel-header">
-      <h2>列の設定</h2>
-      <button type="button" className="btn icon" aria-label="列の設定を閉じる" onClick={onClose}>
+      <h2>{msg.columnPanel.title}</h2>
+      <button type="button" className="btn icon" aria-label={msg.columnPanel.close} data-panel-close onClick={onClose}>
         ×
       </button>
     </div>
@@ -131,16 +132,16 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
   if (!column) {
     // 右端のいつも空いている列
     return (
-      <aside ref={ref} className="column-panel" aria-label="列の設定" onKeyDown={onKeyDown}>
+      <aside ref={ref} className="column-panel" aria-label={msg.columnPanel.title} onKeyDown={onKeyDown}>
         {header}
-        <p className="panel-note">右端の空の列です。値を入力すると新しい列になり、入力した値から型が決まります。</p>
+        <p className="panel-note">{msg.columnPanel.blankColumn}</p>
       </aside>
     );
   }
   const undecided = table.undecided.includes(column.id);
   const showFormula = column.formula !== undefined || formulaFor === column.id;
   return (
-    <aside ref={ref} className="column-panel" aria-label="列の設定" onKeyDown={onKeyDown}>
+    <aside ref={ref} className="column-panel" aria-label={msg.columnPanel.title} onKeyDown={onKeyDown}>
       {header}
       <NameField key={`name-${column.id}`} column={column} ops={ops} />
       <TypeField
@@ -186,31 +187,31 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
       )}
       {column.type === "choice" && <ChoiceEditor key={`choices-${column.id}`} column={column} ops={ops} />}
       <section className="panel-section">
-        <h3>同じ値の表示</h3>
+        <h3>{msg.columnPanel.repeats}</h3>
         <label className="check">
           <input
             type="checkbox"
             checked={!!column.hideRepeats}
             onChange={(e) => void ops.update(column.id, { hideRepeats: e.target.checked })}
           />
-          上の行と同じ値を隠す
+          {msg.columnPanel.hideRepeats}
         </label>
         <p className="panel-note">
-          見た目だけで、値はそのまま残ります。この列の値だけで決め、左右の列には左右されません。
+          {msg.columnPanel.repeatsNote}
         </p>
       </section>
       <section className="panel-section">
-        <h3>列の固定</h3>
+        <h3>{msg.columnPanel.freeze}</h3>
         <p className="panel-note">
-          {table.frozenColumns > 0 ? `左から${table.frozenColumns}列を固定しています` : "固定している列はありません"}
+          {table.frozenColumns > 0 ? msg.columnPanel.frozen(table.frozenColumns) : msg.columnPanel.notFrozen}
         </p>
         <div className="panel-row">
           <button type="button" className="btn" onClick={() => ops.setFrozen(colIndex + 1)}>
-            この列まで固定
+            {msg.columnPanel.freezeHere}
           </button>
           {table.frozenColumns > 0 && (
             <button type="button" className="btn" onClick={() => ops.setFrozen(0)}>
-              固定を解除
+              {msg.columnPanel.unfreeze}
             </button>
           )}
         </div>
@@ -220,18 +221,18 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           type="button"
           className="btn danger-outline"
           disabled={table.columns.length <= 1}
-          title={table.columns.length <= 1 ? "最後の列は削除できません" : undefined}
+          title={table.columns.length <= 1 ? msg.columnPanel.lastColumn : undefined}
           onClick={() =>
             ops.confirm({
-              title: "列の削除",
-              message: <p>列「{column.name}」を削除しますか？「元に戻す」で取り消せます。</p>,
-              confirmLabel: "削除する",
+              title: msg.columnPanel.deleteTitle,
+              message: <p>{msg.columnPanel.deleteMessage(column.name)}</p>,
+              confirmLabel: msg.columnPanel.deleteConfirm,
               danger: true,
               onConfirm: () => ops.deleteColumn(column.id),
             })
           }
         >
-          この列を削除
+          {msg.columnPanel.delete}
         </button>
       </section>
     </aside>
@@ -253,7 +254,7 @@ function NameField({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   return (
     <section className="panel-section">
       <label className="field">
-        <span>列名</span>
+        <span>{msg.columnPanel.name}</span>
         <input
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -288,19 +289,19 @@ function TypeField({ column, undecided, ops, onFormula }: { column: ColumnMeta; 
   return (
     <section className="panel-section">
       <div className="field">
-        <span>型</span>
+        <span>{msg.columnPanel.type}</span>
         <TypeChoices column={column} undecided={undecided} disabled={checking} onChoose={(type) => void change(type)} onFormula={onFormula} />
       </div>
       {column.formula !== undefined && (
         <p className="panel-note">
-          値の型は数式の結果で決まります（今は{typeIconLabel(column.type, column.format.currency)}）。
+          {msg.columnPanel.formulaType(typeIconLabel(column.type, column.format.currency))}
         </p>
       )}
       {column.autoType && column.formula === undefined && (
         <p className="panel-note">
           {undecided
-            ? "最初に入力した値から型を決めます。決めたあとは、ここで変えられます。"
-            : "入力した値から型を決めました。列の値をすべて消すと、次の入力で決め直します。"}
+            ? msg.columnPanel.autoUndecided
+            : msg.columnPanel.autoDecided}
         </p>
       )}
     </section>
@@ -308,7 +309,7 @@ function TypeField({ column, undecided, ops, onFormula }: { column: ColumnMeta; 
 }
 
 /** 数式の表示のときに、先頭に薄く出す「=」と、入力の目安 */
-const FORMULA_EXAMPLE = "[単価] * [数量]";
+const formulaExample = (): string => msg.columnPanel.formulaExample;
 
 /**
  * 数式の欄。打つたびに確かめて、結果の型か、正しくない理由を出す。Enter か「適用」で付ける
@@ -390,7 +391,7 @@ function FormulaField({
     }
     const target = tableColumns[col];
     if (target?.id === column.id && !summary) {
-      setError("この列自身は数式で使えません。ほかの列を押してください");
+      setError(msg.columnPanel.selfReference);
       return true;
     }
     if (!target) return true;
@@ -449,7 +450,7 @@ function FormulaField({
   const apply = async () => {
     if (!changed) return;
     if (text.trim() === "") {
-      setError(summary ? `集計の式を入力してください（例：${summaryExample(column.name)}）` : "数式を入力してください（例：" + FORMULA_EXAMPLE + "）");
+      setError(summary ? msg.columnPanel.enterSummary(summaryExample(column.name)) : msg.columnPanel.enterFormula(formulaExample()));
       return;
     }
     const p = await preview_(text);
@@ -458,16 +459,16 @@ function FormulaField({
     const run = async () => setError(await set_(text));
     if (!summary && column.formula === undefined && p.replaced > 0) {
       ops.confirm({
-        title: "計算列にする",
+        title: msg.columnPanel.makeCalculated,
         message: (
           <>
             <p>
-              列「{column.name}」の{nf.format(p.replaced)}行の値を、数式の結果で置き換えます。
+              {msg.columnPanel.replaceMessage(column.name, nf.format(p.replaced))}
             </p>
-            <p>「元に戻す」で取り消せます。</p>
+            <p>{msg.columnPanel.undoable}</p>
           </>
         ),
-        confirmLabel: "置き換える",
+        confirmLabel: msg.columnPanel.replace,
         danger: true,
         onConfirm: () => void run(),
       });
@@ -484,18 +485,18 @@ function FormulaField({
     ) : preview && !preview.ok ? (
       <p className="field-error" role="alert" data-testid="formula-error">
         {preview.message}
-        {preview.at !== null && `（${nf.format(preview.at + 1)}文字目）`}
+        {preview.at !== null && msg.columnPanel.atChar(nf.format(preview.at + 1))}
       </p>
     ) : preview?.ok ? (
       <p className="panel-note" data-testid="formula-type">
-        結果の型：{preview.typeLabel}
+        {msg.columnPanel.resultType(preview.typeLabel)}
       </p>
     ) : null;
 
   return (
     <section className="panel-section" data-testid={summary ? "summary-formula-field" : "formula-field"}>
       <label className="field">
-        <span>{summary ? "集計の式" : "数式"}</span>
+        <span>{summary ? msg.columnPanel.summaryFormula : msg.columnPanel.formula}</span>
         <div className="formula-input">
           <span className="formula-equals" aria-hidden="true">
             =
@@ -509,8 +510,8 @@ function FormulaField({
               if (highlight.current) highlight.current.scrollTop = e.currentTarget.scrollTop;
             }}
             spellCheck={false}
-            aria-label={summary ? "集計の式" : "数式"}
-            placeholder={summary ? summaryExample(column.name) : FORMULA_EXAMPLE}
+            aria-label={summary ? msg.columnPanel.summaryFormula : msg.columnPanel.formula}
+            placeholder={summary ? summaryExample(column.name) : formulaExample()}
             aria-autocomplete="list"
             onChange={(e) => {
               setText(e.target.value);
@@ -577,7 +578,7 @@ function FormulaField({
             <div className="formula-assist" onMouseDown={(e) => e.preventDefault()}>
               {hint && <FormulaHint hint={hint} />}
               {suggest && (
-              <div className="formula-suggestions" role="listbox" aria-label="数式の候補">
+              <div className="formula-suggestions" role="listbox" aria-label={msg.columnPanel.formulaSuggestions}>
                 {suggest.at.items.map((item, i) => (
                   <div
                     key={item.label}
@@ -599,31 +600,31 @@ function FormulaField({
       {status}
       <p className="panel-note">
         {summary
-          ? "表の下の集計行に出す値を式で書きます。列は SUM などの集計の関数の中に書き、括弧の中は列全体の値です（表の列を押しても入ります）。条件は2つ目に書きます。絞り込み中は見えている行だけを集めます。"
-          : "列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。"}
-        {IS_MAC ? "⌘Enter" : "Ctrl+Enter"} で確定、Enter で改行、Tab で字下げ。
+          ? msg.columnPanel.summaryNote
+          : msg.columnPanel.formulaNote}
+        {msg.columnPanel.keysNote(IS_MAC ? "⌘Enter" : "Ctrl+Enter")}
         {onGuide && (
           <>
             {" "}
             <button type="button" className="link-button" onClick={onGuide}>
-              数式の書き方と関数の一覧
+              {msg.columnPanel.guide}
             </button>
           </>
         )}
       </p>
       <div className="panel-row">
         <button type="button" className="btn primary" disabled={!changed} onClick={() => void apply()}>
-          {summary || has ? "適用" : "計算列にする"}
+          {summary || has ? msg.columnPanel.apply : msg.columnPanel.makeCalculated}
         </button>
         {!has ? (
           <button type="button" className="btn" onClick={onCancel}>
-            やめる
+            {msg.columnPanel.cancel}
           </button>
         ) : (
           <button
             type="button"
             className="btn"
-            title={summary ? "集計行のこの列を空にします" : "今の値を残して、ふつうの列にします"}
+            title={summary ? msg.columnPanel.clearSummaryTitle : msg.columnPanel.clearFormulaTitle}
             onClick={() =>
               void set_(null).then((problem) => {
                 setError(problem);
@@ -632,15 +633,15 @@ function FormulaField({
               })
             }
           >
-            {summary ? "式をやめる" : "数式をやめる"}
+            {summary ? msg.columnPanel.clearSummary : msg.columnPanel.clearFormula}
           </button>
         )}
       </div>
       {errorCount > 0 && (
         <p className="panel-note formula-error-count" data-testid="formula-error-count">
-          {nf.format(errorCount)}行は計算できません。左上に赤い印のあるセルにマウスを乗せると、理由が出ます。{" "}
+          {msg.columnPanel.errorCount(nf.format(errorCount))}{" "}
           <button type="button" className="link-button" data-testid="filter-formula-errors" onClick={() => ops.filterFormulaErrors(column.id)}>
-            その行だけを見る
+            {msg.columnPanel.showErrors}
           </button>
         </p>
       )}
@@ -726,7 +727,7 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   const set = (changes: Partial<ColumnFormat>) => void ops.update(column.id, { format: { ...f, ...changes } });
   const decimalsSelect = (autoLabel: string, max: number) => (
     <label className="field">
-      <span>小数の桁数</span>
+      <span>{msg.columnPanel.decimals}</span>
       <select
         value={f.decimals === null ? "" : String(f.decimals)}
         onChange={(e) => set({ decimals: e.target.value === "" ? null : Number(e.target.value) })}
@@ -734,7 +735,7 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
         <option value="">{autoLabel}</option>
         {Array.from({ length: max + 1 }, (_, i) => (
           <option key={i} value={i}>
-            {i}桁
+            {msg.columnPanel.digits(i)}
           </option>
         ))}
       </select>
@@ -745,24 +746,24 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
     case "number":
       return (
         <section className="panel-section">
-          <h3>表示の形式</h3>
-          {decimalsSelect("自動（いちばん長い桁に合わせる）", 6)}
+          <h3>{msg.columnPanel.format}</h3>
+          {decimalsSelect(msg.columnPanel.decimalsAuto, 6)}
           <label className="check">
             <input type="checkbox" checked={f.thousands} onChange={(e) => set({ thousands: e.target.checked })} />
-            3桁ごとに区切る（1,234）
+            {msg.columnPanel.thousands}
           </label>
           <label className="check">
             <input type="checkbox" data-testid="percent-format" checked={!!f.percent} onChange={(e) => set({ percent: e.target.checked })} />
-            % で表示（0.125 → 12.5%）
+            {msg.columnPanel.percent}
           </label>
           {f.percent && (
             <>
               <label className="check">
                 <input type="checkbox" data-testid="percent-bar" checked={!!f.bar} onChange={(e) => set({ bar: e.target.checked })} />
-                セルにバーを出す（0〜100%）
+                {msg.columnPanel.bar}
               </label>
               <p className="panel-note">
-                値はそのままで、見せ方だけが変わります。セルに「10」と打つと 10%（0.1）になります。小数の桁数は % の数字の桁数です。バーは 100% で幅いっぱいになり、超えた値は右の端に印を付けます。
+                {msg.columnPanel.percentNote}
               </p>
             </>
           )}
@@ -771,12 +772,12 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
     case "currency":
       return (
         <section className="panel-section">
-          <h3>表示の形式</h3>
+          <h3>{msg.columnPanel.format}</h3>
           {column.formula !== undefined ? (
-            <p className="panel-note">通貨は、数式で使っている列の通貨に合わせます（{CURRENCIES[f.currency].label}）。</p>
+            <p className="panel-note">{msg.columnPanel.currencyFromFormula(CURRENCIES[f.currency].label)}</p>
           ) : (
             <label className="field">
-              <span>通貨</span>
+              <span>{msg.columnPanel.currency}</span>
               <select value={f.currency} onChange={(e) => set({ currency: e.target.value as CurrencyCode })}>
                 {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
                   <option key={code} value={code}>
@@ -786,15 +787,15 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
               </select>
             </label>
           )}
-          {decimalsSelect(`通貨に合わせる（${CURRENCIES[f.currency].decimals}桁）`, 4)}
+          {decimalsSelect(msg.columnPanel.decimalsCurrency(CURRENCIES[f.currency].decimals), 4)}
         </section>
       );
     case "date":
       return (
         <section className="panel-section">
-          <h3>表示の形式</h3>
+          <h3>{msg.columnPanel.format}</h3>
           <label className="field">
-            <span>日付の形</span>
+            <span>{msg.columnPanel.datePattern}</span>
             <select value={f.datePattern} onChange={(e) => set({ datePattern: e.target.value as DatePattern })}>
               {DATE_PATTERN_GROUPS.map((g) => (
                 <optgroup key={g.label} label={g.label}>
@@ -812,9 +813,9 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
     case "datetime":
       return (
         <section className="panel-section">
-          <h3>表示の形式</h3>
+          <h3>{msg.columnPanel.format}</h3>
           <label className="field">
-            <span>日時の形</span>
+            <span>{msg.columnPanel.datetimePattern}</span>
             <select
               value={f.datetimePattern ?? DEFAULT_FORMAT.datetimePattern}
               onChange={(e) => set({ datetimePattern: e.target.value as DatetimePattern })}
@@ -844,9 +845,9 @@ function ChoiceEditor({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
   const add = () => {
     const id = column.options.reduce((m, o) => Math.max(m, o.id), 0) + 1;
     let n = column.options.length + 1;
-    while (column.options.some((o) => o.label === `選択肢${n}`)) n++;
+    while (column.options.some((o) => o.label === msg.columnPanel.newChoice(n))) n++;
     const color = CHOICE_COLOR_ORDER[column.options.length % CHOICE_COLOR_ORDER.length]!;
-    void save([...column.options, { id, label: `選択肢${n}`, color }]);
+    void save([...column.options, { id, label: msg.columnPanel.newChoice(n), color }]);
   };
 
   const remove = async (option: ChoiceOption) => {
@@ -857,14 +858,13 @@ function ChoiceEditor({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
       return;
     }
     ops.confirm({
-      title: "選択肢の削除",
+      title: msg.columnPanel.deleteChoiceTitle,
       message: (
         <p>
-          「{option.label}」は{nf.format(count)}行で使われています。削除すると、それらのセルは空値になります。
-          「元に戻す」で取り消せます。
+          {msg.columnPanel.deleteChoiceMessage(option.label, nf.format(count))}
         </p>
       ),
-      confirmLabel: "削除する",
+      confirmLabel: msg.columnPanel.deleteConfirm,
       danger: true,
       onConfirm: () => void save(next),
     });
@@ -872,7 +872,7 @@ function ChoiceEditor({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
 
   return (
     <section className="panel-section">
-      <h3>選択肢</h3>
+      <h3>{msg.columnPanel.choices}</h3>
       <ul className="choice-editor">
         {column.options.map((o) => (
           <ChoiceRow
@@ -889,7 +889,7 @@ function ChoiceEditor({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
         </p>
       )}
       <button type="button" className="btn" disabled={column.options.length >= MAX_CHOICES} onClick={add}>
-        選択肢を追加
+        {msg.columnPanel.addChoice}
       </button>
     </section>
   );
@@ -970,12 +970,12 @@ function ColorPicker({
       ref={ref}
       className="color-picker"
       role="dialog"
-      aria-label={`「${label}」の色`}
+      aria-label={msg.columnPanel.colorOf(label)}
       data-testid="color-picker"
       style={{ left: position.left, top: position.top }}
       onKeyDown={move}
     >
-      <div role="radiogroup" aria-label={`「${label}」の色`} className="color-picker-grid">
+      <div role="radiogroup" aria-label={msg.columnPanel.colorOf(label)} className="color-picker-grid">
         {CHOICE_COLOR_ORDER.map((c, i) => {
           const colors = CHOICE_COLORS[c];
           const selected = c === value;
@@ -1031,7 +1031,7 @@ function ChoiceRow({
         ref={button}
         type="button"
         className="color-swatch-button"
-        aria-label={`「${option.label}」の色：${colors.label}`}
+        aria-label={msg.columnPanel.colorIs(option.label, colors.label)}
         aria-haspopup="dialog"
         aria-expanded={pickerAt !== null}
         style={{ background: `var(--choice-${option.color}-bg)`, borderColor: `var(--choice-${option.color}-text)` }}
@@ -1055,7 +1055,7 @@ function ChoiceRow({
         />
       )}
       <input
-        aria-label="選択肢の名前"
+        aria-label={msg.columnPanel.choiceName}
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         onBlur={() => {
@@ -1066,7 +1066,7 @@ function ChoiceRow({
           if (e.key === "Escape") setLabel(option.label);
         }}
       />
-      <button type="button" className="btn icon" aria-label={`「${option.label}」を削除`} onClick={onRemove}>
+      <button type="button" className="btn icon" aria-label={msg.columnPanel.removeChoice(option.label)} onClick={onRemove}>
         ×
       </button>
     </li>

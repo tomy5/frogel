@@ -7,6 +7,7 @@ import type { ChoiceOption, ColumnMeta } from "../shared/schema";
 import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
 import { renderFormulaHighlight } from "./formulaHighlightDom";
+import { msg } from "../shared/i18n";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
@@ -85,6 +86,7 @@ export class CellEditor {
   private suggestionsDismissed = false;
   /** 表を押して入れた列名（続けて押したら置き換える） */
   private lastPick: ColumnPick | null = null;
+  private readonly formulaNote: HTMLElement;
 
   constructor(
     private readonly container: HTMLElement,
@@ -92,7 +94,6 @@ export class CellEditor {
   ) {
     const ta = document.createElement("textarea");
     ta.className = "cell-editor idle";
-    ta.setAttribute("aria-label", "セルの入力");
     ta.setAttribute("data-testid", "cell-editor");
     ta.spellcheck = false;
     ta.autocomplete = "off";
@@ -114,7 +115,6 @@ export class CellEditor {
     this.choiceList = document.createElement("div");
     this.choiceList.className = "choice-list";
     this.choiceList.setAttribute("role", "listbox");
-    this.choiceList.setAttribute("aria-label", "選択肢");
     this.choiceList.hidden = true;
     // 選択肢を押しても入力欄からフォーカスを外さない
     this.choiceList.addEventListener("mousedown", (e) => e.preventDefault());
@@ -126,11 +126,10 @@ export class CellEditor {
     this.formulaAssist.hidden = true;
     const note = document.createElement("p");
     note.className = "formula-assist-note";
-    note.textContent = "この列のすべての行に同じ式がかかります（計算列になります）";
+    this.formulaNote = note;
     this.formulaList = document.createElement("div");
     this.formulaList.className = "formula-suggestions";
     this.formulaList.setAttribute("role", "listbox");
-    this.formulaList.setAttribute("aria-label", "数式の候補");
     this.formulaHint = document.createElement("div");
     this.formulaHint.className = "formula-hint";
     this.formulaHint.setAttribute("data-testid", "formula-hint");
@@ -145,6 +144,7 @@ export class CellEditor {
     this.highlight.hidden = true;
     ta.addEventListener("scroll", () => this.syncHighlightScroll());
     container.append(ta, this.highlight, this.counter, this.errorTip, this.choiceList, this.formulaAssist);
+    this.applyLabels();
     ta.addEventListener("keydown", this.onKeyDown);
     ta.addEventListener("input", this.onInput);
     ta.addEventListener("compositionstart", this.onCompositionStart);
@@ -162,6 +162,14 @@ export class CellEditor {
       if (this.editing) this.updateFormulaAssist();
     });
     ta.addEventListener("blur", this.onBlur);
+  }
+
+  /** 読み上げの名前などの言葉を、今の画面の言語で入れ直す（作ったときと、言語を変えたとき） */
+  applyLabels(): void {
+    this.textarea.setAttribute("aria-label", msg.cellEditor.input);
+    this.choiceList.setAttribute("aria-label", msg.cellEditor.choices);
+    this.formulaNote.textContent = msg.cellEditor.formulaNote;
+    this.formulaList.setAttribute("aria-label", msg.cellEditor.formulaSuggestions);
   }
 
   get isEditing(): boolean {
@@ -362,7 +370,7 @@ export class CellEditor {
       const add = document.createElement("button");
       add.type = "button";
       add.className = "btn small";
-      add.textContent = `「${addable.trim()}」を選択肢に追加して入力`;
+      add.textContent = msg.cellEditor.addChoice(addable.trim());
       add.addEventListener("click", () => void this.commit("down", true, addable));
       tip.append(add);
     }
@@ -497,7 +505,7 @@ export class CellEditor {
     const at = columnPickRange(ta.value, ta.selectionStart, ta.selectionEnd, this.lastPick);
     if (!at) return false;
     if (self) {
-      this.showError("この列自身は数式で使えません。ほかの列を押してください", null);
+      this.showError(msg.cellEditor.selfReference, null);
       return true;
     }
     if (name === null) return true;
@@ -619,11 +627,11 @@ export class CellEditor {
           e.preventDefault();
           const meta = this.host.activeColumn();
           if (this.formulaColumns !== null && FORMULA_START.test(this.textarea.value.trimStart())) {
-            this.showError("数式の改行は、列の設定の数式の欄で入れてください", null);
+            this.showError(msg.cellEditor.formulaNewline, null);
             return;
           }
           if (meta?.type !== "text") {
-            this.showError("改行はテキストの列でだけ使えます", null);
+            this.showError(msg.cellEditor.newlineTextOnly, null);
             return;
           }
           const ta = this.textarea;

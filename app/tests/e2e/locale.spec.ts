@@ -38,3 +38,24 @@ test("中国語（簡体字）と英語でも開ける", async ({ page }) => {
   await page.goto("/?debug&lang=en");
   await expect(page.getByRole("tab", { name: "Home" })).toBeVisible();
 });
+
+test("英語の画面では、リボン・操作を探す・表の読み上げの名前も英語。日本語に切り替えると表の名前も戻る", async ({ page }) => {
+  await page.goto("/?debug&lang=en");
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  await waitForGridDrawn(page);
+  await expect(page.getByRole("button", { name: "Sort", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Tables" })).toBeVisible();
+  await expect(page.getByRole("grid", { name: "Table" })).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  await expect(page.getByRole("dialog", { name: "Search commands" })).toBeVisible();
+  await page.keyboard.type("insert row");
+  await expect(page.getByRole("option", { name: /Insert row below/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("tab", { name: "View" }).click();
+  await page.getByTestId("locale-select").selectOption("ja");
+  await expect(page.getByRole("grid", { name: "表" })).toBeVisible();
+  await page.getByRole("tab", { name: "ホーム" }).click();
+  await expect(page.getByRole("button", { name: "並べ替え", exact: true })).toBeVisible();
+});

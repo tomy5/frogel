@@ -1,4 +1,5 @@
 import type { EngineEvent, EngineMessage, EngineRequestBody, EngineResult, EngineResultMap } from "../shared/protocol";
+import { msg } from "../shared/i18n";
 
 export type Progress = (loaded: number, total: number) => void;
 
@@ -42,7 +43,7 @@ export class EngineClient {
       }
     });
     this.worker.addEventListener("error", () => {
-      const error = new Error("計算エンジンの起動に失敗しました");
+      const error = new Error(msg.shell.engineFailed);
       for (const entry of this.pending.values()) entry.reject(error);
       this.pending.clear();
     });
@@ -64,7 +65,7 @@ export class EngineClient {
 
   terminate(): void {
     this.worker.terminate();
-    const error = new Error("計算エンジンを終了しました");
+    const error = new Error(msg.shell.engineTerminated);
     for (const entry of this.pending.values()) entry.reject(error);
     this.pending.clear();
   }

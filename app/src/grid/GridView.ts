@@ -30,6 +30,7 @@ import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { FONT_FAMILY, choiceColor, theme } from "./theme";
 import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "./typeIcons";
+import { msg } from "../shared/i18n";
 
 export type FrameInfo = {
   /** 描いた範囲のうち、まだ値が届いていないセルの数 */
@@ -284,11 +285,11 @@ export class GridView {
   ) {
     this.canvas = document.createElement("canvas");
     this.canvas.setAttribute("role", "grid");
-    this.canvas.setAttribute("aria-label", "表");
+    this.canvas.setAttribute("aria-label", msg.grid.table);
     this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none";
     container.appendChild(this.canvas);
     const ctx = this.canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("Canvas を使えないため、表を表示できません");
+    if (!ctx) throw new Error(msg.grid.noCanvas);
     this.ctx = ctx;
     this.cache = new RowCache(noRows, () => this.invalidate());
     this.overlay = document.createElement("div");
@@ -454,7 +455,15 @@ export class GridView {
    * 行と列を入れ替えた表示にする・やめる。データと選択はそのままで、見せ方だけを変える。
    * 入れ替えたあいだは読み取りのみなので、一番下の空の行・右端の空の列は出さない（選んでいれば値のあるところへ戻す）
    */
-  setTransposed(on: boolean): void {
+  /** 画面の言語を変えたあと：読み上げの名前を入れ直し、描き直す */
+  applyLabels(): void {
+    this.canvas.setAttribute("aria-label", this.transposed ? msg.grid.tableTransposed : msg.grid.table);
+    this.canvas.removeAttribute("title");
+    this.editor.applyLabels();
+    this.invalidate();
+  }
+
+    setTransposed(on: boolean): void {
     if (on === this.transposed) return;
     this.editor.cancel();
     this.transposed = on;
@@ -463,7 +472,7 @@ export class GridView {
     this.hoverButton = null;
     this.canvas.removeAttribute("title");
     this.canvas.style.cursor = "default";
-    this.canvas.setAttribute("aria-label", on ? "表（行と列を入れ替えて表示）" : "表");
+    this.canvas.setAttribute("aria-label", on ? msg.grid.tableTransposed : msg.grid.table);
     this.scrollX = 0;
     this.scrollY = 0;
     if (this.table) {
@@ -704,9 +713,9 @@ export class GridView {
    */
   async setCellText(tableId: string, row: number, columnId: string | null, text: string): Promise<CommitResult> {
     const before = this.table;
-    if (!before || before.id !== tableId) return { ok: false, message: "テーブルが切り替わったため入力できませんでした" };
+    if (!before || before.id !== tableId) return { ok: false, message: msg.grid.tableChanged };
     const col = columnId === null ? before.columns.length : before.columns.findIndex((c) => c.id === columnId);
-    if (col < 0) return { ok: false, message: "列が見つからないため入力できませんでした" };
+    if (col < 0) return { ok: false, message: msg.grid.columnMissing };
     const result = await this.actions.setCell(tableId, row, columnId, text, false);
     if (!result.ok) return result;
     if (result.table && this.table?.id === result.table.id) this.setTable(result.table);
@@ -1429,7 +1438,7 @@ export class GridView {
           ctx.font = `12px ${FONT_FAMILY}`;
           ctx.textAlign = "left";
           ctx.fillStyle = c.muted;
-          ctx.fillText("集計", x + pad, mid);
+          ctx.fillText(msg.grid.summaryRow, x + pad, mid);
         }
         continue;
       }
@@ -1484,7 +1493,7 @@ export class GridView {
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
     ctx.fillStyle = this.table!.filter ? c.filteredRowNumber : c.muted;
-    ctx.fillText("集計", left - theme.cellPaddingX, top + h / 2);
+    ctx.fillText(msg.grid.summaryRow, left - theme.cellPaddingX, top + h / 2);
   }
 
   /** 薄く「集計」と出している集計行の列（マウスを乗せている、集計を選んでいない列。なければ -1）。テストから使う */
@@ -1500,7 +1509,7 @@ export class GridView {
     const result = table.summary?.[meta.id];
     if (!result) return null;
     // 式で書いた集計は「式」と出す（式はマウスを乗せると出す）
-    const label = meta.summaryFormula !== undefined ? "式" : summaryLabel(meta.summary!, meta.type);
+    const label = meta.summaryFormula !== undefined ? msg.grid.summaryFormula : summaryLabel(meta.summary!, meta.type);
     return { label, text: result.text, excluded: result.excluded ?? 0, ...(result.error !== undefined && { error: result.error }) };
   }
 
@@ -1518,16 +1527,16 @@ export class GridView {
   /** 集計行の上でマウスを乗せたときに出す説明 */
   private summaryTitle(col: number): string {
     const table = this.table!;
-    const filtered = table.filter ? `絞り込み中：見えている ${table.rowCount.toLocaleString("ja-JP")} 行だけを集計しています` : null;
-    if (col < 0) return filtered ?? "表の下の集計。列ごとに押して集計を選びます";
+    const filtered = table.filter ? msg.grid.summaryFiltered(table.rowCount.toLocaleString("ja-JP")) : null;
+    if (col < 0) return filtered ?? msg.grid.summaryHelp;
     const meta = table.columns[col];
     if (!meta) return "";
     const cell = this.summaryCell(col);
     const lines = [
-      !cell ? `押すと「${meta.name}」の集計を選べます` : meta.summaryFormula !== undefined ? `「${meta.name}」の集計の式：${meta.summaryFormula}` : `「${meta.name}」の${cell.label}`,
+      !cell ? msg.grid.summaryChoose(meta.name) : meta.summaryFormula !== undefined ? msg.grid.summaryFormulaOf(meta.name, meta.summaryFormula) : msg.grid.summaryOf(meta.name, cell.label),
     ];
     if (cell?.error) lines.push(cell.error);
-    if (cell && cell.excluded > 0) lines.push(`${cell.excluded.toLocaleString("ja-JP")}行は計算できないため除いています`);
+    if (cell && cell.excluded > 0) lines.push(msg.grid.summaryExcluded(cell.excluded.toLocaleString("ja-JP")));
     if (cell && filtered) lines.push(filtered);
     return lines.join("\n");
   }
@@ -1980,7 +1989,7 @@ export class GridView {
   private typeIconTitle(col: number): string {
     const meta = this.table!.columns[col]!;
     const name = typeIconLabel(this.typeIconKind(col), meta.format.currency);
-    return meta.formula !== undefined ? `${name}（結果は${typeIconLabel(meta.type, meta.format.currency)}）` : name;
+    return meta.formula !== undefined ? msg.grid.formulaResult(name, typeIconLabel(meta.type, meta.format.currency)) : name;
   }
 
   /** 型のアイコンの場所（列名の左）。押すと型を選ぶメニューを出す */
@@ -2585,7 +2594,7 @@ export class GridView {
       }
       if (this.onFillHandle(x, y)) {
         if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
-        const title = "ダブルクリックで、最後の行まで続きを入れる";
+        const title = msg.grid.fillHandle;
         this.hoverLink = title;
         this.canvas.title = title;
         this.canvas.style.cursor = "crosshair";
@@ -2721,9 +2730,9 @@ export class GridView {
     const target = onCell ? this.linkAt(hit.row, hit.col) : null;
     const problem = onCell && !target && this.table?.columns[hit.col]?.formula !== undefined ? this.cache.getError(hit.row, hit.col) : null;
     const title = target
-      ? `${target.replace(/^mailto:/, "")}\n${IS_MAC_PLATFORM ? "⌘" : "Ctrl+"}クリックで開く`
+      ? msg.grid.openLink(target.replace(/^mailto:/, ""), IS_MAC_PLATFORM ? "⌘" : "Ctrl+")
       : problem
-        ? `計算できません：${problem}`
+        ? msg.grid.cannotCompute(problem)
         : null;
     if (title === null) {
       if (this.hoverLink !== null) {
@@ -2768,14 +2777,13 @@ export class GridView {
     this.hoverButton = button;
     const meta = button ? this.table!.columns[col]! : null;
     if (meta && button === "sort") {
-      const next = nextSortDirection(this.table!.sorted, meta.id) === "asc" ? "昇順" : "降順";
-      this.canvas.title = `「${meta.name}」で${next}に並べ替え`;
+      this.canvas.title = nextSortDirection(this.table!.sorted, meta.id) === "asc" ? msg.grid.sortAsc(meta.name) : msg.grid.sortDesc(meta.name);
     } else if (meta && button === "type") {
-      this.canvas.title = `型：${this.typeIconTitle(col)}（押すと型を変えられます）`;
+      this.canvas.title = msg.grid.typeButton(this.typeIconTitle(col));
     } else if (meta && button === "filter") {
-      this.canvas.title = this.isFiltered(col) ? `「${meta.name}」の絞り込みの条件を変える` : `「${meta.name}」で絞り込む`;
+      this.canvas.title = this.isFiltered(col) ? msg.grid.filterChange(meta.name) : msg.grid.filterBy(meta.name);
     } else if (meta && button === "hide") {
-      this.canvas.title = meta.hideRepeats ? `「${meta.name}」の上と同じ値を隠すのをやめる` : `「${meta.name}」の上と同じ値を隠す`;
+      this.canvas.title = meta.hideRepeats ? msg.grid.showRepeats(meta.name) : msg.grid.hideRepeats(meta.name);
     } else this.canvas.removeAttribute("title");
     this.invalidate();
   }

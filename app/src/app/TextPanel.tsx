@@ -3,6 +3,7 @@ import type { TableInfo } from "../shared/protocol";
 import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
 import type { CommitResult } from "../grid/CellEditor";
 import { IS_MAC } from "./shortcuts";
+import { msg } from "../shared/i18n";
 
 /** 書き込む先のセル。columnId が null なら右端の空の列、row が行数と同じなら一番下の空の行 */
 type Target = { tableId: string; row: number; columnId: string | null };
@@ -196,12 +197,12 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
   const over = count > MAX_TEXT_LENGTH;
 
   return (
-    <aside className="side-panel text-panel" aria-label="全文" style={{ flexBasis: width }} data-dirty={dirty || undefined}>
+    <aside className="side-panel text-panel" aria-label={msg.textPanel.panel} style={{ flexBasis: width }} data-dirty={dirty || undefined}>
       <div
         className="panel-resizer"
         role="separator"
         aria-orientation="vertical"
-        aria-label="パネルの幅"
+        aria-label={msg.textPanel.width}
         aria-valuenow={width}
         aria-valuemin={TEXT_PANEL_MIN_WIDTH}
         tabIndex={0}
@@ -215,7 +216,7 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
         }}
       />
       <div className="text-panel-header">
-        <button type="button" className="btn icon" aria-label="全文のパネルを閉じる" onClick={onClose}>
+        <button type="button" className="btn icon" aria-label={msg.textPanel.close} onClick={onClose}>
           ×
         </button>
       </div>
@@ -223,7 +224,7 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
         ref={textareaRef}
         className="text-panel-input"
         data-testid="text-panel-input"
-        aria-label="セルの全文"
+        aria-label={msg.textPanel.text}
         spellCheck={false}
         readOnly={!editable && !dirty}
         value={value}
@@ -243,8 +244,8 @@ export const TextPanel = forwardRef<TextPanelHandle, Props>(function TextPanel(
       <div className="text-panel-footer">
         <span className="panel-note">
           {editable || dirty
-            ? `${IS_MAC ? "⌘Enter" : "Ctrl+Enter"} かパネルの外を押すと確定、Esc で取り消し`
-            : "テキストの列だけ、ここで書けます"}
+            ? msg.textPanel.editHint(IS_MAC ? "⌘Enter" : "Ctrl+Enter")
+            : msg.textPanel.textOnly}
         </span>
         {count > TEXT_COUNT_SHOWN_FROM && (
           <span

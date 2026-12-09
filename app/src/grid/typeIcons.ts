@@ -7,6 +7,7 @@
 // 言葉を使わないので、日本語を読まない人にも同じように伝わる。名前はマウスを乗せると出す。
 
 import { CURRENCIES, TYPE_LABELS, type ColumnType, type CurrencyCode } from "../shared/schema";
+import { msg } from "../shared/i18n";
 
 /**
  * 型のアイコンの種類。"auto" は型がまだ決まっていない列（最初の値で決める）。
@@ -65,9 +66,9 @@ export function typeIconSpec(kind: TypeIconKind, currency: CurrencyCode = "JPY")
 
 /** アイコンの名前（マウスを乗せたときと、読み上げに使う） */
 export function typeIconLabel(kind: TypeIconKind, currency: CurrencyCode = "JPY"): string {
-  if (kind === "auto") return "自動（最初の値で決める）";
-  if (kind === "formula") return "数式";
-  if (kind === "currency") return `${TYPE_LABELS.currency}（${CURRENCIES[currency].symbol}）`;
+  if (kind === "auto") return msg.types.auto;
+  if (kind === "formula") return msg.types.formula;
+  if (kind === "currency") return msg.types.withSymbol(TYPE_LABELS.currency, CURRENCIES[currency].symbol);
   return TYPE_LABELS[kind];
 }
 

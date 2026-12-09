@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { msg } from "../shared/i18n";
 
 export type DownloadFormat = "ishk" | "xlsx" | "csv" | "tsv";
 
@@ -48,30 +49,30 @@ export function DownloadMenu({
     setPosition({ left: box.left, top: box.bottom + 2 });
   }, [open]);
 
-  const noTable = tableName === null ? "開いているテーブルがありません。左の一覧でテーブルを選んでください" : null;
+  const noTable = tableName === null ? msg.download.noTable : null;
   const options: Option[] = [
     {
       format: "ishk",
-      title: "INOSHIKA 形式（.ishk）",
-      detail: `ブック「${bookName}」全体を、型と書式ごと。あとで「開く」から開き直せます`,
+      title: msg.download.ishkTitle,
+      detail: msg.download.ishkDetail(bookName),
       disabled: false,
     },
     {
       format: "xlsx",
-      title: "Excel 形式（.xlsx）",
-      detail: `ブック「${bookName}」全体を、テーブルごとのシートに。Excel ではテーブルとして開きます`,
+      title: msg.download.xlsxTitle,
+      detail: msg.download.xlsxDetail(bookName),
       disabled: false,
     },
     {
       format: "csv",
-      title: "CSV 形式（.csv）",
-      detail: noTable ?? `開いているテーブル「${tableName}」の値だけを、カンマ区切りで`,
+      title: msg.download.csvTitle,
+      detail: noTable ?? msg.download.csvDetail(tableName ?? ""),
       disabled: noTable !== null,
     },
     {
       format: "tsv",
-      title: "TSV 形式（.tsv）",
-      detail: noTable ?? `開いているテーブル「${tableName}」の値だけを、タブ区切りで`,
+      title: msg.download.tsvTitle,
+      detail: noTable ?? msg.download.tsvDetail(tableName ?? ""),
       disabled: noTable !== null,
     },
   ];
@@ -192,7 +193,7 @@ export function DownloadMenu({
         }}
       >
         {icon}
-        <span className="ribbon-label">ダウンロード</span>
+        <span className="ribbon-label">{msg.download.button}</span>
       </button>
       {open && (
         <div
@@ -201,7 +202,7 @@ export function DownloadMenu({
           className="ribbon-dropdown"
           style={position}
           role="menu"
-          aria-label="ダウンロードする形式"
+          aria-label={msg.download.formats}
           onKeyDown={onMenuKeyDown}
         >
           {options.map((o) => (

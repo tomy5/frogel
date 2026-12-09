@@ -7,6 +7,7 @@ import { CURRENCIES, type CurrencyCode } from "../shared/schema";
 import { typeIconLabel } from "../grid/typeIcons";
 import type { ConfirmRequest } from "./Modal";
 import { TypeIcon } from "./TypeIcon";
+import { msg } from "../shared/i18n";
 
 export type ConstantOps = {
   /** 失敗したら理由を返す */
@@ -15,15 +16,6 @@ export type ConstantOps = {
   confirm(request: ConfirmRequest): void;
 };
 
-/** 値の欄の見本（型ごと） */
-const VALUE_HINTS: Record<ConstantType, string> = {
-  number: "例：0.1",
-  currency: "例：1000",
-  date: "例：2026-12-09",
-  datetime: "例：2026-12-09 09:30",
-  text: "例：東京本社",
-  boolean: "",
-};
 
 export function ConstantPanel({
   constant,
@@ -51,22 +43,24 @@ export function ConstantPanel({
   };
   const used = constant.usedBy.length;
   return (
-    <aside ref={ref} className="column-panel constant-panel" aria-label="定数の設定" data-testid="constant-panel" onKeyDown={onKeyDown}>
+    <aside ref={ref} className="column-panel constant-panel" aria-label={msg.constant.panel} data-testid="constant-panel" onKeyDown={onKeyDown}>
       <div className="panel-header">
-        <h2>定数の設定</h2>
-        <button type="button" className="btn icon" aria-label="定数の設定を閉じる" onClick={onClose}>
+        <h2>{msg.constant.panel}</h2>
+        <button type="button" className="btn icon" aria-label={msg.constant.close} onClick={onClose}>
           ×
         </button>
       </div>
       <TextField
         key={`name-${constant.id}`}
-        label="名前"
+        label={msg.constant.name}
         field="name"
         value={constant.name}
         onCommit={(name) => ops.update(constant.id, { name })}
         note={
           <>
-            数式では <code>{`{${constant.name}}`}</code> と書きます。名前を変えると、使っている数式も書き換わります。
+            {msg.constant.nameNoteBefore}
+            <code>{`{${constant.name}}`}</code>
+            {msg.constant.nameNoteAfter}
           </>
         }
       />
@@ -74,7 +68,7 @@ export function ConstantPanel({
       {constant.type === "currency" && (
         <section className="panel-section">
           <label className="field">
-            <span>通貨</span>
+            <span>{msg.constant.currency}</span>
             <select
               value={constant.currency}
               onChange={(e) => void ops.update(constant.id, { currency: e.target.value as CurrencyCode })}
@@ -97,7 +91,7 @@ export function ConstantPanel({
               checked={constant.percent}
               onChange={(e) => void ops.update(constant.id, { percent: e.target.checked })}
             />
-            % で表示（0.1 → 10%。「10」と打つと 10%）
+            {msg.constant.percent}
           </label>
         </section>
       )}
@@ -110,33 +104,33 @@ export function ConstantPanel({
               checked={constant.value !== "" && constant.value !== "FALSE"}
               onChange={(e) => void ops.update(constant.id, { value: e.target.checked ? "TRUE" : "FALSE" })}
             />
-            値（TRUE）
+            {msg.constant.booleanValue}
           </label>
         </section>
       ) : (
         <TextField
           key={`value-${constant.id}-${constant.type}`}
-          label="値"
+          label={msg.constant.value}
           field="value"
           value={constant.value}
-          placeholder={VALUE_HINTS[constant.type]}
+          placeholder={msg.constant.hints[constant.type]}
           onCommit={(value) => ops.update(constant.id, { value })}
-          note={constant.value !== "" && constant.display !== constant.value ? <>表示：{constant.display}</> : null}
+          note={constant.value !== "" && constant.display !== constant.value ? msg.constant.display(constant.display) : null}
         />
       )}
       <TextField
         key={`memo-${constant.id}`}
-        label="メモ"
+        label={msg.constant.memo}
         field="memo"
         value={constant.memo}
         multiline
-        placeholder="何の値か・いつ見直すか など"
+        placeholder={msg.constant.memoPlaceholder}
         onCommit={(memo) => ops.update(constant.id, { memo })}
       />
       <section className="panel-section">
-        <h3>使っている計算列</h3>
+        <h3>{msg.constant.usedBy}</h3>
         {used === 0 ? (
-          <p className="panel-note">まだどの数式でも使っていません。</p>
+          <p className="panel-note">{msg.constant.unused}</p>
         ) : (
           <ul className="constant-users" data-testid="constant-users">
             {constant.usedBy.map((u) => (
@@ -152,17 +146,17 @@ export function ConstantPanel({
           disabled={used > 0}
           onClick={() =>
             ops.confirm({
-              title: "定数の削除",
-              message: <p>定数「{constant.name}」を削除しますか？「元に戻す」で取り消せます。</p>,
-              confirmLabel: "削除する",
+              title: msg.constant.deleteTitle,
+              message: <p>{msg.constant.deleteMessage(constant.name)}</p>,
+              confirmLabel: msg.constant.deleteConfirm,
               danger: true,
               onConfirm: () => ops.remove(constant.id),
             })
           }
         >
-          この定数を削除
+          {msg.constant.delete}
         </button>
-        {used > 0 && <p className="panel-note">{used}つの計算列で使っているので削除できません。数式から外してから削除してください。</p>}
+        {used > 0 && <p className="panel-note">{msg.constant.inUse(used)}</p>}
       </section>
     </aside>
   );
@@ -256,8 +250,8 @@ function TypeField({ constant, ops }: { constant: ConstantInfo; ops: ConstantOps
   return (
     <section className="panel-section">
       <div className="field">
-        <span>型</span>
-        <div className="type-choices" role="radiogroup" aria-label="型" ref={ref} onKeyDown={onKeyDown}>
+        <span>{msg.constant.type}</span>
+        <div className="type-choices" role="radiogroup" aria-label={msg.constant.type} ref={ref} onKeyDown={onKeyDown}>
           {CONSTANT_TYPES.map((type) => (
             <button
               key={type}

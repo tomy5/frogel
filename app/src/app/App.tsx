@@ -60,7 +60,7 @@ import { ConstantPanel, type ConstantOps } from "./ConstantPanel";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
 import { formulaCellMessage } from "../shared/formulaMessages";
 import { readOnlyMessage } from "../shared/readOnly";
-import { COLOR_SCHEME_LABELS, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
+import { colorSchemeLabel, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
 import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
@@ -70,7 +70,7 @@ import { CommandPalette, type Command } from "./CommandPalette";
 import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
 import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener, type RibbonItem } from "./RibbonButtons";
 import {
-  QUICK_ACCESS_FULL,
+  quickAccessFull,
   addQuickAccess,
   loadQuickAccess,
   loadRibbonCollapsed,
@@ -107,7 +107,6 @@ type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed
 type Busy = { label: string; loaded: number; total: number };
 
 /** まっさらなブックで「新規」を使えない理由 */
-const FRESH_BOOK = "まだ何も変えていない新しいブックです。このまま使えます";
 /** 保存していない変更があるときの答え */
 type UnsavedChoice = "save" | "discard" | "cancel";
 
@@ -117,10 +116,7 @@ type LoadTiming = { tableId: string; startedAt: number };
 const nf = new Intl.NumberFormat("ja-JP");
 const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], constants: [], undoLabel: null, redoLabel: null, blank: true };
 
-const SAVE_LABELS: Record<SaveStatus, string> = {
-  saved: "保存済み",
-  unsaved: "保存していない変更があります",
-};
+const saveLabel = (status: SaveStatus): string => (status === "saved" ? msg.app.saved : msg.app.unsaved);
 
 /** CSV・TSV（区切りは計算エンジンがファイル名と中身から決める） */
 function isCsvFile(file: File): boolean {
@@ -139,7 +135,6 @@ const FILE_SAVE = canSaveToFiles();
  */
 type FileTarget = { handle: FileSystemFileHandle | null; name: string; format: OpenedFormat | null; lastModified: number | null; overwriteChecked: boolean; font: string | null };
 
-/** Excel 形式の本文のフォント（いつもこのフォントで書く。等幅なので、英字と数字の混ざったコードでも桁がずれない） */
 /** 今の画面の言語で書き出す Excel 形式の本文のフォント（engine/file/xlsx.ts の recommendedFont と同じ） */
 const recommendedFontName = () => (locale === "ja" ? "BIZ UDゴシック" : "Noto Sans Mono");
 /** 元のファイルのフォントが、今の言語で書き出すフォントと同じか（同じなら「フォントを変えます」と知らせない） */
@@ -168,13 +163,12 @@ function download(file: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Excel 形式に書き出すとき、Excel の決まりに合わせて変えた名前の知らせ（なければ空文字） */
-function renamedNotice(renamed: readonly RenamedName[]): string {
-  if (renamed.length === 0) return "";
-  const KIND = { sheet: "シート名", table: "テーブル名" } as const;
-  const shown = renamed.slice(0, 3).map((r) => `${KIND[r.kind]}「${r.from}」→「${r.to}」`);
-  const more = renamed.length > 3 ? `ほか${renamed.length - 3}件` : "";
-  return `。Excel で使えない名前は、Excel の中だけ変えています：${shown.join("、")}${more}`;
+/** 終わったときの知らせに、Excel 形式に書き出すとき Excel の決まりに合わせて変えた名前の知らせを足す（なければそのまま） */
+function withRenamed(done: string, renamed: readonly RenamedName[]): string {
+  if (renamed.length === 0) return done;
+  const shown = renamed.slice(0, 3).map((r) => (r.kind === "sheet" ? msg.app.renamedSheet(r.from, r.to) : msg.app.renamedTable(r.from, r.to)));
+  const more = renamed.length > 3 ? msg.app.renamedMore(renamed.length - 3) : "";
+  return msg.app.sentences(done, msg.app.renamedNotice(shown.join(msg.app.listSeparator) + more));
 }
 
 function message(e: unknown): string {
@@ -232,15 +226,18 @@ function stepZoom(zoom: number, dir: 1 | -1): number {
 const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
 
 /** 10万字を超えるため入れなかったセルの知らせ（「2セルは100,000字を超えるため貼り付けませんでした（3行目の「メモ」：123,456字）」） */
-const tooLongMessage = (count: number, first: string | null, what: "貼り付け" | "置換") =>
-  `${nf.format(count)}セルは1セルに入る${nf.format(MAX_TEXT_LENGTH)}字を超えるため${what === "貼り付け" ? "貼り付けませんでした" : "置換しませんでした"}（${first ?? ""}）`;
+const tooLongMessage = (count: number, first: string | null, what: "paste" | "replace") =>
+  (what === "paste" ? msg.app.tooLongPaste : msg.app.tooLongReplace)(nf.format(count), nf.format(MAX_TEXT_LENGTH), first ?? "");
 
-const counted = (n: number, unit: string) => (n > 1 ? `${nf.format(n)}${unit}` : unit);
+/** 2つ以上なら数（「3行を削除」の 3）。1つなら null（「行を削除」） */
+const many = (n: number): string | null => (n > 1 ? nf.format(n) : null);
+/** 検索の欄の中でも使える操作 */
+const FIND_COMMANDS: ReadonlySet<string> = new Set(["find", "replace", "findNext", "findPrevious"]);
 
 /** ソースコードを公開している GitHub のページ */
 const GITHUB_URL = "https://github.com/tomy5/inoshika";
 /** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとしたときの理由と戻し方 */
-const TRANSPOSED_MESSAGE = "行と列を入れ替えて表示しているあいだは変更できません。表示タブの「行と列を入れ替え」をもう一度押すと元に戻ります";
+const transposedMessage = (): string => msg.app.transposed;
 /** 行と列を入れ替えた表示のあいだ止める操作（値・列・並び・絞り込みの条件・表の設定を変えるもの） */
 const TRANSPOSED_BLOCKED = new Set([
   "undo",
@@ -308,9 +305,8 @@ const READ_ONLY_BLOCKED = new Set([
   "textPanel",
 ]);
 /** 「デコード」の説明（マウスを乗せたときに出す） */
-const DECODE_DESCRIPTION = "URL の %E7%8C%AA のような部分を、読める日本語に戻します";
-const SAVING_MESSAGE = "保存しているところです。保存が終わってから、もう一度開いてください";
-const SWITCHING_MESSAGE = "ブックを切り替えています。開き終わってから、もう一度入力してください";
+const savingMessage = (): string => msg.app.saving;
+const switchingMessage = (): string => msg.app.switching;
 
 export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Locale[] }) {
   const [engine, setEngine] = useState<EngineClient | null>(null);
@@ -478,7 +474,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const tables = workbook.tables;
   const activeTable = tables.find((t) => t.id === activeId) ?? null;
   /** 今のテーブルの値を変えられない理由（行と列を入れ替えた表示・読み取り専用のテーブル）。変えられるなら null */
-  const lockMessage = transposed ? TRANSPOSED_MESSAGE : activeTable?.readOnly ? readOnlyMessage(activeTable.name) : null;
+  const lockMessage = transposed ? transposedMessage() : activeTable?.readOnly ? readOnlyMessage(activeTable.name) : null;
   const lockRef = useRef(lockMessage);
   lockRef.current = lockMessage;
 
@@ -536,11 +532,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   const undo = useCallback(async () => {
     if (!engine) return;
-    if (switching.current) return setError(SWITCHING_MESSAGE);
+    if (switching.current) return setError(switchingMessage());
     try {
       const r = await engine.request({ type: "undo" });
       apply(r.workbook);
-      setNotice(r.label ? `元に戻しました：${r.label}` : null);
+      setNotice(r.label ? msg.app.undone(r.label) : null);
     } catch (e) {
       fail(e);
     }
@@ -548,11 +544,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   const redo = useCallback(async () => {
     if (!engine) return;
-    if (switching.current) return setError(SWITCHING_MESSAGE);
+    if (switching.current) return setError(switchingMessage());
     try {
       const r = await engine.request({ type: "redo" });
       apply(r.workbook);
-      setNotice(r.label ? `やり直しました：${r.label}` : null);
+      setNotice(r.label ? msg.app.redone(r.label) : null);
     } catch (e) {
       fail(e);
     }
@@ -568,8 +564,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           title,
           message: (
             <>
-              <p>{message}。</p>
-              <p>超えた分は切り捨てて、{MAX_TEXT_LENGTH.toLocaleString("ja-JP")}字にします。切り捨てたくないときは、元のファイルで長い値を分けてから開き直してください。</p>
+              <p>{msg.app.sentenceEnd(message)}</p>
+              <p>{msg.app.truncateNote(MAX_TEXT_LENGTH.toLocaleString("ja-JP"))}</p>
             </>
           ),
           confirmLabel,
@@ -603,23 +599,23 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         // 元のフォントが BIZ UDゴシックでなければ、変えることと、その理由を書く
         const otherFont = format === "xlsx" && target.font !== null && !isRecommendedFont(target.font) ? target.font : null;
         const ok = await askConfirm({
-          title: `「${target.name}」に上書き保存`,
+          title: msg.app.overwriteTitle(target.name),
           message:
             format === "xlsx" ? (
               <>
-                <p>上書きすると、このファイルは INOSHIKA が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメント・本文以外のフォントなど、INOSHIKA が読まなかったものは消えます。</p>
+                <p>{msg.app.overwriteXlsx}</p>
                 {otherFont && (
                   <p>
-                    本文のフォントは、元の「{otherFont}」から {recommendedFontName()} に変えます。{recommendedFontName()} は等幅なので、英字と数字の混ざったコードでも桁がずれません（入っていないパソコンでは、Excel がほかのフォントで表示します）。
+                    {msg.app.overwriteFont(otherFont, recommendedFontName())}
                   </p>
                 )}
               </>
             ) : (
               <p>
-                {FORMAT_LABELS[format]} には値だけを書きます。列の型や選択肢の色などの INOSHIKA の設定はファイルに残りません。文字コードは UTF-8（BOM 付き）になります。設定も残したいときは、「名前を付けて保存」で INOSHIKA 形式（.ishk）を選んでください。
+                {msg.app.overwriteText(FORMAT_LABELS[format])}
               </p>
             ),
-          confirmLabel: "上書き保存",
+          confirmLabel: msg.app.overwrite,
         });
         if (!ok) return false;
       }
@@ -627,16 +623,16 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         const now = await lastModifiedOf(handle);
         if (now !== null && now !== target.lastModified) {
           const ok = await askConfirm({
-            title: `「${target.name}」に上書き保存`,
-            message: <p>このファイルは、開いたあと（前に保存したあと）に、ほかのアプリなどで書き換えられています。上書きすると、その変更は消えます。</p>,
-            confirmLabel: "上書き保存",
+            title: msg.app.overwriteTitle(target.name),
+            message: <p>{msg.app.changedOutside}</p>,
+            confirmLabel: msg.app.overwrite,
             danger: true,
           });
           if (!ok) return false;
         }
       }
       // 保存は裏で行う：表の真ん中には何も出さず、上の帯に「保存中… 45%」と出す（上書き保存も名前を付けて保存も）
-      const busyView = headerProgress("保存中…");
+      const busyView = headerProgress(msg.app.savingProgress);
       setSavingInBackground(true);
       const run = (async () => {
         try {
@@ -653,7 +649,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           // 続けて保存するときに、書き換えられたと見誤らないよう、すぐ覚え直す（画面を描き直すのを待たない）
           fileTargetRef.current = next;
           setFileTarget(next);
-          setNotice(`「${handle.name}」に保存しました${renamedNotice(r.renamed)}`);
+          setNotice(withRenamed(msg.app.savedTo(handle.name), r.renamed));
           return true;
         } catch (e) {
           if (e instanceof FileWriteError) setError(e.message);
@@ -688,7 +684,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (!handle) return false;
     const format = formatOfName(handle.name);
     if (format === null || format === "xls") {
-      setError(`「${handle.name}」には保存できません。ファイル名の最後を .ishk・.xlsx・.csv・.tsv のどれかにしてください`);
+      setError(msg.app.badExtension(handle.name));
       return false;
     }
     return writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: fileTargetRef.current?.font ?? null }, true);
@@ -700,7 +696,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
    */
   const downloadBook = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
-    const busyView = headerProgress("保存中…");
+    const busyView = headerProgress(msg.app.savingProgress);
     try {
       const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
       if (!r.ok) {
@@ -712,7 +708,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       const done = await engine.request({ type: "fileSaved", revision: r.revision, name: bookRef.current.name });
       setBook(done.book);
       setDownloaded(true);
-      setNotice(`「${fileName}」をダウンロードしました${renamedNotice(r.renamed)}`);
+      setNotice(withRenamed(msg.app.downloaded(fileName), r.renamed));
       return true;
     } catch (e) {
       fail(e);
@@ -735,11 +731,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
     // 入力中のセルは先に確定する。型に合わなければ保存しない
     if (grid.current && !(await grid.current.commitEdit())) {
-      setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+      setError(msg.app.invalidEditSave);
       return false;
     }
     if (blankRef.current) {
-      setNotice(`保存：${NOTHING_TO_SAVE}`);
+      setNotice(msg.app.labeled(msg.commands.save, NOTHING_TO_SAVE));
       return false;
     }
     if (!FILE_SAVE) return downloadBook();
@@ -760,11 +756,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return false;
     }
     if (grid.current && !(await grid.current.commitEdit())) {
-      setError("入力中のセルの値が型に合わないため、保存していません。値を直すか、Esc で入力を取り消してから保存してください");
+      setError(msg.app.invalidEditSave);
       return false;
     }
     if (blankRef.current) {
-      setNotice(`名前を付けて保存：${NOTHING_TO_SAVE}`);
+      setNotice(msg.app.labeled(msg.commands.saveAs, NOTHING_TO_SAVE));
       return false;
     }
     return saveAsFile();
@@ -791,6 +787,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
     saveLocale(next);
     applyLocaleToPage(next);
+    grid.current?.applyLabels();
     setUiLocale(next);
   };
 
@@ -924,17 +921,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     async (format: DownloadFormat) => {
       if (!engine) return;
       if (grid.current && !(await grid.current.commitEdit())) {
-        setError("入力中のセルの値が型に合わないため、ダウンロードしていません。値を直すか、Esc で入力を取り消してからダウンロードしてください");
+        setError(msg.app.invalidEditDownload);
         return;
       }
       const tableId = activeId;
       const table = format === "csv" || format === "tsv";
       if (table && !tableId) {
-        setError(`${format.toUpperCase()} にするテーブルがありません。左の一覧でテーブルを選んでください`);
+        setError(msg.app.noTableFor(format.toUpperCase()));
         return;
       }
       // 表の真ん中には出さず、上の帯に「書き出し中… 45%」と出す（ブックのダウンロードは「保存中…」）
-      const busyView = headerProgress(table || format === "xlsx" ? "書き出し中…" : "保存中…");
+      const busyView = headerProgress(table || format === "xlsx" ? msg.app.exportingProgress : msg.app.savingProgress);
       try {
         const onProgress = busyView.progress;
         let renamed: RenamedName[] = [];
@@ -952,7 +949,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           return;
         }
         download(r.file, r.fileName);
-        setNotice(`「${r.fileName}」をダウンロードしました${renamedNotice(renamed)}`);
+        setNotice(withRenamed(msg.app.downloaded(r.fileName), renamed));
       } catch (e) {
         fail(e);
       } finally {
@@ -1002,7 +999,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       const target = e.target as HTMLElement | null;
       // 検索の欄の中では、検索・置換のショートカット（置換の段の開け閉めなど）だけを行う
       if (target?.closest(".find-bar")) {
-        if (command.group !== "検索") return;
+        if (!FIND_COMMANDS.has(command.id)) return;
       } else if (target?.closest(".text-panel")) {
         // 全文のパネルの中では、パネルを閉じるショートカットだけを行う
         if (command.id !== "textPanel") return;
@@ -1032,7 +1029,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const openFromFile = async (file: File, handle: FileSystemFileHandle | null = null) => {
     if (!engine || busy) return;
     if (savingRef.current) {
-      setError(SAVING_MESSAGE);
+      setError(savingMessage());
       return;
     }
     const excel = isExcelFile(file);
@@ -1040,13 +1037,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (!csv && !excel && !isIshkFile(file)) {
       setError(
         /\.xlsb$/i.test(file.name)
-          ? `「${file.name}」は開けません。バイナリ形式（.xlsb）のブックは読めないので、Excel で .xlsx 形式で保存し直してから開いてください`
-          : `「${file.name}」は開けません。INOSHIKA のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください`,
+          ? msg.app.cannotOpenXlsb(file.name)
+          : msg.app.cannotOpen(file.name),
       );
       return;
     }
     if (grid.current && !(await grid.current.commitEdit())) {
-      setError("入力中のセルの値が型に合いません。値を直すか、Esc で入力を取り消してから開いてください");
+      setError(msg.app.invalidEditOpen);
       return;
     }
     switching.current = true;
@@ -1055,7 +1052,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return;
     }
     const startedAt = performance.now();
-    const label = `「${file.name}」を開いています…`;
+    const label = msg.app.opening(file.name);
     setBusy({ label, loaded: 0, total: 0 });
     try {
       const onProgress = (loaded: number, total: number) => setBusy({ label, loaded, total });
@@ -1067,7 +1064,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       // 10万字を超えるセルがあれば、切り詰めて開くか聞いてから開き直す（黙って削らない）
       if (kind && !r.ok && "needTruncate" in r && r.needTruncate) {
         setBusy(null);
-        if (!(await askTruncate(`「${file.name}」を開く`, r.message, "切り詰めて開く"))) return;
+        if (!(await askTruncate(msg.app.openTitle(file.name), r.message, msg.app.truncateOpen))) return;
         setBusy({ label, loaded: 0, total: 0 });
         r = await engine.request({ type: kind, ...request, truncateLongText: true }, onProgress);
       }
@@ -1083,7 +1080,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         timing.current = { tableId: r.activeTableId, startedAt };
         setLoadSeconds(null);
       }
-      setNotice(r.notice ?? `「${file.name}」を開きました`);
+      setNotice(r.notice ?? msg.app.opened(file.name));
       grid.current?.focus();
     } catch (e) {
       fail(e);
@@ -1096,7 +1093,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 「開く」。手元のファイルに保存できるなら、選ぶ画面からファイルの場所ごと受け取る（あとで上書きできるように） */
   const chooseFile = () => {
     if (savingRef.current) {
-      setError(SAVING_MESSAGE);
+      setError(savingMessage());
       return;
     }
     if (!FILE_SAVE) {
@@ -1114,12 +1111,12 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   const gridActions = useMemo<GridActions>(() => {
     const need = () => {
-      if (!engine) throw new Error("計算エンジンがまだ起動していません");
+      if (!engine) throw new Error(msg.app.engineNotStarted);
       return engine;
     };
     /** ブックの切り替え中なら、表を変える操作を断って理由を出す */
     const blocked = () => {
-      if (switching.current) setError(SWITCHING_MESSAGE);
+      if (switching.current) setError(switchingMessage());
       return switching.current;
     };
     return {
@@ -1130,7 +1127,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       getEditText: async (tableId, row, columnId) =>
         (await need().request({ type: "getEditText", tableId, row, columnId })).text,
       setCell: async (tableId, row, columnId, input, addChoice) => {
-        if (switching.current) return { ok: false, message: SWITCHING_MESSAGE };
+        if (switching.current) return { ok: false, message: switchingMessage() };
         const r = await need().request({ type: "setCell", tableId, row, columnId, input, addChoice });
         if (!r.ok) return r;
         apply(r.workbook);
@@ -1153,9 +1150,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           .then(async () => {
             if (cut && blocked()) return;
             if (cut) apply((await need().request({ type: "clearCells", tableId, range })).workbook);
-            setNotice(`${nf.format(cells)}セルを${cut ? "切り取りました" : "コピーしました"}`);
+            setNotice((cut ? msg.app.cutCells : msg.app.copiedCells)(nf.format(cells)));
           })
-          .catch((e: unknown) => setError(`クリップボードに書き込めませんでした。${message(e)}`));
+          .catch((e: unknown) => setError(msg.app.clipboardWriteFailed(message(e))));
       },
       pasteCells: (tableId, row, col, values) => {
         if (blocked()) return;
@@ -1164,14 +1161,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           .then((r) => {
             apply(r.workbook);
             const notes: string[] = [];
-            if (r.rowsAdded > 0) notes.push(`${nf.format(r.rowsAdded)}行を追加しました`);
-            if (r.columnsAdded > 0) notes.push(`${nf.format(r.columnsAdded)}列を追加しました`);
+            if (r.rowsAdded > 0) notes.push(msg.app.rowsAdded(nf.format(r.rowsAdded)));
+            if (r.columnsAdded > 0) notes.push(msg.app.columnsAdded(nf.format(r.columnsAdded)));
             if (r.typeNotice) notes.push(r.typeNotice);
             const errors: string[] = [];
-            if (r.rejected > 0) errors.push(`${nf.format(r.rejected)}セルは型に合わないため貼り付けませんでした（${r.firstError ?? ""}）`);
-            if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "貼り付け"));
+            if (r.rejected > 0) errors.push(msg.app.pasteRejected(nf.format(r.rejected), r.firstError ?? ""));
+            if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "paste"));
             if (errors.length > 0) setError(errors.join("。"));
-            setNotice(`${nf.format(r.applied)}セルを貼り付けました${notes.length ? `。${notes.join("。")}` : ""}`);
+            setNotice([msg.app.pasted(nf.format(r.applied)), ...notes].reduce((a, b) => msg.app.sentences(a, b)));
           }, fail);
       },
       resizeColumn: (tableId, columnId, width) => {
@@ -1199,7 +1196,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
-      readOnlyBlocked: () => setNotice(lockRef.current ?? TRANSPOSED_MESSAGE),
+      readOnlyBlocked: () => setNotice(lockRef.current ?? transposedMessage()),
       formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
       fillDown: (tableId, range) => void fillDown.current(tableId, range),
       appendRow: (tableId, at) => void appendRow.current(tableId, at),
@@ -1223,7 +1220,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     async (target: { tableId: string; row: number; columnId: string | null }, text: string) =>
       grid.current
         ? grid.current.setCellText(target.tableId, target.row, target.columnId, text)
-        : { ok: false as const, message: "表がまだ用意できていません" },
+        : { ok: false as const, message: msg.app.gridNotReady },
     [],
   );
 
@@ -1300,7 +1297,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const r = await tableOp(engine.request({ type: "sortRows", tableId: table.id, keys }));
     if (!r) return;
     const named = keys.map((k) => ({ name: table.columns.find((c) => c.id === k.columnId)?.name ?? "", direction: k.direction }));
-    setNotice(`${sortLabel(named)}ました`);
+    setNotice(msg.app.sorted(sortLabel(named)));
     const col = table.columns.findIndex((c) => c.id === keys[0]!.columnId);
     // 新しい表の情報がグリッドに届いてから選ぶ
     if (col >= 0) setTimeout(() => grid.current?.selectColumns(col));
@@ -1381,9 +1378,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   };
   const columnCount = activeTable?.columns.length ?? 0;
   const moveLeftReason =
-    selectedCols === 0 ? "移す列を選んでください（右端の空の列は移せません）" : dataRange!.colStart === 0 ? "左端の列です" : null;
+    selectedCols === 0 ? msg.commands.reasons.moveColumnsSelect : dataRange!.colStart === 0 ? msg.commands.reasons.leftmost : null;
   const moveRightReason =
-    selectedCols === 0 ? "移す列を選んでください（右端の空の列は移せません）" : dataRange!.colEnd >= columnCount ? "右端の列です" : null;
+    selectedCols === 0 ? msg.commands.reasons.moveColumnsSelect : dataRange!.colEnd >= columnCount ? msg.commands.reasons.rightmost : null;
 
   const deleteColumns = (columnIds: string[]) => {
     if (!engine || !activeTable || columnIds.length === 0) return;
@@ -1416,8 +1413,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const target = single || selectedRows === 0 || selectedCols === 0 ? { ...range, rowEnd: range.rowStart + 1, colEnd: range.colStart + 1 } : dataRange;
     const r = await tableOp(engine.request({ type: "insertNow", tableId: activeTable.id, range: target, kind, now }));
     if (!r) return;
-    const what = kind === "date" ? `今日の日付（${now.date}）` : `今の日時（${now.datetime}）`;
-    setNotice(`${what}を入れました${r.typeNotice ? `。${r.typeNotice}` : ""}`);
+    const done = kind === "date" ? msg.app.insertedToday(now.date) : msg.app.insertedNow(now.datetime);
+    setNotice(r.typeNotice ? msg.app.sentences(done, r.typeNotice) : done);
   };
 
   /**
@@ -1437,16 +1434,16 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   fillDown.current = async (tableId: string, range: CellRange) => {
     if (!engine || switching.current) {
-      if (switching.current) setError(SWITCHING_MESSAGE);
+      if (switching.current) setError(switchingMessage());
       return;
     }
     try {
       let r = await engine.request({ type: "fillDown", tableId, range });
       if (!r.ok && "needOverwrite" in r) {
         const ok = await askConfirm({
-          title: "最後の行まで続きを入れる",
-          message: <p>下の行に入っている {nf.format(r.needOverwrite)}件の値を上書きします。「元に戻す」で戻せます。</p>,
-          confirmLabel: "上書きして入れる",
+          title: msg.commands.fillDown,
+          message: <p>{msg.app.fillOverwrite(nf.format(r.needOverwrite))}</p>,
+          confirmLabel: msg.app.fillConfirm,
           danger: true,
         });
         if (!ok) return;
@@ -1457,7 +1454,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         return;
       }
       apply(r.workbook);
-      setNotice(`${nf.format(r.filled)}行に続きを入れました`);
+      setNotice(msg.app.filled(nf.format(r.filled)));
     } catch (e) {
       fail(e);
     } finally {
@@ -1471,17 +1468,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const r = await tableOp(engine.request({ type: "decodeUrls", tableId: activeTable.id, range: dataRange }));
     if (!r) return;
     if (r.failed > 0) {
-      setError(`${nf.format(r.failed)}セルは UTF-8 として読めないため、デコードしませんでした（${r.firstFailed ?? ""}。Shift_JIS などで作られたアドレスかもしれません）`);
+      setError(msg.app.decodeFailed(nf.format(r.failed), r.firstFailed ?? ""));
     }
-    if (r.decoded > 0) setNotice(`${nf.format(r.decoded)}セルをデコードしました`);
-    else if (r.failed === 0) setNotice("デコードできる URL はありません（日本語などが %E7%8C%AA のような形になった http・https のアドレスをデコードします）");
+    if (r.decoded > 0) setNotice(msg.app.decoded(nf.format(r.decoded)));
+    else if (r.failed === 0) setNotice(msg.app.nothingToDecode);
   };
 
   const pasteFromClipboard = () => {
     navigator.clipboard
       .readText()
       .then((text) => grid.current?.pasteText(text))
-      .catch(() => setError(`クリップボードを読めませんでした。${MOD}V で貼り付けてください`))
+      .catch(() => setError(msg.app.clipboardReadFailed(`${MOD}V`)))
       .finally(() => grid.current?.focus());
   };
 
@@ -1489,42 +1486,42 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const menuItems = (kind: ContextMenuKind): MenuItem[] => {
     const items = allMenuItems(kind);
     if (!lockMessage) return items;
-    const allowed = /^(コピー|この値で絞り込む|絞り込み…|絞り込みをやめる|上と同じ値を隠す)/;
-    return items.map((item) => (item.kind === "item" && !allowed.test(item.label) ? { ...item, disabled: true } : item));
+    const allowed = new Set([msg.commands.copy, msg.commands.filterByCell, msg.commands.filter, msg.app.clearFilterMenu, msg.commands.hideRepeats, msg.commands.showRepeats]);
+    return items.map((item) => (item.kind === "item" && !allowed.has(item.label) ? { ...item, disabled: true } : item));
   };
   const allMenuItems = (kind: ContextMenuKind): MenuItem[] => {
     const clipboard: MenuItem[] = [
-      { kind: "item", label: "切り取り", shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
-      { kind: "item", label: "コピー", shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
-      { kind: "item", label: "貼り付け", shortcut: `${MOD}V`, onSelect: pasteFromClipboard },
+      { kind: "item", label: msg.commands.cut, shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
+      { kind: "item", label: msg.commands.copy, shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
+      { kind: "item", label: msg.commands.paste, shortcut: `${MOD}V`, onSelect: pasteFromClipboard },
       { kind: "separator" },
     ];
     const rowItems: MenuItem[] = [
-      { kind: "item", label: "上に行を挿入", onSelect: () => void insertRows(true) },
-      { kind: "item", label: "下に行を挿入", onSelect: () => void insertRows(false) },
+      { kind: "item", label: msg.app.insertRowAbove, onSelect: () => void insertRows(true) },
+      { kind: "item", label: msg.app.insertRowBelow, onSelect: () => void insertRows(false) },
     ];
     const columnItems: MenuItem[] = [
-      { kind: "item", label: "左に列を挿入", onSelect: () => void insertColumns(true) },
-      { kind: "item", label: "右に列を挿入", onSelect: () => void insertColumns(false) },
+      { kind: "item", label: msg.app.insertColumnLeft, onSelect: () => void insertColumns(true) },
+      { kind: "item", label: msg.app.insertColumnRight, onSelect: () => void insertColumns(false) },
     ];
     const noSortColumn = activeCol >= (activeTable?.columns.length ?? 0);
     const deleteRowItem: MenuItem = {
       kind: "item",
-      label: `${counted(selectedRows, "行")}を削除`,
+      label: msg.commands.deleteRows(many(selectedRows)),
       danger: true,
       disabled: !canDeleteRows,
       onSelect: deleteRows,
     };
     const deleteColumnItem: MenuItem = {
       kind: "item",
-      label: `${counted(selectedCols, "列")}を削除`,
+      label: msg.commands.deleteColumns(many(selectedCols)),
       danger: true,
       disabled: !canDeleteColumns,
       onSelect: () => deleteColumns(selectedColumnIds()),
     };
-    const decodeItem: MenuItem = { kind: "item", label: "デコード", title: DECODE_DESCRIPTION, disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
+    const decodeItem: MenuItem = { kind: "item", label: msg.commands.decode, title: msg.commands.decodeDescription, disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
     const filterOffItems: MenuItem[] = activeTable?.filter
-      ? [{ kind: "item", label: "絞り込みをやめる（すべて表示）", onSelect: () => void clearFilter() }]
+      ? [{ kind: "item", label: msg.app.clearFilterMenu, onSelect: () => void clearFilter() }]
       : [];
     switch (kind) {
       case "row":
@@ -1533,23 +1530,23 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         return [
           ...clipboard,
           ...columnItems,
-          { kind: "item", label: "列名を変更", disabled: activeCol >= (activeTable?.columns.length ?? 0), onSelect: () => startColumnRename.current(activeCol) },
+          { kind: "item", label: msg.commands.renameColumn, disabled: activeCol >= (activeTable?.columns.length ?? 0), onSelect: () => startColumnRename.current(activeCol) },
           {
             kind: "item",
-            label: activeTable?.columns[activeCol]?.hideRepeats ? "上と同じ値を隠すのをやめる" : "上と同じ値を隠す",
+            label: activeTable?.columns[activeCol]?.hideRepeats ? msg.commands.showRepeats : msg.commands.hideRepeats,
             disabled: activeCol >= (activeTable?.columns.length ?? 0),
             onSelect: () => void toggleHideRepeats(),
           },
-          { kind: "item", label: "列の設定", disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
+          { kind: "item", label: msg.commands.columnSettings, disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
           decodeItem,
           { kind: "separator" },
-          { kind: "item", label: "列を左へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsLeft), disabled: moveLeftReason !== null, onSelect: () => moveSelectedColumns(-1) },
-          { kind: "item", label: "列を右へ移動", shortcut: formatShortcut(SHORTCUTS.moveColumnsRight), disabled: moveRightReason !== null, onSelect: () => moveSelectedColumns(1) },
+          { kind: "item", label: msg.app.moveColumnLeft, shortcut: formatShortcut(SHORTCUTS.moveColumnsLeft), disabled: moveLeftReason !== null, onSelect: () => moveSelectedColumns(-1) },
+          { kind: "item", label: msg.app.moveColumnRight, shortcut: formatShortcut(SHORTCUTS.moveColumnsRight), disabled: moveRightReason !== null, onSelect: () => moveSelectedColumns(1) },
           { kind: "separator" },
-          { kind: "item", label: "昇順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
-          { kind: "item", label: "降順で並べ替え", shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
-          { kind: "item", label: "複数の列で並べ替え…", shortcut: formatShortcut(SHORTCUTS.sortMulti), disabled: (activeTable?.columns.length ?? 0) === 0, onSelect: () => openSortDialog() },
-          { kind: "item", label: "絞り込み…", shortcut: formatShortcut(SHORTCUTS.filter), disabled: noSortColumn, onSelect: () => openFilter() },
+          { kind: "item", label: msg.commands.sortAscending, shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
+          { kind: "item", label: msg.commands.sortDescending, shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
+          { kind: "item", label: msg.commands.sortMulti, shortcut: formatShortcut(SHORTCUTS.sortMulti), disabled: (activeTable?.columns.length ?? 0) === 0, onSelect: () => openSortDialog() },
+          { kind: "item", label: msg.commands.filter, shortcut: formatShortcut(SHORTCUTS.filter), disabled: noSortColumn, onSelect: () => openFilter() },
           ...filterOffItems,
           { kind: "separator" },
           deleteColumnItem,
@@ -1557,7 +1554,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       case "cell":
         return [
           ...clipboard,
-          { kind: "item", label: "この値で絞り込む", disabled: noSortColumn || selection.anchor.row >= (activeTable?.rowCount ?? 0), onSelect: () => void filterByCell() },
+          { kind: "item", label: msg.commands.filterByCell, disabled: noSortColumn || selection.anchor.row >= (activeTable?.rowCount ?? 0), onSelect: () => void filterByCell() },
           ...filterOffItems,
           decodeItem,
           { kind: "separator" },
@@ -1783,7 +1780,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         return;
       }
     }
-    setNotice(next ? "すべての列で、上と同じ値を隠しました" : "すべての列で、上と同じ値を見せました");
+    setNotice(next ? msg.app.hidRepeatsAll : msg.app.shownRepeatsAll);
     grid.current?.focus();
   };
 
@@ -1843,13 +1840,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const results = summaryPreview?.columnId === columnId ? summaryPreview.results : null;
     const detail = (k: SummaryKind) => (results ? results[k]?.text || "—" : "…");
     return [
-      { kind: "item", label: "なし", checked: current === null && !formula, onSelect: () => chooseSummary(columnId, null) },
+      { kind: "item", label: msg.app.summaryNone, checked: current === null && !formula, onSelect: () => chooseSummary(columnId, null) },
       { kind: "separator" },
       ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), detail: detail(k), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
       { kind: "separator" },
       {
         kind: "item",
-        label: "式で書く…",
+        label: msg.app.summaryFormula,
         ...(formula && { detail: meta.summaryFormula }),
         checked: formula,
         onSelect: () => openSummaryFormulaEditor(columnId),
@@ -1876,7 +1873,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   // ---- 絞り込み ----
 
-  const nothingToFilter = "絞り込みに使う列を選んでください（右端の空の列には値がありません）";
+  const nothingToFilter = msg.commands.reasons.filterSelectColumn;
 
   /** 列の絞り込みの欄を、その列の見出しの下に出す */
   const openFilter = (col = activeCol) => {
@@ -1904,7 +1901,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 絞り込んだあとの知らせ（行数は左下に出るので、何をしたかだけを書く） */
   const filterNotice = (info: TableInfo | undefined, done: string) => {
     if (!info) return;
-    setNotice(info.filter ? done : "絞り込みをやめました（すべての行を表示しています）");
+    setNotice(info.filter ? done : msg.app.filterCleared);
   };
 
   /** 列の条件を決める（null なら消す）。うまくいかなければ理由を返す */
@@ -1916,7 +1913,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       if (!r.ok) return r.message;
       apply(r.workbook);
       const name = activeTable.columns.find((c) => c.id === columnId)?.name ?? "";
-      filterNotice(r.workbook.tables.find((t) => t.id === tableId), condition ? `「${name}」で絞り込みました` : `「${name}」の条件を消しました`);
+      filterNotice(r.workbook.tables.find((t) => t.id === tableId), condition ? msg.app.filteredBy(name) : msg.app.filterRemoved(name));
       return null;
     } catch (e) {
       return message(e);
@@ -1928,7 +1925,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const meta = activeTable?.columns[activeCol];
     if (!engine || !activeTable || !meta || switching.current) return;
     if (selection.anchor.row >= activeTable.rowCount) {
-      setError("絞り込みに使うセルを選んでください（一番下の空の行には値がありません）");
+      setError(msg.app.filterCellSelect);
       return;
     }
     const tableId = activeTable.id;
@@ -1937,7 +1934,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       if (!r.ok) setError(r.message);
       else {
         apply(r.workbook);
-        filterNotice(r.workbook.tables.find((t) => t.id === tableId), `「${meta.name}」が選んだセルと同じ行だけにしました`);
+        filterNotice(r.workbook.tables.find((t) => t.id === tableId), msg.app.filteredByCell(meta.name));
         setTimeout(() => grid.current?.select(single(0, activeCol)));
       }
     } catch (e) {
@@ -1958,7 +1955,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (!engine || !activeTable || !activeTable.filter || switching.current) return;
     const tableId = activeTable.id;
     const r = await tableOp(engine.request({ type: "reapplyFilter", tableId }));
-    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), "今の条件で絞り込み直しました");
+    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), msg.app.refiltered);
   };
 
   const loadFilterValues = useCallback(
@@ -2020,15 +2017,15 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (!engine) return;
     const rows = table.filter?.totalRows ?? table.rowCount;
     const run = () => {
-      const label = `「${table.name}」をコピーしています…`;
+      const label = msg.app.copyingTable(table.name);
       setBusy({ label, loaded: 0, total: 0 });
       const data = engine.request({ type: "copyTable", tableId: table.id }).then((r) => {
         if (!r.ok) throw new Error(r.message);
         return r;
       });
       writeClipboardTable(data)
-        .then(async () => setNotice(`「${table.name}」をコピーしました（${(await data).rows.toLocaleString("ja-JP")}行）。左の一覧で ⌘V を押すとテーブルとして貼り付けます`))
-        .catch((e: unknown) => setError(`コピーできませんでした：${message(e)}`))
+        .then(async () => setNotice(msg.app.copiedTable(table.name, (await data).rows.toLocaleString("ja-JP"), `${MOD}V`)))
+        .catch((e: unknown) => setError(msg.app.copyFailed(message(e))))
         .finally(() => setBusy(null));
     };
     if (rows <= TABLE_COPY_WARN_ROWS) {
@@ -2036,14 +2033,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return;
     }
     setConfirm({
-      title: "テーブルのコピー",
+      title: msg.app.copyTableTitle,
       message: (
         <p>
-          「{table.name}」は{rows.toLocaleString("ja-JP")}行あります。行が多いと、コピーに時間がかかったり、ブラウザが重くなったりすることがあります。
-          ほかのアプリに渡すときは、「ダウンロード」の CSV もお使いください。
+          {msg.app.copyTableWarn(table.name, rows.toLocaleString("ja-JP"))}
         </p>
       ),
-      confirmLabel: "コピーする",
+      confirmLabel: msg.app.copyTableConfirm,
       onConfirm: run,
     });
   };
@@ -2051,7 +2047,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** クリップボードの中身をテーブルとして貼る（左の一覧で ⌘V）。after のテーブルのすぐ下に置く */
   const pasteTableFromClipboard = (after: string | null, html: string, text: string) => {
     if (!engine) return;
-    const label = "貼り付けています…";
+    const label = msg.app.pasting;
     setBusy({ label, loaded: 0, total: 0 });
     const request = { type: "pasteTable", afterTableId: after, html, text } as const;
     engine
@@ -2061,7 +2057,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         // 10万字を超えるセルがあれば、切り詰めて貼るか聞いてから頼み直す
         if (!r.ok && r.needTruncate) {
           setBusy(null);
-          if (!(await askTruncate("テーブルの貼り付け", r.message, "切り詰めて貼り付ける"))) return;
+          if (!(await askTruncate(msg.app.pasteTableTitle, r.message, msg.app.truncatePaste))) return;
           setBusy({ label, loaded: 0, total: 0 });
           r = await engine.request({ ...request, truncateLongText: true });
         }
@@ -2071,7 +2067,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         }
         apply(r.workbook, r.tableId);
         const name = r.workbook.tables.find((t) => t.id === r.tableId)?.name ?? "";
-        setNotice(`「${name}」を貼り付けました${r.notice ? `。${r.notice}` : ""}`);
+        setNotice(r.notice ? msg.app.sentences(msg.app.pastedTable(name), r.notice) : msg.app.pastedTable(name));
         // 続けて貼り付け・コピーできるよう、一覧の貼ったテーブルにフォーカスを置く（一覧に描かれてから）
         setFocusTableItem(r.tableId);
       })
@@ -2088,19 +2084,19 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       closeEditingPanels();
     }
     const r = await tableOp(engine.request({ type: "setReadOnly", tableId: table.id, on }));
-    if (r) setNotice(on ? `「${table.name}」を読み取り専用にしました` : `「${table.name}」の読み取り専用を解除しました`);
+    if (r) setNotice(on ? msg.app.madeReadOnly(table.name) : msg.app.removedReadOnly(table.name));
   };
 
   const deleteTable = (table: TableInfo | null) => {
     if (!engine || !table) return;
     setConfirm({
-      title: "テーブルの削除",
+      title: msg.app.deleteTableTitle,
       message: table.readOnly ? (
-        <p>テーブル「{table.name}」は読み取り専用です。それでも削除しますか？「元に戻す」で取り消せます。</p>
+        <p>{msg.app.deleteReadOnlyTable(table.name)}</p>
       ) : (
-        <p>テーブル「{table.name}」を削除しますか？「元に戻す」で取り消せます。</p>
+        <p>{msg.app.deleteTableMessage(table.name)}</p>
       ),
-      confirmLabel: "削除する",
+      confirmLabel: msg.app.deleteConfirm,
       danger: true,
       onConfirm: () => void tableOp(engine.request({ type: "deleteTable", tableId: table.id })),
     });
@@ -2232,45 +2228,48 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       closeEditingPanels();
     }
     setTransposed(next);
-    setNotice(next ? "行と列を入れ替えて表示しました（読み取りのみ）" : "元の表示に戻しました");
+    setNotice(next ? msg.app.transposedOn : msg.app.transposedOff);
     grid.current?.focus();
   };
   const closeFind = () => {
     setFindBar(null);
     grid.current?.focus();
   };
-  const noBook = !ready || busy !== null ? "読み込み中は使えません" : null;
-  const noTable = !activeTable ? "テーブルがありません。左の一覧の「＋」で足してください" : busy !== null ? "読み込み中は使えません" : null;
+  const noBook = !ready || busy !== null ? msg.commands.reasons.loading : null;
+  const noTable = !activeTable ? msg.commands.reasons.noTable : busy !== null ? msg.commands.reasons.loading : null;
   /** ブックのすべてが空なら、保存もダウンロードもしない */
   const nothingToSave = workbook.blank ? NOTHING_TO_SAVE : null;
   /** まっさらなブック（起動したときの新しいブックで、何も変えておらず、保存したこともない）では「新規」を使えない（同じものがもう1つできるだけなので） */
-  const freshBook = startBook && save === "saved" && fileTarget === null && !downloaded ? FRESH_BOOK : null;
+  const freshBook = startBook && save === "saved" && fileTarget === null && !downloaded ? msg.app.freshBook : null;
+  const G = msg.commands.groups;
+  const C = msg.commands;
+  const WHY = msg.commands.reasons;
   const allCommands: Command[] = [
-    { id: "open", group: "ブック", label: "開く", keywords: "ブックを開く ファイルから開く csv tsv excel xlsx xls エクセル ishk inoshika 読み込み インポート", shortcut: "open", disabledReason: noBook, run: () => chooseFile() },
-    { id: "newBook", group: "ブック", label: "新規", keywords: "新規作成 新しいブック", shortcut: "newBook", disabledReason: noBook ?? freshBook, run: newBook },
+    { id: "open", group: G.book, label: C.open, keywords: C.openKeywords, shortcut: "open", disabledReason: noBook, run: () => chooseFile() },
+    { id: "newBook", group: G.book, label: C.newBook, keywords: C.newBookKeywords, shortcut: "newBook", disabledReason: noBook ?? freshBook, run: newBook },
     {
       id: "save",
-      group: "ブック",
-      label: "保存",
-      keywords: "ファイルに保存 上書き保存",
+      group: G.book,
+      label: C.save,
+      keywords: C.saveKeywords,
       shortcut: "save",
       disabledReason: noBook ?? nothingToSave,
       run: () => void saveNow(),
     },
     {
       id: "saveAs",
-      group: "ブック",
-      label: "名前を付けて保存",
-      keywords: "別名で保存 コピー 複製 ファイルに保存 形式 書き出し エクスポート excel xlsx csv tsv ishk",
+      group: G.book,
+      label: C.saveAs,
+      keywords: C.saveAsKeywords,
       shortcut: "saveAs",
       disabledReason: noBook ?? nothingToSave,
       run: () => void saveAsNew(),
     },
     {
       id: "download",
-      group: "ブック",
-      label: "ダウンロード（形式を選ぶ）",
-      keywords: "ファイルに保存 書き出し エクスポート",
+      group: G.book,
+      label: C.download,
+      keywords: C.downloadKeywords,
       shortcut: "download",
       disabledReason: noBook ?? nothingToSave,
       run: () => {
@@ -2278,373 +2277,372 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         setDownloadOpen(true);
       },
     },
-    { id: "downloadIshk", group: "ブック", label: "ダウンロード：INOSHIKA 形式（.ishk）", keywords: "ファイルに保存 書き出し", disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
-    { id: "downloadXlsx", group: "ブック", label: "ダウンロード：Excel 形式（.xlsx）", keywords: "ファイルに保存 書き出し エクセル xlsx", disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
-    { id: "downloadCsv", group: "ブック", label: "ダウンロード：CSV 形式（.csv）", keywords: "ファイルに保存 書き出し カンマ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
-    { id: "downloadTsv", group: "ブック", label: "ダウンロード：TSV 形式（.tsv）", keywords: "ファイルに保存 書き出し タブ", disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
+    { id: "downloadIshk", group: G.book, label: C.downloadIshk, keywords: C.downloadIshkKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
+    { id: "downloadXlsx", group: G.book, label: C.downloadXlsx, keywords: C.downloadXlsxKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
+    { id: "downloadCsv", group: G.book, label: C.downloadCsv, keywords: C.downloadCsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
+    { id: "downloadTsv", group: G.book, label: C.downloadTsv, keywords: C.downloadTsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
     {
       id: "undo",
-      group: "編集",
-      label: workbook.undoLabel ? `元に戻す：${workbook.undoLabel}` : "元に戻す",
-      keywords: "取り消し アンドゥ",
+      group: G.edit,
+      label: workbook.undoLabel ? C.undoWith(workbook.undoLabel) : C.undo,
+      keywords: C.undoKeywords,
       shortcut: "undo",
-      disabledReason: busy !== null ? "読み込み中は使えません" : workbook.undoLabel ? null : "元に戻す操作はありません",
+      disabledReason: busy !== null ? WHY.loading : workbook.undoLabel ? null : WHY.nothingToUndo,
       run: () => void undo(),
     },
     {
       id: "redo",
-      group: "編集",
-      label: workbook.redoLabel ? `やり直す：${workbook.redoLabel}` : "やり直す",
-      keywords: "リドゥ",
+      group: G.edit,
+      label: workbook.redoLabel ? C.redoWith(workbook.redoLabel) : C.redo,
+      keywords: C.redoKeywords,
       shortcut: "redo",
-      disabledReason: busy !== null ? "読み込み中は使えません" : workbook.redoLabel ? null : "やり直す操作はありません",
+      disabledReason: busy !== null ? WHY.loading : workbook.redoLabel ? null : WHY.nothingToRedo,
       run: () => void redo(),
     },
-    { id: "cut", group: "編集", label: "切り取り", shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
-    { id: "copy", group: "編集", label: "コピー", shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
-    { id: "paste", group: "編集", label: "貼り付け", keywords: "ペースト", shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
+    { id: "cut", group: G.edit, label: C.cut, shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
+    { id: "copy", group: G.edit, label: C.copy, shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
+    { id: "paste", group: G.edit, label: C.paste, keywords: C.pasteKeywords, shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
     {
       id: "decodeUrls",
-      group: "編集",
-      label: "デコード",
-      description: DECODE_DESCRIPTION,
-      keywords: "URL アドレス リンク 読める形に戻す パーセント エンコード %E3 日本語 文字化け",
-      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "戻すセルを選んでください"),
+      group: G.edit,
+      label: C.decode,
+      description: msg.commands.decodeDescription,
+      keywords: C.decodeKeywords,
+      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : WHY.decodeSelect),
       run: () => void decodeUrls(),
     },
     {
       id: "insertToday",
-      group: "編集",
-      label: "今日の日付を入れる",
-      keywords: "きょう 本日 日付 today",
+      group: G.edit,
+      label: C.insertToday,
+      keywords: C.insertTodayKeywords,
       shortcut: "insertToday",
       disabledReason: noTable,
       run: () => void insertNow("date"),
     },
     {
       id: "insertNow",
-      group: "編集",
-      label: "今の日時を入れる",
-      keywords: "いま 現在 日時 時刻 now",
+      group: G.edit,
+      label: C.insertNow,
+      keywords: C.insertNowKeywords,
       shortcut: "insertNow",
       disabledReason: noTable,
       run: () => void insertNow("datetime"),
     },
     {
       id: "fillDown",
-      group: "編集",
-      label: "最後の行まで続きを入れる",
-      keywords: "フィル 連番 オートフィル コピー 下へ",
+      group: G.edit,
+      label: C.fillDown,
+      keywords: C.fillDownKeywords,
       shortcut: "fillDown",
-      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : "続きの元になるセルを選んでください"),
+      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : WHY.fillSelect),
       run: () => (activeTable && dataRange ? fillDown.current(activeTable.id, dataRange) : undefined),
     },
-    { id: "addRows", group: "行", label: "下に行を追加", keywords: "行を追加 挿入", shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
-    { id: "addRowsAbove", group: "行", label: "上に行を追加", keywords: "行を追加 挿入", disabledReason: noTable, run: () => void insertRows(true) },
+    { id: "addRows", group: G.row, label: C.addRows, keywords: C.addRowsKeywords, shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
+    { id: "addRowsAbove", group: G.row, label: C.addRowsAbove, keywords: C.addRowsKeywords, disabledReason: noTable, run: () => void insertRows(true) },
     {
       id: "deleteRows",
-      group: "行",
-      label: `${counted(selectedRows, "行")}を削除`,
-      keywords: "行を削除 けす",
+      group: G.row,
+      label: msg.commands.deleteRows(many(selectedRows)),
+      keywords: C.deleteRowsKeywords,
       shortcut: "deleteRows",
-      disabledReason: noTable ?? (canDeleteRows ? null : "削除する行を選んでください（一番下の空の行は消せません）"),
+      disabledReason: noTable ?? (canDeleteRows ? null : WHY.deleteRowsSelect),
       run: deleteRows,
     },
-    { id: "addColumns", group: "列", label: "右に列を追加", keywords: "列を追加 挿入", shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
-    { id: "addColumnsLeft", group: "列", label: "左に列を追加", keywords: "列を追加 挿入", disabledReason: noTable, run: () => void insertColumns(true) },
+    { id: "addColumns", group: G.column, label: C.addColumns, keywords: C.addColumnsKeywords, shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
+    { id: "addColumnsLeft", group: G.column, label: C.addColumnsLeft, keywords: C.addColumnsKeywords, disabledReason: noTable, run: () => void insertColumns(true) },
     {
       id: "addFormulaColumn",
-      group: "列",
-      label: "計算列を追加",
-      keywords: "数式 計算 式 formula fx 列を追加 挿入",
+      group: G.column,
+      label: C.addFormulaColumn,
+      keywords: C.addFormulaColumnKeywords,
       disabledReason: noTable,
       run: () => void insertColumns(false, "formula"),
     },
     {
       id: "deleteColumns",
-      group: "列",
-      label: `${counted(selectedCols, "列")}を削除`,
-      keywords: "列を削除 けす",
+      group: G.column,
+      label: msg.commands.deleteColumns(many(selectedCols)),
+      keywords: C.deleteColumnsKeywords,
       shortcut: "deleteColumns",
-      disabledReason: noTable ?? (canDeleteColumns ? null : "削除する列を選んでください（右端の空の列は消せません）"),
+      disabledReason: noTable ?? (canDeleteColumns ? null : WHY.deleteColumnsSelect),
       run: () => deleteColumns(selectedColumnIds()),
     },
     {
       id: "moveColumnsLeft",
-      group: "列",
-      label: `${counted(Math.max(1, selectedCols), "列")}を左へ移動`,
-      keywords: "列を移動 入れ替え 並べ替え 順番",
+      group: G.column,
+      label: C.moveColumnsLeft(many(selectedCols)),
+      keywords: C.moveColumnsKeywords,
       shortcut: "moveColumnsLeft",
       disabledReason: noTable ?? moveLeftReason,
       run: () => moveSelectedColumns(-1),
     },
     {
       id: "moveColumnsRight",
-      group: "列",
-      label: `${counted(Math.max(1, selectedCols), "列")}を右へ移動`,
-      keywords: "列を移動 入れ替え 並べ替え 順番",
+      group: G.column,
+      label: C.moveColumnsRight(many(selectedCols)),
+      keywords: C.moveColumnsKeywords,
       shortcut: "moveColumnsRight",
       disabledReason: noTable ?? moveRightReason,
       run: () => moveSelectedColumns(1),
     },
     {
       id: "renameColumn",
-      group: "列",
-      label: "列名を変更",
-      keywords: "列の名前 名前を変更 見出し",
-      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "名前を変える列を選んでください（右端の空の列には名前がありません）" : null),
+      group: G.column,
+      label: C.renameColumn,
+      keywords: C.renameColumnKeywords,
+      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.renameSelect : null),
       run: () => startColumnRename.current(activeCol),
     },
     {
       id: "hideRepeats",
-      group: "列",
-      label: activeTable?.columns[activeCol]?.hideRepeats ? "上と同じ値を隠すのをやめる" : "上と同じ値を隠す",
-      keywords: "同じ値 重複 繰り返し 結合 まとめる 非表示 グループ",
+      group: G.column,
+      label: activeTable?.columns[activeCol]?.hideRepeats ? C.showRepeats : C.hideRepeats,
+      keywords: C.hideRepeatsKeywords,
       disabledReason:
-        noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? "値を隠す列を選んでください（右端の空の列には値がありません）" : null),
+        noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.hideRepeatsSelect : null),
       run: () => void toggleHideRepeats(),
     },
     {
       id: "thousands",
-      group: "列",
-      label: activeTable?.columns[activeCol]?.format.thousands && activeTable?.columns[activeCol]?.type === "number" ? "桁区切りを外す" : "桁区切りを付ける",
-      keywords: "桁区切り カンマ 3桁 1,000 区切り 数値 書式",
+      group: G.column,
+      label: activeTable?.columns[activeCol]?.format.thousands && activeTable?.columns[activeCol]?.type === "number" ? C.thousandsOff : C.thousandsOn,
+      keywords: C.thousandsKeywords,
       disabledReason:
         noTable ??
         (activeTable?.columns[activeCol]?.type !== "number"
-          ? "桁区切りは数値の列で切り替えられます（通貨の列はいつも区切ります）"
+          ? WHY.thousandsNumberOnly
           : null),
       run: () => void toggleThousands(),
     },
     {
       id: "hideRepeatsAll",
-      group: "列",
-      label: allHideRepeats ? "すべての列で、上と同じ値を隠すのをやめる" : "すべての列で、上と同じ値を隠す",
-      keywords: "同じ値 重複 繰り返し 結合 まとめる 非表示 グループ 全部 全列 一括",
+      group: G.column,
+      label: allHideRepeats ? C.showRepeatsAll : C.hideRepeatsAll,
+      keywords: C.hideRepeatsAllKeywords,
       disabledReason: noTable,
       run: () => void toggleHideRepeatsAll(),
     },
     ...(["asc", "desc"] as const).map((direction) => ({
       id: direction === "asc" ? "sortAscending" : "sortDescending",
-      group: "並べ替え",
-      label: direction === "asc" ? "昇順で並べ替え" : "降順で並べ替え",
+      group: G.sort,
+      label: direction === "asc" ? C.sortAscending : C.sortDescending,
       keywords:
-        direction === "asc" ? "ソート 並び替え 小さい順 古い順 あいうえお順 昇順" : "ソート 並び替え 大きい順 新しい順 逆順 降順",
+        direction === "asc" ? C.sortAscendingKeywords : C.sortDescendingKeywords,
       shortcut: direction === "asc" ? ("sortAscending" as const) : ("sortDescending" as const),
       disabledReason:
         noTable ??
-        (activeCol >= (activeTable?.columns.length ?? 0) ? "並べ替えに使う列を選んでください（右端の空の列には値がありません）" : null),
+        (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.sortSelect : null),
       run: () => void sortRows(direction),
     })),
     {
       id: "sortMulti",
-      group: "並べ替え",
-      label: "複数の列で並べ替え…",
-      keywords: "ソート 並び替え 複数 キー 優先順位 ユーザー設定の並べ替え 昇順 降順",
+      group: G.sort,
+      label: C.sortMulti,
+      keywords: C.sortMultiKeywords,
       shortcut: "sortMulti",
-      disabledReason: noTable ?? ((activeTable?.columns.length ?? 0) === 0 ? "並べ替える列がありません" : null),
+      disabledReason: noTable ?? ((activeTable?.columns.length ?? 0) === 0 ? WHY.noColumnsToSort : null),
       run: () => openSortDialog(),
     },
     {
       id: "filter",
-      group: "絞り込み",
-      label: "絞り込み…",
-      keywords: "フィルタ フィルター 抽出 条件 絞る 表示する行",
+      group: G.filter,
+      label: C.filter,
+      keywords: C.filterKeywords,
       shortcut: "filter",
       disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? nothingToFilter : null),
       run: () => openFilter(),
     },
     {
       id: "filterByCell",
-      group: "絞り込み",
-      label: "この値で絞り込む",
-      keywords: "フィルタ フィルター 抽出 同じ値",
+      group: G.filter,
+      label: C.filterByCell,
+      keywords: C.filterByCellKeywords,
       disabledReason:
         noTable ??
         (activeCol >= (activeTable?.columns.length ?? 0) || selection.anchor.row >= (activeTable?.rowCount ?? 0)
-          ? "絞り込みに使うセルを選んでください（一番下の空の行・右端の空の列には値がありません）"
+          ? WHY.filterSelectCell
           : null),
       run: () => void filterByCell(),
     },
     {
       id: "clearFilter",
-      group: "絞り込み",
-      label: "すべて表示",
-      keywords: "絞り込みをやめる 解除 フィルタ フィルター クリア",
-      disabledReason: noTable ?? (activeTable?.filter ? null : "絞り込んでいません"),
+      group: G.filter,
+      label: C.clearFilter,
+      keywords: C.clearFilterKeywords,
+      disabledReason: noTable ?? (activeTable?.filter ? null : WHY.notFiltered),
       run: () => void clearFilter(),
     },
     {
       id: "reapplyFilter",
-      group: "絞り込み",
-      label: "絞り込み直す",
-      keywords: "再適用 フィルタ フィルター 更新",
-      disabledReason: noTable ?? (activeTable?.filter ? null : "絞り込んでいません"),
+      group: G.filter,
+      label: C.reapplyFilter,
+      keywords: C.reapplyFilterKeywords,
+      disabledReason: noTable ?? (activeTable?.filter ? null : WHY.notFiltered),
       run: () => void reapplyFilter(),
     },
     {
       id: "find",
-      group: "検索",
-      label: "検索",
-      keywords: "探す さがす 見つける find 正規表現",
+      group: G.find,
+      label: C.find,
+      keywords: C.findKeywords,
       shortcut: "find",
       disabledReason: noTable,
       run: () => openFind(false),
     },
     {
       id: "replace",
-      group: "検索",
-      label: "置換",
-      keywords: "置き換え 書き換え replace 正規表現",
+      group: G.find,
+      label: C.replace,
+      keywords: C.replaceKeywords,
       shortcut: "replace",
       disabledReason: noTable,
       run: () => openFind(true),
     },
     {
       id: "findNext",
-      group: "検索",
-      label: "次を検索",
+      group: G.find,
+      label: C.findNext,
       shortcut: "findNext",
       disabledReason: noTable,
       run: () => (findBar ? findRef.current?.step(1) : openFind(false)),
     },
     {
       id: "findPrevious",
-      group: "検索",
-      label: "前を検索",
+      group: G.find,
+      label: C.findPrevious,
       shortcut: "findPrevious",
       disabledReason: noTable,
       run: () => (findBar ? findRef.current?.step(-1) : openFind(false)),
     },
     {
       id: "columnSettings",
-      group: "列",
-      label: panelOpen ? "列の設定を閉じる" : "列の設定",
-      keywords: "型 書式 名前 固定 小数",
+      group: G.column,
+      label: panelOpen ? C.closeColumnSettings : C.columnSettings,
+      keywords: C.columnSettingsKeywords,
       shortcut: "columnSettings",
       disabledReason: noTable,
       run: () => toggleColumnSettings(true),
     },
-    { id: "newTable", group: "テーブル", label: "新しいテーブル", keywords: "追加", shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
+    { id: "newTable", group: G.table, label: C.newTable, keywords: C.newTableKeywords, shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
     {
       id: "previousTable",
-      group: "テーブル",
-      label: "前のテーブルへ",
-      keywords: "切り替え 上",
+      group: G.table,
+      label: C.previousTable,
+      keywords: C.previousTableKeywords,
       shortcut: "previousTable",
-      disabledReason: tableIndex <= 0 ? "前のテーブルはありません" : null,
+      disabledReason: tableIndex <= 0 ? WHY.noPreviousTable : null,
       run: () => showTable(tables[tableIndex - 1]!.id),
     },
     {
       id: "nextTable",
-      group: "テーブル",
-      label: "次のテーブルへ",
-      keywords: "切り替え 下",
+      group: G.table,
+      label: C.nextTable,
+      keywords: C.nextTableKeywords,
       shortcut: "nextTable",
-      disabledReason: tableIndex < 0 || tableIndex >= tables.length - 1 ? "次のテーブルはありません" : null,
+      disabledReason: tableIndex < 0 || tableIndex >= tables.length - 1 ? WHY.noNextTable : null,
       run: () => showTable(tables[tableIndex + 1]!.id),
     },
     {
       id: "moveTableUp",
-      group: "テーブル",
-      label: "テーブルを上へ移動",
-      keywords: "並べ替え 入れ替え 順番 上",
+      group: G.table,
+      label: C.moveTableUp,
+      keywords: C.moveTableUpKeywords,
       shortcut: "moveTableUp",
-      disabledReason: noTable ?? (tableIndex <= 0 ? "一番上のテーブルです" : null),
+      disabledReason: noTable ?? (tableIndex <= 0 ? WHY.topTable : null),
       run: () => {
         if (activeId) void moveTable(activeId, tableIndex - 1);
       },
     },
     {
       id: "moveTableDown",
-      group: "テーブル",
-      label: "テーブルを下へ移動",
-      keywords: "並べ替え 入れ替え 順番 下",
+      group: G.table,
+      label: C.moveTableDown,
+      keywords: C.moveTableDownKeywords,
       shortcut: "moveTableDown",
-      disabledReason: noTable ?? (tableIndex >= tables.length - 1 ? "一番下のテーブルです" : null),
+      disabledReason: noTable ?? (tableIndex >= tables.length - 1 ? WHY.bottomTable : null),
       run: () => {
         if (activeId) void moveTable(activeId, tableIndex + 1);
       },
     },
-    { id: "renameTable", group: "テーブル", label: "テーブルの名前を変更", keywords: "名前を変更", disabledReason: noTable, run: () => setRenamingId(activeId) },
-    { id: "duplicateTable", group: "テーブル", label: "テーブルをコピー", keywords: "複製", disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
+    { id: "renameTable", group: G.table, label: C.renameTable, keywords: C.renameTableKeywords, disabledReason: noTable, run: () => setRenamingId(activeId) },
+    { id: "duplicateTable", group: G.table, label: C.duplicateTable, keywords: C.duplicateTableKeywords, disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
     {
       id: "readOnly",
-      group: "テーブル",
-      label: activeTable?.readOnly ? "読み取り専用を解除" : "読み取り専用にする",
-      keywords: "保護 ロック 鍵 かぎ 編集禁止 誤操作 誤って消さない",
+      group: G.table,
+      label: activeTable?.readOnly ? C.readOnlyOff : C.readOnlyOn,
+      keywords: C.readOnlyKeywords,
       disabledReason: noTable,
       run: () => void toggleReadOnly(activeTable),
     },
-    { id: "deleteTable", group: "テーブル", label: "テーブルを削除", keywords: "けす", disabledReason: noTable, run: () => deleteTable(activeTable) },
+    { id: "deleteTable", group: G.table, label: C.deleteTable, keywords: C.deleteTableKeywords, disabledReason: noTable, run: () => deleteTable(activeTable) },
     ...tables.map(
       (t): Command => ({
         id: `table-${t.id}`,
-        group: "テーブル",
-        label: `「${t.name}」を開く`,
-        keywords: "切り替え",
-        disabledReason: t.id === activeId ? "開いています" : null,
+        group: G.table,
+        label: C.openTable(t.name),
+        keywords: C.openTableKeywords,
+        disabledReason: t.id === activeId ? WHY.alreadyOpen : null,
         run: () => showTable(t.id),
       }),
     ),
-    { id: "about", group: "ヘルプ", label: "INOSHIKA について", keywords: "趣旨 目的 使い方 説明 ヘルプ", run: () => setHelp("about") },
+    { id: "about", group: G.help, label: C.about, keywords: C.aboutKeywords, run: () => setHelp("about") },
     {
       id: "github",
-      group: "ヘルプ",
-      label: "GitHub のページを開く",
-      keywords: "ソース コード 公開 リポジトリ 不具合 報告 要望 更新",
+      group: G.help,
+      label: C.github,
+      keywords: C.githubKeywords,
       run: () => void window.open(GITHUB_URL, "_blank", "noopener"),
     },
-    { id: "formulaGuide", group: "ヘルプ", label: "数式の書き方", keywords: "数式 関数 一覧 計算列 formula fx ヘルプ", run: () => setHelp("formula") },
-    { id: "shortcutList", group: "ヘルプ", label: "ショートカットキーの一覧", keywords: "キー 一覧 ヘルプ", run: () => setHelp("shortcuts") },
-    { id: "commandPalette", group: "ヘルプ", label: "操作を探す", shortcut: "commandPalette", run: () => setPaletteOpen(true) },
-    { id: "zoomIn", group: "表示", label: "拡大", shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? "これ以上は拡大できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
-    { id: "zoomOut", group: "表示", label: "縮小", shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? "これ以上は縮小できません" : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
-    { id: "zoomReset", group: "表示", label: "表示倍率を100%に戻す", shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
+    { id: "formulaGuide", group: G.help, label: C.formulaGuide, keywords: C.formulaGuideKeywords, run: () => setHelp("formula") },
+    { id: "shortcutList", group: G.help, label: C.shortcutList, keywords: C.shortcutListKeywords, run: () => setHelp("shortcuts") },
+    { id: "commandPalette", group: G.help, label: C.commandPalette, shortcut: "commandPalette", run: () => setPaletteOpen(true) },
+    { id: "zoomIn", group: G.view, label: C.zoomIn, shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? WHY.maxZoom : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
+    { id: "zoomOut", group: G.view, label: C.zoomOut, shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? WHY.minZoom : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
+    { id: "zoomReset", group: G.view, label: C.zoomReset, shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
     {
       id: "colorScheme",
-      group: "表示",
-      label: `テーマを${COLOR_SCHEME_LABELS[colorScheme === "dark" ? "light" : "dark"]}にする`,
+      group: G.view,
+      label: msg.shell.themeSwitchTo(colorSchemeLabel(colorScheme === "dark" ? "light" : "dark")),
       shortcut: "toggleTheme",
-      keywords: "テーマ ダークモード ライトモード 画面の色 暗い 明るい 黒 白 色 夜 切り替え",
+      keywords: C.colorSchemeKeywords,
       disabledReason: null,
       run: toggleColorScheme,
     },
     {
       id: "textPanel",
-      group: "表示",
-      label: textPanelOpen ? "全文のパネルを閉じる" : "全文のパネルを開く",
-      keywords: "長文 改行 文章 テキスト 全部 読む 書く メモ",
+      group: G.view,
+      label: textPanelOpen ? C.textPanelClose : C.textPanelOpen,
+      keywords: C.textPanelKeywords,
       shortcut: "textPanel",
       disabledReason: noTable,
       run: () => toggleTextPanel(),
     },
     {
       id: "toggleRibbon",
-      group: "表示",
-      label: ribbonCollapsed ? "リボンを表示" : "リボンを隠す",
-      keywords: "リボン メニュー ボタン 隠す 畳む 折りたたむ 最小化 広く 表示",
+      group: G.view,
+      label: ribbonCollapsed ? C.ribbonShow : C.ribbonHide,
+      keywords: C.ribbonKeywords,
       shortcut: "toggleRibbon",
       disabledReason: null,
       run: toggleRibbon,
     },
     {
       id: "transpose",
-      group: "表示",
-      label: transposed ? "行と列の入れ替えをやめる" : "行と列を入れ替えて表示",
-      keywords: "転置 縦横 縦と横 入れ替え 向き 回転 カード 読み取り",
+      group: G.view,
+      label: transposed ? C.transposeOff : C.transposeOn,
+      keywords: C.transposeKeywords,
       shortcut: "transpose",
       disabledReason: noTable,
       run: toggleTranspose,
     },
     ...(["rows", "columns"] as const).map((kind) => {
       const on = kind === "rows" ? !!activeTable?.rowStripes : !!activeTable?.columnStripes;
-      const what = kind === "rows" ? "行" : "列";
       return {
         id: kind === "rows" ? "rowStripes" : "columnStripes",
-        group: "表示",
-        label: on ? `${what}の縞模様をやめる` : `${what}の縞模様を付ける`,
-        keywords: `縞 しま ストライプ 交互 1${what}おき 色 見やすく`,
+        group: G.view,
+        label: kind === "rows" ? (on ? C.rowStripesOff : C.rowStripesOn) : on ? C.columnStripesOff : C.columnStripesOn,
+        keywords: kind === "rows" ? C.rowStripesKeywords : C.columnStripesKeywords,
         disabledReason: noTable,
         run: () => {
           if (engine && activeTable) void tableOp(engine.request({ type: "setStripes", tableId: activeTable.id, [kind]: !on }));
@@ -2653,17 +2651,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }),
     {
       id: "chooseSummary",
-      group: "表示",
-      label: "選んだ列の集計を選ぶ",
-      keywords: "集計 合計 平均 件数 最大 最小 SUM AVERAGE COUNT",
-      disabledReason: noTable ?? (activeTable && !activeTable.columns[activeCol] ? "集計する列を選んでください（右端の空の列には値がありません）" : null),
+      group: G.view,
+      label: C.chooseSummary,
+      keywords: C.chooseSummaryKeywords,
+      disabledReason: noTable ?? (activeTable && !activeTable.columns[activeCol] ? WHY.summarySelect : null),
       run: () => openSummaryMenu(),
     },
   ];
   // 行と列を入れ替えた表示のあいだは、値などを変える操作を止める（ほかの理由で使えないときは、その理由のまま）
   // 読み取り専用のテーブルでも、値・行・列を変える操作を止める
   const viewCommands = transposed
-    ? allCommands.map((c) => (TRANSPOSED_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: TRANSPOSED_MESSAGE } : c))
+    ? allCommands.map((c) => (TRANSPOSED_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: transposedMessage() } : c))
     : activeTable?.readOnly
       ? allCommands.map((c) => (READ_ONLY_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: lockMessage } : c))
       : allCommands;
@@ -2679,15 +2677,15 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     save: {
       command: cmd("save"),
       icon: SaveIcon,
-      title: FILE_SAVE ? "手元のファイルに保存（開いたファイルには上書き）" : "INOSHIKA 形式（.ishk）のファイルをダウンロード",
+      title: FILE_SAVE ? msg.ribbon.saveTitle : msg.ribbon.downloadIshkTitle,
     },
     saveAs: {
       command: cmd("saveAs"),
       icon: SaveAsIcon,
-      title: FILE_SAVE ? "場所・名前・形式（INOSHIKA・Excel・CSV・TSV）を選んで保存" : "形式（INOSHIKA・Excel・CSV・TSV）を選んでダウンロード",
+      title: FILE_SAVE ? msg.ribbon.saveAsTitle : msg.ribbon.downloadTitle,
     },
-    undo: { command: cmd("undo"), icon: UndoIcon, label: "元に戻す", title: workbook.undoLabel ? cmd("undo").label : undefined },
-    redo: { command: cmd("redo"), icon: RedoIcon, label: "やり直す", title: workbook.redoLabel ? cmd("redo").label : undefined },
+    undo: { command: cmd("undo"), icon: UndoIcon, label: msg.ribbon.undo, title: workbook.undoLabel ? cmd("undo").label : undefined },
+    redo: { command: cmd("redo"), icon: RedoIcon, label: msg.ribbon.redo, title: workbook.redoLabel ? cmd("redo").label : undefined },
     paste: { command: cmd("paste"), icon: PasteIcon },
     cut: { command: cmd("cut"), icon: CutIcon },
     copy: { command: cmd("copy"), icon: CopyIcon },
@@ -2697,13 +2695,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     sortMulti: {
       command: cmd("sortMulti"),
       icon: SortMultiIcon,
-      label: "並べ替え",
-      title: "複数の列を順に使って並べ替える（1列だけなら、列の見出しの ▲▼ でも並べ替えられます）",
+      label: msg.ribbon.sort,
+      title: msg.ribbon.sortTitle,
     },
     columnSettings: {
       command: cmd("columnSettings"),
       icon: ColumnSettingsIcon,
-      label: "列の設定",
+      label: msg.ribbon.columnSettings,
       pressed: panelOpen,
       onClick: () => toggleColumnSettings(false),
     },
@@ -2712,50 +2710,50 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     addRows: { command: cmd("addRows"), icon: AddRowIcon },
     addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
     addColumns: { command: cmd("addColumns"), icon: AddColumnIcon, onClick: () => void insertColumns(false, true) },
-    addFormulaColumn: { command: cmd("addFormulaColumn"), icon: AddFormulaColumnIcon, title: "右に列を足し、[単価] * [数量] のような数式で値を計算する" },
+    addFormulaColumn: { command: cmd("addFormulaColumn"), icon: AddFormulaColumnIcon, title: msg.ribbon.addFormulaColumnTitle(msg.columnPanel.formulaExample) },
     zoomIn: { command: cmd("zoomIn"), icon: ZoomInIcon },
     zoomOut: { command: cmd("zoomOut"), icon: ZoomOutIcon },
     zoomReset: { command: cmd("zoomReset"), icon: ZoomResetIcon, label: "100%" },
     hideRepeats: {
       command: cmd("hideRepeats"),
       icon: HideRepeatsIcon,
-      label: "同じ値を隠す",
-      title: "上の行と同じ値を表示しない（値は消えません）",
+      label: msg.ribbon.hideRepeats,
+      title: msg.ribbon.hideRepeatsTitle,
       pressed: !!activeTable?.columns[activeCol]?.hideRepeats,
     },
     thousands: {
       command: cmd("thousands"),
       icon: ThousandsIcon,
-      label: "桁区切り",
-      title: "数値を 1,234 のように3桁ごとに区切る",
+      label: msg.ribbon.thousands,
+      title: msg.ribbon.thousandsTitle,
       pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.thousands,
     },
     hideRepeatsAll: {
       command: cmd("hideRepeatsAll"),
       icon: HideRepeatsAllIcon,
-      label: "すべての列で隠す",
-      title: "すべての列で、上の行と同じ値を表示しない（値は消えません）",
+      label: msg.ribbon.hideRepeatsAll,
+      title: msg.ribbon.hideRepeatsAllTitle,
       pressed: allHideRepeats,
     },
     transpose: {
       command: cmd("transpose"),
       icon: TransposeIcon,
-      label: "行と列を入れ替え",
-      title: "見せ方だけを入れ替える（データは変わりません。入れ替えたあいだは読み取りのみ）",
+      label: msg.ribbon.transpose,
+      title: msg.ribbon.transposeTitle,
       pressed: transposed,
     },
     textPanel: {
       command: cmd("textPanel"),
       icon: TextPanelIcon,
-      label: "全文",
-      title: "選んだセルの全文を右に出して読み書きする",
+      label: msg.ribbon.textPanel,
+      title: msg.ribbon.textPanelTitle,
       pressed: textPanelOpen,
     },
-    readOnly: { command: cmd("readOnly"), icon: LockIcon, label: "読み取り専用", title: "このテーブルの値・行・列を変えられないようにする（もう一度押すと解除）", pressed: !!activeTable?.readOnly },
-    rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: "行の縞", pressed: !!activeTable?.rowStripes },
-    columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: "列の縞", pressed: !!activeTable?.columnStripes },
+    readOnly: { command: cmd("readOnly"), icon: LockIcon, label: msg.ribbon.readOnly, title: msg.ribbon.readOnlyTitle, pressed: !!activeTable?.readOnly },
+    rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: msg.ribbon.rowStripes, pressed: !!activeTable?.rowStripes },
+    columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: msg.ribbon.columnStripes, pressed: !!activeTable?.columnStripes },
     about: { command: cmd("about"), icon: InfoIcon },
-    shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: "ショートカットキー" },
+    shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: msg.ribbon.shortcutList },
     formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
     commandPalette: { command: cmd("commandPalette"), icon: SearchIcon },
     github: { command: cmd("github"), icon: CodeIcon, label: "GitHub" },
@@ -2772,20 +2770,20 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return [
         {
           kind: "item",
-          label: "クイックアクセスツールバーに追加",
+          label: msg.app.addToQuickAccess,
           onSelect: () => {
             const next = addQuickAccess(quickAccess, m.id);
             if (next) updateQuick(next);
-            else setError(QUICK_ACCESS_FULL);
+            else setError(quickAccessFull());
           },
         },
       ];
     }
-    const remove: MenuItem = { kind: "item", label: "クイックアクセスツールバーから削除", onSelect: () => updateQuick(removeQuickAccess(quickAccess, m.id)) };
+    const remove: MenuItem = { kind: "item", label: msg.app.removeFromQuickAccess, onSelect: () => updateQuick(removeQuickAccess(quickAccess, m.id)) };
     if (m.from === "ribbon") return [remove];
     return [
-      { kind: "item", label: "左へ移動", disabled: index === 0, onSelect: () => moveQuick(m.id, index - 1) },
-      { kind: "item", label: "右へ移動", disabled: index === quickAccess.length - 1, onSelect: () => moveQuick(m.id, index + 1) },
+      { kind: "item", label: msg.app.moveLeft, disabled: index === 0, onSelect: () => moveQuick(m.id, index - 1) },
+      { kind: "item", label: msg.app.moveRight, disabled: index === quickAccess.length - 1, onSelect: () => moveQuick(m.id, index + 1) },
       { kind: "separator" },
       remove,
     ];
@@ -2803,14 +2801,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             INOSHIKA
           </h1>
           {book.name && (
-            <span className="book-title" data-testid="book-name" title="ブックの名前（開いたファイルか、保存したファイルの名前）">
+            <span className="book-title" data-testid="book-name" title={msg.app.bookName}>
               {book.name}
             </span>
           )}
           {status.kind === "ready" && (
             <>
               {FILE_SAVE && fileTarget?.handle && (
-                <span className="save-target" data-testid="save-target" title={`保存先のファイル：${fileTarget.name}`}>
+                <span className="save-target" data-testid="save-target" title={msg.app.saveTarget(fileTarget.name)}>
                   {fileTarget.name}
                 </span>
               )}
@@ -2819,17 +2817,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {headerTask
                   ? headerTask.label + (headerTask.total > 0 && headerTask.loaded < headerTask.total ? ` ${Math.floor((headerTask.loaded / headerTask.total) * 100)}%` : "")
                   : savingInBackground
-                    ? "保存中…"
+                    ? msg.app.savingProgress
                     : save === "saved" && !fileTarget?.handle && !downloaded
                       ? ""
-                      : SAVE_LABELS[save]}
+                      : saveLabel(save)}
               </span>
             </>
           )}
           <span className="spacer" />
           <button type="button" className="palette-button" onClick={() => setPaletteOpen(true)}>
             <SearchIcon />
-            <span>操作を探す</span>
+            <span>{msg.palette.title}</span>
             <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
           </button>
         </div>
@@ -2842,17 +2840,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         >
           {ribbonTab === "file" && (
             <>
-              <RibbonGroup label="ブック">
+              <RibbonGroup label={msg.ribbon.groups.book}>
                 {R("newBook")}
                 {R("open")}
               </RibbonGroup>
-              <RibbonGroup label="保存">
+              <RibbonGroup label={msg.ribbon.groups.save}>
                 {R("save")}
                 {FILE_SAVE && R("saveAs")}
                 {!FILE_SAVE && (
                   <DownloadMenu
                     icon={<DownloadIcon size={22} />}
-                    title={withShortcut("CSV・TSV は開いているテーブルだけ", "download")}
+                    title={withShortcut(msg.ribbon.downloadNote, "download")}
                     disabledReason={cmd("download").disabledReason ?? null}
                     bookName={book.name}
                     tableName={activeTable?.name ?? null}
@@ -2866,40 +2864,40 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           )}
           {ribbonTab === "home" && (
             <>
-              <RibbonGroup label="編集">
+              <RibbonGroup label={msg.ribbon.groups.edit}>
                 {R("undo")}
                 {R("redo")}
               </RibbonGroup>
-              <RibbonGroup label="クリップボード">
+              <RibbonGroup label={msg.ribbon.groups.clipboard}>
                 {R("paste")}
                 {R("cut")}
                 {R("copy")}
               </RibbonGroup>
-              <RibbonGroup label="検索">
+              <RibbonGroup label={msg.ribbon.groups.find}>
                 {R("find")}
               </RibbonGroup>
-              <RibbonGroup label="削除">
+              <RibbonGroup label={msg.ribbon.groups.delete}>
                 {R("deleteRows")}
                 {R("deleteColumns")}
               </RibbonGroup>
-              <RibbonGroup label="並べ替え">
+              <RibbonGroup label={msg.ribbon.groups.sort}>
                 {R("sortMulti")}
               </RibbonGroup>
-              <RibbonGroup label="列">
+              <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("columnSettings")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "insert" && (
             <>
-              <RibbonGroup label="テーブル">
+              <RibbonGroup label={msg.ribbon.groups.table}>
                 {R("newTable")}
               </RibbonGroup>
-              <RibbonGroup label="行">
+              <RibbonGroup label={msg.ribbon.groups.row}>
                 {R("addRowsAbove")}
                 {R("addRows")}
               </RibbonGroup>
-              <RibbonGroup label="列">
+              <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("addColumnsLeft")}
                 {R("addColumns")}
                 {R("addFormulaColumn")}
@@ -2908,24 +2906,24 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           )}
           {ribbonTab === "view" && (
             <>
-              <RibbonGroup label="表示倍率">
+              <RibbonGroup label={msg.ribbon.groups.zoom}>
                 {R("zoomIn")}
                 {R("zoomOut")}
                 {R("zoomReset")}
               </RibbonGroup>
-              <RibbonGroup label="列">
+              <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("hideRepeats")}
                 {R("hideRepeatsAll")}
                 {R("thousands")}
               </RibbonGroup>
-              <RibbonGroup label="画面">
+              <RibbonGroup label={msg.ribbon.groups.screen}>
                 {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
                 <button
                   type="button"
                   className="ribbon-button"
                   role="switch"
                   aria-checked={colorScheme === "dark"}
-                  aria-label="テーマ"
+                  aria-label={msg.app.theme}
                   data-theme-value={colorScheme}
                   title={formatShortcut(SHORTCUTS.toggleTheme)}
                   onClick={toggleColorScheme}
@@ -2935,7 +2933,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     <SunIcon size={14} />
                     <MoonIcon size={14} />
                   </span>
-                  <span className="ribbon-label">テーマ</span>
+                  <span className="ribbon-label">{msg.app.theme}</span>
                 </button>
               </RibbonGroup>
               {localeChoices.length > 1 && (
@@ -2952,23 +2950,23 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                   </label>
                 </RibbonGroup>
               )}
-              <RibbonGroup label="向き">
+              <RibbonGroup label={msg.ribbon.groups.orientation}>
                 {R("transpose")}
               </RibbonGroup>
-              <RibbonGroup label="文章">
+              <RibbonGroup label={msg.ribbon.groups.text}>
                 {R("textPanel")}
               </RibbonGroup>
-              <RibbonGroup label="縞模様">
+              <RibbonGroup label={msg.ribbon.groups.stripes}>
                 {R("rowStripes")}
                 {R("columnStripes")}
               </RibbonGroup>
-              <RibbonGroup label="保護">
+              <RibbonGroup label={msg.ribbon.groups.protect}>
                 {R("readOnly")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "help" && (
-            <RibbonGroup label="ヘルプ">
+            <RibbonGroup label={msg.ribbon.groups.help}>
               {R("about")}
               {R("formulaGuide")}
               {R("shortcutList")}
@@ -2980,7 +2978,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <QuickAccessBar ids={quickAccess} items={ribbonItems} onMenu={openQuickMenu} onMove={moveQuick} />
       </header>
       <div className="workspace">
-        <aside className="sidebar" aria-label="テーブルの一覧">
+        <aside className="sidebar" aria-label={msg.app.tablesList}>
           <input
             ref={openFileInput}
             type="file"
@@ -2995,12 +2993,12 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           />
           <div className="table-section">
           <div className="sidebar-heading">
-            <h2>テーブル</h2>
+            <h2>{msg.app.tables}</h2>
             <button
               type="button"
               className="btn icon add-table"
-              aria-label="新しいテーブル"
-              title={withShortcut("新しいテーブル", "newTable")}
+              aria-label={msg.commands.newTable}
+              title={withShortcut(msg.commands.newTable, "newTable")}
               disabled={!ready || busy !== null}
               onClick={() => void createTable()}
             >
@@ -3009,7 +3007,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           </div>
           <nav
             className="table-list"
-            aria-label="テーブル"
+            aria-label={msg.app.tables}
             onPaste={(e) => {
               // 一覧のテーブルにフォーカスがあるときの ⌘V：テーブルとして貼る（表の中の ⌘V はセルに貼る）
               const item = (e.target as HTMLElement).closest<HTMLElement>(".table-item");
@@ -3019,7 +3017,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             }}
           >
             {tables.length === 0 ? (
-              <p className="sidebar-empty">まだありません</p>
+              <p className="sidebar-empty">{msg.app.noTables}</p>
             ) : (
               tables.map((t, i) =>
                 t.id === renamingId ? (
@@ -3048,7 +3046,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                       setSelection(single(0, 0));
                     }}
                     onDoubleClick={() => setRenamingId(t.id)}
-                    title="ダブルクリックで名前を変更。ドラッグで並べ替え"
+                    title={msg.app.tableItemHint}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
@@ -3069,7 +3067,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                   >
                     <span className="table-name">{t.name}</span>
                     {t.readOnly && (
-                      <span className="table-lock" title="読み取り専用" aria-label="読み取り専用" data-testid="table-lock">
+                      <span className="table-lock" title={msg.app.readOnly} aria-label={msg.app.readOnly} data-testid="table-lock">
                         <LockIcon size={12} />
                       </span>
                     )}
@@ -3079,14 +3077,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             )}
           </nav>
           </div>
-          <section className="constant-list" aria-label="定数">
+          <section className="constant-list" aria-label={msg.app.constants}>
             <div className="sidebar-heading">
-              <h2>定数</h2>
+              <h2>{msg.app.constants}</h2>
               <button
                 type="button"
                 className="btn icon add-constant"
-                aria-label="新しい定数"
-                title="新しい定数（数式で {名前} と書いて使う値）"
+                aria-label={msg.app.newConstant}
+                title={msg.app.newConstantTitle}
                 disabled={!ready || busy !== null}
                 onClick={() => void addConstant()}
               >
@@ -3099,11 +3097,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 type="button"
                 data-constant-id={c.id}
                 className={`constant-item${openedConstant?.id === c.id ? " active" : ""}`}
-                title={c.memo || `数式では {${c.name}} と書きます`}
+                title={c.memo || msg.app.constantHint(c.name)}
                 onClick={() => openConstant(c.id)}
               >
                 <span className="constant-name">{c.name}</span>
-                <span className="constant-value">{c.display === "" ? "（空）" : c.display}</span>
+                <span className="constant-value">{c.display === "" ? msg.app.emptyValue : c.display}</span>
               </button>
             ))}
           </section>
@@ -3133,11 +3131,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                   onReplaced={(r, all) => {
                     apply(r.workbook);
                     const errors: string[] = [];
-                    if (r.rejected > 0) errors.push(`${nf.format(r.rejected)}セルは型に合わないため置換しませんでした（${r.firstError ?? ""}）`);
-                    if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "置換"));
+                    if (r.rejected > 0) errors.push(msg.app.replaceRejected(nf.format(r.rejected), r.firstError ?? ""));
+                    if (r.tooLong > 0) errors.push(tooLongMessage(r.tooLong, r.firstTooLong, "replace"));
                     if (errors.length > 0) setError(errors.join("。"));
-                    if (all) setNotice(r.applied > 0 ? `${nf.format(r.applied)}セルを置換しました` : "置換したセルはありません");
-                    else if (r.applied > 0) setNotice("1セルを置換しました");
+                    if (all) setNotice(r.applied > 0 ? msg.app.replaced(nf.format(r.applied)) : msg.app.nothingReplaced);
+                    else if (r.applied > 0) setNotice(msg.app.replacedOne);
                   }}
                   onError={setError}
                   confirm={setConfirm}
@@ -3178,15 +3176,15 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 );
               })()}
               {!activeTable && !busy && status.kind !== "connecting" && (
-                <p className="empty-message">左の一覧の「＋」でテーブルを足してください。CSV・TSV・Excel や INOSHIKA のファイルは「開く」から開くか、ここにドロップすると開けます</p>
+                <p className="empty-message">{msg.app.emptyBook}</p>
               )}
               {busy && (
-                <div className="loading" role="status" aria-label="読み込みの状況">
+                <div className="loading" role="status" aria-label={msg.app.loadingStatus}>
                   <div>
                     {busy.label}
                     {progress !== null && ` ${progress}%`}
                   </div>
-                  {progress !== null && <progress max={100} value={progress} aria-label="読み込みの進み具合" />}
+                  {progress !== null && <progress max={100} value={progress} aria-label={msg.app.loadingProgress} />}
                 </div>
               )}
             </div>
@@ -3242,38 +3240,38 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           (activeTable.filter ? (
             <span className="statusbar-filter" data-testid="table-size">
               <FilterIcon size={13} />
-              {nf.format(activeTable.rowCount)} / {nf.format(activeTable.filter.totalRows)}行を表示 × {nf.format(activeTable.columns.length)}列
+              {msg.app.filteredSize(nf.format(activeTable.rowCount), nf.format(activeTable.filter.totalRows), nf.format(activeTable.columns.length))}
               <button type="button" className="statusbar-link" data-testid="filter-clear-all" onClick={() => void clearFilter()}>
-                すべて表示
+                {msg.app.showAll}
               </button>
             </span>
           ) : (
             <span data-testid="table-size">
-              {nf.format(activeTable.rowCount)}行 × {nf.format(activeTable.columns.length)}列
+              {msg.app.tableSize(nf.format(activeTable.rowCount), nf.format(activeTable.columns.length))}
             </span>
           ))}
         {activeTable?.readOnly && (
           <span className="statusbar-readonly" data-testid="read-only">
             <LockIcon size={13} />
-            読み取り専用
+            {msg.app.readOnly}
             <button type="button" className="statusbar-link" onClick={() => void toggleReadOnly(activeTable)}>
-              解除
+              {msg.app.unlock}
             </button>
           </span>
         )}
         {activeTable?.filter && (activeTable.filter.stale > 0 || activeTable.filter.outdated) && (
           <span className="statusbar-filter-stale" data-testid="filter-stale">
             {activeTable.filter.stale > 0
-              ? `条件に合わない行が${nf.format(activeTable.filter.stale)}行あります`
-              : "条件が変わりました"}
+              ? msg.app.staleRows(nf.format(activeTable.filter.stale))
+              : msg.app.conditionChanged}
             <button type="button" className="statusbar-link" data-testid="filter-reapply" onClick={() => void reapplyFilter()}>
-              絞り込み直す
+              {msg.app.refilter}
             </button>
           </span>
         )}
         {activeTable && selectedCells > 1 && range && (
           <span data-testid="selection-size">
-            選択：{nf.format(range.rowEnd - range.rowStart)}行 × {nf.format(range.colEnd - range.colStart)}列
+            {msg.app.selectionSize(nf.format(range.rowEnd - range.rowStart), nf.format(range.colEnd - range.colStart))}
           </span>
         )}
         {/* エラーは知らせと同じ並びに出す（表の上に帯を出すと、表が下へずれるため）。閉じるまで残す */}
@@ -3282,7 +3280,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             <span className="statusbar-error-text" title={error}>
               {error}
             </span>
-            <button type="button" className="statusbar-error-close" aria-label="エラーを閉じる" title="エラーを閉じる" onClick={() => setError(null)}>
+            <button type="button" className="statusbar-error-close" aria-label={msg.app.closeError} title={msg.app.closeError} onClick={() => setError(null)}>
               <CloseIcon size={12} />
             </button>
           </span>
@@ -3294,13 +3292,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         )}
         {loadSeconds !== null && (
           <span data-testid="load-time" data-seconds={loadSeconds.toFixed(3)}>
-            読み込み：{loadSeconds.toFixed(1)}秒
+            {msg.app.loadTime(loadSeconds.toFixed(1))}
           </span>
         )}
         <span className="spacer" />
         {/* ふだん（準備完了）は何も出さない。起動中とエラーのときだけ出す */}
         <span role="status" data-engine-status={status.kind} className={status.kind === "failed" ? "engine-error" : undefined}>
-          {status.kind === "connecting" ? "計算エンジン：起動中…" : status.kind === "failed" ? `計算エンジン：エラー（${status.message}）` : ""}
+          {status.kind === "connecting" ? msg.app.engineStarting : status.kind === "failed" ? msg.app.engineError(status.message) : ""}
         </span>
         {/* Excel と同じく右下に置く */}
         <ZoomControl zoom={zoom} onChange={(z) => grid.current?.setZoom(z)} />
@@ -3350,7 +3348,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          label={menu.kind === "row" ? "行のメニュー" : menu.kind === "column" ? "列のメニュー" : "セルのメニュー"}
+          label={menu.kind === "row" ? msg.app.rowMenu : menu.kind === "column" ? msg.app.columnMenu : msg.app.cellMenu}
           items={menuItems(menu.kind)}
           onClose={closeMenu}
         />
@@ -3359,7 +3357,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <ContextMenu
           x={summaryMenu.x}
           y={summaryMenu.y}
-          label="集計のメニュー"
+          label={msg.app.summaryMenu}
           items={summaryMenuItems(summaryMenu.columnId)}
           onClose={() => {
             setSummaryMenu(null);
@@ -3371,7 +3369,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <ContextMenu
           x={quickMenu.x}
           y={quickMenu.y}
-          label="クイックアクセスツールバーのメニュー"
+          label={msg.app.quickAccessMenu}
           items={quickMenuItems(quickMenu)}
           onClose={() => setQuickMenu(null)}
         />
@@ -3380,27 +3378,27 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <ContextMenu
           x={tableMenu.x}
           y={tableMenu.y}
-          label="テーブルのメニュー"
+          label={msg.app.tableMenu}
           items={[
-            { kind: "item", label: "名前を変更", onSelect: () => setRenamingId(tableMenu.tableId) },
-            { kind: "item", label: "テーブルをコピー", onSelect: () => void duplicateTable(tableMenu.tableId) },
+            { kind: "item", label: msg.app.rename, onSelect: () => setRenamingId(tableMenu.tableId) },
+            { kind: "item", label: msg.commands.duplicateTable, onSelect: () => void duplicateTable(tableMenu.tableId) },
             {
               kind: "item",
-              label: tables.find((t) => t.id === tableMenu.tableId)?.readOnly ? "読み取り専用を解除" : "読み取り専用にする",
+              label: tables.find((t) => t.id === tableMenu.tableId)?.readOnly ? msg.commands.readOnlyOff : msg.commands.readOnlyOn,
               onSelect: () => void toggleReadOnly(tables.find((t) => t.id === tableMenu.tableId) ?? null),
             },
             { kind: "separator" },
             ...(() => {
               const index = tables.findIndex((t) => t.id === tableMenu.tableId);
               return [
-                { kind: "item" as const, label: "上へ移動", disabled: index <= 0, onSelect: () => void moveTable(tableMenu.tableId, index - 1) },
-                { kind: "item" as const, label: "下へ移動", disabled: index >= tables.length - 1, onSelect: () => void moveTable(tableMenu.tableId, index + 1) },
+                { kind: "item" as const, label: msg.app.moveUp, disabled: index <= 0, onSelect: () => void moveTable(tableMenu.tableId, index - 1) },
+                { kind: "item" as const, label: msg.app.moveDown, disabled: index >= tables.length - 1, onSelect: () => void moveTable(tableMenu.tableId, index + 1) },
               ];
             })(),
             { kind: "separator" },
             {
               kind: "item",
-              label: "テーブルを削除",
+              label: msg.commands.deleteTable,
               danger: true,
               onSelect: () => deleteTable(tables.find((t) => t.id === tableMenu.tableId) ?? null),
             },
@@ -3500,11 +3498,11 @@ function Ribbon({
     tabs.current[next]?.focus();
   };
   const current = RIBBON_TAB_IDS.findIndex((t) => t === tab);
-  const toggleLabel = collapsed ? "リボンを表示" : "リボンを隠す";
+  const toggleLabel = collapsed ? msg.commands.ribbonShow : msg.commands.ribbonHide;
   return (
     <>
       <div className="ribbon-tabs" ref={tabRow}>
-        <div className="ribbon-tab-list" role="tablist" aria-label="リボンのタブ">
+        <div className="ribbon-tab-list" role="tablist" aria-label={msg.app.ribbonTabs}>
           {ribbonTabs().map((t, i) => (
             <button
               key={t.id}
@@ -3557,7 +3555,7 @@ function Ribbon({
             if (collapsed && button && !button.hasAttribute("aria-haspopup")) setPeek(false);
           }}
         >
-          <div className="ribbon-toolbar" role="toolbar" aria-label="メニュー">
+          <div className="ribbon-toolbar" role="toolbar" aria-label={msg.app.menu}>
             {children}
           </div>
         </div>
@@ -3571,13 +3569,13 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
   const percent = Math.round(zoom * 100);
   const step = (dir: 1 | -1) => onChange(stepZoom(zoom, dir));
   return (
-    <div className="zoom-control" role="group" aria-label="表示倍率">
-      <button type="button" className="btn" aria-label="縮小" title={withShortcut("縮小", "zoomOut")} disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
+    <div className="zoom-control" role="group" aria-label={msg.app.zoom}>
+      <button type="button" className="btn" aria-label={msg.commands.zoomOut} title={withShortcut(msg.commands.zoomOut, "zoomOut")} disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
         <MinusIcon size={14} />
       </button>
       <input
         type="range"
-        aria-label="表示倍率"
+        aria-label={msg.app.zoom}
         aria-valuetext={`${percent}%`}
         min={ZOOM_MIN * 100}
         max={ZOOM_MAX * 100}
@@ -3585,10 +3583,10 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
         value={percent}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
       />
-      <button type="button" className="btn" aria-label="拡大" title={withShortcut("拡大", "zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
+      <button type="button" className="btn" aria-label={msg.commands.zoomIn} title={withShortcut(msg.commands.zoomIn, "zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
         <PlusIcon size={14} />
       </button>
-      <button type="button" className="btn zoom-value" title={withShortcut("100%に戻す", "zoomReset")} data-testid="zoom-value" onClick={() => onChange(1)}>
+      <button type="button" className="btn zoom-value" title={withShortcut(msg.app.zoomResetShort, "zoomReset")} data-testid="zoom-value" onClick={() => onChange(1)}>
         {percent}%
       </button>
     </div>
@@ -3641,7 +3639,7 @@ function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () =
     <input
       ref={input}
       className="column-name-input"
-      aria-label="列名の変更"
+      aria-label={msg.app.renameColumn}
       value={value}
       style={{
         left: rect.left,
@@ -3681,7 +3679,7 @@ function TableNameEditor({ name, active, onDone }: { name: string; active: boole
   return (
     <input
       className={`table-item-input${active ? " active" : ""}`}
-      aria-label="テーブル名の変更"
+      aria-label={msg.app.renameTable}
       value={value}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}

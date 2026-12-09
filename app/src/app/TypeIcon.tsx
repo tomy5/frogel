@@ -6,6 +6,7 @@ import { COLUMN_TYPES, TYPE_LABELS, type ColumnMeta, type ColumnType, type Curre
 import type { TypeChangePreview } from "../shared/protocol";
 import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "../grid/typeIcons";
 import type { ConfirmRequest } from "./Modal";
+import { msg } from "../shared/i18n";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
@@ -70,33 +71,30 @@ export async function requestTypeChange(column: ColumnMeta, type: ColumnType, op
       {preview.failures > 0 && (
         <>
           <p>
-            {nf.format(preview.failures)}行の値が{TYPE_LABELS[type]}として読めないため、空値になります。
+            {msg.typeChange.failures(nf.format(preview.failures), TYPE_LABELS[type])}
           </p>
-          <p className="examples">例：{preview.examples.map((e) => `${nf.format(e.row)}行目「${e.value}」`).join("、")}</p>
+          <p className="examples">{msg.typeChange.examples(preview.examples.map((e) => msg.typeChange.example(nf.format(e.row), e.value)).join(msg.typeChange.exampleSeparator))}</p>
         </>
       )}
       {preview.rounded > 0 && (
         // 小数の桁が多い数は、空にせず丸める
-        <p>{nf.format(preview.rounded)}行の値は桁が多いため、小数10桁に丸めます（整数と小数を合わせて15桁まで持てます）。</p>
+        <p>{msg.typeChange.rounded(nf.format(preview.rounded))}</p>
       )}
       {preview.timesDropped > 0 && (
         // 日時を日付にする：時刻は消えるが、日付は残る
-        <p>{nf.format(preview.timesDropped)}行の値の時刻が消え、日付だけが残ります。</p>
+        <p>{msg.typeChange.timesDropped(nf.format(preview.timesDropped))}</p>
       )}
-      <p>「元に戻す」で取り消せます。</p>
+      <p>{msg.typeChange.undoable}</p>
     </>
   );
   ops.confirm({
-    title: "型の変更",
+    title: msg.typeChange.title,
     message,
-    confirmLabel: `${TYPE_LABELS[type]}に変更する`,
+    confirmLabel: msg.typeChange.confirm(TYPE_LABELS[type]),
     danger: true,
     onConfirm: () => ops.changeType(column.id, type),
   });
 }
-
-/** 計算列で、ほかの型を選ぼうとしたときの理由 */
-export const FORMULA_TYPE_REASON = "型は数式の結果で決まります。ほかの型にするには、先に列の設定で「数式をやめる」を押してください";
 
 /**
  * 型を選ぶ一覧（アイコンと名前）。今の型に印を付ける。↑↓で移り、Enter・Space で選ぶ。
@@ -137,7 +135,7 @@ export function TypeChoices({
   };
 
   return (
-    <div className="type-choices" role="radiogroup" aria-label="型" ref={ref} onKeyDown={onKeyDown}>
+    <div className="type-choices" role="radiogroup" aria-label={msg.typeChange.group} ref={ref} onKeyDown={onKeyDown}>
       {kinds.map((kind) => {
         // 計算列では、ほかの型は選べない（理由はマウスを乗せると出す）
         const locked = isFormula && kind !== "formula";
@@ -149,7 +147,7 @@ export function TypeChoices({
             aria-checked={kind === current}
             className={`type-choice${kind === current ? " current" : ""}`}
             disabled={disabled || locked}
-            title={locked ? FORMULA_TYPE_REASON : undefined}
+            title={locked ? msg.typeChange.formulaReason : undefined}
             tabIndex={kind === current ? 0 : -1}
             onClick={() => {
               if (kind === "auto" || kind === current) return;
@@ -209,7 +207,7 @@ export function TypeMenu({
       ref={ref}
       className="type-menu"
       role="dialog"
-      aria-label={`「${column.name}」の型`}
+      aria-label={msg.typeChange.ofColumn(column.name)}
       data-testid="type-menu"
       style={{ left: position.left, top: position.top }}
       onKeyDown={(e) => {
@@ -220,7 +218,7 @@ export function TypeMenu({
         }
       }}
     >
-      <div className="type-menu-title">「{column.name}」の型</div>
+      <div className="type-menu-title">{msg.typeChange.ofColumn(column.name)}</div>
       <TypeChoices
         column={column}
         undecided={undecided}
@@ -236,7 +234,7 @@ export function TypeMenu({
           },
         })}
       />
-      {column.formula !== undefined && <p className="type-menu-note">{FORMULA_TYPE_REASON}</p>}
+      {column.formula !== undefined && <p className="type-menu-note">{msg.typeChange.formulaReason}</p>}
     </div>
   );
 }

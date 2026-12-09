@@ -1,6 +1,8 @@
 // クイックアクセスツールバー（リボンの下に、よく使う操作のボタンを並べる）と、リボンを隠すかどうか。
 // どちらもブックごとではなくブラウザに覚えさせる（テーマと同じく localStorage）
 
+import { msg } from "../shared/i18n";
+
 /** localStorage のキー */
 export const QUICK_ACCESS_KEY = "inoshika.quickAccess";
 export const RIBBON_COLLAPSED_KEY = "inoshika.ribbonCollapsed";
@@ -11,7 +13,7 @@ export const DEFAULT_QUICK_ACCESS: readonly string[] = ["save", "undo", "redo"];
 /** 入れられるボタンの数（上の帯に収まるように） */
 export const MAX_QUICK_ACCESS = 12;
 
-export const QUICK_ACCESS_FULL = `クイックアクセスツールバーに入れられるのは${MAX_QUICK_ACCESS}個までです。使わないボタンを右クリックして「クイックアクセスツールバーから削除」を選んでから足してください`;
+export const quickAccessFull = (): string => msg.shell.quickAccessFull(MAX_QUICK_ACCESS);
 
 /** 覚えている並びを読む。読めない・壊れているときは初めの並び。known にない操作（なくなった操作など）と重なりは外す */
 export function loadQuickAccess(known: (id: string) => boolean, storage: Pick<Storage, "getItem"> | null = safeStorage()): string[] {

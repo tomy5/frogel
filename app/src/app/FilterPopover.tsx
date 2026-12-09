@@ -11,21 +11,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ColumnMeta } from "../shared/schema";
 import type { FilterCondition, FilterValuesResult } from "../shared/protocol";
+import { msg } from "../shared/i18n";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
 type Kind = FilterCondition["kind"];
-
-const KIND_LABELS: Record<Kind, string> = {
-  values: "値を選ぶ",
-  contains: "含む",
-  notContains: "含まない",
-  equals: "等しい",
-  range: "範囲",
-  empty: "空のセル",
-  notEmpty: "空でないセル",
-  formulaErrors: "計算できない行",
-};
 
 /** 型ごとに使える条件（values は値の一覧が出せるときだけ）。計算列には「計算できない行」も足す */
 function kindsFor(column: ColumnMeta, valuesAvailable: boolean): Kind[] {
@@ -49,17 +39,17 @@ function kindsForType(type: ColumnMeta["type"], valuesAvailable: boolean): Kind[
 function rangeExample(type: ColumnMeta["type"]): string {
   switch (type) {
     case "date":
-      return "例：2026-12-06";
+      return msg.filter.example("2026-12-06");
     case "datetime":
-      return "例：2026-12-06 9:00";
+      return msg.filter.example("2026-12-06 9:00");
     case "currency":
-      return "例：1000";
+      return msg.filter.example("1000");
     default:
-      return "例：100";
+      return msg.filter.example("100");
   }
 }
 
-const EMPTY_KEY = "\u0000空のセル";
+const EMPTY_KEY = "\u0000empty";
 
 type Props = {
   column: ColumnMeta;
@@ -142,8 +132,8 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
   const shown = useMemo(() => {
     if (!list) return [];
     const q = search.trim().toLowerCase();
-    const rows = list.values.map((v) => ({ key: v.value, label: v.value === "" ? "（空の文字）" : v.value, count: v.count }));
-    if (list.empty > 0) rows.push({ key: EMPTY_KEY, label: "（空のセル）", count: list.empty });
+    const rows = list.values.map((v) => ({ key: v.value, label: v.value === "" ? msg.filter.emptyText : v.value, count: v.count }));
+    if (list.empty > 0) rows.push({ key: EMPTY_KEY, label: msg.filter.emptyCell, count: list.empty });
     return q === "" ? rows : rows.filter((r) => r.label.toLowerCase().includes(q));
   }, [list, search]);
 
@@ -166,7 +156,7 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
   const condition = (): FilterCondition | string => {
     switch (kind) {
       case "values": {
-        if (!list) return "値の一覧を読み込んでいます";
+        if (!list) return msg.filter.loading;
         const picked = list.values.map((v) => v.value).filter((v) => selected.has(v));
         return { kind, values: picked, empty: selected.has(EMPTY_KEY) };
       }
@@ -215,18 +205,18 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
       ref={ref}
       className="filter-popover"
       role="dialog"
-      aria-label={`「${column.name}」で絞り込む`}
+      aria-label={msg.filter.title(column.name)}
       data-testid="filter-popover"
       style={{ left: position.left, top: position.top }}
       onKeyDown={onKeyDown}
     >
-      <div className="filter-title">「{column.name}」で絞り込む</div>
+      <div className="filter-title">{msg.filter.title(column.name)}</div>
       <label className="filter-row">
-        <span className="filter-label">条件</span>
+        <span className="filter-label">{msg.filter.condition}</span>
         <select value={kind} data-testid="filter-kind" onChange={(e) => setKind(e.target.value as Kind)}>
           {kinds.map((k) => (
             <option key={k} value={k}>
-              {KIND_LABELS[k]}
+              {msg.filter.kinds[k]}
             </option>
           ))}
         </select>
@@ -238,7 +228,7 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
               <input
                 type="search"
                 className="filter-search"
-                placeholder="一覧の中を探す"
+                placeholder={msg.filter.search}
                 value={search}
                 data-testid="filter-search"
                 onChange={(e) => setSearch(e.target.value)}
@@ -246,10 +236,10 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
             )}
             <div className="filter-all">
               <button type="button" className="link-button" onClick={() => setAll(true)}>
-                すべて選ぶ
+                {msg.filter.selectAll}
               </button>
               <button type="button" className="link-button" onClick={() => setAll(false)}>
-                すべて外す
+                {msg.filter.clearAll}
               </button>
             </div>
             <ul className="filter-list" data-testid="filter-values">
@@ -262,11 +252,11 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
                   </label>
                 </li>
               ))}
-              {shown.length === 0 && <li className="filter-none">当てはまる値がありません</li>}
+              {shown.length === 0 && <li className="filter-none">{msg.filter.noMatch}</li>}
             </ul>
           </div>
         ) : (
-          <p className="filter-note">値の一覧を読み込んでいます…</p>
+          <p className="filter-note">{msg.filter.loadingDots}</p>
         ))}
       {(kind === "contains" || kind === "notContains" || kind === "equals") && (
         <>
@@ -274,12 +264,12 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
             type="text"
             className="filter-input"
             value={text}
-            placeholder="絞り込む文字"
+            placeholder={msg.filter.textPlaceholder}
             data-autofocus
             data-testid="filter-text"
             onChange={(e) => setText(e.target.value)}
           />
-          <p className="filter-note">大文字と小文字、全角と半角は区別しません{kind === "notContains" ? "。空のセルも見せます" : ""}</p>
+          <p className="filter-note">{kind === "notContains" ? msg.filter.caseNoteNotContains : msg.filter.caseNote}</p>
         </>
       )}
       {kind === "range" && (
@@ -294,7 +284,7 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
               data-testid="filter-min"
               onChange={(e) => setMin(e.target.value)}
             />
-            <span className="filter-label">以上</span>
+            <span className="filter-label">{msg.filter.atLeast}</span>
           </label>
           <label className="filter-row">
             <input
@@ -305,13 +295,13 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
               data-testid="filter-max"
               onChange={(e) => setMax(e.target.value)}
             />
-            <span className="filter-label">以下</span>
+            <span className="filter-label">{msg.filter.atMost}</span>
           </label>
-          <p className="filter-note">片方だけでも絞り込めます。空のセルは見せません</p>
+          <p className="filter-note">{msg.filter.rangeNote}</p>
         </>
       )}
       {values && !values.ok && column.type === "text" && (
-        <p className="filter-note">違う値が多すぎるため、値の一覧は出せません。文字で絞り込んでください</p>
+        <p className="filter-note">{msg.filter.tooMany}</p>
       )}
       {error && (
         <p className="filter-error" role="alert" data-testid="filter-error">
@@ -321,15 +311,15 @@ export function FilterPopover({ column, current, anchor, loadValues, apply, onCl
       <div className="filter-actions">
         {current && (
           <button type="button" className="btn" data-testid="filter-remove" disabled={applying} onClick={() => void submit(null)}>
-            条件を消す
+            {msg.filter.clear}
           </button>
         )}
         <span className="spacer" />
         <button type="button" className="btn" onClick={onClose}>
-          キャンセル
+          {msg.filter.cancel}
         </button>
         <button type="button" className="btn primary" data-testid="filter-apply" disabled={applying} onClick={onApply}>
-          {applying ? "絞り込んでいます…" : "絞り込む"}
+          {applying ? msg.filter.applying : msg.filter.apply}
         </button>
       </div>
     </div>

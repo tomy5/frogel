@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Command } from "./commands";
 import { SHORTCUTS, formatShortcut } from "./shortcuts";
+import { msg } from "../shared/i18n";
 
 /**
  * リボンのボタン1つ分の定義。リボンとクイックアクセスツールバーの両方が、同じ定義からボタンを作る
@@ -135,7 +136,7 @@ export function QuickAccessBar({
   };
 
   return (
-    <div className="quick-access" role="toolbar" aria-label="クイックアクセスツールバー" onContextMenu={(e) => ribbonContextMenu(e, onMenu, "quick")}>
+    <div className="quick-access" role="toolbar" aria-label={msg.shell.quickAccess} onContextMenu={(e) => ribbonContextMenu(e, onMenu, "quick")}>
       {shown.map((id, i) => {
         const item = items[id]!;
         const { command, icon, label = command.label, title, pressed } = item;

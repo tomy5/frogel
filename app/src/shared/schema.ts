@@ -1,25 +1,23 @@
 // 列の定義（型・書式・選択肢）。画面側と Worker の両方から使う。
 
+import { msg } from "./i18n";
+
 export type ColumnType = "text" | "number" | "currency" | "date" | "datetime" | "boolean" | "choice";
 
 export const COLUMN_TYPES: readonly ColumnType[] = ["text", "number", "currency", "date", "datetime", "boolean", "choice"];
 
-export const TYPE_LABELS: Record<ColumnType, string> = {
-  text: "テキスト",
-  number: "数値",
-  currency: "通貨",
-  date: "日付",
-  datetime: "日時",
-  boolean: "真偽値",
-  choice: "選択肢",
-};
+/** 型の名前。画面の言語で変わる（読むたびに今の言語の表 msg.types から引く） */
+export const TYPE_LABELS: Readonly<Record<ColumnType, string>> = Object.defineProperties(
+  {} as Record<ColumnType, string>,
+  Object.fromEntries(COLUMN_TYPES.map((t) => [t, { get: () => msg.types[t], enumerable: true }])),
+);
 
 export type CurrencyCode = "JPY" | "USD" | "EUR";
 
 export const CURRENCIES: Record<CurrencyCode, { symbol: string; label: string; decimals: number }> = {
-  JPY: { symbol: "¥", label: "円（¥）", decimals: 0 },
-  USD: { symbol: "$", label: "米ドル（$）", decimals: 2 },
-  EUR: { symbol: "€", label: "ユーロ（€）", decimals: 2 },
+  JPY: { symbol: "¥", get label() { return msg.schema.currencies.JPY; }, decimals: 0 },
+  USD: { symbol: "$", get label() { return msg.schema.currencies.USD; }, decimals: 2 },
+  EUR: { symbol: "€", get label() { return msg.schema.currencies.EUR; }, decimals: 2 },
 };
 
 // 日付・日時の表示の形は ISO 8601 の書き方（年-月-日 時:分:秒）だけにする。書き方がいくつもあると混乱を招くため、
@@ -39,13 +37,13 @@ export type DatetimePattern =
 
 /** 列の設定で並べる順と、まとまり */
 export const DATE_PATTERN_GROUPS: readonly { label: string; patterns: readonly DatePattern[] }[] = [
-  { label: "年月日", patterns: ["yyyy-MM-dd"] },
-  { label: "年・年月", patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
+  { get label() { return msg.schema.patternGroups.date; }, patterns: ["yyyy-MM-dd"] },
+  { get label() { return msg.schema.patternGroups.yearMonth; }, patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
 ];
 export const DATETIME_PATTERN_GROUPS: readonly { label: string; patterns: readonly DatetimePattern[] }[] = [
-  { label: "年月日と時刻", patterns: ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"] },
-  { label: "年・年月", patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
-  { label: "時刻だけ", patterns: ["HH:mm:ss", "HH:mm"] },
+  { get label() { return msg.schema.patternGroups.dateTime; }, patterns: ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"] },
+  { get label() { return msg.schema.patternGroups.yearMonth; }, patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
+  { get label() { return msg.schema.patternGroups.timeOnly; }, patterns: ["HH:mm:ss", "HH:mm"] },
 ];
 
 /** 日時の初めの形（前に保存した、日時の形の設定がない列もこの形で出す） */
@@ -116,14 +114,14 @@ export type ChoiceColor = "gray" | "blue" | "green" | "orange" | "red" | "purple
 
 /** 選択肢の色。文字色は背景に対して 4.5:1 以上のコントラストを保つ */
 export const CHOICE_COLORS: Record<ChoiceColor, { background: string; text: string; label: string }> = {
-  gray: { background: "#EAEEF2", text: "#24292F", label: "灰" },
-  blue: { background: "#DBEAFE", text: "#1E3A8A", label: "青" },
-  green: { background: "#DCFCE7", text: "#14532D", label: "緑" },
-  orange: { background: "#FFEDD5", text: "#7C2D12", label: "橙" },
-  red: { background: "#FEE2E2", text: "#7F1D1D", label: "赤" },
-  purple: { background: "#EDE9FE", text: "#4C1D95", label: "紫" },
-  teal: { background: "#CCFBF1", text: "#134E4A", label: "青緑" },
-  pink: { background: "#FCE7F3", text: "#831843", label: "桃" },
+  gray: { background: "#EAEEF2", text: "#24292F", get label() { return msg.schema.colors.gray; } },
+  blue: { background: "#DBEAFE", text: "#1E3A8A", get label() { return msg.schema.colors.blue; } },
+  green: { background: "#DCFCE7", text: "#14532D", get label() { return msg.schema.colors.green; } },
+  orange: { background: "#FFEDD5", text: "#7C2D12", get label() { return msg.schema.colors.orange; } },
+  red: { background: "#FEE2E2", text: "#7F1D1D", get label() { return msg.schema.colors.red; } },
+  purple: { background: "#EDE9FE", text: "#4C1D95", get label() { return msg.schema.colors.purple; } },
+  teal: { background: "#CCFBF1", text: "#134E4A", get label() { return msg.schema.colors.teal; } },
+  pink: { background: "#FCE7F3", text: "#831843", get label() { return msg.schema.colors.pink; } },
 };
 
 export const CHOICE_COLOR_ORDER: readonly ChoiceColor[] = ["blue", "green", "orange", "purple", "teal", "pink", "red", "gray"];
@@ -173,27 +171,28 @@ export const SUMMARY_KINDS: readonly SummaryKind[] = ["sum", "average", "median"
 /** 集計の名前。日付・日時の min・max は「いちばん前」「いちばん後」と呼ぶ */
 export function summaryLabel(kind: SummaryKind, type: ColumnType): string {
   const dated = type === "date" || type === "datetime";
+  const S = msg.schema.summary;
   switch (kind) {
     case "sum":
-      return "合計";
+      return S.sum;
     case "average":
-      return "平均";
+      return S.average;
     case "median":
-      return "中央値";
+      return S.median;
     case "min":
-      return dated ? "いちばん前" : "最小";
+      return dated ? S.earliest : S.min;
     case "max":
-      return dated ? "いちばん後" : "最大";
+      return dated ? S.latest : S.max;
     case "count":
-      return "件数";
+      return S.count;
     case "empty":
-      return "空の数";
+      return S.empty;
     case "distinct":
-      return "種類の数";
+      return S.distinct;
     case "true":
-      return "TRUE の数";
+      return S.true;
     case "false":
-      return "FALSE の数";
+      return S.false;
   }
 }
 

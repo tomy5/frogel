@@ -7,6 +7,7 @@ import { indexOfCell, stepFrom } from "./findNav";
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from "./icons";
 import type { ConfirmRequest } from "./Modal";
 import { IS_MAC, matchesShortcut, SHORTCUTS, withShortcut } from "./shortcuts";
+import { msg } from "../shared/i18n";
 
 const nf = new Intl.NumberFormat("ja-JP");
 
@@ -17,7 +18,6 @@ const SHOW_BUSY_AFTER = 300;
 /** すべて置換で、これ以上のセルを書き換えるときは先に確かめる */
 export const CONFIRM_REPLACE_CELLS = 10_000;
 
-const HINT = "数値は 1200、日付は 2026-12-06 のように、セルを直すときの形（区切りや記号のない形）で探します";
 
 export type FindBarHandle = {
   /** 検索欄にフォーカスし、文字を選ぶ。replace なら置換の欄も開いて、そちらにフォーカスする */
@@ -246,11 +246,11 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
     };
     const list = foundRef.current;
     if (list && (list.capped || list.total >= CONFIRM_REPLACE_CELLS)) {
-      const cells = list.capped ? `${nf.format(list.total)}セル以上` : `${nf.format(list.total)}セル`;
+      const cells = msg.find.cells(nf.format(list.total), list.capped);
       confirm({
-        title: "すべて置換",
-        message: `${cells}を置換します。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます。置換しますか？`,
-        confirmLabel: "置換する",
+        title: msg.find.replaceAll,
+        message: msg.find.replaceAllConfirm(cells, IS_MAC ? "⌘Z" : "Ctrl+Z"),
+        confirmLabel: msg.find.replaceConfirmLabel,
         onConfirm: () => void run(),
       });
       return;
@@ -282,18 +282,18 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
   };
 
   let count: string;
-  if (searching) count = "探しています…";
+  if (searching) count = msg.find.searching;
   else if (!found) count = "";
-  else if (found.total === 0) count = "見つかりません";
-  else count = `${current >= 0 ? `${nf.format(current + 1)} / ` : ""}${nf.format(found.total)}${found.capped ? "+" : ""}件`;
+  else if (found.total === 0) count = msg.find.notFound;
+  else count = msg.find.count(current >= 0 ? nf.format(current + 1) : null, nf.format(found.total), found.capped);
 
   return (
-    <div className="find-bar" role="search" aria-label="検索と置換" data-testid="find-bar">
+    <div className="find-bar" role="search" aria-label={msg.find.region} data-testid="find-bar">
       <button
         type="button"
         className="find-toggle-replace"
-        aria-label={showReplace ? "置換の欄を閉じる" : "置換の欄を開く"}
-        title={showReplace ? "置換の欄を閉じる" : withShortcut("置換の欄を開く", "replace")}
+        aria-label={showReplace ? msg.find.closeReplace : msg.find.openReplace}
+        title={showReplace ? msg.find.closeReplace : withShortcut(msg.find.openReplace, "replace")}
         aria-expanded={showReplace}
         onClick={() => setShowReplace((v) => !v)}
       >
@@ -306,9 +306,9 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
               ref={findInput}
               type="text"
               value={query}
-              placeholder="検索"
-              aria-label="探す文字"
-              title={HINT}
+              placeholder={msg.find.placeholder}
+              aria-label={msg.find.query}
+              title={msg.find.hint}
               spellCheck={false}
               data-testid="find-input"
               onChange={(e) => {
@@ -327,8 +327,8 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
               type="button"
               className={`find-option${regex ? " on" : ""}`}
               aria-pressed={regex}
-              aria-label="正規表現を使う"
-              title="正規表現を使う"
+              aria-label={msg.find.regex}
+              title={msg.find.regex}
               data-testid="find-regex"
               onClick={() => {
                 moveOnResult.current = "query";
@@ -345,8 +345,8 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           <button
             type="button"
             className="find-button"
-            aria-label="前を検索"
-            title={withShortcut("前を検索（Shift+Enter）", "findPrevious")}
+            aria-label={msg.find.previous}
+            title={withShortcut(msg.find.previousTitle, "findPrevious")}
             disabled={!found || found.total === 0}
             onClick={() => step(-1)}
           >
@@ -355,14 +355,14 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           <button
             type="button"
             className="find-button"
-            aria-label="次を検索"
-            title={withShortcut("次を検索（Enter）", "findNext")}
+            aria-label={msg.find.next}
+            title={withShortcut(msg.find.nextTitle, "findNext")}
             disabled={!found || found.total === 0}
             onClick={() => step(1)}
           >
             <ArrowDownIcon size={14} />
           </button>
-          <button type="button" className="find-button" aria-label="検索を閉じる" title="閉じる（Esc）" onClick={onClose}>
+          <button type="button" className="find-button" aria-label={msg.find.close} title={msg.find.closeTitle} onClick={onClose}>
             <CloseIcon size={14} />
           </button>
         </div>
@@ -373,9 +373,9 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
                 ref={replaceInput}
                 type="text"
                 value={replacement}
-                placeholder="置換"
-                aria-label="置き換える文字"
-                title={regex ? "$1 で括弧の中の文字、\\n で改行を入れられます" : undefined}
+                placeholder={msg.find.replacePlaceholder}
+                aria-label={msg.find.replacement}
+                title={regex ? msg.find.replacementRegexHint : undefined}
                 spellCheck={false}
                 data-testid="replace-input"
                 onChange={(e) => setReplacement(e.target.value)}
@@ -392,22 +392,22 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
             <button
               type="button"
               className="find-text-button"
-              title={readOnly ?? "今のセルを置換して、次へ（Enter）"}
+              title={readOnly ?? msg.find.replaceOneTitle}
               disabled={!found || found.total === 0 || replacing !== null || readOnly !== null}
               data-testid="replace-one"
               onClick={() => void replaceOne()}
             >
-              置換
+              {msg.find.replaceOne}
             </button>
             <button
               type="button"
               className="find-text-button"
-              title={readOnly ?? `すべて置換（${IS_MAC ? "⌘Enter" : "Ctrl+Enter"}）。${IS_MAC ? "⌘Z" : "Ctrl+Z"} で元に戻せます`}
+              title={readOnly ?? msg.find.replaceAllTitle(IS_MAC ? "⌘Enter" : "Ctrl+Enter", IS_MAC ? "⌘Z" : "Ctrl+Z")}
               disabled={query === "" || problem !== null || replacing !== null || readOnly !== null}
               data-testid="replace-all"
               onClick={() => void replaceAll()}
             >
-              {replacing !== null ? `置換しています… ${replacing}%` : "すべて置換"}
+              {replacing !== null ? msg.find.replacing(replacing) : msg.find.replaceAll}
             </button>
           </div>
         )}
@@ -416,10 +416,10 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
             {problem}
           </p>
         )}
-        {!problem && found && found.total === 0 && !searching && <p className="find-hint">{HINT}</p>}
+        {!problem && found && found.total === 0 && !searching && <p className="find-hint">{msg.find.hint}</p>}
         {table.filter && (
           <p className="find-filtered" data-testid="find-filtered">
-            絞り込み中の行だけを探し、置き換えます
+            {msg.find.filteredOnly}
           </p>
         )}
       </div>

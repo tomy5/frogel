@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { msg } from "../shared/i18n";
 
 type ModalProps = {
   title: string;
@@ -67,7 +68,7 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; o
       footer={
         <>
           <button type="button" className="btn" onClick={cancel}>
-            やめる
+            {msg.common.cancel}
           </button>
           <button
             type="button"

@@ -5,16 +5,17 @@
 // 同じ決め方を index.html の先頭の小さなスクリプトでも行い、読み込み中に明るい色が一瞬見えないようにしている。
 
 import { applyColorScheme } from "../grid/theme";
+import { msg } from "../shared/i18n";
 
 export type ColorScheme = "light" | "dark";
 
 /** localStorage のキー（index.html のスクリプトと同じ） */
 export const COLOR_SCHEME_KEY = "inoshika.colorScheme";
 
-export const COLOR_SCHEME_LABELS: Record<ColorScheme, string> = {
-  light: "ライト",
-  dark: "ダーク",
-};
+/** テーマの名前（画面の言語で変わる） */
+export function colorSchemeLabel(scheme: ColorScheme): string {
+  return scheme === "light" ? msg.shell.themeLight : msg.shell.themeDark;
+}
 
 /** 覚えている値から決める。覚えていなければ（初めて・読めないときも）OS の色 */
 export function parseColorScheme(value: string | null, prefersDark: boolean): ColorScheme {
