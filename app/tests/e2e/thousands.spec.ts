@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
-// 数値の列は、初めは 3桁ごとに区切らない（年の 2026 が 2,026 にならないように）。表示タブの「桁区切り」で付け外しする
+// 数値の列は、初めは 3桁ごとに区切らない（年の 2026 が 2,026 にならないように）。ホームタブの「桁区切り」で付け外しする
 const W = [120, 120, 120, 120];
 const DATA = "年,数量,単価,商品\n2026,1200,¥1500,りんご\n2025,30,¥80,みかん\n";
 
@@ -17,7 +17,7 @@ test("数値の列は初めは区切らない。通貨の列はいつも区切�
   await expect.poll(() => cellText(page, 0, 2)).toBe("¥1,500");
 });
 
-test("表示タブの「桁区切り」で、選んだ数値の列の区切りを付け外しする。通貨・テキストの列では押せない", async ({ page }) => {
+test("ホームタブの「桁区切り」で、選んだ数値の列の区切りを付け外しする。通貨・テキストの列では押せない", async ({ page }) => {
   await clickCell(page, 0, 1, W);
   const button = await ribbonButton(page, "桁区切り");
   await expect(button).toHaveAttribute("aria-pressed", "false");

@@ -103,7 +103,7 @@ export type ColumnFormat = {
 
 export const DEFAULT_FORMAT: ColumnFormat = {
   decimals: null,
-  // 初めは区切らない（年の 2026 が 2,026 にならないように。表示タブの「桁区切り」で付けられる。2026-12-09 に開発者が決めた）
+  // 初めは区切らない（年の 2026 が 2,026 にならないように。ホームタブの「桁区切り」で付けられる。2026-12-09 に開発者が決めた）
   thousands: false,
   currency: "JPY",
   datePattern: "yyyy-MM-dd",

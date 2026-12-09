@@ -41,9 +41,25 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
   const layout: Record<string, Record<string, string[]>> = {
     // Chrome では手元のファイルに保存でき、形式は「名前を付けて保存」で選ぶので、ダウンロードは出ない
     ファイル: { ブック: ["新規", "開く"], 保存: ["保存", "名前を付けて保存"] },
-    ホーム: { 編集: ["元に戻す", "やり直す"], クリップボード: ["貼り付け", "切り取り", "コピー"], 検索: ["検索"], 削除: ["行を削除", "列を削除"], 並べ替え: ["並べ替え"], 列: ["列の設定"] },
+    ホーム: {
+      編集: ["元に戻す", "やり直す"],
+      クリップボード: ["貼り付け", "切り取り", "コピー"],
+      列: ["列の設定", "桁区切り"],
+      削除: ["行を削除", "列を削除"],
+      並べ替えと絞り込み: ["並べ替え", "絞り込み"],
+      検索: ["検索"],
+    },
     挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加", "計算列を追加"] },
-    表示: { 表示倍率: ["拡大", "縮小", "100%"], 列: ["同じ値を隠す", "すべての列で隠す", "桁区切り"], 画面: ["テーマ"], 向き: ["行と列を入れ替え"], 文章: ["全文"], 縞模様: ["行の縞", "列の縞"], 保護: ["読み取り専用"] },
+    // 画面そのものの設定（テーマ・言語）はいちばん右
+    表示: {
+      列: ["同じ値を隠す", "すべての列で隠す"],
+      縞模様: ["行の縞", "列の縞"],
+      向き: ["行と列を入れ替え"],
+      文章: ["全文"],
+      表示倍率: ["拡大", "縮小", "100%"],
+      保護: ["読み取り専用"],
+      設定: ["テーマ"],
+    },
     ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
@@ -51,7 +67,8 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
   for (const [tab, groups] of Object.entries(layout)) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
-    await expect(ribbon.getByRole("group")).toHaveCount(Object.keys(groups).length);
+    // まとまりの並びも確かめる
+    expect(await ribbon.getByRole("group").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(Object.keys(groups));
     for (const [group, buttons] of Object.entries(groups)) {
       // 「テーマ」のスイッチ（role="switch"）もボタンとして数える
       await expect(ribbon.getByRole("group", { name: group }).locator("button")).toHaveText(buttons);

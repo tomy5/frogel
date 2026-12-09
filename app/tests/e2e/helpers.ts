@@ -143,6 +143,7 @@ export async function openSaved(page: Page, file: SavedFile): Promise<void> {
 /** リボンのボタンがあるタブ */
 const RIBBON_TAB: Record<string, string> = {
   並べ替え: "ホーム",
+  絞り込み: "ホーム",
   新規: "ファイル",
   開く: "ファイル",
   保存: "ファイル",
@@ -169,7 +170,7 @@ const RIBBON_TAB: Record<string, string> = {
   "100%": "表示",
   同じ値を隠す: "表示",
   すべての列で隠す: "表示",
-  桁区切り: "表示",
+  桁区切り: "ホーム",
   行の縞: "表示",
   列の縞: "表示",
   集計行: "表示",

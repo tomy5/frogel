@@ -2698,6 +2698,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       label: msg.ribbon.sort,
       title: msg.ribbon.sortTitle,
     },
+    filter: { command: cmd("filter"), icon: FilterIcon, label: msg.ribbon.filter, title: msg.ribbon.filterTitle },
     columnSettings: {
       command: cmd("columnSettings"),
       icon: ColumnSettingsIcon,
@@ -2873,18 +2874,20 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {R("cut")}
                 {R("copy")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.find}>
-                {R("find")}
+              <RibbonGroup label={msg.ribbon.groups.column}>
+                {R("columnSettings")}
+                {R("thousands")}
               </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.delete}>
                 {R("deleteRows")}
                 {R("deleteColumns")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.sort}>
+              <RibbonGroup label={msg.ribbon.groups.sortFilter}>
                 {R("sortMulti")}
+                {R("filter")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.column}>
-                {R("columnSettings")}
+              <RibbonGroup label={msg.ribbon.groups.find}>
+                {R("find")}
               </RibbonGroup>
             </>
           )}
@@ -2906,17 +2909,30 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           )}
           {ribbonTab === "view" && (
             <>
+              <RibbonGroup label={msg.ribbon.groups.column}>
+                {R("hideRepeats")}
+                {R("hideRepeatsAll")}
+              </RibbonGroup>
+              <RibbonGroup label={msg.ribbon.groups.stripes}>
+                {R("rowStripes")}
+                {R("columnStripes")}
+              </RibbonGroup>
+              <RibbonGroup label={msg.ribbon.groups.orientation}>
+                {R("transpose")}
+              </RibbonGroup>
+              <RibbonGroup label={msg.ribbon.groups.text}>
+                {R("textPanel")}
+              </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.zoom}>
                 {R("zoomIn")}
                 {R("zoomOut")}
                 {R("zoomReset")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.column}>
-                {R("hideRepeats")}
-                {R("hideRepeatsAll")}
-                {R("thousands")}
+              <RibbonGroup label={msg.ribbon.groups.protect}>
+                {R("readOnly")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.screen}>
+              {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）。いちばん右に置く */}
+              <RibbonGroup label={msg.ribbon.groups.settings}>
                 {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
                 <button
                   type="button"
@@ -2935,9 +2951,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                   </span>
                   <span className="ribbon-label">{msg.app.theme}</span>
                 </button>
-              </RibbonGroup>
-              {localeChoices.length > 1 && (
-                <RibbonGroup label={msg.language.group}>
+                {localeChoices.length > 1 && (
                   <label className="ribbon-button ribbon-select" title={msg.language.title}>
                     <GlobeIcon size={20} />
                     <select aria-label={msg.language.label} data-testid="locale-select" value={uiLocale} onChange={(e) => void changeLocale(e.target.value as Locale)}>
@@ -2948,20 +2962,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                       ))}
                     </select>
                   </label>
-                </RibbonGroup>
-              )}
-              <RibbonGroup label={msg.ribbon.groups.orientation}>
-                {R("transpose")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.text}>
-                {R("textPanel")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.stripes}>
-                {R("rowStripes")}
-                {R("columnStripes")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.protect}>
-                {R("readOnly")}
+                )}
               </RibbonGroup>
             </>
           )}

@@ -99,3 +99,9 @@ test("絞り込み中の貼り付け・行の削除は見えている行だけ�
   await expect.poll(() => column(page, 0, 4)).toEqual(["東京", "大阪", "名古屋", "東京"]);
   await expect.poll(() => column(page, 1, 4)).toEqual(["1", "300", "500", "3"]);
 });
+
+test("ホームタブの「絞り込み」でも、選んだ列の絞り込みを開く", async ({ page }) => {
+  await clickCell(page, 0, 1, W);
+  await (await ribbonButton(page, "絞り込み")).click();
+  await expect(page.getByTestId("filter-popover")).toContainText("「金額」で絞り込む");
+});
