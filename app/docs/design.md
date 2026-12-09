@@ -754,6 +754,13 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 - **変更の履歴**：docs/CHANGELOG.md（人が読むもの。一番上に増やさないため docs/ に置いた。2026-12-10 に開発者が決めた）。版の番号の付け方と、版ごとの変更を書く。次の版を作っているあいだは「（まだ出していません）」の見出しに足していく。**.ishk の形（ishk.ts の FILE_VERSION）が変わるときは必ず書く**。正式リリースまでは .ishk の互換性は守らない（企業向けの説明にも「正式リリースまでは形が変わることがある」と事実だけを書く。2026-12-10 に開発者が決めた）
 - **版を出す手順**（開発者が指示したときだけ。push と同じ）：(1) package.json と package-lock.json の version から -dev を外す (2) CHANGELOG の見出しを「0.1.0（2026-12-xx）」にする (3) 全件のテストを流してコミットし、main に push する (4) git tag v0.1.0 を付けて push する (5) npm run package で zip を作り、gh release create v0.1.0 release/inoshika-0.1.0.zip で GitHub の Releases に載せる（説明は CHANGELOG のその版の節） (6) version を次の版の -dev（0.2.0-dev）にし、CHANGELOG に次の版の見出しを足す
 
+### セキュリティの方針（2026-12-10 に作った）
+
+- **.github/SECURITY.md**：一番上に増やさないため .github/ に置いた（GitHub はここでも認識する。2026-12-10 に開発者が決めた）。日本語と英語。脆弱性は公開の Issue に書かず、GitHub の Private vulnerability reporting で知らせてもらう。直すのは最新の版だけ。データを外へ送らない・ブラウザの中に業務データを残さない・実行時のライブラリが少ないことも書く
+- **GitHub の設定**（開発者が入れる）：Private vulnerability reporting（Settings → Code security → Private vulnerability reporting）と、Dependabot alerts（同じ画面。脆弱性の知らせだけで、更新のプルリクエスト（Dependabot version updates）は入れない。実行時のライブラリが React だけなので、手間のわりに得るものが少ないため。2026-12-10 に開発者が決めた）
+- **依存ライブラリとライセンスの一覧**：npm run licenses（app/scripts/licenses.ts）が package-lock.json から、配るアプリに入るもの（dev でないもの）と開発だけで使うものに分けて Markdown の表を出す。いま配るアプリに入るのは react・react-dom・scheduler（MIT）と Noto Sans Mono（OFL 1.1）だけ。開発だけのものは 92個（MIT 52・Apache-2.0 26・MPL-2.0 12・ISC 1・BSD-3-Clause 1）。単体テスト tests/unit/licenses.test.ts で、配るアプリに入るものが React の3つだけであること（変わったら説明書・NOTICE・SECURITY.md を直す合図）と、ライセンスが決めた中のもの（実行時は MIT・Apache-2.0・BSD・ISC・0BSD だけで、コピーレフトなし）であることを確かめる
+- **NOTICE**：Apache-2.0 の NOTICE に、配るものに入っている React（MIT）と Noto Sans Mono（OFL 1.1）の著作権の表示を書いた。全文はアプリの licenses.txt（ビルドで作る）にある
+
 ### 確かめること（今のコードとの違い）
 
 - **日本語以外の画面での Excel のフォント**：英語・中国語・フランス語の画面で書き出すときは、Excel 形式の本文のフォントを Noto Sans Mono にする（engine/file/xlsx.ts の recommendedFont。2026-12-10 に開発者が決めた。前は Consolas の案だった）。日本語の画面では今までどおり BIZ UDゴシック。Noto Sans Mono は日本語・中国語の文字を持たないので、その文字は Excel がほかのフォントで表示する。Excel のファイルにはフォントを埋め込めないので、入っていないパソコンでも Excel がほかのフォントで表示する。上書きのときの「フォントを変えます」の確かめも、今の言語のフォントと比べる
