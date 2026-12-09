@@ -8,7 +8,7 @@ import type { ColumnMeta } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
 import type { Table, TableColumn } from "../store/table";
 import type { CellRaw } from "../types/values";
-import { RowError, columnShapeOf, compileFormula, type Compiled, type FormulaColumn, type FormulaEnv } from "./compile";
+import { RowError, columnShapeOf, compileFormula, type AggregateRows, type Compiled, type FormulaColumn, type FormulaEnv } from "./compile";
 import { FormulaError, referencedNames } from "./parse";
 
 /** 計算列の行ごとのエラー。at[スロット] は messages の番号 + 1（0 はエラーなし） */
@@ -25,9 +25,35 @@ export function errorAt(column: TableColumn, slot: number): string | null {
 /** ブックの定数（値は data の 0 番目に1つだけ持つ） */
 export type FormulaConstants = readonly { meta: ColumnMeta; data: Column }[];
 
-function envFor(table: Table, today: number, constants: FormulaConstants): FormulaEnv {
+/**
+ * 集計の関数で集める行。値の入っている最後の行まで（計算列の値は見ない。計算列は表の下の空の行にも値を出すことがあるため）。
+ * view：見えている行だけ（集計行の式。絞り込み中は条件に合う行）。そうでなければすべての行（計算列の中。絞り込みで値が変わらないように）
+ */
+export function aggregateRows(table: Table, view: boolean): AggregateRows {
+  const inputs = table.columns.filter((c) => c.meta.formula === undefined);
+  const slotOf = view ? (r: number) => table.viewSlot(r) : (r: number) => table.slot(r);
+  let n = view ? table.viewCount() : table.rowCount;
+  while (n > 0) {
+    const slot = slotOf(n - 1);
+    if (inputs.some((c) => !c.data.isNull(slot))) break;
+    n--;
+  }
+  return {
+    count: n,
+    slot: slotOf,
+    rowNumber: view ? (r) => table.viewPosition(r) + 1 : (r) => r + 1,
+  };
+}
+
+export function envFor(table: Table, today: number, constants: FormulaConstants, summary = false): FormulaEnv {
+  let rows: AggregateRows | null = null;
   return {
     today,
+    // 集める行は、集計の関数を使うときに初めて数える
+    get rows() {
+      return (rows ??= aggregateRows(table, summary));
+    },
+    ...(summary && { summary: true }),
     constant: (name) => constants.find((c) => c.meta.name === name) ?? null,
     column: (name) => {
       const c = table.columns.find((x) => x.meta.name === name);
@@ -55,6 +81,11 @@ export function checkFormula(table: Table, column: TableColumn, source: string, 
     }
   }
   return compiled;
+}
+
+/** 集計行の集計の式を確かめる。正しければ型と参照を返し、正しくなければ FormulaError */
+export function checkSummaryFormula(table: Table, source: string, today: number, constants: FormulaConstants = []): Compiled {
+  return compileFormula(source, envFor(table, today, constants, true));
 }
 
 /** この列を（計算列を通して）使っている計算列の id */

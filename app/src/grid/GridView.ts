@@ -1421,7 +1421,7 @@ export class GridView {
       ctx.beginPath();
       ctx.rect(x, top, w, h);
       ctx.clip();
-      if (cell.excluded > 0) this.drawErrorMark(x, top);
+      if (cell.excluded > 0 || cell.error !== undefined) this.drawErrorMark(x, top);
       ctx.font = theme.font;
       ctx.textAlign = "right";
       ctx.fillStyle = table.filter ? c.filteredRowNumber : c.text;
@@ -1477,13 +1477,15 @@ export class GridView {
   }
 
   /** 集計行の列 col に出すもの（集計を選んでいなければ null）。テストからも使う */
-  summaryCell(col: number): { label: string; text: string; excluded: number } | null {
+  summaryCell(col: number): { label: string; text: string; excluded: number; error?: string } | null {
     const table = this.table;
     const meta = table?.columns[col];
-    if (!table || !meta?.summary) return null;
+    if (!table || !meta || (!meta.summary && meta.summaryFormula === undefined)) return null;
     const result = table.summary?.[meta.id];
     if (!result) return null;
-    return { label: summaryLabel(meta.summary, meta.type), text: result.text, excluded: result.excluded ?? 0 };
+    // 式で書いた集計は「式」と出す（式はマウスを乗せると出す）
+    const label = meta.summaryFormula !== undefined ? "式" : summaryLabel(meta.summary!, meta.type);
+    return { label, text: result.text, excluded: result.excluded ?? 0, ...(result.error !== undefined && { error: result.error }) };
   }
 
   /** 集計行の列 col のセルの画面（ビューポート）上の位置（メニューを出す場所）。見えていなければ null */
@@ -1505,7 +1507,10 @@ export class GridView {
     const meta = table.columns[col];
     if (!meta) return "";
     const cell = this.summaryCell(col);
-    const lines = [cell ? `「${meta.name}」の${cell.label}` : `押すと「${meta.name}」の集計を選べます`];
+    const lines = [
+      !cell ? `押すと「${meta.name}」の集計を選べます` : meta.summaryFormula !== undefined ? `「${meta.name}」の集計の式：${meta.summaryFormula}` : `「${meta.name}」の${cell.label}`,
+    ];
+    if (cell?.error) lines.push(cell.error);
     if (cell && cell.excluded > 0) lines.push(`${cell.excluded.toLocaleString("ja-JP")}行は計算できないため除いています`);
     if (cell && filtered) lines.push(filtered);
     return lines.join("\n");

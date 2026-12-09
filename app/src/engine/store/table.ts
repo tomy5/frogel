@@ -1,6 +1,6 @@
 import type { ColumnMeta } from "../../shared/schema";
 import type { ColumnFilter, SummaryResult, TableInfo } from "../../shared/protocol";
-import { columnSummary } from "../query/summary";
+import { columnSummary, type SummaryContext } from "../query/summary";
 import { formatValue, fractionDigits, toPercent } from "../types/values";
 import type { Column, TypedColumn } from "./column";
 import type { FormulaErrors } from "../formula/recalc";
@@ -95,7 +95,7 @@ export class Table {
   ) {}
 
   /** countStale：絞り込んだあとに直した・足した行のうち、条件に合わない行の数え方（engine/query/filter.ts） */
-  info(countStale?: (table: Table) => number): TableInfo {
+  info(countStale?: (table: Table) => number, summaryContext?: SummaryContext): TableInfo {
     this.pruneFilters();
     const filter = this.shown
       ? { conditions: this.filters, totalRows: this.rowCount, stale: countStale?.(this) ?? 0, outdated: this.filterOutdated, version: this.filterVersion }
@@ -109,7 +109,7 @@ export class Table {
       rowStripes: this.rowStripes,
       readOnly: this.readOnly,
       columnStripes: this.columnStripes,
-      summary: this.summary(dataRows),
+      summary: this.summary(dataRows, summaryContext),
       columns: this.columns.map((c) => c.meta),
       undecided: this.columns.filter((c) => c.meta.autoType && this.isEmpty(c.data)).map((c) => c.meta.id),
       dataRows,
@@ -124,10 +124,10 @@ export class Table {
   }
 
   /** 集計行の結果（集計を選んだ列だけ）。rows は値の入っている最後の行まで（dataRows） */
-  summary(rows = this.dataRows()): Record<string, SummaryResult> {
+  summary(rows = this.dataRows(), context?: SummaryContext): Record<string, SummaryResult> {
     const out: Record<string, SummaryResult> = {};
     for (const column of this.columns) {
-      const result = columnSummary(this, column, rows);
+      const result = columnSummary(this, column, rows, context);
       if (result) out[column.meta.id] = result;
     }
     return out;

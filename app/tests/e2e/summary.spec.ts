@@ -38,7 +38,7 @@ test("集計行はいつも表の下に出ている。集計を選んでいな�
   // 数値の列：選べるのは なし・合計・平均・中央値・最小・最大・件数・空の数
   await clickSummary(page, 1);
   const menu = page.getByRole("menu", { name: "集計のメニュー" });
-  await expect(menu.locator(".menu-label")).toHaveText(["なし", "合計", "平均", "中央値", "最小", "最大", "件数", "空の数"]);
+  await expect(menu.locator(".menu-label")).toHaveText(["なし", "合計", "平均", "中央値", "最小", "最大", "件数", "空の数", "式で書く…"]);
   await expect(menu.getByRole("menuitemradio", { name: "なし" })).toHaveAttribute("aria-checked", "true");
   // それぞれの右に、選んだら出る値を並べる（1200, 300, 800, 500）
   await expect(menu.locator(".menu-detail")).toHaveText(["2800", "700", "650", "300", "1200", "4", "0"]);
@@ -52,7 +52,7 @@ test("集計行はいつも表の下に出ている。集計を選んでいな�
 
   // 日付の列は「いちばん前・中央値・いちばん後」
   await clickSummary(page, 2);
-  await expect(menu.locator(".menu-label")).toHaveText(["なし", "いちばん前", "中央値", "いちばん後", "件数", "空の数"]);
+  await expect(menu.locator(".menu-label")).toHaveText(["なし", "いちばん前", "中央値", "いちばん後", "件数", "空の数", "式で書く…"]);
   await expect(menu.locator(".menu-detail")).toHaveText(["2026-12-01", "2026-12-02", "2026-12-03", "3", "1"]);
   await menu.getByRole("menuitemradio", { name: "いちばん後" }).click();
   await expect.poll(() => summaryCell(page, 2)).toEqual({ label: "いちばん後", text: "2026-12-03", excluded: 0 });
@@ -122,4 +122,58 @@ test("行と列を入れ替えた表示では集計行を出さない", async ({
   await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyX");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
   expect(await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).toBeNull();
+});
+
+test("集計を「式で書く…」を選ぶと、列の設定の「集計の式」で書ける。条件付きの集計・ほかの列の件数。名前を変えると式も変わる", async ({ page }) => {
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  const menu = page.getByRole("menu", { name: "集計のメニュー" });
+  await clickSummary(page, 1);
+  await menu.getByRole("menuitemradio", { name: "式で書く…" }).click();
+  const input = panel.getByRole("textbox", { name: "集計の式" });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute("placeholder", "SUM([金額])");
+  // 列は集計の関数の中にしか書けない
+  await input.fill("[金額] * 2");
+  await expect(panel.getByTestId("formula-error")).toContainText("集計行では、列は SUM などの集計の関数の中に書いてください");
+  await input.fill('SUM([金額], [支店] = "東京")');
+  await expect(panel.getByTestId("formula-type")).toHaveText("結果の型：数値");
+  await input.press("ControlOrMeta+Enter");
+  await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "式", text: "2000", excluded: 0 });
+  // 一覧では「式で書く…」に印が付き、式が出る
+  await clickSummary(page, 1);
+  await expect(menu.getByRole("menuitemradio", { name: /式で書く/ })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "なし" })).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  // ほかの列の件数
+  await clickSummary(page, 0);
+  await menu.getByRole("menuitemradio", { name: "式で書く…" }).click();
+  await expect(input).toBeFocused();
+  await input.fill('COUNT([支店] = "東京")');
+  await panel.getByRole("button", { name: "適用" }).click();
+  await expect.poll(() => summaryCell(page, 0)).toEqual({ label: "式", text: "2", excluded: 0 });
+  // 列の名前を変えると、式の中の名前も変わる
+  await panel.getByRole("textbox", { name: "列名" }).fill("店");
+  await panel.getByRole("textbox", { name: "列名" }).press("Enter");
+  await expect(input).toHaveValue('COUNT([店] = "東京")');
+  // 計算できないときは印を付け、マウスを乗せると理由が出る
+  await input.fill("SUM(1 / ([金額] - 300))");
+  await input.press("ControlOrMeta+Enter");
+  await expect.poll(() => summaryCell(page, 0)).toMatchObject({ label: "式", text: "", error: "SUM の中で計算できない行があります（2行目：0 で割ることはできません）" });
+  const rect = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0));
+  await page.mouse.move((rect!.left + rect!.right) / 2, (rect!.top + rect!.bottom) / 2);
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", /0 で割ることはできません/);
+  // 式をやめると集計なし
+  await panel.getByRole("button", { name: "式をやめる" }).click();
+  await expect.poll(() => summaryCell(page, 0)).toBeNull();
+  await expect(input).toHaveCount(0);
+});
+
+test("計算列の中で集計の関数を使うと、括弧の中は列全体（構成比）", async ({ page }) => {
+  await clickCell(page, 0, 2, W);
+  await (await ribbonButton(page, "計算列を追加")).click();
+  const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
+  await input.fill("ROUND([金額] / SUM([金額]) * 100, 1)");
+  await input.press("ControlOrMeta+Enter");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("42.9");
+  expect(await cellText(page, 1, 3)).toBe("10.7");
 });

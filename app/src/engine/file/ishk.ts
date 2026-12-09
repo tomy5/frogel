@@ -247,6 +247,12 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
   if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(`${named}の設定が正しくありません`);
   if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(`${named}の集計が正しくありません`);
+  if (
+    raw.summaryFormula !== undefined &&
+    (typeof raw.summaryFormula !== "string" || raw.summaryFormula.trim() === "" || raw.summaryFormula.length > 10_000 || raw.summary !== undefined)
+  ) {
+    throw new FileFormatError(`${named}の集計の式が正しくありません`);
+  }
   const meta: FileColumn = {
     id: raw.id,
     name: raw.name,
@@ -260,6 +266,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
   if (raw.hideRepeats === true) meta.hideRepeats = true;
   if (typeof raw.formula === "string") meta.formula = raw.formula;
   if (raw.summary !== undefined) meta.summary = raw.summary as SummaryKind;
+  if (typeof raw.summaryFormula === "string") meta.summaryFormula = raw.summaryFormula;
   return meta;
 }
 

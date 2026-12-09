@@ -61,8 +61,8 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "FLOOR", usage: "FLOOR(数, 単位)", description: "単位の倍数に切り捨てる（単位を省くと 1）", example: "FLOOR([単価], 100)", result: "¥900" },
       { name: "CEILING", usage: "CEILING(数, 単位)", description: "単位の倍数に切り上げる（単位を省くと 1）", example: "CEILING([単価], 100)", result: "¥1,000" },
       { name: "ABS", usage: "ABS(数)", description: "絶対値（マイナスを取る）", example: "ABS([数量] - 10)", result: "7" },
-      { name: "MIN", usage: "MIN(値1, 値2, …)", description: "いちばん小さい値（その行の中で比べる。列全体の最小は集計で）", example: "MIN([数量], 2)", result: "2" },
-      { name: "MAX", usage: "MAX(値1, 値2, …)", description: "いちばん大きい値（その行の中で比べる）", example: "MAX([日付], [納期])", result: "2026-12-20" },
+      { name: "MIN", usage: "MIN(値1, 値2, …)", description: "いちばん小さい値（その行の中で比べる）。MIN([数量]) のように1つだけ書くと、列全体の最小（集計。下の「集計」と同じく条件も書ける）", example: "MIN([数量], 2)", result: "2" },
+      { name: "MAX", usage: "MAX(値1, 値2, …)", description: "いちばん大きい値（その行の中で比べる）。MAX([日付]) のように1つだけ書くと、列全体の最大（集計）", example: "MAX([日付], [納期])", result: "2026-12-20" },
     ],
   },
   {
@@ -90,9 +90,13 @@ export const GUIDE_FUNCTIONS: readonly GuideGroup[] = [
       { name: "DATEDIFF", usage: 'DATEDIFF(始め, 終わり, "単位")', description: "終わり − 始め を単位で数える。単位は DATEADD と同じ", example: 'DATEDIFF([日付], [納期], "day")', result: "11" },
     ],
   },
-];
-
-/** まだ使えないもの（「準備中」と出す） */
-export const GUIDE_PLANNED: readonly { name: string; description: string }[] = [
-  { name: "SUM・AVERAGE・COUNT・COUNTIF・MIN・MAX", description: "列全体の合計・平均・件数などを、テーブルの下の集計行に出す" },
+  {
+    title: "集計（列全体を1つの値にまとめる）",
+    entries: [
+      { name: "SUM", usage: "SUM(値[, 条件])", description: "合計。条件を書くと、条件に合う行だけ。空の値は飛ばす", example: "[単価] / SUM([単価])", result: "1" },
+      { name: "AVERAGE", usage: "AVERAGE(値[, 条件])", description: "平均（空の値は数えない）", example: "AVERAGE([単価] * [数量])", result: "¥2,940" },
+      { name: "MEDIAN", usage: "MEDIAN(値[, 条件])", description: "中央値（数・日付）", example: "MEDIAN([数量])", result: "3" },
+      { name: "COUNT", usage: "COUNT(値[, 条件])", description: "空でない行の数。条件（真偽）だけを書くと、条件に合う行の数", example: "COUNT([数量] >= 3)", result: "1" },
+    ],
+  },
 ];

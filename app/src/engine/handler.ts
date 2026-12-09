@@ -615,6 +615,10 @@ export function createEngine(options: EngineOptions = {}) {
         return wb.previewFormula(request.tableId, request.columnId, request.formula);
       case "setFormula":
         return tryEdit(() => wb.setFormula(request.tableId, request.columnId, request.formula));
+      case "previewSummaryFormula":
+        return wb.previewSummaryFormula(request.tableId, request.columnId, request.formula);
+      case "setSummaryFormula":
+        return tryEdit(() => wb.setSummaryFormula(request.tableId, request.columnId, request.formula));
       case "addConstant": {
         const constantId = wb.addConstant();
         return { ok: true, workbook: wb.info(), constantId };

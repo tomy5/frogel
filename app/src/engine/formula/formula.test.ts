@@ -292,7 +292,8 @@ describe("関数", () => {
     expect(compileError("FOO(1)")).toBe("「FOO」という関数はありません");
     expect(compileError("AVG([数量])")).toContain("AVERAGE と書いてください");
     expect(compileError("COALESCE([空], 0)")).toContain("IFBLANK");
-    expect(compileError("SUM([数量])")).toContain("集計の関数");
+    // 集める行のない所（ここのテストの環境）では、集計の関数は使えない
+    expect(compileError("SUM([数量])")).toContain("ここでは使えません");
     // 前の行の参照・累計（PREV・CUMSUM）は作らないことにした（2026-12-09）
     expect(compileError("PREV([数量], [日付])")).toBe("「PREV」という関数はありません");
     expect(compileError("CUMSUM([数量], [日付])")).toBe("「CUMSUM」という関数はありません");

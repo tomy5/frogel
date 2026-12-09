@@ -57,6 +57,9 @@ export type PanelOps = {
   previewFormula(columnId: string, formula: string): Promise<FormulaPreview>;
   /** 数式を付ける・変える（null は数式をやめて今の値を残す）。失敗したら理由を返す */
   setFormula(columnId: string, formula: string | null): Promise<string | null>;
+  /** 集計行の集計の式を確かめる・付ける（null は式をやめる）。失敗したら理由を返す */
+  previewSummaryFormula(columnId: string, formula: string): Promise<FormulaPreview>;
+  setSummaryFormula(columnId: string, formula: string | null): Promise<string | null>;
   setFrozen(count: number): void;
   deleteColumn(columnId: string): void;
   confirm(request: ConfirmRequest): void;
@@ -71,6 +74,11 @@ type Props = {
   focusRequest?: number;
   /** 数が変わったら、今の列の数式の欄を出してフォーカスを移す（計算列を追加したとき・型のメニューで「数式」を選んだとき） */
   formulaRequest?: number;
+  /**
+   * n が変わったら、列 columnId の集計の式の欄を出してフォーカスを移す（集計行の一覧で「式で書く…」を選んだとき）。
+   * 列を選び直すのと同時に頼むので、どの列かを一緒に渡す
+   */
+  summaryFormulaRequest?: { columnId: string; n: number } | null;
   /** ヘルプの「数式の書き方」を開く */
   onFormulaGuide?: () => void;
   /** 数式の欄で打っているあいだ、表の列を押したら呼ぶもの（列名を入れたら true）を表に渡す。欄から離れたら null */
@@ -80,7 +88,7 @@ type Props = {
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, onFormulaGuide, onColumnPicker, constants = [] }: Props) {
+export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, summaryFormulaRequest = null, onFormulaGuide, onColumnPicker, constants = [] }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -92,6 +100,14 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
     setFormulaFocus((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 頼まれたときの列だけを見る
   }, [formulaRequest]);
+  /** 集計の式の欄を出している（まだ式のない）列の id */
+  const [summaryFor, setSummaryFor] = useState<string | null>(null);
+  const [summaryFocus, setSummaryFocus] = useState(0);
+  useEffect(() => {
+    if (!summaryFormulaRequest) return;
+    setSummaryFor(summaryFormulaRequest.columnId);
+    setSummaryFocus((n) => n + 1);
+  }, [summaryFormulaRequest]);
   useEffect(() => {
     if (focusRequest === 0) return;
     ref.current?.querySelector<HTMLElement>("input, select, button:not([aria-label='列の設定を閉じる'])")?.focus();
@@ -150,6 +166,22 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
         />
       )}
       <FormatFields column={column} ops={ops} />
+      {(column.summaryFormula !== undefined || summaryFor === column.id) && (
+        <FormulaField
+          key={`summary-formula-${column.id}`}
+          kind="summary"
+          column={column}
+          columns={table.columns.map((c) => c.name)}
+          tableColumns={table.columns}
+          constants={constants}
+          errorCount={0}
+          ops={ops}
+          focusRequest={summaryFocus}
+          onCancel={() => setSummaryFor(null)}
+          {...(onFormulaGuide && { onGuide: onFormulaGuide })}
+          {...(onColumnPicker && { onColumnPicker })}
+        />
+      )}
       {column.type === "choice" && <ChoiceEditor key={`choices-${column.id}`} column={column} ops={ops} />}
       <section className="panel-section">
         <h3>同じ値の表示</h3>
@@ -281,6 +313,7 @@ const FORMULA_EXAMPLE = "[単価] * [数量]";
  * （まだ計算列でない列で値があれば、置き換わる数を出して確かめる）。Shift+Enter で改行
  */
 function FormulaField({
+  kind = "column",
   column,
   columns,
   tableColumns,
@@ -292,8 +325,10 @@ function FormulaField({
   onGuide,
   onColumnPicker,
 }: {
+  /** column：計算列の数式。summary：集計行の集計の式 */
+  kind?: "column" | "summary";
   column: ColumnMeta;
-  /** 候補に出す列名（この列は除く） */
+  /** 候補に出す列名（計算列の数式では、この列は除く） */
   columns: string[];
   /** テーブルの列（表で押した列の名前を引く） */
   tableColumns: readonly ColumnMeta[];
@@ -305,7 +340,12 @@ function FormulaField({
   onCancel: () => void;
   onGuide?: () => void;
 }) {
-  const saved = column.formula ?? "";
+  const summary = kind === "summary";
+  const saved = (summary ? column.summaryFormula : column.formula) ?? "";
+  /** 式がもう付いているか */
+  const has = summary ? column.summaryFormula !== undefined : column.formula !== undefined;
+  const preview_ = (text: string) => (summary ? ops.previewSummaryFormula(column.id, text) : ops.previewFormula(column.id, text));
+  const set_ = (text: string | null) => (summary ? ops.setSummaryFormula(column.id, text) : ops.setFormula(column.id, text));
   const [text, setText] = useState(saved);
   const [preview, setPreview] = useState<FormulaPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -344,7 +384,7 @@ function FormulaField({
       return false;
     }
     const target = tableColumns[col];
-    if (target?.id === column.id) {
+    if (target?.id === column.id && !summary) {
       setError("この列自身は数式で使えません。ほかの列を押してください");
       return true;
     }
@@ -390,7 +430,7 @@ function FormulaField({
     }
     let live = true;
     const timer = setTimeout(() => {
-      void ops.previewFormula(column.id, text).then((p) => live && setPreview(p));
+      void preview_(text).then((p) => live && setPreview(p));
     }, 150);
     return () => {
       live = false;
@@ -404,14 +444,14 @@ function FormulaField({
   const apply = async () => {
     if (!changed) return;
     if (text.trim() === "") {
-      setError("数式を入力してください（例：" + FORMULA_EXAMPLE + "）");
+      setError(summary ? `集計の式を入力してください（例：${summaryExample(column.name)}）` : "数式を入力してください（例：" + FORMULA_EXAMPLE + "）");
       return;
     }
-    const p = await ops.previewFormula(column.id, text);
+    const p = await preview_(text);
     setPreview(p);
     if (!p.ok) return;
-    const run = async () => setError(await ops.setFormula(column.id, text));
-    if (column.formula === undefined && p.replaced > 0) {
+    const run = async () => setError(await set_(text));
+    if (!summary && column.formula === undefined && p.replaced > 0) {
       ops.confirm({
         title: "計算列にする",
         message: (
@@ -448,9 +488,9 @@ function FormulaField({
     ) : null;
 
   return (
-    <section className="panel-section" data-testid="formula-field">
+    <section className="panel-section" data-testid={summary ? "summary-formula-field" : "formula-field"}>
       <label className="field">
-        <span>数式</span>
+        <span>{summary ? "集計の式" : "数式"}</span>
         <div className="formula-input">
           <span className="formula-equals" aria-hidden="true">
             =
@@ -464,8 +504,8 @@ function FormulaField({
               if (highlight.current) highlight.current.scrollTop = e.currentTarget.scrollTop;
             }}
             spellCheck={false}
-            aria-label="数式"
-            placeholder={FORMULA_EXAMPLE}
+            aria-label={summary ? "集計の式" : "数式"}
+            placeholder={summary ? summaryExample(column.name) : FORMULA_EXAMPLE}
             aria-autocomplete="list"
             onChange={(e) => {
               setText(e.target.value);
@@ -549,7 +589,10 @@ function FormulaField({
       </label>
       {status}
       <p className="panel-note">
-        列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。{IS_MAC ? "⌘Enter" : "Ctrl+Enter"} で確定、Enter で改行、Tab で字下げ。
+        {summary
+          ? "表の下の集計行に出す値を式で書きます。列は SUM などの集計の関数の中に書き、括弧の中は列全体の値です（表の列を押しても入ります）。条件は2つ目に書きます。絞り込み中は見えている行だけを集めます。"
+          : "列は [列名] で使います（表の列を押しても入ります）。すべての行に同じ式がかかります。"}
+        {IS_MAC ? "⌘Enter" : "Ctrl+Enter"} で確定、Enter で改行、Tab で字下げ。
         {onGuide && (
           <>
             {" "}
@@ -561,9 +604,9 @@ function FormulaField({
       </p>
       <div className="panel-row">
         <button type="button" className="btn primary" disabled={!changed} onClick={() => void apply()}>
-          {column.formula === undefined ? "計算列にする" : "適用"}
+          {summary || has ? "適用" : "計算列にする"}
         </button>
-        {column.formula === undefined ? (
+        {!has ? (
           <button type="button" className="btn" onClick={onCancel}>
             やめる
           </button>
@@ -571,10 +614,16 @@ function FormulaField({
           <button
             type="button"
             className="btn"
-            title="今の値を残して、ふつうの列にします"
-            onClick={() => void ops.setFormula(column.id, null).then(setError)}
+            title={summary ? "集計行のこの列を空にします" : "今の値を残して、ふつうの列にします"}
+            onClick={() =>
+              void set_(null).then((problem) => {
+                setError(problem);
+                // 集計の式をやめたら欄も閉じる
+                if (problem === null && summary) onCancel();
+              })
+            }
           >
-            数式をやめる
+            {summary ? "式をやめる" : "数式をやめる"}
           </button>
         )}
       </div>
@@ -585,6 +634,11 @@ function FormulaField({
       )}
     </section>
   );
+}
+
+/** 集計の式の例（入力欄の薄い字） */
+function summaryExample(name: string): string {
+  return `SUM([${name.replaceAll("]", "]]")}])`;
 }
 
 /** 字下げ1つ分 */

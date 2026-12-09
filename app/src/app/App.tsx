@@ -447,6 +447,8 @@ export function App() {
   const [panelFocus, setPanelFocus] = useState(0);
   /** 数が変わったら、列の設定で今の列の数式の欄を出す */
   const [formulaRequest, setFormulaRequest] = useState(0);
+  /** 変わったら、列の設定で列 columnId の集計の式の欄を出してフォーカスを移す */
+  const [summaryFormulaRequest, setSummaryFormulaRequest] = useState<{ columnId: string; n: number } | null>(null);
   /** 保存していない変更があるときの確認 */
   const [unsavedAsk, setUnsavedAsk] = useState<{ resolve: (choice: UnsavedChoice) => void } | null>(null);
   /** 「開く」で使う（専用ファイル・Excel・CSV・TSV） */
@@ -1599,6 +1601,17 @@ export function App() {
               return message(e);
             }
           },
+          previewSummaryFormula: (columnId, formula) => engine.request({ type: "previewSummaryFormula", tableId: activeTable.id, columnId, formula }),
+          setSummaryFormula: async (columnId, formula) => {
+            try {
+              const r = await engine.request({ type: "setSummaryFormula", tableId: activeTable.id, columnId, formula });
+              if (!r.ok) return r.message;
+              apply(r.workbook);
+              return null;
+            } catch (e) {
+              return message(e);
+            }
+          },
           setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
           deleteColumn: (columnId) => deleteColumns([columnId]),
           confirm: setConfirm,
@@ -1743,18 +1756,42 @@ export function App() {
     void panelOps.update(columnId, { summary: kind }).then((problem) => problem && setError(problem));
   };
 
+  /** 集計行の col 列目の集計を、列の設定の「集計の式」で書く */
+  const openSummaryFormulaEditor = (columnId: string) => {
+    const col = activeTable?.columns.findIndex((c) => c.id === columnId) ?? -1;
+    if (col < 0) return;
+    setPanelOpen(true);
+    if (col !== activeCol) {
+      // テキストの列を選んでも、開いた列の設定を全文のパネルに入れ替えない（見出しを押したときと同じ）
+      headerPicked.current = true;
+      requestAnimationFrame(() => (headerPicked.current = false));
+      const row = selection.anchor.row;
+      grid.current?.select({ anchor: { row, col }, focus: { row, col } });
+    }
+    setSummaryFormulaRequest((r) => ({ columnId, n: (r?.n ?? 0) + 1 }));
+  };
+
   const summaryMenuItems = (columnId: string): MenuItem[] => {
     const meta = activeTable?.columns.find((c) => c.id === columnId);
     if (!meta) return [];
     const kinds = summaryKindsFor(meta.type);
-    const current = meta.summary && kinds.includes(meta.summary) ? meta.summary : null;
+    const formula = meta.summaryFormula !== undefined;
+    const current = !formula && meta.summary && kinds.includes(meta.summary) ? meta.summary : null;
     // 選んだら出る値。計算しているあいだは「…」、値がなければ（空の列の平均など）「—」
     const results = summaryPreview?.columnId === columnId ? summaryPreview.results : null;
     const detail = (k: SummaryKind) => (results ? results[k]?.text || "—" : "…");
     return [
-      { kind: "item", label: "なし", checked: current === null, onSelect: () => chooseSummary(columnId, null) },
+      { kind: "item", label: "なし", checked: current === null && !formula, onSelect: () => chooseSummary(columnId, null) },
       { kind: "separator" },
       ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), detail: detail(k), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
+      { kind: "separator" },
+      {
+        kind: "item",
+        label: "式で書く…",
+        ...(formula && { detail: meta.summaryFormula }),
+        checked: formula,
+        onSelect: () => openSummaryFormulaEditor(columnId),
+      },
     ];
   };
 
@@ -3088,6 +3125,7 @@ export function App() {
                 ops={panelOps}
                 focusRequest={panelFocus}
                 formulaRequest={formulaRequest}
+                summaryFormulaRequest={summaryFormulaRequest}
                 onFormulaGuide={() => setHelp("formula")}
                 onColumnPicker={setColumnPicker}
                 constants={workbook.constants}

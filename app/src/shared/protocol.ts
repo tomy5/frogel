@@ -5,7 +5,7 @@ import type { ChoiceOption, ColumnFormat, ColumnMeta, ColumnType, CurrencyCode, 
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 38;
+export const ENGINE_PROTOCOL_VERSION = 39;
 
 // ---- 絞り込み ----
 
@@ -53,6 +53,8 @@ export type SummaryResult = {
   text: string;
   /** 計算列の計算できない行を除いた数（0 ならない） */
   excluded?: number;
+  /** 集計の式が計算できない理由（あれば text は空） */
+  error?: string;
 };
 
 export type TableInfo = {
@@ -283,6 +285,9 @@ export type EngineRequestBody =
   | { type: "changeType"; tableId: string; columnId: string; columnType: ColumnType }
   | { type: "previewFormula"; tableId: string; columnId: string; formula: string }
   | { type: "setFormula"; tableId: string; columnId: string; formula: string | null }
+  /** 集計行の集計を式で書く（formula が null なら式をやめる） */
+  | { type: "previewSummaryFormula"; tableId: string; columnId: string; formula: string }
+  | { type: "setSummaryFormula"; tableId: string; columnId: string; formula: string | null }
   /** 定数を1つ足す（名前は「定数N」、型は数値、値は空） */
   | { type: "addConstant" }
   | { type: "updateConstant"; constantId: string; changes: ConstantChanges }
@@ -407,6 +412,8 @@ export type EngineResultMap = {
   /** 数式を確かめた結果。正しければ結果の型の名前と、計算の結果で置き換わる今の値の数 */
   previewFormula: FormulaPreview;
   setFormula: EditResult;
+  previewSummaryFormula: FormulaPreview;
+  setSummaryFormula: EditResult;
   addConstant: { ok: true; workbook: WorkbookInfo; constantId: string };
   updateConstant: EditResult;
   deleteConstant: EditResult;

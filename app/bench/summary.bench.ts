@@ -40,6 +40,16 @@ test.skipIf(!existsSync(FILE))("集計行（100万行×20列）", async ({ bench
     wb.updateColumn("t1", idOf(name), { summary: null });
   }
 
+  // 集計の式：条件付きの合計
+  wb.setSummaryFormula("t1", idOf("金額"), 'SUM([金額], [支店] = "東京")');
+  await bench('式 SUM([金額], [支店] = "東京")', () => {
+    wb.setCell("t1", 0, idOf("金額"), "1");
+    wb.tableInfo("t1");
+    wb.undo();
+    wb.tableInfo("t1");
+  }).run({ ...once, iterations: 3, warmupIterations: 1 });
+  wb.setSummaryFormula("t1", idOf("金額"), null);
+
   // 集計の一覧を開いたとき：選べる集計すべての値を1回で求める
   for (const name of ["金額", "日付", "担当者"]) {
     await bench(`${name} の一覧の値（すべての集計）`, () => {

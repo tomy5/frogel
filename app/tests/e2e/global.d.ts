@@ -26,7 +26,7 @@ declare global {
         typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null;
         typeIconName(col: number): string | null;
         cellError(row: number, col: number): string | null;
-        summaryCell(col: number): { label: string; text: string; excluded: number } | null;
+        summaryCell(col: number): { label: string; text: string; excluded: number; error?: string } | null;
         readonly summaryHintColumn: number;
         summaryScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null;
         headerScreenRect(col: number): { left: number; top: number; right: number; bottom: number } | null;

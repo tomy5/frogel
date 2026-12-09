@@ -1444,6 +1444,10 @@ body.resizing-panel {
   color: var(--muted);
   text-align: right;
   white-space: nowrap;
+  /* 長い値（集計の式など）は末尾を … にして、一覧を広げすぎない */
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .menu-separator {

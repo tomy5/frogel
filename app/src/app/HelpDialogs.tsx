@@ -4,7 +4,7 @@ import { TypeIcon } from "./TypeIcon";
 import { typeIconLabel, type TypeIconKind } from "../grid/typeIcons";
 import { IS_MAC, SHORTCUTS, formatShortcut, type ShortcutId } from "./shortcuts";
 import { canSaveToFiles } from "./localFile";
-import { GUIDE_FUNCTIONS, GUIDE_OPERATORS, GUIDE_PLANNED, GUIDE_SAMPLE_ROW, type GuideGroup } from "../shared/formulaGuide";
+import { GUIDE_FUNCTIONS, GUIDE_OPERATORS, GUIDE_SAMPLE_ROW, type GuideGroup } from "../shared/formulaGuide";
 
 /** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る） */
 const INTRO_URL = "https://tomy5.github.io/inoshika/about/";
@@ -47,7 +47,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <span>100万行の表でも、読み込みやスクロールで待たされないことを目標にしています。</span>
           </li>
           <li>
-            <strong>分かりやすい計算（準備中）</strong>
+            <strong>分かりやすい計算</strong>
             <span>
               セルの番地（A1）ではなく、<code>[単価] * [数量]</code> のように列の名前で計算します。エラーは「どの行の、どの値が、なぜ」だめなのかを日本語で示します。
             </span>
@@ -110,11 +110,11 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </tr>
             <tr>
               <td>セルごとに違う数式を書く</td>
-              <td>計算列（列全体に同じ式）。例外の行は条件で分ける（準備中）</td>
+              <td>計算列（列全体に同じ式）。例外の行は条件で分ける</td>
             </tr>
             <tr>
               <td>表の途中に小計の行を入れる</td>
-              <td>表の下の集計行（準備中）</td>
+              <td>表の下の集計行</td>
             </tr>
             <tr>
               <td>税率などを1つのセルに置いて参照する</td>
@@ -330,6 +330,9 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
             使う値が空の行は「計算できない行」になり、セルに赤い印が付きます（入れ忘れに気付けるように、0 とはみなしません）。空のときの値を決めるには{" "}
             <code>IFBLANK</code> を使います。<code>&amp;</code>・<code>=</code>・<code>&lt;&gt;</code>・<code>ISBLANK</code> は空でも計算できます。
           </li>
+          <li>
+            集計の関数（<code>SUM</code>・<code>AVERAGE</code>・<code>MEDIAN</code>・<code>COUNT</code>・<code>MIN</code>・<code>MAX</code>）の括弧の中では、<code>[列名]</code> は列全体の値です。括弧の外はその行の値なので、<code>[売上] / SUM([売上])</code> で構成比になります。条件は2つ目に書きます（<code>SUM([金額], [支店] = "東京")</code>・<code>COUNT([状態] = "完了")</code>）。計算列の中の集計は、絞り込んでいてもすべての行を集めます。表の下の集計行でも、集計を「式で書く」を選ぶと同じように書けます（こちらは見えている行だけ）。
+          </li>
           <li>計算列のセルをダブルクリックするか F2 を押すと、セルの上で数式を直せます。確定すると列のすべての行の式が変わります。値をそのまま残したいときは、「数式をやめる」でふつうの列に戻します。</li>
           <li>列の設定の数式の欄では、Enter で改行、Tab で字下げ、{IS_MAC ? "⌘Enter" : "Ctrl+Enter"} で確定します。</li>
         </ul>
@@ -362,14 +365,6 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
         {GUIDE_FUNCTIONS.map((g) => (
           <GuideTable key={g.title} group={g} />
         ))}
-        <h3>準備中</h3>
-        <ul>
-          {GUIDE_PLANNED.map((p) => (
-            <li key={p.name}>
-              <code>{p.name}</code>：{p.description}
-            </li>
-          ))}
-        </ul>
       </div>
     </Modal>
   );

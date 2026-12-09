@@ -19,7 +19,7 @@ import {
   type SummaryKind,
 } from "../shared/schema";
 import { MAX_CELLS_PER_CLIPBOARD } from "../shared/protocol";
-import { allSummaries } from "./query/summary";
+import { allSummaries, type SummaryContext } from "./query/summary";
 import { toTsv } from "../shared/tsv";
 import { History, type Command } from "./history";
 import { createColumn, type Column } from "./store/column";
@@ -29,8 +29,8 @@ import { convertColumn } from "./types/convert";
 import { countStale } from "./query/filter";
 import { inferType } from "./types/infer";
 import { FormulaError, columnShapeOf, todayDays, typeName } from "./formula/compile";
-import { closeParens, referencedConstants, renameColumnInFormula, renameConstantInFormula } from "./formula/parse";
-import { checkFormula, dependentsOf, recalcTable } from "./formula/recalc";
+import { closeParens, formulasOf, referencedConstants, referencedNames, renameColumnInFormula, renameConstantInFormula, rewriteFormulas, type FormulaKey } from "./formula/parse";
+import { checkFormula, checkSummaryFormula, dependentsOf, recalcTable } from "./formula/recalc";
 import { editText, formatValue, parseInput, type CellRaw, type ParseContext } from "./types/values";
 import { makeSeries, SeriesError } from "./types/series";
 import { READ_ONLY_UNLOCK, readOnlyMessage } from "../shared/readOnly";
@@ -176,12 +176,17 @@ export class Workbook {
 
   info(): WorkbookInfo {
     return {
-      tables: this.tables.map((t) => t.info(this.staleCounter)),
+      tables: this.tables.map((t) => t.info(this.staleCounter, this.summaryContext())),
       constants: this.constants.map((c) => this.constantInfo(c)),
       undoLabel: this.history.undoLabel,
       redoLabel: this.history.redoLabel,
       blank: this.isBlank(),
     };
+  }
+
+  /** 集計行の集計の式を計算するのに要るもの */
+  private summaryContext(): SummaryContext {
+    return { constants: this.constants, today: todayDays() };
   }
 
   /** 履歴の操作が中身を変えたテーブル */
@@ -196,7 +201,7 @@ export class Workbook {
   }
 
   tableInfo(id: string): TableInfo {
-    return this.table(id).info(this.staleCounter);
+    return this.table(id).info(this.staleCounter, this.summaryContext());
   }
 
   newTableId(): string {
@@ -1026,12 +1031,20 @@ export class Workbook {
     if (targets.length >= table.columns.length) {
       throw new EditError("すべての列は削除できません。テーブルごと消すときは、左の一覧でテーブルを右クリックして「テーブルを削除」を選んでください");
     }
-    // 残す計算列の数式で使っている列は消せない
+    // 残す計算列の数式・集計行の式で使っている列は消せない
     const removing = new Set(targets.map((t) => t.column.meta.id));
     for (const t of targets) {
       const user = table.columns.find((c) => !removing.has(c.meta.id) && c.meta.formula !== undefined && dependentsOf(table, t.column.meta.id).has(c.meta.id));
       if (user) {
         throw new EditError(`「${t.column.meta.name}」は「${user.meta.name}」の数式で使っているので削除できません。先に「${user.meta.name}」の数式を直してください`);
+      }
+      const summaryUser = table.columns.find(
+        (c) => !removing.has(c.meta.id) && c.meta.summaryFormula !== undefined && referencedNames(c.meta.summaryFormula).includes(t.column.meta.name),
+      );
+      if (summaryUser) {
+        throw new EditError(
+          `「${t.column.meta.name}」は「${summaryUser.meta.name}」の集計行の式で使っているので削除できません。先に「${summaryUser.meta.name}」の集計の式を直してください`,
+        );
       }
     }
     const neutral = targets.every((t) => this.isBlankColumn(table, t.column));
@@ -1120,6 +1133,8 @@ export class Workbook {
         }
         after.summary = changes.summary;
       }
+      // 一覧から選んだら、集計の式はやめる（集計はどちらか1つ）
+      delete after.summaryFormula;
     }
     if (changes.format !== undefined) {
       const decimals = changes.format.decimals;
@@ -1152,14 +1167,16 @@ export class Workbook {
         }
       }
     }
-    // 列名を変えたら、その列を使っている数式の中の名前も書き換える
+    // 列名を変えたら、その列を使っている数式（計算列の数式と集計行の式。この列の集計の式も）の中の名前も書き換える
     const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
     if (after.name !== before.name) {
+      const rename = (source: string) => renameColumnInFormula(source, before.name, after.name);
       for (const c of table.columns) {
-        if (c === column || c.meta.formula === undefined) continue;
-        const formula = renameColumnInFormula(c.meta.formula, before.name, after.name);
-        if (formula !== c.meta.formula) rewritten.push({ column: c, before: c.meta, after: { ...c.meta, formula } });
+        if (c === column) continue;
+        const next = rewriteFormulas(c.meta, rename);
+        if (next !== c.meta) rewritten.push({ column: c, before: c.meta, after: next });
       }
+      if (after.summaryFormula !== undefined) after.summaryFormula = rename(after.summaryFormula);
     }
     column.meta = after;
     for (const r of rewritten) r.column.meta = r.after;
@@ -1243,6 +1260,16 @@ export class Workbook {
         throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の数式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
       }
     }
+    for (const user of table.columns) {
+      if (user.meta.summaryFormula === undefined || !referencedNames(user.meta.summaryFormula).includes(column.meta.name)) continue;
+      try {
+        checkSummaryFormula(table, user.meta.summaryFormula, today, this.constants);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        apply(before);
+        throw new EditError(`「${column.meta.name}」は「${user.meta.name}」の集計行の式で使っているので、${TYPE_LABELS[type]}にはできません（${e.message}）`);
+      }
+    }
     this.commit({ label: "型の変更", undo: () => apply(before), redo: () => apply(after) }, table);
   }
 
@@ -1277,6 +1304,52 @@ export class Workbook {
     if (change) this.commit(change, table);
   }
 
+  /** 集計行の集計の式を確かめる（列の設定で入力しているあいだに使う）。正しければ結果の型の名前を返す */
+  previewSummaryFormula(tableId: string, columnId: string, formula: string): { ok: true; typeLabel: string; replaced: number } | { ok: false; message: string; at: number | null } {
+    const table = this.table(tableId);
+    this.column(table, columnId);
+    try {
+      const compiled = checkSummaryFormula(table, closeParens(formula.trim().replace(/^[=＝]\s*/, "")), todayDays(), this.constants);
+      return { ok: true, typeLabel: typeName(compiled.type), replaced: 0 };
+    } catch (e) {
+      if (!(e instanceof FormulaError)) throw e;
+      return { ok: false, message: e.message, at: e.at };
+    }
+  }
+
+  /**
+   * 集計行の集計を式で書く・式を直す。formula が null なら式をやめる（集計なしにする）。一覧から選んだ集計はやめる。
+   * 集計は見た目だけの設定なので、読み取り専用のテーブルでも変えられる。式が正しくなければ EditError
+   */
+  setSummaryFormula(tableId: string, columnId: string, formula: string | null): void {
+    const table = this.table(tableId);
+    const { column } = this.column(table, columnId);
+    const before = column.meta;
+    const after: ColumnMeta = { ...before };
+    delete after.summary;
+    if (formula === null) {
+      if (before.summaryFormula === undefined) return;
+      delete after.summaryFormula;
+    } else {
+      const source = closeParens(formula.trim().replace(/^[=＝]\s*/, ""));
+      if (source === "") throw new EditError("集計の式を入力してください（例：SUM([金額])）");
+      try {
+        checkSummaryFormula(table, source, todayDays(), this.constants);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        throw new EditError(e.message);
+      }
+      if (source === before.summaryFormula && before.summary === undefined) return;
+      after.summaryFormula = source;
+    }
+    column.meta = after;
+    this.commit({
+      label: formula === null ? "集計の式をやめる" : before.summaryFormula === undefined ? "集計の式" : "集計の式の変更",
+      undo: () => (column.meta = before),
+      redo: () => (column.meta = after),
+    });
+  }
+
   // ---- 定数 ----
 
   private constantInfo(c: BookConstant): ConstantInfo {
@@ -1290,16 +1363,16 @@ export class Workbook {
       value: raw === null ? "" : editText(c.meta, raw),
       display: raw === null ? "" : formatValue(c.meta, raw),
       memo: c.memo,
-      usedBy: this.constantUsers(c.meta.name).map(({ table, column }) => `「${table.name}」の「${column.meta.name}」`),
+      usedBy: this.constantUsers(c.meta.name).map(({ table, column, key }) => `「${table.name}」の「${column.meta.name}」${key === "summaryFormula" ? "の集計行" : ""}`),
     };
   }
 
-  /** 名前が name の定数を使っている計算列（すべてのテーブル） */
-  private constantUsers(name: string): { table: Table; column: TableColumn }[] {
-    const out: { table: Table; column: TableColumn }[] = [];
+  /** 名前が name の定数を使っている列（すべてのテーブル。計算列の数式か集計行の式で使う列。key はどちらの式か） */
+  private constantUsers(name: string): { table: Table; column: TableColumn; key: FormulaKey }[] {
+    const out: { table: Table; column: TableColumn; key: FormulaKey }[] = [];
     for (const table of this.tables) {
       for (const column of table.columns) {
-        if (column.meta.formula !== undefined && referencedConstants(column.meta.formula).includes(name)) out.push({ table, column });
+        for (const f of formulasOf(column.meta)) if (referencedConstants(f.source).includes(name)) out.push({ table, column, key: f.key });
       }
     }
     return out;
@@ -1376,9 +1449,10 @@ export class Workbook {
     // 名前を変えたら、使っている数式の中の名前も書き換える（すべてのテーブル）
     const rewritten: { column: TableColumn; before: ColumnMeta; after: ColumnMeta }[] = [];
     if (meta.name !== before.meta.name) {
-      for (const { column } of this.constantUsers(before.meta.name)) {
-        const formula = renameConstantInFormula(column.meta.formula!, before.meta.name, meta.name);
-        if (formula !== column.meta.formula) rewritten.push({ column, before: column.meta, after: { ...column.meta, formula } });
+      const users = new Set(this.constantUsers(before.meta.name).map((u) => u.column));
+      for (const column of users) {
+        const next = rewriteFormulas(column.meta, (source) => renameConstantInFormula(source, before.meta.name, meta.name));
+        if (next !== column.meta) rewritten.push({ column, before: column.meta, after: next });
       }
     }
     const after = { meta, data, memo };
@@ -1392,13 +1466,15 @@ export class Workbook {
     // 型・通貨を変えて、使っている数式が成り立たなくなるなら変えない
     if (typeChanged || meta.format.currency !== before.meta.format.currency) {
       const today = todayDays();
-      for (const { table, column } of this.constantUsers(meta.name)) {
+      for (const { table, column, key } of this.constantUsers(meta.name)) {
         try {
-          checkFormula(table, column, column.meta.formula!, today, this.constants);
+          if (key === "formula") checkFormula(table, column, column.meta.formula!, today, this.constants);
+          else checkSummaryFormula(table, column.meta.summaryFormula!, today, this.constants);
         } catch (e) {
           if (!(e instanceof FormulaError)) throw e;
           apply(before, false);
-          throw new EditError(`「${meta.name}」は「${table.name}」の「${column.meta.name}」の数式で使っているので、${TYPE_LABELS[meta.type]}にはできません（${e.message}）`);
+          const where = key === "formula" ? "数式" : "集計行の式";
+          throw new EditError(`「${meta.name}」は「${table.name}」の「${column.meta.name}」の${where}で使っているので、${TYPE_LABELS[meta.type]}にはできません（${e.message}）`);
         }
       }
     }
@@ -1410,9 +1486,10 @@ export class Workbook {
     const constant = this.constant(id);
     const users = this.constantUsers(constant.meta.name);
     if (users.length > 0) {
-      const names = users.slice(0, 3).map(({ table, column }) => `「${table.name}」の「${column.meta.name}」`).join("・");
+      const names = users.slice(0, 3).map(({ table, column, key }) => `「${table.name}」の「${column.meta.name}」${key === "summaryFormula" ? "の集計行" : ""}`).join("・");
+      const what = users.every((u) => u.key === "formula") ? "計算列" : "数式";
       throw new EditError(
-        `「${constant.meta.name}」は${users.length}つの計算列（${names}${users.length > 3 ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
+        `「${constant.meta.name}」は${users.length}つの${what}（${names}${users.length > 3 ? " など" : ""}）で使っているので削除できません。数式から外してから削除してください`,
       );
     }
     const index = this.constants.indexOf(constant);

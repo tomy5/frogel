@@ -10,7 +10,7 @@ import { toTsv } from "../../shared/tsv";
 import { Table } from "../store/table";
 import { defaultContext, editText } from "../types/values";
 import type { BookConstant } from "../store/constant";
-import { referencedConstants } from "../formula/parse";
+import { formulasOf, referencedConstants } from "../formula/parse";
 import { Workbook } from "../workbook";
 import { FileFormatError, readIshkInto, writeIshk } from "./ishk";
 
@@ -47,7 +47,7 @@ export async function tableToClipboard(table: Table, constants: readonly BookCon
     html.push(`<tr>${line.map((v) => `<td>${escapeHtml(v)}</td>`).join("")}</tr>`);
   }
   // 計算列で使っている定数も一緒に持っていく（貼り付け先のブックになければ足す）
-  const used = new Set(table.columns.flatMap((c) => (c.meta.formula === undefined ? [] : referencedConstants(c.meta.formula))));
+  const used = new Set(table.columns.flatMap((c) => formulasOf(c.meta).flatMap((f) => referencedConstants(f.source))));
   const file = await writeIshk({ tables: [table], constants: constants.filter((c) => used.has(c.meta.name)) });
   const payload = toBase64(new Uint8Array(await file.arrayBuffer()));
   return {

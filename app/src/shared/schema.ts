@@ -158,6 +158,11 @@ export type ColumnMeta = {
   formula?: string;
   /** 表の下の集計行に出す集計（ない列は出さない）。列の型で選べるもの（summaryKindsFor）だけ */
   summary?: SummaryKind;
+  /**
+   * 表の下の集計行に出す集計の式（SUM([金額], [支店] = "東京") など。先頭の「=」は付けない）。summary とどちらか1つだけ。
+   * 列は集計の関数の中にしか書けず、見えている行（絞り込み中は条件に合う行）を集める
+   */
+  summaryFormula?: string;
 };
 
 /** 集計行の集計の種類 */

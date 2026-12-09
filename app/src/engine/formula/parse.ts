@@ -3,6 +3,8 @@
 // 演算子は弱い順に OR、AND、NOT、比較（= <> < <= > >=）、&（文字をつなぐ）、+ -、* /、符号の -、^。
 // 先頭の「=」は付けても読み飛ばす（Excel に慣れた人のくせ）。日本語入力で打った全角の記号・数字は半角として読む（"…" と [ ] の中はそのまま）
 
+import type { ColumnMeta } from "../../shared/schema";
+
 export class FormulaError extends Error {
   constructor(
     message: string,
@@ -433,4 +435,25 @@ export function referencedConstants(source: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** 列が持つ数式（計算列の数式と、集計行の集計の式） */
+export type FormulaKey = "formula" | "summaryFormula";
+
+/** 列が持つ数式の一覧 */
+export function formulasOf(meta: ColumnMeta): { key: FormulaKey; source: string }[] {
+  const out: { key: FormulaKey; source: string }[] = [];
+  if (meta.formula !== undefined) out.push({ key: "formula", source: meta.formula });
+  if (meta.summaryFormula !== undefined) out.push({ key: "summaryFormula", source: meta.summaryFormula });
+  return out;
+}
+
+/** 列が持つ数式をすべて rewrite で書き換えた列の定義（変わらなければ meta のまま） */
+export function rewriteFormulas(meta: ColumnMeta, rewrite: (source: string) => string): ColumnMeta {
+  let out = meta;
+  for (const { key, source } of formulasOf(meta)) {
+    const next = rewrite(source);
+    if (next !== source) out = { ...out, [key]: next };
+  }
+  return out;
 }

@@ -24,6 +24,12 @@ export class RowError {
   constructor(readonly message: string) {}
 }
 
+/**
+ * 空の値のために計算できなかった（[数量] が空 など）。行の計算ではほかのエラーと同じだが、
+ * 集計の関数の中では空の値と同じに扱う（値なら飛ばし、条件なら合わない行にする。SQL の NULL と同じ）
+ */
+export class EmptyError extends RowError {}
+
 /** 計算の途中の値。日付は日数、日時は秒数、空は null */
 export type Value = number | string | boolean | null | RowError;
 
@@ -44,6 +50,18 @@ export type FormulaEnv = {
   constant?(name: string): FormulaColumn | null;
   /** 今日（TODAY()）の日数 */
   today: number;
+  /** 集計の関数（SUM など）で集める行。なければ集計の関数は使えない */
+  rows?: AggregateRows;
+  /** 集計行の式：列は集計の関数の中にしか書けない（どの行にも属さないため） */
+  summary?: boolean;
+};
+
+/** 集計の関数で集める行 */
+export type AggregateRows = {
+  count: number;
+  slot(row: number): number;
+  /** エラーの理由に出す行番号（1 から） */
+  rowNumber(row: number): number;
 };
 
 export type Compiled = {
@@ -175,10 +193,12 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   const refs = new Set<string>();
   const constRefs = new Set<string>();
   let volatile = false;
+  /** いま集計の関数の括弧の中にいるか（中では [列名] が列全体の値になる） */
+  let aggregateDepth = 0;
 
   /** 空の値のときの理由（列なら列名を出す） */
   const emptyError = (node: Node) =>
-    new RowError(
+    new EmptyError(
       node.k === "col"
         ? `[${node.name}] が空のため計算できません`
         : node.k === "const"
@@ -197,6 +217,9 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
       case "col": {
         const c = env.column(node.name);
         if (!c) throw new FormulaError(`「${node.name}」という列はありません`, node.at);
+        if (env.summary && aggregateDepth === 0) {
+          throw new FormulaError(`集計行では、列は SUM などの集計の関数の中に書いてください（例：SUM([${node.name.replaceAll("]", "]]")}])）`, node.at);
+        }
         refs.add(c.meta.id);
         return { type: columnValueType(c.meta), e: readColumn(c, node.name) };
       }
@@ -422,8 +445,10 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const name = node.name;
     const alias = ALIASES[name];
     if (alias) throw new FormulaError(alias, node.at);
-    if (AGGREGATES.has(name)) {
-      throw new FormulaError(`${name} は列全体を1つの値にまとめる集計の関数なので、計算列では使えません（表の下の集計は準備中です）`, node.at);
+    const n0 = node.args.length;
+    // MIN・MAX は、引数が1つ（MIN([単価])）か、2つ目が条件（MAX([単価], [支店] = "東京")）なら集計。値を並べたら行ごとの関数
+    if (AGGREGATES.has(name) || ((name === "MIN" || name === "MAX") && (n0 === 1 || (n0 === 2 && aggregateDepth === 0 && aggregateArgs(node).length === 2 && lastIsCondition)))) {
+      return aggregate(node);
     }
     const fn = FUNCTIONS[name];
     if (!fn) throw new FormulaError(`「${name}」という関数はありません`, node.at);
@@ -440,6 +465,114 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     }
     if (name === "TODAY") volatile = true;
     return fn.compile(node, node.args.map(compile), { need, strict1, emptyError, today: env.today });
+  };
+
+  /** 2つ目の引数が条件か（MIN・MAX を集計として読むかを決める。直前の aggregateArgs で決める） */
+  let lastIsCondition = false;
+  /** 集計の関数の引数を、括弧の中として読む */
+  const aggregateArgs = (node: Extract<Node, { k: "call" }>): Arg[] => {
+    if (aggregateDepth > 0) throw new FormulaError(`集計の関数の中に、集計の関数（${node.name}）は書けません`, node.at);
+    aggregateDepth++;
+    try {
+      const args = node.args.map(compile);
+      lastIsCondition = args.length === 2 && args[1]!.type.kind === "boolean";
+      return args;
+    } finally {
+      aggregateDepth--;
+    }
+  };
+
+  /** 集計の関数：集める行の値を1つにまとめる。どの行でも同じ値になるので、初めに1回だけ計算する */
+  const aggregate = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
+    const name = node.name;
+    const usage = AGGREGATE_USAGE[name]!;
+    const rows = env.rows;
+    if (!rows) throw new FormulaError(`${name} はここでは使えません`, node.at);
+    const n = node.args.length;
+    if (n < 1 || n > 2) throw new FormulaError(`${name} の引数は1〜2つです（${n}つあります）。書き方：${usage}`, node.at);
+    const args = aggregateArgs(node);
+    const value = args[0]!;
+    const cond = args[1];
+    if (cond && cond.type.kind !== "boolean" && cond.type.kind !== "empty") {
+      throw new FormulaError(`${name} の2つ目には条件（[支店] = "東京" など）が要りますが、${typeName(cond.type)}になっています。書き方：${usage}`, node.args[1]!.at);
+    }
+    let type: ValueType;
+    const vt = value.type;
+    switch (name) {
+      case "COUNT":
+        type = NUMBER;
+        break;
+      case "SUM":
+      case "AVERAGE":
+        if (!isNum(vt) && vt.kind !== "empty") throw new FormulaError(`${name} には数か通貨が要りますが、${typeName(vt)}になっています`, node.args[0]!.at);
+        type = vt.kind === "empty" ? NUMBER : vt;
+        break;
+      default:
+        if (!isNum(vt) && !isTime(vt) && vt.kind !== "empty") throw new FormulaError(`${name} には数か日付が要りますが、${typeName(vt)}になっています`, node.args[0]!.at);
+        type = vt.kind === "empty" ? NUMBER : vt;
+    }
+    const countTrue = name === "COUNT" && vt.kind === "boolean";
+    let done = false;
+    let result: Value = null;
+    const run = (): Value => {
+      let count = 0;
+      let sum = 0;
+      let min = Infinity;
+      let max = -Infinity;
+      const collected: number[] | null = name === "MEDIAN" ? [] : null;
+      const fail = (r: number, e: RowError) => new RowError(`${name} の中で計算できない行があります（${rows.rowNumber(r).toLocaleString("ja-JP")}行目：${e.message}）`);
+      for (let r = 0; r < rows.count; r++) {
+        const s = rows.slot(r);
+        if (cond) {
+          const c = cond.e(s);
+          if (c instanceof EmptyError || c === null || c === false) continue;
+          if (c instanceof RowError) return fail(r, c);
+        }
+        const v = value.e(s);
+        if (v === null || v instanceof EmptyError) continue;
+        if (v instanceof RowError) return fail(r, v);
+        if (countTrue) {
+          if (v === true) count++;
+          continue;
+        }
+        count++;
+        if (typeof v !== "number") continue;
+        sum += v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+        collected?.push(v);
+      }
+      switch (name) {
+        case "COUNT":
+          return count;
+        case "SUM":
+          return finish(sum);
+        case "AVERAGE":
+          return count === 0 ? null : finish(sum / count);
+        case "MIN":
+          return count === 0 ? null : min;
+        case "MAX":
+          return count === 0 ? null : max;
+        default: {
+          if (count === 0) return null;
+          collected!.sort((a, b) => a - b);
+          const mid = count >> 1;
+          const m = count % 2 === 1 ? collected![mid]! : (collected![mid - 1]! + collected![mid]!) / 2;
+          // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
+          return isTime(type) ? Math.floor(m) : finish(m);
+        }
+      }
+    };
+    return {
+      type,
+      e: () => {
+        if (!done) {
+          result = run();
+          done = true;
+        }
+        return result;
+      },
+    };
   };
 
   const result = compile(tree);
@@ -920,12 +1053,28 @@ export function replaceAllText(text: string, from: string, to: string): string {
   return text.replace(lastFind.re, () => to);
 }
 
-/** 集計の関数（計算列では使えない） */
-const AGGREGATES = new Set(["SUM", "AVERAGE", "COUNT", "COUNTIF", "SUMIF", "AVERAGEIF", "COUNTA"]);
+/** 集計の関数（列全体を1つの値にまとめる）の書き方。MIN・MAX は引数の形で、行ごとの関数と分ける */
+const AGGREGATE_USAGE: Record<string, string> = {
+  SUM: "SUM(値[, 条件])",
+  AVERAGE: "AVERAGE(値[, 条件])",
+  MEDIAN: "MEDIAN(値[, 条件])",
+  COUNT: "COUNT(値[, 条件])",
+  MIN: "MIN(値[, 条件])",
+  MAX: "MAX(値[, 条件])",
+};
+const AGGREGATES = new Set(["SUM", "AVERAGE", "MEDIAN", "COUNT"]);
 
 /** よくある別の名前。1つの関数に名前は1つだけにし、正しい名前を出す */
 const ALIASES: Record<string, string> = {
-  AVG: "AVG ではなく AVERAGE と書いてください（集計の関数で、計算列では使えません）",
+  AVG: "AVG ではなく AVERAGE と書いてください",
+  COUNTIF: 'COUNTIF ではなく COUNT(条件) と書いてください（例：COUNT([状態] = "完了")）',
+  COUNTIFS: 'COUNTIFS ではなく COUNT(条件) と書き、条件は AND でつないでください（例：COUNT([状態] = "完了" AND [支店] = "東京")）',
+  SUMIF: 'SUMIF ではなく SUM(値, 条件) と書いてください（例：SUM([金額], [支店] = "東京")）',
+  SUMIFS: 'SUMIFS ではなく SUM(値, 条件) と書き、条件は AND でつないでください（例：SUM([金額], [支店] = "東京" AND [月] = 12)）',
+  AVERAGEIF: 'AVERAGEIF ではなく AVERAGE(値, 条件) と書いてください（例：AVERAGE([金額], [支店] = "東京")）',
+  AVERAGEIFS: 'AVERAGEIFS ではなく AVERAGE(値, 条件) と書き、条件は AND でつないでください',
+  COUNTA: "COUNTA ではなく COUNT と書いてください（空でない行を数えます）",
+  SUMPRODUCT: "SUMPRODUCT ではなく SUM([単価] * [数量]) のように書いてください（行ごとに掛けて足します）",
   COALESCE: "COALESCE ではなく IFBLANK(値, 空のときの値) と書いてください",
   IFNULL: "IFNULL ではなく IFBLANK(値, 空のときの値) と書いてください",
   NVL: "NVL ではなく IFBLANK(値, 空のときの値) と書いてください",
@@ -946,7 +1095,7 @@ const ALIASES: Record<string, string> = {
 };
 
 /** 使える関数の名前（入力の候補やヘルプに使う） */
-export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCTIONS).sort();
+export const FUNCTION_NAMES: readonly string[] = [...new Set([...Object.keys(FUNCTIONS), ...Object.keys(AGGREGATE_USAGE)])].sort();
 
 /** 式の結果の型に合う、列の型と書式の通貨 */
 export function columnShapeOf(t: ValueType): { type: ColumnType; currency?: CurrencyCode } {
