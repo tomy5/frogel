@@ -1118,7 +1118,7 @@ export default {
     close: "Fermer",
     aboutLead: "INOSHIKA est un tableur pour manipuler des données en tableau **correctement et rapidement**. Plutôt que de chercher à tout faire comme Excel, il s’organise autour de « tableaux dont les colonnes ont un type fixe », afin que les usages qui abîment les données soient impossibles dès le départ.",
     versionTitle: "Version",
-    versionLine: (version: string, official: boolean) => `**Version ${version}** (${official ? "version officielle" : "version de développement"})`,
+    versionLine: (version: string) => `**${version}**`,
     versionBuild: (date: string, commit: string) => `Compilée le ${date}${commit ? `, commit ${commit}` : ""}`,
     versionRule: "La version 1.0.0 sera la première version officielle. D’ici là, il s’agit d’une version de développement : les fonctions et le format des fichiers .ishk peuvent changer. Le chiffre du milieu augmente quand des fonctions sont ajoutées, le dernier pour les petites corrections.",
     changelog: (url: string) => `[Historique des modifications](${url})`,
