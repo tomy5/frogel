@@ -8,8 +8,8 @@
 // - それ以外（ほかのテキスト・選択肢・真偽値、空のセルを含むとき、差がそろわないとき）：選んだ値を順にくり返す
 
 import type { ColumnMeta } from "../../shared/schema";
-import { plainNumber, roundFraction } from "../io/parseNumber";
-import { MS_PER_DAY, numberDigitsProblem, ymdFromDays, type CellRaw } from "./values";
+import { plainNumber, roundSignificant } from "../io/parseNumber";
+import { MS_PER_DAY, numberDigitsProblem, numberInRange, ymdFromDays, type CellRaw } from "./values";
 import { msg } from "../../shared/i18n";
 
 
@@ -36,8 +36,9 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
       return {
         kind: "series",
         at: (k) => {
-          const v = roundFraction(last + step * (k + 1));
-          if (!Number.isFinite(v) || numberDigitsProblem(plainNumber(v)) !== null) throw new SeriesError(msg.check.seriesNumberRange((k + 1).toLocaleString("ja-JP")));
+          const v = roundSignificant(last + step * (k + 1));
+          const ok = meta.type === "currency" ? Number.isFinite(v) && numberDigitsProblem(plainNumber(v), true) === null : numberInRange(v);
+          if (!ok) throw new SeriesError(msg.check.seriesNumberRange((k + 1).toLocaleString("ja-JP")));
           return v;
         },
       };
@@ -69,9 +70,9 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
 /** 隣どうしの差がすべて同じならその差（2つ未満なら 0 として扱わず null） */
 function commonStep(values: readonly number[]): number | null {
   if (values.length < 2) return null;
-  const step = roundFraction(values[1]! - values[0]!);
+  const step = roundSignificant(values[1]! - values[0]!);
   for (let i = 2; i < values.length; i++) {
-    if (roundFraction(values[i]! - values[i - 1]!) !== step) return null;
+    if (roundSignificant(values[i]! - values[i - 1]!) !== step) return null;
   }
   return step;
 }

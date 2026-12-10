@@ -49,7 +49,10 @@ describe("続きの値の決め方", () => {
 
   it("型の範囲を超える続きは、理由を出して止める", () => {
     expect(() => next("text", ["品2", "品1"], 3)).toThrow(SeriesError);
-    expect(() => next("number", [999_999_999_999_998, 999_999_999_999_999], 2)).toThrow(/大きく/);
+    expect(() => next("number", [5e300, 9e300], 2)).toThrow(/大きく/);
+    // 15桁を超える数も、指数の形で持てる範囲なら続ける
+    expect(next("number", [1e15, 2e15], 2)).toEqual([3e15, 4e15]);
+    expect(() => next("currency", [999_999_999_999_998, 999_999_999_999_999], 2)).toThrow(/大きく/);
     expect(() => next("date", [2_932_896], 2)).toThrow(/9999/);
   });
 });

@@ -95,7 +95,7 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
       const text = formatValue(from, raw);
       const parsed = parseInput(meta, text, ctx);
       // 小数の桁が多い数は、空にせず丸める（ファイルを開くときと同じ）。丸める数は先に見せて確かめる
-      const roundedValue = parsed.ok || !isNumeric(type) ? null : type === "number" ? parseNumberInput(text, true, true) : (parseCurrency(text, true)?.value ?? null);
+      const roundedValue = parsed.ok || !isNumeric(type) ? null : type === "number" ? parseNumberInput(text, { round: true, exponent: true }) : (parseCurrency(text, true)?.value ?? null);
       if (parsed.ok) value = parsed.value;
       else if (roundedValue !== null) {
         value = roundedValue;

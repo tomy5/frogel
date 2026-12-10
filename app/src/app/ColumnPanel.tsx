@@ -776,6 +776,15 @@ function FormatFields({ column, ops }: { column: ColumnMeta; ops: PanelOps }) {
               </p>
             </>
           )}
+          {!f.percent && (
+            <>
+              <label className="check">
+                <input type="checkbox" data-testid="exponent-format" checked={!!f.exponent} onChange={(e) => set({ exponent: e.target.checked })} />
+                {msg.columnPanel.exponent}
+              </label>
+              <p className="panel-note">{msg.columnPanel.exponentNote}</p>
+            </>
+          )}
         </section>
       );
     case "currency":

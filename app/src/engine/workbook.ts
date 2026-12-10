@@ -921,6 +921,7 @@ export class Workbook {
       throw new EditError(msg.workbook.copyTooMany(MAX_CELLS_PER_CLIPBOARD.toLocaleString("ja-JP")));
     }
     const autos = table.columns.map((column) => table.autoDecimals(column));
+    const exponents = table.columns.map((column) => (column.meta.type === "number" ? table.autoExponent(column) : undefined));
     const rows: string[][] = [];
     for (let row = r.rowStart; row < r.rowEnd; row++) {
       const slot = table.viewSlot(row);
@@ -931,7 +932,7 @@ export class Workbook {
         // 日付・日時は、表示が年だけ・時刻だけなどでも全部の値を書く（貼り付けた先で月日が消えないように）
         const raw = data.isNull(slot) ? null : data.get(slot);
         line.push(
-          raw === null ? "" : meta.type === "date" || meta.type === "datetime" ? editText(meta, raw) : formatValue(meta, raw, autos[c]),
+          raw === null ? "" : meta.type === "date" || meta.type === "datetime" ? editText(meta, raw) : formatValue(meta, raw, autos[c], exponents[c]),
         );
       }
       rows.push(line);

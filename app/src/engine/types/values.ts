@@ -7,7 +7,7 @@
 
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
 import { textOverLimit, textTooLongMessage } from "../../shared/textLimit";
-import { MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, MAX_SIGNIFICANT_DIGITS, parseNumber, plainNumber } from "../io/parseNumber";
+import { MAX_EXPONENT, MAX_FRACTION_DIGITS, MAX_INTEGER_DIGITS, MAX_SIGNIFICANT_DIGITS, parseExponent, parseNumber, plainNumber } from "../io/parseNumber";
 import { msg } from "../../shared/i18n";
 
 export type CellRaw = number | string;
@@ -241,12 +241,29 @@ export function parseBoolean(input: string): 1 | 0 | null {
 
 // ---- 数値・通貨 ----
 
-/** round：ファイルから読むときは、小数の桁の多い数を丸めて読む（numberParse.rounded で分かる） */
-export function parseNumberInput(input: string, allowLeadingZeros = true, round = false): number | null {
+/**
+ * 人が入れた数を読む（先頭の0も受け付ける）。
+ * round：ファイルや型の変換では、桁の多い数を丸めて読む（numberParse.rounded で分かる）。
+ * exponent：指数の形（6.674e-11）も読む（数値の列へのセルの入力と、型を数値に変えるとき）。
+ * currency：通貨の決まり（小数10桁まで）で読む
+ */
+export function parseNumberInput(input: string, options: { round?: boolean; exponent?: boolean; currency?: boolean } = {}): number | null {
   const s = input.normalize("NFKC").trim();
   if (s === "") return null;
-  const n = parseNumber(s, 0, s.length, allowLeadingZeros, round);
+  if (options.exponent) {
+    const e = parseExponent(s, options.round);
+    if (e !== undefined) return Number.isNaN(e) ? null : e;
+  }
+  const n = parseNumber(s, 0, s.length, true, options.round, options.currency);
   return Number.isNaN(n) ? null : n;
+}
+
+/** 数値の列に持てる大きさか（指数が ±MAX_EXPONENT の内側）。連続データの入力などで、計算した数を確かめる */
+export function numberInRange(v: number): boolean {
+  if (!Number.isFinite(v)) return false;
+  if (v === 0) return true;
+  const exponent = Math.floor(Math.log10(Math.abs(v)));
+  return exponent <= MAX_EXPONENT && exponent >= -MAX_EXPONENT;
 }
 
 const CURRENCY_PREFIX = /^(-?)\s*[¥$€]\s*/;
@@ -265,35 +282,43 @@ export function parseCurrency(input: string, round = false): { value: number; sy
     symbol ??= "円";
     s = s.replace(YEN_SUFFIX, "");
   }
-  const value = parseNumberInput(s, true, round);
+  const value = parseNumberInput(s, { round, currency: true });
   return value === null ? null : { value, symbol };
 }
 
 /**
  * 数として読めなかった入力が、桁の上限のせいか（どの上限か）。数の形でなければ null。
- * 「読めません」ではなく、上限と代わりの方法を伝えるために使う
+ * 「読めません」ではなく、上限と代わりの方法を伝えるために使う。
+ * currency：通貨の決まり（小数10桁まで。指数の形は読まない）で調べる
  */
-export function numberDigitsProblem(input: string): "integer" | "fraction" | "total" | null {
+export function numberDigitsProblem(input: string, currency = false): "integer" | "fraction" | "total" | "exponent" | null {
   const s = input.normalize("NFKC").trim().replace(CURRENCY_PREFIX, "$1").replace(YEN_SUFFIX, "").replaceAll(",", "");
-  const m = /^-?0*(\d*?)(?:\.(\d+))?$/.exec(s);
+  const m = /^-?0*(\d*?)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(s);
   if (m === null || !/\d/.test(s)) return null;
   const integer = m[1]!.length;
-  if (integer > MAX_INTEGER_DIGITS) return "integer";
   const fraction = (m[2] ?? "").replace(/0+$/, "");
-  if (fraction.length > MAX_FRACTION_DIGITS) return "fraction";
   const total = integer > 0 ? integer + fraction.length : fraction.replace(/^0+/, "").length;
+  if (m[3] !== undefined) {
+    if (currency) return null;
+    if (total > MAX_SIGNIFICANT_DIGITS) return "total";
+    return numberInRange(Number(s)) ? null : "exponent";
+  }
+  if (integer > MAX_INTEGER_DIGITS) return "integer";
+  if (currency && fraction.length > MAX_FRACTION_DIGITS) return "fraction";
   return total > MAX_SIGNIFICANT_DIGITS ? "total" : null;
 }
 
 /** 桁が多すぎる数を入れたときの知らせ（数の形でなければ null） */
-function tooManyDigitsMessage(input: string): string | null {
-  switch (numberDigitsProblem(input)) {
+function tooManyDigitsMessage(input: string, currency = false): string | null {
+  switch (numberDigitsProblem(input, currency)) {
     case "integer":
-      return msg.check.tooManyIntegerDigits(MAX_INTEGER_DIGITS, quote(input));
+      return currency ? msg.check.tooManyIntegerDigits(MAX_INTEGER_DIGITS, quote(input)) : msg.check.tooManyIntegerDigitsNumber(MAX_INTEGER_DIGITS, quote(input));
     case "fraction":
       return msg.check.tooManyFractionDigits(MAX_FRACTION_DIGITS, quote(input));
     case "total":
       return msg.check.tooManySignificantDigits(MAX_SIGNIFICANT_DIGITS, quote(input));
+    case "exponent":
+      return msg.check.exponentRange(MAX_EXPONENT, quote(input));
     default:
       return null;
   }
@@ -335,10 +360,6 @@ function parsePercent(input: string, asPercent: boolean): ParseResult | undefine
     const digits = tooManyDigitsMessage(body);
     return { ok: false, message: digits ?? msg.check.notNumber(quote(input)) };
   }
-  // 値の小数の桁は % の数字より2桁多い（12.34567891% → 0.1234567891）
-  if (fractionDigits(n) > MAX_FRACTION_DIGITS - 2) {
-    return { ok: false, message: msg.check.percentFraction(MAX_FRACTION_DIGITS - 2, quote(input)) };
-  }
   return { ok: true, value: fromPercent(n) };
 }
 
@@ -362,14 +383,14 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
       // 「10%」は 0.1。% の列では「10」も 10%（Excel と同じ。2026-12-09 に開発者が決めた）
       const percent = parsePercent(input, !!meta.format.percent);
       if (percent) return percent;
-      const n = parseNumberInput(input);
+      const n = parseNumberInput(input, { exponent: true });
       if (n !== null) return { ok: true, value: n };
       return { ok: false, message: tooManyDigitsMessage(input) ?? msg.check.notNumber(quote(input)) };
     }
     case "currency": {
       const c = parseCurrency(input);
       if (c !== null) return { ok: true, value: c.value };
-      return { ok: false, message: tooManyDigitsMessage(input) ?? msg.check.notCurrency(quote(input)) };
+      return { ok: false, message: tooManyDigitsMessage(input, true) ?? msg.check.notCurrency(quote(input)) };
     }
     case "date": {
       const d = parseDate(input, ctx);
@@ -403,16 +424,96 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
-/** 表示する小数の桁数の上限（入力できる小数の桁数と同じ）。数える前に有効数字15桁で丸める */
-export const MAX_DECIMALS = MAX_FRACTION_DIGITS;
+/** 表示する小数の桁数の上限。数える前に有効数字15桁で丸める。これより小数の多い値は、「自動」の列では指数の形で見せる */
+export const MAX_DECIMALS = 10;
 
-const POW10 = Array.from({ length: MAX_SIGNIFICANT_DIGITS + 1 }, (_, i) => 10 ** i);
+/** 整数の部分がこれ以上の値は、「自動」の列では指数の形で見せる（15桁を超える整数はそのままの形で入れられないため） */
+const EXPONENT_FROM = 1e15;
+
+/** これより小さく、小数が10桁に収まらない値は、「自動」の列では指数の形で見せる */
+const EXPONENT_BELOW = 1e-5;
+
+/** 指数の形の仮数の小数の桁数の上限（有効数字15桁） */
+export const MAX_MANTISSA_DECIMALS = MAX_SIGNIFICANT_DIGITS - 1;
+
+// 10の累乗（1e22 まで正確に表せる）
+const POW10 = Array.from({ length: 23 }, (_, i) => 10 ** i);
 
 /**
  * 数を表示するのに要る小数の桁数（有効数字15桁で丸め、末尾の0は数えない。上限10）。
  * 1.25 → 2、1 → 0、0.1 + 0.2（0.30000000000000004）→ 1、1/3 → 10
  */
 export function fractionDigits(n: number): number {
+  return Math.min(MAX_DECIMALS, fullFractionDigits(n));
+}
+
+/**
+ * 「自動」の列で、指数の形で見せる値か。整数の部分が15桁を超える値と、0.00001 より小さく小数が10桁に収まらない値
+ * （6.674e-11 など）。1/3 のような普通の大きさの数は、小数が多くても指数にしない（小数10桁までで見せる。Excel の「標準」と同じ考え）
+ */
+export function needsExponent(n: number): boolean {
+  if (n === 0 || !Number.isFinite(n)) return false;
+  const a = Math.abs(n);
+  if (a >= EXPONENT_FROM) return true;
+  if (a >= EXPONENT_BELOW) return false;
+  const { exponent, significant } = decimalShape(a);
+  return significant - 1 - exponent > MAX_DECIMALS;
+}
+
+/**
+ * 正の数を有効数字15桁に丸めたときの、10進数の形（1.234e-7 なら exponent -7、significant 4。末尾の0は数えない）。
+ * 100万行の列で数えるので、ふつうの大きさの数は文字にせず、10の累乗を掛けて数える
+ */
+function decimalShape(a: number): { exponent: number; significant: number } {
+  if (a >= 1e-8 && a < 1e15) {
+    let e: number;
+    if (a >= 1) {
+      e = 0;
+      while (e < 14 && a >= POW10[e + 1]!) e++;
+    } else {
+      e = -1;
+      while (e > -8 && a * POW10[-e]! < 1) e--;
+    }
+    let m = Math.round(a * POW10[MAX_SIGNIFICANT_DIGITS - 1 - e]!);
+    // 丸めで桁が上がった（9.99… → 10.0…）
+    if (m >= 1e15) {
+      m = Math.round(m / 10);
+      e++;
+    }
+    let significant = MAX_SIGNIFICANT_DIGITS;
+    while (significant > 1 && m % 10 === 0) {
+      m /= 10;
+      significant--;
+    }
+    return { exponent: e, significant };
+  }
+  const s = a.toExponential(MAX_SIGNIFICANT_DIGITS - 1);
+  const e = s.indexOf("e");
+  return { exponent: Number(s.slice(e + 1)), significant: s.slice(0, e).replace(".", "").replace(/0+$/, "").length || 1 };
+}
+
+/** 指数の形で見せるときの、仮数の小数の桁数（有効数字15桁で丸め、末尾の0は数えない。6.674e-11 → 3、1e20 → 0） */
+export function mantissaDigits(n: number): number {
+  if (n === 0 || !Number.isFinite(n)) return 0;
+  return Math.min(MAX_MANTISSA_DECIMALS, decimalShape(Math.abs(n)).significant - 1);
+}
+
+/** 有効数字15桁に丸めた数の、元に戻せる最短の指数の形（6.674e-11、1.5e+20） */
+function shortestExponent(n: number): string {
+  return Number(n.toPrecision(MAX_SIGNIFICANT_DIGITS)).toExponential();
+}
+
+/** 指数の形の文字（6.674E-11、1.50E+20。指数はいつも符号付きの2桁以上。Excel と同じ形） */
+export function exponentText(n: number, decimals: number): string {
+  const s = n.toExponential(Math.min(decimals, MAX_MANTISSA_DECIMALS));
+  const e = s.indexOf("e");
+  const sign = s[e + 1] === "-" ? "-" : "+";
+  const digits = s.slice(e + 2);
+  return `${s.slice(0, e)}E${sign}${digits.length < 2 ? `0${digits}` : digits}`;
+}
+
+/** 小数の桁数（上限なし）。有効数字15桁で丸め、末尾の0は数えない */
+function fullFractionDigits(n: number): number {
   if (Number.isInteger(n) || !Number.isFinite(n)) return 0;
   const a = Math.abs(n);
   // 速い道：d 桁の10進数にいちばん近い数そのものなら d 桁（入力された値はほとんどこれで決まる）
@@ -426,7 +527,7 @@ export function fractionDigits(n: number): number {
   const exponent = e < 0 ? 0 : Number(s.slice(e + 1));
   const dot = mantissa.indexOf(".");
   const fraction = dot < 0 ? 0 : mantissa.slice(dot + 1).replace(/0+$/, "").length;
-  return Math.min(MAX_DECIMALS, Math.max(0, fraction - exponent));
+  return Math.max(0, fraction - exponent);
 }
 
 function numberFormat(decimals: number | null, thousands: boolean): Intl.NumberFormat {
@@ -499,14 +600,20 @@ export function isoDatetime(value: number): string {
 
 /**
  * 値を表示用の文字列に直す。真偽値は TRUE / FALSE（グリッドはチェックボックスで描く）。
- * autoDecimals：小数の桁数が「自動」の数値の列で、列の中でいちばん長い小数の桁数（Table.autoDecimals）。
- * 渡すと、すべての値をその桁数で出して小数点の位置をそろえる（1 → 1.0000）
+ * autoDecimals：小数の桁数が「自動」の数値の列で、列の中でいちばん長い小数の桁数（Table.autoDecimals。
+ * 指数の形の列では仮数の小数の桁数）。渡すと、すべての値をその桁数で出して小数点の位置をそろえる（1 → 1.0000）。
+ * autoExponent：列を指数の形で見せるか（Table.autoExponent）。列から決めないとき（undefined）は値ごとに決める
  */
-export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: number): string {
+export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: number, autoExponent?: boolean): string {
   switch (meta.type) {
     case "text":
       return raw as string;
     case "number": {
+      const v = raw as number;
+      if (!meta.format.percent) {
+        const exponent = meta.format.exponent || (autoExponent ?? (meta.format.decimals === null && needsExponent(v)));
+        if (exponent) return exponentText(v, meta.format.decimals ?? autoDecimals ?? mantissaDigits(v));
+      }
       const f = numberFormat(meta.format.decimals ?? autoDecimals ?? null, meta.format.thousands);
       return meta.format.percent ? `${f.format(toPercent(raw as number))}%` : f.format(raw as number);
     }
@@ -527,13 +634,21 @@ export function formatValue(meta: ColumnMeta, raw: CellRaw, autoDecimals?: numbe
   }
 }
 
+/**
+ * 数値を、入力欄で読み直せる文字にする。ふつうは 1234.5 の形で、整数の部分が15桁を超える数と、
+ * 小数が10桁を超える小さな数は、指数の形（6.674e-11。桁は元の数に戻せる最短）にする
+ */
+export function editNumber(n: number): string {
+  return needsExponent(n) ? shortestExponent(n).replace("e+", "e") : plainNumber(n);
+}
+
 /** 編集を始めるときに入力欄へ入れる文字列。表示の丸めで値が変わらないよう、数は元の精度のまま出す */
 export function editText(meta: ColumnMeta, raw: CellRaw): string {
   switch (meta.type) {
     case "number":
       // % の列は見えているとおり「10%」で出す（打ち直しても同じ値に読める）
       if (meta.format.percent) return `${plainNumber(toPercent(raw as number))}%`;
-      return plainNumber(raw as number);
+      return editNumber(raw as number);
     case "currency":
       // 1e21 のような指数の形にしない（入力欄で読み直せなくなるため）
       return plainNumber(raw as number);

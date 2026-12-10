@@ -53,12 +53,12 @@ test("型に合わない入力は、理由を出して確定しない", async ({
   await expect.poll(() => cellText(page, 0, 3)).toBe("12000");
 });
 
-test("整数15桁・小数10桁を超える数は、0 に化けたり丸まったりしないよう入れずに理由を出す", async ({ page }) => {
+test("有効数字15桁を超える数は、0 に化けたり丸まったりしないよう入れずに理由を出す。大きな数・小さな数は指数の形で入れて見せる", async ({ page }) => {
   await clickCell(page, 0, 3, W);
   await page.keyboard.type("12345678901234567890");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText(
-    "15桁を超える数は正確に持てないため、入れられません：「12345678901234567890」。番号やコードなら、テキストの列にしてください",
+    "整数の部分が15桁を超える数は、そのままの形では入れられません：「12345678901234567890」。番号やコードならテキストの列に、大きな数なら 1.5e20 のように指数の形で入れてください",
   );
   await page.keyboard.press("Escape");
   expect(await cellText(page, 0, 3)).toBe("9600");
@@ -68,15 +68,26 @@ test("整数15桁・小数10桁を超える数は、0 に化けたり丸まっ�
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("999999999999999");
 
-  // 小数は10桁まで。黙って丸めず、理由を出す
+  // 有効数字15桁まで。黙って丸めず、理由を出す
   await clickCell(page, 1, 3, W);
+  await page.keyboard.type("1234567890.123456");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("有効数字が15桁を超える数は正確に持てないため、入れられません：「1234567890.123456」");
+  await page.keyboard.press("Escape");
   await page.keyboard.type("0.12345678912");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("小数は10桁までです：「0.12345678912」。10桁までに丸めて入れてください");
-  await page.keyboard.press("Escape");
-  await page.keyboard.type("0.1234567891");
-  await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 1, 3)).toBe("0.1234567891");
+
+  // 小さな数は指数の形でも入れられ、列ごと指数の形で見せる（小数の桁は列でそろえる）
+  await clickCell(page, 1, 3, W);
+  await page.keyboard.type("6.674e-11");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 3)).toBe("6.67400000000000E-11");
+  expect(await cellText(page, 0, 3)).toBe("9.99999999999999E+14");
+  await clickCell(page, 1, 3, W);
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("cell-editor")).toHaveValue("6.674e-11");
+  await page.keyboard.press("Escape");
 });
 
 test("日本語入力（IME）の変換中の文字が、そのままセルの入力になる", async ({ page }) => {

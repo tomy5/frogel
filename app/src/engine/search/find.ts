@@ -127,7 +127,7 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
       chars: "0123456789-:. ",
     };
   }
-  const chars = meta.type === "number" || meta.type === "currency" ? "0123456789-.%" : null;
+  const chars = meta.type === "number" || meta.type === "currency" ? "0123456789-.%e" : null;
   return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : editText(meta, data.get(slot))), chars };
 }
 

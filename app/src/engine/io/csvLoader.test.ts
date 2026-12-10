@@ -158,6 +158,17 @@ describe("importCsv", () => {
     expect(all(table)[2]).toEqual(["2026-12-05 09:05:00.000", "2026-12-05 09:06:30.500"]);
   });
 
+  it("指数の形の値は、部品番号などを数に化けさせないようテキストの列として読む。小さな数は有効数字15桁まで数値で読み、指数の形で見せる", async () => {
+    const { table } = await load("部品,定数,割合\n2310009E13,0.00000000006674,0.333333333333333\n6.674e-11,0.0000000000123,0.5\n");
+    expect(types(table)).toEqual(["text", "number", "number"]);
+    expect(all(table)[0]).toEqual(["2310009E13", "6.674e-11"]);
+    expect(all(table)[1]).toEqual(["6.674E-11", "1.230E-11"]);
+    expect(table.autoExponent(table.columns[1]!)).toBe(true);
+    // 1/3 のような普通の大きさの数は、小数が多くても指数にしない（小数10桁で見せる）
+    expect(table.autoExponent(table.columns[2]!)).toBe(false);
+    expect(all(table)[2]).toEqual(["0.3333333333", "0.5000000000"]);
+  });
+
   it("テキストの列は元の表記のまま残す（先頭が0のコード）", async () => {
     const { table } = await load("コード\n007\n120\n");
     expect(types(table)).toEqual(["text"]);

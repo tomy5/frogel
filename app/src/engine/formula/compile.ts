@@ -6,6 +6,7 @@ import type { ColumnMeta, ColumnType, CurrencyCode, DatePattern, DatetimePattern
 import { CURRENCIES, DATETIME_PATTERNS, DATE_PATTERNS, DEFAULT_FORMAT } from "../../shared/schema";
 import type { Column } from "../store/column";
 import { MS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
+import { roundAgainst, roundSignificant } from "../io/parseNumber";
 import { FormulaError, columnRefText, parse, type BinaryOp, type Node } from "./parse";
 import { msg } from "../../shared/i18n";
 import { aggregateUsage, functionUsage } from "../../shared/formulaGuide";
@@ -146,12 +147,9 @@ export function columnTypeOf(t: ValueType): ColumnType {
 /** ほかのテーブルの列を表す文字（Compiled.tableRefs の要素） */
 export const tableRefKey = (tableId: string, columnId: string): string => `${tableId}\u0000${columnId}`;
 
-/** 計算の結果を入れるときの小数の桁（「数の桁の上限」と同じ10桁） */
-const ROUND_DIGITS = 1e10;
-
 /**
  * 計算の途中の数を確かめる。数として表せなければ RowError。途中では丸めない
- * （1回ごとに丸めると、20 / 60 * 3000 が 0.3333333333 * 3000 = 999.9999999 になるため。2026-12-10 に直した）
+ * （1回ごとに丸めると、20 / 60 * 3000 が 0.333333333333333 * 3000 = 999.999999999999 になるため。2026-12-10 に直した）
  */
 export function finish(v: number): number | RowError {
   if (!Number.isFinite(v)) return new RowError(msg.formulaCheck.notFinite);
@@ -159,15 +157,13 @@ export function finish(v: number): number | RowError {
 }
 
 /**
- * 数を小数10桁に丸める。計算の結果を列に入れるとき（recalc.ts）と、数式の中で数を比べる・文字にする・探すとき、
+ * 数を有効数字15桁に丸める。計算の結果を列に入れるとき（recalc.ts）と、数式の中で数を比べる・文字にする・探すとき、
  * FLOOR・MOD などで切り捨てる前に使う（0.1 + 0.2 を 0.3 として扱う）
  */
 export function roundResult(v: number): number {
-  // 整数・無限・NaN はそのまま（Number.isInteger や v % 1 より Math.floor のほうが、100万行でずっと速い）
-  if (Math.floor(v) === v || v !== v) return v;
-  const r = Math.round(v * ROUND_DIGITS) / ROUND_DIGITS;
-  // 大きすぎて10桁ずらすと表せない数はそのまま。-0 は 0 にする
-  return r === Infinity || r === -Infinity ? v : r === 0 ? 0 : r;
+  // 整数（15桁まで）と NaN はそのまま（100万行で呼ぶので、関数を呼ばずに返す）
+  if ((Math.floor(v) === v && v < 1e15 && v > -1e15) || v !== v) return v;
+  return roundSignificant(v);
 }
 
 const isNum = (t: ValueType) => t.kind === "number" || t.kind === "currency";
@@ -356,7 +352,11 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         if (isNum(a.type) && isNum(b.type)) {
           const type = unify(a.type, b.type);
           if (!type) throw mismatch(op === "+" ? msg.formulaCheck.opAdd : msg.formulaCheck.opSubtract);
-          return { type, e: strict2(a.e, an, b.e, bn, (x, y) => finish((x as number) + sign * (y as number))) };
+          // 元の数より15桁以上小さい差は計算の誤差として 0 にする（0.3 - 0.1 * 3 は 0）
+          return {
+            type,
+            e: strict2(a.e, an, b.e, bn, (x, y) => finish(roundAgainst((x as number) + sign * (y as number), Math.max(Math.abs(x as number), Math.abs(y as number))))),
+          };
         }
         // 日付 ± 日数、日時 ± 日数（小数で時刻も）
         if (isTime(a.type) && b.type.kind === "number") {
@@ -456,7 +456,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           const same = (x ?? "") === (y ?? "");
           return test(same ? 0 : 1);
         }
-        // 数は小数10桁に丸めてから比べる（計算の誤差で 0.1 + 0.2 = 0.3 が FALSE にならないように）
+        // 数は有効数字15桁に丸めてから比べる（計算の誤差で 0.1 + 0.2 = 0.3 が FALSE にならないように）
         if (typeof x === "number" && typeof y === "number") {
           const rx = roundResult(x);
           const ry = roundResult(y);
@@ -553,6 +553,8 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     const run = (): Value => {
       let count = 0;
       let sum = 0;
+      // いちばん大きい値の大きさ（足した結果に残る、それより15桁以上小さい誤差を 0 にするため）
+      let largest = 0;
       let min = Infinity;
       let max = -Infinity;
       const collected: number[] | null = name === "MEDIAN" ? [] : null;
@@ -574,6 +576,8 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         count++;
         if (typeof v !== "number") continue;
         sum += v;
+        if (v > largest) largest = v;
+        else if (-v > largest) largest = -v;
         if (v < min) min = v;
         if (v > max) max = v;
         collected?.push(v);
@@ -582,9 +586,9 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         case "COUNT":
           return count;
         case "SUM":
-          return finish(sum);
+          return finish(roundAgainst(sum, largest));
         case "AVERAGE":
-          return count === 0 ? null : finish(sum / count);
+          return count === 0 ? null : finish(roundAgainst(sum, largest) / count);
         case "MIN":
           return count === 0 ? null : min;
         case "MAX":
@@ -697,7 +701,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         const found = value.e(s);
         if (found instanceof RowError) return found;
         if (found === null) return emptyError(valueNode);
-        // 計算した数で探すときは、列に入れる値と同じく小数10桁に丸める
+        // 計算した数で探すときは、列に入れる値と同じく有効数字15桁に丸める
         const v = typeof found === "number" ? roundResult(found) : found;
         if (!index) build();
         const count = dups!.get(v);
@@ -710,7 +714,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   };
 
   const result = compile(tree);
-  // 数値・通貨の結果は、最後に1回だけ小数10桁に丸める（途中は丸めない。列に入れる値・集計の式の結果になる）
+  // 数値・通貨の結果は、最後に1回だけ有効数字15桁に丸める（途中は丸めない。列に入れる値・集計の式の結果になる）
   const root = result.e;
   const evaluate: Eval =
     result.type.kind === "number" || result.type.kind === "currency"
@@ -944,7 +948,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     min: 0,
     max: 0,
     compile() {
-      // 円周率。ここでは丸めない（先に小数10桁にすると、PI() * 9 などで最後の桁がずれる）。計算の結果を入れるときに丸める
+      // 円周率。ここでは丸めない（先に丸めると、PI() * 9 などで最後の桁がずれる）。計算の結果を入れるときに丸める
       return { type: NUMBER, e: () => Math.PI };
     },
   },
@@ -1053,7 +1057,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       return {
         type: a!.type,
         // 余りの符号は割る数に合わせる（Excel と同じ。MOD(-1, 3) は 2）
-        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish((x as number) - (y as number) * Math.floor(roundResult((x as number) / (y as number)))))),
+        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish(roundAgainst((x as number) - (y as number) * Math.floor(roundResult((x as number) / (y as number))), Math.max(Math.abs(x as number), Math.abs(y as number)))))),
       };
     },
   },

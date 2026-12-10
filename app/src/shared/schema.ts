@@ -87,7 +87,7 @@ export function isKnownDatetimePattern(p: unknown): boolean {
   return DATETIME_PATTERNS.includes(p as DatetimePattern) || (typeof p === "string" && Object.hasOwn(RETIRED_DATETIME_PATTERNS, p));
 }
 
-/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands・percent、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
+/** 書式。型ごとに使う項目だけを見る（数値：decimals・thousands・percent・exponent、通貨：currency・decimals、日付：datePattern、日時：datetimePattern） */
 export type ColumnFormat = {
   /** 小数の桁数。null は「自動」（数値の列は、列の中でいちばん長い小数の桁数にそろえる。通貨は通貨ごとの桁数） */
   decimals: number | null;
@@ -95,6 +95,11 @@ export type ColumnFormat = {
   thousands: boolean;
   /** 数値を % で見せる（値 0.1 を 10% と出す。値はそのまま。小数の桁数は % の数字の桁数）。ないときは % にしない */
   percent?: boolean;
+  /**
+   * 数値を指数の形（6.674E-11）で見せる。小数の桁数は仮数の小数の桁数。% の列では使わない。ないときは、
+   * 小数の桁数が「自動」の列で、小数が10桁を超える値か整数の部分が15桁を超える値があるときだけ指数の形にする
+   */
+  exponent?: boolean;
   /** % の列で、セルに 0〜100% のバーを敷く（見た目だけ。% でない列では使わない） */
   bar?: boolean;
   currency: CurrencyCode;

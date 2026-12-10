@@ -79,16 +79,16 @@ describe("createEngine", () => {
     expect(await send({ type: "getRows", tableId, start: 1100, count: 1 })).toEqual({ start: 1100, columns: [["1101"], ["なし"]] });
   });
 
-  it("小数の桁が多い数（ほかのツールの計算結果など）は、数値の列のまま小数10桁に丸めて読み、列と件数を知らせる", async () => {
+  it("桁が多い数（ほかのツールの計算結果など）は、数値の列のまま有効数字15桁（通貨は小数10桁）に丸めて読み、列と件数を知らせる", async () => {
     const { send } = setup();
     await send({ type: "open" });
     const { result, tableId } = await importSales(send, "品名,割合,金額\nA,0.30000000000000004,$1.123456789012\nB,0.25,$2\nC,0.12345678915,$3\n", "割合.csv");
     expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "number", "currency"]);
     expect(result.notice).toBe(
-      "「割合」の2件、「金額」の1件は桁が多いため、小数10桁に丸めて読みました（整数と小数を合わせて15桁まで持てます）",
+      "「割合」の1件、「金額」の1件は桁が多いため、丸めて読みました（数値は有効数字15桁、通貨は小数10桁まで持てます）",
     );
     expect(await send({ type: "getEditText", tableId, row: 0, columnId: "c2" })).toEqual({ text: "0.3" });
-    expect(await send({ type: "getEditText", tableId, row: 2, columnId: "c2" })).toEqual({ text: "0.1234567892" });
+    expect(await send({ type: "getEditText", tableId, row: 2, columnId: "c2" })).toEqual({ text: "0.12345678915" });
     expect(await send({ type: "getEditText", tableId, row: 0, columnId: "c3" })).toEqual({ text: "1.123456789" });
   });
 

@@ -128,11 +128,13 @@ function tElement(s: string): string {
 // ---- 表示形式 ----
 
 /** 列の表示形式（Excel の書式記号）。null は「標準」 */
-export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefined): string | null {
+export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefined, autoExponent = false): string | null {
   const f = meta.format;
   const body = (decimals: number, thousands: boolean) => `${thousands ? "#,##0" : "0"}${decimals > 0 ? `.${"0".repeat(decimals)}` : ""}`;
   switch (meta.type) {
     case "number":
+      // 指数の形は Excel の 0.00E+00（桁区切りは付けない）
+      if (!f.percent && (f.exponent || autoExponent)) return `${body(f.decimals ?? autoDecimals ?? 0, false)}E+00`;
       // % は Excel のパーセントの表示形式にする（値は 0.1 のまま。Excel が 100 倍して 10% と見せる）
       return body(f.decimals ?? autoDecimals ?? 0, f.thousands) + (f.percent ? "%" : "");
     case "currency": {
@@ -583,7 +585,7 @@ export async function writeXlsx(
     if (tableName !== table.name) renamed.push({ kind: "table", from: table.name, to: tableName });
     const headerNames = new Set<string>();
     const headers = table.columns.map((c) => unique(c.meta.name === "" ? msg.io.xlsxColumn : c.meta.name, EXCEL_MAX_TEXT, headerNames));
-    const styles = table.columns.map((c) => styleFor(numberFormatCode(c.meta, table.autoDecimals(c))));
+    const styles = table.columns.map((c) => styleFor(numberFormatCode(c.meta, table.autoDecimals(c), table.autoExponent(c))));
     const plan: SheetPlan = { table, sheetName, tableName, headers, styles, validations: [] };
     plan.validations = table.columns.map((c, col) => {
       if (c.meta.type !== "choice" || c.meta.options.length === 0) return null;

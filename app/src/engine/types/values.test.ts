@@ -84,30 +84,28 @@ describe("parseInput", () => {
 
   it("整数の部分が15桁を超える数は入れず、理由と代わりの方法を示す", () => {
     expect(parse("number", "999,999,999,999,999")).toEqual({ ok: true, value: 999999999999999 });
-    for (const [type, input] of [
-      ["number", "1234567890123456"],
-      ["number", "１２３４５６７８９０１２３４５６７"],
-      ["number", "-12,345,678,901,234,567.5"],
-      ["currency", "¥1,234,567,890,123,456"],
-      ["currency", "12345678901234567円"],
-    ] as const) {
-      const result = parse(type, input);
+    for (const input of ["1234567890123456", "１２３４５６７８９０１２３４５６７", "-12,345,678,901,234,567.5"]) {
+      const result = parse("number", input);
       expect(result.ok).toBe(false);
+      expect(!result.ok && result.message).toMatch(
+        /^整数の部分が15桁を超える数は、そのままの形では入れられません：「.+」。番号やコードならテキストの列に、大きな数なら 1.5e20 のように指数の形で入れてください$/,
+      );
+    }
+    for (const input of ["¥1,234,567,890,123,456", "12345678901234567円"]) {
+      const result = parse("currency", input);
       expect(!result.ok && result.message).toMatch(/^15桁を超える数は正確に持てないため、入れられません：「.+」。番号やコードなら、テキストの列にしてください$/);
     }
-    // 小数は10桁まで
-    expect(parse("number", "0.1234567891")).toEqual({ ok: true, value: 0.1234567891 });
-    expect(parse("number", "0.12345678912")).toEqual({
-      ok: false,
-      message: "小数は10桁までです：「0.12345678912」。10桁までに丸めて入れてください",
-    });
-    expect(parse("currency", "$0.30000000000000004")).toMatchObject({ ok: false, message: expect.stringMatching(/^小数は10桁までです/) });
-    // 整数と小数を合わせて15桁まで
+    // 数値は有効数字15桁まで（小数の桁はいくつでもよい）
+    expect(parse("number", "0.12345678912")).toEqual({ ok: true, value: 0.12345678912 });
+    expect(parse("number", "0.00000000006674")).toEqual({ ok: true, value: 6.674e-11 });
     expect(parse("number", "1234567890.12345")).toEqual({ ok: true, value: 1234567890.12345 });
     expect(parse("number", "1234567890.123456")).toEqual({
       ok: false,
-      message: "整数と小数を合わせて15桁を超える数は正確に持てないため、入れられません：「1234567890.123456」",
+      message: "有効数字が15桁を超える数は正確に持てないため、入れられません：「1234567890.123456」",
     });
+    // 通貨は小数10桁まで
+    expect(parse("currency", "$0.1234567891")).toEqual({ ok: true, value: 0.1234567891 });
+    expect(parse("currency", "$0.30000000000000004")).toMatchObject({ ok: false, message: expect.stringMatching(/^小数は10桁までです/) });
     // 桁が多くても数の形でないものは、ふつうの「読めません」
     expect(parse("number", "12345678901234567a")).toMatchObject({ ok: false, message: expect.stringMatching(/^数値として読めません/) });
   });
@@ -121,6 +119,19 @@ describe("parseInput", () => {
     ["3000", 3000],
   ])("通貨：%s → %d", (input, expected) => {
     expect(parse("currency", input)).toEqual({ ok: true, value: expected });
+  });
+
+  it("数値の列には指数の形でも入れられる（通貨は入れられない）", () => {
+    expect(parse("number", "6.674e-11")).toEqual({ ok: true, value: 6.674e-11 });
+    expect(parse("number", "1.5E20")).toEqual({ ok: true, value: 1.5e20 });
+    expect(parse("number", "-2e+3")).toEqual({ ok: true, value: -2000 });
+    expect(parse("number", "６．６７４ｅ－１１")).toEqual({ ok: true, value: 6.674e-11 });
+    expect(parse("number", "1.2345678901234567e5")).toEqual({
+      ok: false,
+      message: "有効数字が15桁を超える数は正確に持てないため、入れられません：「1.2345678901234567e5」",
+    });
+    expect(parse("number", "1e400")).toEqual({ ok: false, message: "指数は -300 から 300 までです：「1e400」" });
+    expect(parse("currency", "1e5")).toEqual({ ok: false, message: "金額として読めません：「1e5」" });
   });
 
   it("通貨：数にならなければ拒否する", () => {
@@ -208,15 +219,41 @@ describe("editText", () => {
     expect(editText(m, 1234.5678)).toBe("1234.5678");
   });
 
-  it("とても大きい数や小さい数も、指数の形（1e+21）にしない", () => {
-    expect(editText(meta("number"), 1.5e22)).toBe("15000000000000000000000");
+  it("ふつうの数は指数の形にせず、整数が15桁を超える数と、小数が10桁に収まらない小さな数は指数の形（読み直せる）にする", () => {
     expect(editText(meta("number"), 1e-7)).toBe("0.0000001");
+    expect(editText(meta("number"), 1 / 3)).toBe("0.3333333333333333");
+    expect(editText(meta("number"), 1.5e22)).toBe("1.5e22");
+    expect(editText(meta("number"), 6.674e-11)).toBe("6.674e-11");
+    expect(editText(meta("number"), -1.23e-20)).toBe("-1.23e-20");
+    expect(editText(meta("currency"), 1200)).toBe("1200");
+  });
+
+  it("「自動」の数値の列は、15桁を超える整数と、小数が10桁に収まらない小さな数を指数の形（Excel と同じ形）で見せる", () => {
+    const m = meta("number");
+    expect(formatValue(m, 6.674e-11)).toBe("6.674E-11");
+    expect(formatValue(m, 1.5e20)).toBe("1.5E+20");
+    expect(formatValue(m, -1e300)).toBe("-1E+300");
+    expect(formatValue(m, 1 / 3)).toBe("0.3333333333");
+    expect(formatValue(m, 0.00001234)).toBe("0.00001234");
+    // 列でそろえるとき（Table.autoDecimals・autoExponent）
+    expect(formatValue(m, 6.674e-11, 3, true)).toBe("6.674E-11");
+    expect(formatValue(m, 2e-11, 3, true)).toBe("2.000E-11");
+    expect(formatValue(m, 1200, 3, true)).toBe("1.200E+03");
+    // 書式で選んだとき（小数の桁数は仮数の桁数）
+    const fixed = meta("number", { format: { ...DEFAULT_FORMAT, exponent: true, decimals: 2 } });
+    expect(formatValue(fixed, 6.674e-11)).toBe("6.67E-11");
+    expect(formatValue(fixed, 1200)).toBe("1.20E+03");
+    // % の列では指数にしない
+    expect(formatValue(meta("number", { format: { ...DEFAULT_FORMAT, percent: true, exponent: true } }), 0.125)).toBe("12.5%");
   });
 
   it("編集の文字列を読み直すと、同じ値に戻る", () => {
     const cases: [ColumnType, CellRaw][] = [
       ["number", -0.125],
       ["number", 999999999999999],
+      ["number", 6.674e-11],
+      ["number", 1.5e22],
+      ["number", -1.23456789012345e-300],
       ["currency", 1200],
       ["date", day(2026, 12, 5)],
       ["boolean", 0],

@@ -186,6 +186,10 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
     if (typeof f.percent !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_percent));
     if (f.percent) format.percent = true;
   }
+  if ("exponent" in f) {
+    if (typeof f.exponent !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_exponent));
+    if (f.exponent) format.exponent = true;
+  }
   if ("bar" in f) {
     if (typeof f.bar !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_bar));
     if (f.bar) format.bar = true;

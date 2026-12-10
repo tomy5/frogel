@@ -101,6 +101,8 @@ function formatResult(table: Table, column: TableColumn, type: ValueType, v: num
   if (same) {
     if (meta.type !== "number" && meta.type !== "currency") return formatValue(meta, v, table.autoDecimals(column));
     const auto = table.autoDecimals(column);
+    // 指数の形の列は、列の仮数の桁数にそろえる
+    if (table.autoExponent(column)) return formatValue(meta, v, auto, true);
     const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, v))));
     return formatValue(meta, v, digits);
   }
@@ -180,12 +182,15 @@ function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Sta
   const { excluded, count, sum, min, max } = stats;
   const out = (s: string): SummaryResult => (excluded > 0 ? { text: s, excluded } : { text: s });
   const auto = table.autoDecimals(column);
+  // 指数の形の列は、列の仮数の桁数にそろえる（平均・中央値も）
+  const exponent = table.autoExponent(column);
   switch (kind) {
     case "sum":
-      return out(formatValue(meta, sum, auto));
+      return out(formatValue(meta, sum, auto, exponent));
     case "average": {
       if (count === 0) return out("");
       const average = sum / count;
+      if (exponent) return out(formatValue(meta, average, auto, true));
       const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, average))));
       return out(formatValue(meta, average, digits));
     }
@@ -194,13 +199,14 @@ function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Sta
       const median = medianOf(stats.collected);
       // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
       if (meta.type === "date" || meta.type === "datetime") return out(formatValue(meta, Math.floor(median), auto));
+      if (exponent) return out(formatValue(meta, median, auto, true));
       const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, median))));
       return out(formatValue(meta, median, digits));
     }
     case "min":
-      return out(count === 0 ? "" : formatValue(meta, min, auto));
+      return out(count === 0 ? "" : formatValue(meta, min, auto, exponent));
     case "max":
-      return out(count === 0 ? "" : formatValue(meta, max, auto));
+      return out(count === 0 ? "" : formatValue(meta, max, auto, exponent));
     case "count":
       return out(countText(count));
     case "empty":

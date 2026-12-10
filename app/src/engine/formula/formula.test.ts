@@ -48,7 +48,7 @@ function run(source: string, e = COLS) {
   return { value: c.evaluate(0), type: typeName(c.type), refs: [...c.refs] };
 }
 
-/** 1行目の結果。数は、列に入れるときと同じく小数10桁に丸める（recalc.ts） */
+/** 1行目の結果。数は、列に入れるときと同じく有効数字15桁に丸める（recalc.ts） */
 const value = (source: string) => {
   const v = run(source).value;
   return typeof v === "number" ? roundResult(v) : v;
@@ -218,9 +218,14 @@ describe("行ごとのエラー", () => {
     expect(errorOf("[壊れ] + 1")).toBe("[壊れ] が計算できないため計算できません（0 で割ることはできません）");
   });
 
-  it("結果は小数10桁に丸める", () => {
+  it("結果は有効数字15桁に丸める。足し算・引き算の、元の数より15桁以上小さい誤差は 0 にする", () => {
     expect(value("0.1 + 0.2")).toBe(0.3);
-    expect(value("1 / 3")).toBe(0.3333333333);
+    expect(value("1 / 3")).toBe(0.333333333333333);
+    expect(value("0.3 - 0.1 * 3")).toBe(0);
+    expect(value("(0.1 + 0.2) - 0.3")).toBe(0);
+    // 小さな数どうしの計算は、小さな数のまま
+    expect(value("0.00000000006674 * 3")).toBe(2.0022e-10);
+    expect(value("0.00000000006674 - 0.0000000000667")).toBe(4e-14);
   });
 
   it("計算の途中では丸めない（20 / 60 * 3000 は 999.9999999 ではなく 1000）", () => {
@@ -231,7 +236,7 @@ describe("行ごとのエラー", () => {
     expect(value("(1 / 7) * 7 * 100")).toBe(100);
   });
 
-  it("数どうしの比べ算は小数10桁に丸めてから比べる", () => {
+  it("数どうしの比べ算は有効数字15桁に丸めてから比べる", () => {
     expect(value("0.1 + 0.2 = 0.3")).toBe(true);
     expect(value("1 / 3 * 3 = 1")).toBe(true);
     expect(value("0.1 + 0.2 > 0.3")).toBe(false);
@@ -341,11 +346,11 @@ describe("関数", () => {
 
 describe("2026-12-10 に足した関数", () => {
   it("PI・SQRT・EXP・LN：円周率・平方根・e の累乗・自然対数。結果は数値", () => {
-    expect(value("PI()")).toBe(3.1415926536);
+    expect(value("PI()")).toBe(3.14159265358979);
     expect(value("ROUND(PI() * 3 ^ 2, 10)")).toBe(28.2743338823);
     expect(value("SQRT(16)")).toBe(4);
-    expect(value("SQRT(2)")).toBe(1.4142135624);
-    expect(value("EXP(1)")).toBe(2.7182818285);
+    expect(value("SQRT(2)")).toBe(1.4142135623731);
+    expect(value("EXP(1)")).toBe(2.71828182845905);
     expect(value("EXP(0)")).toBe(1);
     expect(value("LN(EXP(2))")).toBe(2);
     expect(value("LN(1)")).toBe(0);

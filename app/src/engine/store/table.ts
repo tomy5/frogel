@@ -1,7 +1,7 @@
 import type { ColumnMeta } from "../../shared/schema";
 import type { ColumnFilter, SummaryResult, TableInfo } from "../../shared/protocol";
 import { columnSummary, type SummaryContext } from "../query/summary";
-import { formatValue, fractionDigits, toPercent } from "../types/values";
+import { formatValue, fractionDigits, mantissaDigits, needsExponent, toPercent } from "../types/values";
 import type { Column, TypedColumn } from "./column";
 import { sortOrder, type SortDirection } from "../query/sort";
 import type { SortKey } from "../../shared/sort";
@@ -89,7 +89,7 @@ export class Table {
   private filterVersion = 0;
   /** 見えている行 → 表示順の位置（絞り込み中だけ。表示順か見せる行が変わったら作り直す） */
   private viewCache: { orderVersion: number; shownVersion: number; rowCount: number; positions: Uint32Array } | null = null;
-  private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; percent: boolean; digits: number }>();
+  private decimalsCache = new WeakMap<Column, { version: number; orderVersion: number; key: string; digits: number; exponent: boolean }>();
 
   constructor(
     readonly id: string,
@@ -268,27 +268,68 @@ export class Table {
   }
 
   /**
-   * 小数の桁数が「自動」の数値の列なら、表のすべての行（消した行は見ない）の中でいちばん長い小数の桁数。
-   * そろえて出すと小数点の位置が縦にそろう。ほかの列は undefined。値か表示順が変わるまで覚えておく
+   * 小数の桁数が「自動」の数値の列なら、表のすべての行（消した行は見ない）の中でいちばん長い小数の桁数
+   * （指数の形で見せる列では、仮数の小数の桁数）。そろえて出すと小数点の位置が縦にそろう。ほかの列は undefined。
+   * 値か表示順が変わるまで覚えておく
    */
-  autoDecimals({ meta, data }: TableColumn): number | undefined {
-    if (meta.type !== "number" || meta.format.decimals !== null) return undefined;
-    // % の列は % の数字（0.125 → 12.5）の桁数。% を切り替えたら数え直す
+  autoDecimals(column: TableColumn): number | undefined {
+    if (column.meta.type !== "number" || column.meta.format.decimals !== null) return undefined;
+    return this.numberLayout(column).digits;
+  }
+
+  /**
+   * 数値の列を指数の形（6.674E-11）で見せるか。書式で選んだ列と、小数の桁数が「自動」で、小数が10桁を超える値か
+   * 整数の部分が15桁を超える値がある列（% の列は除く）。ほかの列は false
+   */
+  autoExponent(column: TableColumn): boolean {
+    const { meta } = column;
+    if (meta.type !== "number" || meta.format.percent) return false;
+    if (meta.format.exponent) return true;
+    if (meta.format.decimals !== null) return false;
+    return this.numberLayout(column).exponent;
+  }
+
+  private numberLayout({ meta, data }: TableColumn): { digits: number; exponent: boolean } {
+    // % の列は % の数字（0.125 → 12.5）の桁数。% や指数の形を切り替えたら数え直す
     const percent = !!meta.format.percent;
+    const forced = !percent && !!meta.format.exponent;
+    const key = `${percent}:${forced}`;
     const cached = this.decimalsCache.get(data);
-    if (cached && cached.version === data.version && cached.orderVersion === this.orderVersion && cached.percent === percent) return cached.digits;
+    if (cached && cached.version === data.version && cached.orderVersion === this.orderVersion && cached.key === key) return cached;
     const values = (data as TypedColumn).values as Float64Array;
     let digits = 0;
+    let exponent = forced;
     for (let r = 0; r < this.rowCount; r++) {
       const slot = this.order[r]!;
       const v = values[slot]!;
-      // 整数（ほとんどの値）は数えずに飛ばす
-      if (Number.isInteger(v) || data.isNull(slot)) continue;
-      const d = fractionDigits(percent ? toPercent(v) : v);
-      if (d > digits) digits = d;
+      // 整数（ほとんどの値）は数えずに飛ばす。15桁を超える整数は指数の形にする
+      if (data.isNull(slot)) continue;
+      if (Number.isInteger(v)) {
+        if (!percent && (v >= 1e15 || v <= -1e15)) exponent = true;
+        continue;
+      }
+      if (percent) {
+        const d = fractionDigits(toPercent(v));
+        if (d > digits) digits = d;
+      } else if (!exponent && needsExponent(v)) exponent = true;
+      else if (!exponent) {
+        const d = fractionDigits(v);
+        if (d > digits) digits = d;
+      }
     }
-    this.decimalsCache.set(data, { version: data.version, orderVersion: this.orderVersion, percent, digits });
-    return digits;
+    if (exponent) {
+      // 指数の形では、仮数の小数の桁数でそろえる（指数の形の列だけ数え直す）
+      digits = 0;
+      for (let r = 0; r < this.rowCount; r++) {
+        const slot = this.order[r]!;
+        if (data.isNull(slot)) continue;
+        const d = mantissaDigits(values[slot]!);
+        if (d > digits) digits = d;
+      }
+    }
+    const layout = { version: data.version, orderVersion: this.orderVersion, key, digits, exponent };
+    this.decimalsCache.set(data, layout);
+    return layout;
   }
 
   /** 見えている start 行目から count 行分を、列ごとの表示用文字列の配列で返す。空値は空文字 */
@@ -299,10 +340,11 @@ export class Table {
     return this.columns.map((column) => {
       const { meta, data } = column;
       const auto = this.autoDecimals(column);
+      const exponent = meta.type === "number" ? this.autoExponent(column) : undefined;
       const out = new Array<string>(to - from);
       for (let r = from; r < to; r++) {
         const slot = this.viewSlot(r);
-        out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot), auto);
+        out[r - from] = data.isNull(slot) ? "" : formatValue(meta, data.get(slot), auto, exponent);
       }
       return out;
     });

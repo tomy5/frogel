@@ -150,6 +150,17 @@ test("数値の表示の形式を変える", async ({ page }) => {
   await thousands.click();
   await expect(thousands).toBeChecked();
   await expect.poll(() => cellText(page, 0, 3)).toBe("9,600.00");
+  // 指数で表示：小数の桁数は仮数の桁数。桁区切りは付けない
+  const exponent = panel.getByTestId("exponent-format");
+  await exponent.click();
+  await expect(exponent).toBeChecked();
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9.60E+03");
+  await exponent.click();
+  await expect(exponent).not.toBeChecked();
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9,600.00");
+  // % で表示するあいだは、指数で表示のチェックを出さない
+  await panel.getByTestId("percent-format").click();
+  await expect(exponent).toHaveCount(0);
 });
 
 test("選択肢を足し、使われている選択肢は確かめてから消す", async ({ page }) => {
