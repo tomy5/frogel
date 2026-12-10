@@ -3,11 +3,12 @@
 // ① 列ごとの型 ② 数式 ③ 定数 ④ 集計 ⑤ 重複データ非表示 ⑥ 全文のパネル ⑦ URL のデコード ⑧ 列の移動 ⑨ 行と列の入れ替え。字幕を重ねる。
 // 録画は Playwright の動画で、マウスの指先は映らないので、ページの上に丸い印を重ねて動きを見せる。
 // 撮れた動画は test-results/video/ に置き、scripts/video.ts が頭の待ち時間を切って ../docs/images/intro-ja.mp4・intro-en.mp4 にする
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { chooseFileToOpen, csv, openApp, waitForGridDrawn } from "../e2e/helpers";
 import { ja } from "../../src/shared/i18n/ja";
 import en from "../../src/shared/i18n/en";
+import { CREDIT, type NarrationKey } from "./narration";
 
 const OUT = "test-results/video";
 
@@ -87,7 +88,7 @@ const CAPTIONS = {
     transpose: "⑨ 行と列を入れ替えて表示",
     transposeHow: "列の多い表は、1件ずつ縦に並べて読めます",
     transposeNote: "見せ方を変えるだけで、データは変わりません。もう一度押すと元に戻ります",
-    end: "INOSHIKA\n無料・インストール不要。ブラウザで開くだけ\ntomy5.github.io/inoshika",
+    end: `INOSHIKA\n無料・インストール不要。ブラウザで開くだけ\ntomy5.github.io/inoshika\nナレーション：${CREDIT}`,
   },
   en: {
     title: "INOSHIKA\nA spreadsheet that keeps your data intact and easy to read",
@@ -236,23 +237,48 @@ test("紹介動画", async ({ page }, info) => {
       if (await button.isVisible()) await clickLocator(button);
     }
   };
-  /** 章の題（大きな字幕） */
-  const chapter = async (text: string) => {
-    await caption(page, text, true);
-    await pause(2000);
+  // ナレーション（日本語版だけ）：scripts/video.ts が VOICEVOX で作った音声の長さ。字幕を出した時刻を cues に残し、video.ts が声を重ねる
+  const voicePath = "test-results/voice/durations.json";
+  const voice: Partial<Record<NarrationKey, number>> = lang === "ja" && existsSync(voicePath) ? JSON.parse(readFileSync(voicePath, "utf8")) : {};
+  const cues: { key: NarrationKey; t: number }[] = [];
+  let speechEnd = 0;
+  /** 読み上げている声が終わるまで待つ（声が終わる前に字幕を変えない） */
+  const waitSpeech = async () => {
+    const left = speechEnd - Date.now();
+    if (left > 0) await pause(left + 250);
+  };
+  /** 字幕を出し、ナレーションがあれば読み上げを始める。big・high は caption と同じ */
+  const show = async (key: NarrationKey, big = false, high = false) => {
+    await waitSpeech();
+    await caption(page, c[key], big, high);
+    const seconds = voice[key];
+    if (seconds) {
+      cues.push({ key, t: (Date.now() - started) / 1000 });
+      speechEnd = Date.now() + seconds * 1000;
+    }
+  };
+  /** 字幕を消す（読み上げが終わってから） */
+  const hide = async () => {
+    await waitSpeech();
     await caption(page, "");
+  };
+  /** 章の題（大きな字幕） */
+  const chapter = async (key: NarrationKey) => {
+    await show(key, true);
+    await pause(2000);
+    await hide();
     await pause(300);
   };
 
   // 題名
-  await caption(page, c.title, true);
+  await show("title", true);
   await pause(3200);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ① 列ごとの型
-  await chapter(c.types);
-  await caption(page, c.typeIcons);
+  await chapter("types");
+  await show("typeIcons");
   for (const col of [0, 1, 3]) {
     const icon = (await page.evaluate((c) => window.__inoshika!.grid!.typeIconBox(c), col))!;
     await moveTo(page, box.x + icon.x + icon.width / 2, box.y + icon.y + icon.height / 2);
@@ -263,24 +289,24 @@ test("紹介動画", async ({ page }, info) => {
   await pause(2600);
   await page.keyboard.press("Escape");
   await pause(400);
-  await caption(page, c.typeNumber);
+  await show("typeNumber");
   await clickCell(1, 3);
   await pause(600);
   await page.keyboard.type(lang === "ja" ? "30分" : "30 min", { delay: 160 });
   await pause(500);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
-  await caption(page, c.typeStop);
+  await show("typeStop");
   await pause(4200);
   await page.keyboard.press("Escape");
   await pause(300);
   await page.keyboard.press("Escape");
-  await caption(page, "");
+  await hide();
   await pause(400);
 
   // ② 数式：時間（分）の右に計算列を足し、列の名前で書く
-  await chapter(c.formula);
-  await caption(page, c.formulaHow);
+  await chapter("formula");
+  await show("formulaHow");
   await clickCell(0, 3);
   await clickLocator(page.getByRole("tab", { name: t.ribbon.tabs.insert }));
   await pause(300);
@@ -297,14 +323,14 @@ test("紹介動画", async ({ page }, info) => {
   await nameBox.selectText();
   await page.keyboard.type(n.cost, { delay: 120 });
   await page.keyboard.press("Enter");
-  await caption(page, c.formulaDone);
+  await show("formulaDone");
   await pause(3600);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ③ 定数：時給を定数にして、数式の 3000 を {時給} に替える。値を変えると計算し直す
-  await chapter(c.constant);
-  await caption(page, c.constantHow);
+  await chapter("constant");
+  await show("constantHow");
   await clickLocator(page.getByRole("button", { name: t.app.newConstant, exact: true }));
   const constantField = (name: string) => page.getByTestId("constant-panel").locator(`[data-field=${name}]`);
   await expect(constantField("name")).toBeFocused();
@@ -316,7 +342,7 @@ test("紹介動画", async ({ page }, info) => {
   await constantField("value").press("Enter");
   await expect(page.locator(".constant-item", { hasText: n.rate })).toContainText("3000");
   await pause(1200);
-  await caption(page, c.constantUse);
+  await show("constantUse");
   // 費用の列の見出しを押して列の設定を開き、数式を書き直す
   const costHead = (await cellBox(0, 4))!;
   await moveTo(page, box.x + costHead.x + 40, box.y + 36);
@@ -332,7 +358,7 @@ test("紹介動画", async ({ page }, info) => {
   await pause(600);
   await formula.press("ControlOrMeta+Enter");
   await pause(1200);
-  await caption(page, c.constantChange);
+  await show("constantChange");
   await clickLocator(page.locator(".constant-item", { hasText: n.rate }));
   await clickLocator(constantField("value"));
   await constantField("value").selectText();
@@ -341,12 +367,12 @@ test("紹介動画", async ({ page }, info) => {
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 4))).toBe("900");
   await pause(3000);
   await closeSidePanels();
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ④ 集計：費用の合計と時間の平均。担当で絞り込むと、見えている行だけを集計し直す
-  await chapter(c.summary);
-  await caption(page, c.summaryHow, false, true);
+  await chapter("summary");
+  await show("summaryHow", false, true);
   const summaryMenu = page.getByRole("menu", { name: t.app.summaryMenu });
   for (const [col, kind] of [[4, t.schema.summary.sum], [3, t.schema.summary.average]] as const) {
     const rect = (await page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col))!;
@@ -360,7 +386,7 @@ test("紹介動画", async ({ page }, info) => {
     await pause(1000);
   }
   await pause(1200);
-  await caption(page, c.summaryFilter, false, true);
+  await show("summaryFilter", false, true);
   // 担当の列のセルを選ぶと、見出しにじょうご（絞り込み）のボタンが出る
   await clickCell(0, 1);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.headerButtonBox(1, "filter"))).not.toBeNull();
@@ -381,13 +407,16 @@ test("紹介動画", async ({ page }, info) => {
   await pause(3600);
   await clickLocator(page.getByTestId("filter-clear-all"));
   await pause(1500);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ⑤ 重複データ非表示：担当と日付の列を、見出しのボタンで切り替える
-  await chapter(c.repeats);
-  await caption(page, c.repeatsHow);
+  await chapter("repeats");
+  await show("repeatsHow");
   for (const col of [1, 0]) {
+    // 左端の列の見出しが隠れないよう、表を左端に戻しておく
+    await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 0));
+    await waitForGridDrawn(page);
     const head = (await cellBox(0, col))!;
     await moveTo(page, box.x + head.x + head.width / 3, box.y + 20);
     await pause(500);
@@ -398,21 +427,21 @@ test("紹介動画", async ({ page }, info) => {
     await click(page);
     await expect.poll(() => page.evaluate((c) => window.__inoshika!.grid!.hideButtonState(c), col)).toBe("on");
     await pause(1400);
-    if (col === 1) await caption(page, c.repeatsMore);
+    if (col === 1) await show("repeatsMore");
   }
   await pause(2400);
-  await caption(page, c.repeatsSelect);
+  await show("repeatsSelect");
   await clickCell(4, 1);
   await pause(1200);
   await page.keyboard.press("ArrowDown");
   await pause(3000);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ⑥ 全文のパネル：本文のセルを選ぶと右に全文が出る
   await closeSidePanels();
-  await chapter(c.panel);
-  await caption(page, c.panelRead);
+  await chapter("panel");
+  await show("panelRead");
   // URL のセルを押し、→ で本文の列へ（表も本文の列まで動く）
   await clickCell(3, 5);
   await pause(400);
@@ -424,7 +453,7 @@ test("紹介動画", async ({ page }, info) => {
   await pause(1300);
   await page.keyboard.press("ArrowDown");
   await pause(1600);
-  await caption(page, c.panelEdit);
+  await show("panelEdit");
   const pb = (await panelInput.boundingBox())!;
   await moveTo(page, pb.x + pb.width / 2, pb.y + 60);
   await click(page);
@@ -440,12 +469,12 @@ test("紹介動画", async ({ page }, info) => {
   await pause(300);
   await clickLocator(page.getByRole("banner").getByRole("button", { name: t.ribbon.textPanel, exact: true }).first());
   await expect(panelInput).toBeHidden();
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ⑦ URL のデコード：URL の列を選び、右クリックの「デコード」
-  await chapter(c.decode);
-  await caption(page, c.decodeBefore);
+  await chapter("decode");
+  await show("decodeBefore");
   const first = await center(0, 5);
   const last = await center(d.rows.length - 1, 5);
   await moveTo(page, first.x, first.y);
@@ -460,14 +489,14 @@ test("紹介動画", async ({ page }, info) => {
   await pause(600);
   await clickLocator(item);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 5))).not.toContain("%");
-  await caption(page, c.decodeAfter);
+  await show("decodeAfter");
   await pause(4200);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ⑧ 列の移動：種類の列を選び、見出しをつかんで左端へ
-  await chapter(c.move);
-  await caption(page, c.moveHow);
+  await chapter("move");
+  await show("moveHow");
   if (await panelInput.isVisible()) {
     await clickLocator(page.getByRole("banner").getByRole("button", { name: t.ribbon.textPanel, exact: true }).first());
     await expect(panelInput).toBeHidden();
@@ -488,12 +517,12 @@ test("紹介動画", async ({ page }, info) => {
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 0))).toBe(kind);
   await pause(3200);
-  await caption(page, "");
+  await hide();
   await pause(300);
 
   // ⑨ 行と列の入れ替え
-  await chapter(c.transpose);
-  await caption(page, c.transposeHow);
+  await chapter("transpose");
+  await show("transposeHow");
   const transpose = page.getByRole("banner").getByRole("button", { name: t.ribbon.transpose, exact: true }).first();
   await clickLocator(transpose);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
@@ -501,20 +530,21 @@ test("紹介動画", async ({ page }, info) => {
   await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 0));
   await waitForGridDrawn(page);
   await pause(3000);
-  await caption(page, c.transposeNote);
+  await show("transposeNote");
   await pause(2200);
   await clickLocator(transpose);
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(false);
   await pause(2000);
 
   // 終わり
-  await caption(page, c.end, true);
+  await show("end", true);
   await pause(4000);
+  await waitSpeech();
 
   const end = (Date.now() - started) / 1000;
   const video = page.video()!;
   await page.close();
   mkdirSync(OUT, { recursive: true });
   await video.saveAs(`${OUT}/intro-${lang}.webm`);
-  writeFileSync(`${OUT}/intro-${lang}.json`, JSON.stringify({ begin, end }));
+  writeFileSync(`${OUT}/intro-${lang}.json`, JSON.stringify({ begin, end, cues }));
 });
