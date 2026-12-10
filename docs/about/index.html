@@ -43,7 +43,7 @@
           </a>
           <a class="button" href="#video">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            動画で見る（30秒）
+            動画で見る（約1分20秒）
           </a>
         </div>
         <p class="note">インストールもアカウントも要りません。ブラウザで開けば、すぐに使えます。</p>
@@ -135,6 +135,12 @@
             <p>Apache License 2.0 のオープンソースです。誰でも無料で使え、中身を確かめたり、手を加えたりできます。</p>
           </article>
         </div>
+        <div class="shot" id="video">
+          <video controls muted playsinline preload="none" poster="../images/intro-ja.jpg" width="1280" height="720" aria-label="紹介動画">
+            <source src="../images/intro-ja.mp4" type="video/mp4">
+          </video>
+        </div>
+        <p class="stats-note">約1分20秒の紹介動画（音なし）。問い合わせの一覧を開き、列ごとの型・重複データ非表示・全文のパネル・URL のデコード・行と列の入れ替えを、実際の画面で順に見せます。</p>
       </div>
     </section>
 
@@ -191,12 +197,6 @@
           <div class="stat"><b>0.8<small>秒</small></b><span>保存した100万行のファイルを開くまで</span></div>
         </div>
         <p class="stats-note">macOS・Chromium での計測（2026年12月）。計算はページとは別の Web Worker で行い、表は Canvas に自前で描いています。</p>
-        <div class="shot" id="video">
-          <video controls muted playsinline preload="none" poster="../images/intro-ja.jpg" width="1280" height="720" aria-label="紹介動画">
-            <source src="../images/intro-ja.mp4" type="video/mp4">
-          </video>
-        </div>
-        <p class="stats-note">30秒の紹介動画（音なし）。100万行の CSV を開き、スクロール・並べ替え・数値の列に文字を入れようとして止まるところ・計算列を、実際の画面で見せます。</p>
       </div>
     </section>
 

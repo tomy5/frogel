@@ -43,7 +43,7 @@
           </a>
           <a class="button" href="#video">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            Watch the video (30 s)
+            Watch the video (about 1:20)
           </a>
         </div>
         <p class="note">No install, no account. Just open it in your browser. The interface is available in English, Japanese, Simplified Chinese and French. It follows your browser’s language, and you can switch at the top right.</p>
@@ -135,6 +135,12 @@
             <p>Licensed under Apache License 2.0. Anyone can use it for free, read how it works, and change it.</p>
           </article>
         </div>
+        <div class="shot" id="video">
+          <video controls muted playsinline preload="none" poster="../../images/intro-en.jpg" width="1280" height="720" aria-label="Introduction video">
+            <source src="../../images/intro-en.mp4" type="video/mp4">
+          </video>
+        </div>
+        <p class="stats-note">A video of about 1 min 20 s (no sound): open a list of customer inquiries and see column types, hide duplicates, the side panel for long text, URL decoding and swapping rows and columns — all in the real app.</p>
       </div>
     </section>
 
@@ -191,12 +197,6 @@
           <div class="stat"><b>0.8<small>s</small></b><span>to reopen a saved million-row file</span></div>
         </div>
         <p class="stats-note">Measured on macOS with Chromium (December 2026). Calculations run in a separate Web Worker, and the grid is drawn on a Canvas by INOSHIKA's own renderer.</p>
-        <div class="shot" id="video">
-          <video controls muted playsinline preload="none" poster="../../images/intro-en.jpg" width="1280" height="720" aria-label="Introduction video">
-            <source src="../../images/intro-en.mp4" type="video/mp4">
-          </video>
-        </div>
-        <p class="stats-note">A 30-second video (no sound): opening a million-row CSV, scrolling, sorting, being stopped when typing text into a number column, and a calculated column — all in the real app.</p>
       </div>
     </section>
 

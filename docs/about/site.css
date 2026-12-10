@@ -222,7 +222,7 @@ img {
   border-radius: var(--radius);
 }
 
-/* 紹介動画（30秒。音なし） */
+/* 紹介動画（音なし） */
 .shot video {
   display: block;
   width: 100%;

@@ -221,7 +221,7 @@ app/          開発用
   bench/        性能計測（npm run bench：Node での計測、npm run bench:browser：ブラウザでの読み込みとスクロール）
   scripts/      テスト用の大きなCSVを作るスクリプト
   tests/docs/   人向けの説明に載せる画面の写真を撮る（npm run docs:screenshots）
-  tests/video/  紹介ページの30秒の動画を撮る（npm run docs:video。playwright.video.config.ts と scripts/video.ts）
+  tests/video/  紹介ページの動画を撮る（npm run docs:video。playwright.video.config.ts と scripts/video.ts）
 ```
 
 ## 画面の構成とフォント
@@ -972,9 +972,9 @@ Claude Codeには「1フェーズ＝数回の依頼」の単位で任せ、各�
 
 ## 紹介動画
 
-紹介ページ（docs/about の日本語版・英語版）の「速さ」の節に、30秒・音なしの動画（docs/images/intro-ja.mp4・intro-en.mp4、表紙の絵は同じ名前の .jpg）を載せている（2026-12-10）。
+紹介ページ（docs/about の日本語版・英語版）の「強み」の節の下に、約1分20秒・音なしの動画（docs/images/intro-ja.mp4・intro-en.mp4、表紙の絵は同じ名前の .jpg）を載せている（2026-12-10。はじめは100万行の速さを見せる30秒の動画だったが、速さは今の道具ではあたりまえなので、INOSHIKA ならではの機能を見せる動画に替えた。開発者が決めた）。
 
-- 撮り方：`npm run docs:video`（app/ の中で）。tests/video/intro.spec.ts を Playwright（playwright.video.config.ts。1280×720、日本語と英語の2つ）で流して webm を録り、scripts/video.ts が ffmpeg で頭を切り、H.264 の mp4（crf 24・25fps・音なし・faststart）と表紙の jpg に直す。ffmpeg と、large/売上_100万行.csv（npm run gen:csv で作る）が要る
-- 中身：表紙 → 100万行の CSV を開く（かかった秒数を字幕に出す）→ スクロール → 金額の列で並べ替え → 数値の列に「千円」と入れて止められる → 計算列 `[単価] * [数量]` → 終わりの案内。カーソルの赤い丸と字幕は、ページに足した要素で描く（アプリ本体には入れない）
-- 英語版も表の中身は日本語のデータ（gen-csv が作るデータが日本語のため）。画面の言葉と字幕だけ英語
-- 画面が変わって古くなったら撮り直す。撮るのは開発者の Mac（秒数やフォントがマシンで変わるため）
+- 撮り方：`npm run docs:video`（app/ の中で）。tests/video/intro.spec.ts を Playwright（playwright.video.config.ts。1280×720、日本語と英語の2つ）で流して webm を録り、scripts/video.ts が ffmpeg で頭を切り、H.264 の mp4（crf 24・25fps・音なし・faststart）と表紙の jpg に直す。ffmpeg が要る
+- 中身：問い合わせの一覧（日付・担当・種類・時間（分）・URL・本文の9行。台本の中で CSV を作る）を開き、① 列ごとの型（型のアイコンとメニュー、数値の列に「30分」と入れて止められる）② 重複データ非表示（担当と日付の列を見出しのボタンで）③ 全文のパネル（本文を読み、書き足して ⌘Enter）④ URL のデコード（右クリックの「デコード」）⑤ 行と列の入れ替え、の順に見せる。章ごとに大きな題を出し、字幕で説明する。カーソルの赤い丸と字幕は、ページに足した要素で描く（アプリ本体には入れない）
+- 英語版は表の中身も英語のデータ。ただし URL の中身は、デコードの効き目が分かるよう日本語のまま
+- 画面が変わって古くなったら撮り直す。撮るのは開発者の Mac（フォントがマシンで変わるため）
