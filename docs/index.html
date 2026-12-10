@@ -947,7 +947,8 @@
         <div class="decision">
           <p class="decision-title">100万行×20列でも待たせない</p>
           <p class="decision-why">理由：100万行でも引っかからずに動くことを、いちばん大事にしているため</p>
-          <p>スクロールは常に60fps、再計算は200ms以内、並べ替えは500ms以内を目標にしています。くわしくは<a href="#performance">性能の記録</a>へ。ただし、ファイルの書き出しは、秒数を詰めるより「いつまで待っても返ってこない状態にならないこと」を優先します（進み具合を出し、失敗したら必ず理由を返す）。</p>
+          <p>スクロールは常に60fps、再計算は200ms以内、並べ替えは500ms以内を目標にしています。くわしくは<a href="#performance">性能の記録</a>へ。表の中の操作は、どの形式から開いたブックでもこの目標を守ります。</p>
+          <p>ファイルの読み書きで速さの目標を置くのは、Frogel 形式（.frogel）だけです（2026-12-11）。CSV・Excel 形式などの読み書きの速さは、使う人が選んだファイルの形式によるものとし、秒数を詰めるより「止まらない」「進み具合を出す」「失敗したら必ず理由を返す」ことを優先します。たとえば、文字コードを判別し直すために CSV を先頭から読み直すことがあり、そのぶん時間がかかります。速さはそれでも測って記録します。</p>
         </div>
 
         <h3 id="decisions-screen">画面</h3>
@@ -1270,7 +1271,7 @@
         <p class="lead">目標は「100万行×20列で、どの操作も待たされない」ことです。100万行・20列・184MB の売上データ（<code>samples/large/売上_100万行.csv</code>）で、操作ごとの速さを測っています。</p>
 
         <div class="stats">
-          <div class="stat"><div class="stat-label">CSV を開いて表が出るまで</div><div class="stat-value">1.7<small>秒</small></div><div class="stat-target">目標 3秒以内 <span class="badge done">達成</span></div></div>
+          <div class="stat"><div class="stat-label">保存した100万行のブックを開く</div><div class="stat-value">0.79<small>秒</small></div><div class="stat-target">目標 1秒以内 <span class="badge done">達成</span></div></div>
           <div class="stat"><div class="stat-label">スクロール</div><div class="stat-value">60<small>fps</small></div><div class="stat-target">目標 常に60fps <span class="badge done">達成</span></div></div>
           <div class="stat"><div class="stat-label">セルを1つ直して描き直すまで</div><div class="stat-value">41<small>ms</small></div><div class="stat-target">目標 50ms以内 <span class="badge done">達成</span></div></div>
         </div>
@@ -1279,7 +1280,6 @@
         <div class="chart">
           <p class="chart-title">目標の時間に対して、何割の時間で済んでいるか</p>
           <p class="chart-sub">棒が短いほど速い。縦の線が目標で、線より左なら目標を達成しています。並べ替えは、テキストの列や3つの列を重ねても目標に届いています。検索は、当たりが遠いとそこまで探す分だけ長くなります（下の一覧）。</p>
-          <div class="chart-row"><span class="label">CSV を開いて表が出るまで</span><div class="track"><span class="bar" style="width:35.4%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">57%<small>1.7秒</small></span></div>
           <div class="chart-row"><span class="label">セルを1つ直して描き直すまで</span><div class="track"><span class="bar" style="width:51.25%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">82%<small>平均41ms</small></span></div>
           <div class="chart-row"><span class="label">保存した100万行のブックを開いて表が出るまで</span><div class="track"><span class="bar" style="width:49.375%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">79%<small>約0.79秒</small></span></div>
           <div class="chart-row"><span class="label">アプリを開いて表が出るまで</span><div class="track"><span class="bar" style="width:26.875%"></span><span class="goal" style="left:62.5%"></span></div><span class="value">43%<small>0.43秒</small></span></div>
@@ -1296,7 +1296,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th>操作</th><th class="num">目標</th><th class="num">結果</th><th>メモ</th></tr></thead>
           <tbody>
-            <tr><td>CSV を開いて表が出るまで</td><td class="num">3秒</td><td class="num">1.7秒</td><td>ファイルを選んでから表が描けるまで</td></tr>
+            <tr><td>CSV を開いて表が出るまで</td><td class="num">—</td><td class="num">1.7秒</td><td>ファイルを選んでから表が描けるまで。CSV の読み込みは目標を置かず、測って記録します（2026-12-11 までは目標 3秒）</td></tr>
             <tr><td>スクロール（ふつう・速い・50%に縮小）</td><td class="num">60fps</td><td class="num">60fps</td><td>値が欠けたまま描いたフレームは0</td></tr>
             <tr><td>行と列を入れ替えた表示で、100万件を横にスクロール（ふつう・速い・50%に縮小）</td><td class="num">60fps</td><td class="num">60fps</td><td>値が欠けたまま描いたフレームは0（2026-12-09）</td></tr>
             <tr><td>遠くへ飛んだとき、値がそろうまで</td><td class="num">—</td><td class="num">約48ms</td><td></td></tr>

@@ -2,10 +2,10 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { downloadAs, ribbonButton, withoutFilePickers } from "../e2e/helpers";
 
-// フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps
+// フェーズ1の完了条件：100万行を3秒で表示、スクロール60fps（CSV の読み込みは 2026-12-11 に目標から外し、測って記録するだけにした。
+// ファイルの読み書きで目標を置くのは .frogel だけ。CLAUDE.md の性能目標）
 // フェーズ2の完了条件：1セルの編集から再描画まで50ms
 const FILE = "../samples/large/売上_100万行.csv";
-const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
 const EDIT_TARGET_MS = 50;
 /** 起動して表が出るまで・.frogel を開いて表が描けるまで（秒） */
@@ -326,7 +326,6 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   writeFileSync("test-results/perf-results.json", JSON.stringify(results, null, 2));
   process.stdout.write(`\n性能計測の結果\n${JSON.stringify(results, null, 2)}\n`);
 
-  expect.soft(loadSeconds, "読み込みから表示まで（秒）").toBeLessThan(LOAD_TARGET_SECONDS);
   expect.soft(startupSeconds, "起動して表が出るまで（秒）").toBeLessThan(STARTUP_TARGET_SECONDS);
   expect.soft(fileOpenSeconds, ".frogel を開いて表が描けるまで（秒）").toBeLessThan(OPEN_TARGET_SECONDS);
   // rAF の間隔の誤差を見込み、平均 58fps 以上を 60fps 相当とみなす
