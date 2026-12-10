@@ -82,7 +82,7 @@ describe("createEngine", () => {
   it("桁が多い数（ほかのツールの計算結果など）は、数値の列のまま有効数字15桁（通貨は小数10桁）に丸めて読み、列と件数を知らせる", async () => {
     const { send } = setup();
     await send({ type: "open" });
-    const { result, tableId } = await importSales(send, "品名,割合,金額\nA,0.30000000000000004,$1.123456789012\nB,0.25,$2\nC,0.12345678915,$3\n", "割合.csv");
+    const { result, tableId } = await importSales(send, "品名,割合,金額\nA,0.30000000000000004,€1.123456789012\nB,0.25,€2\nC,0.12345678915,€3\n", "割合.csv");
     expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "number", "currency"]);
     expect(result.notice).toBe(
       "「割合」の1件、「金額」の1件は桁が多いため、丸めて読みました（数値は有効数字15桁、通貨は小数10桁まで持てます）",
@@ -105,6 +105,17 @@ describe("createEngine", () => {
     const dated = await importSales(send, "品名,納品日\nA,2026/12/5\n", "年あり.csv");
     expect(dated.result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "date"]);
     expect(dated.result.notice).toBeNull();
+  });
+
+  it("「¥」「$」の列は円・米ドルとして読み、ほかの通貨なら列の設定で変えるよう知らせる（「円」「€」なら知らせない）", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { result } = await importSales(send, "品名,単価,送料,手数料,税\nA,¥1200,$3,1200円,€5\nB,¥980,$12.50,980円,€2\n", "通貨.csv");
+    expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "currency", "currency", "currency", "currency"]);
+    expect(result.notice).toBe(
+      "「単価」の列は、円（¥）として読みました（「¥」はほかの国の通貨にも使われるため、記号だけでは決まりません）。ほかの通貨なら、列の設定の「通貨」で変えてください。" +
+        "「送料」の列は、米ドル（$）として読みました（「$」はほかの国の通貨にも使われるため、記号だけでは決まりません）。ほかの通貨なら、列の設定の「通貨」で変えてください",
+    );
   });
 
   it("型に合わない入力は、エラーではなく理由つきの結果で返す", async () => {

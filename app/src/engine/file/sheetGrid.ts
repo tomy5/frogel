@@ -10,6 +10,7 @@
 import { DEFAULT_FORMAT, MAX_CHOICES, type ChoiceOption, type CurrencyCode } from "../../shared/schema";
 import type { ImportColumnSpec, ImportFailure } from "../../shared/protocol";
 import { CsvImportSink, type ImportRounded } from "../io/csvSinks";
+import type { AssumedCurrency } from "../io/importNotices";
 import { PREVIEW_ROWS } from "../io/csvLoader";
 import type { Table } from "../store/table";
 import { inferType, makeOptions } from "../types/infer";
@@ -291,6 +292,8 @@ export type GridTableResult = {
   tooLong: ImportRounded[];
   /** 年のない日付（12/5）があるため、テキストのまま読んだ列の名前 */
   yearless?: string[];
+  /** 通貨が1つに決まらない記号（¥・$）から、円・米ドルとして読んだ列 */
+  assumedCurrency?: AssumedCurrency[];
 };
 
 /**
@@ -302,14 +305,14 @@ export function regionToTable(
   region: SheetRegion,
   options: { id: string; ctx: ParseContext; truncateLongText?: boolean },
 ): GridTableResult {
-  const { specs, yearless } = decideSpecs(grid, region, options.ctx);
-  let result: GridTableResult = { ...fill(grid, region, specs, options), yearless };
+  const { specs, yearless, assumedCurrency } = decideSpecs(grid, region, options.ctx);
+  let result: GridTableResult = { ...fill(grid, region, specs, options), yearless, assumedCurrency };
   if (result.failures.length > 0) {
     const failed = new Set(result.failures.map((f) => f.columnName));
     const names = columnNames(grid, region);
     const retry = specs.map((spec, i) => (failed.has(names[i]!) ? ({ type: "text" } as ImportColumnSpec) : spec));
     const again = fill(grid, region, retry, options);
-    result = { ...again, failures: result.failures, yearless };
+    result = { ...again, failures: result.failures, yearless, assumedCurrency: assumedCurrency.filter((a) => !failed.has(a.name)) };
   }
   return result;
 }
@@ -335,10 +338,11 @@ function columnNames(grid: SheetGrid, region: SheetRegion): string[] {
 }
 
 /** 列ごとの型。セルの種類がそろっていればそれに、混ざっていれば値の文字から（CSV と同じ） */
-function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): { specs: ImportColumnSpec[]; yearless: string[] } {
+function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): { specs: ImportColumnSpec[]; yearless: string[]; assumedCurrency: AssumedCurrency[] } {
   const { start, end } = dataRows(region);
   const specs: ImportColumnSpec[] = [];
   const yearless: string[] = [];
+  const assumedCurrency: AssumedCurrency[] = [];
   const names = columnNames(grid, region);
   for (let c = region.colStart; c < region.colEnd; c++) {
     const counts = new Uint32Array(16);
@@ -379,10 +383,11 @@ function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): {
       const inferred = inferType(samples, ctx);
       spec = { type: inferred.type, format: inferred.format, options: inferred.options };
       if (inferred.yearless) yearless.push(names[c - region.colStart]!);
+      if (inferred.assumedCurrency) assumedCurrency.push({ name: names[c - region.colStart]!, currency: inferred.format.currency });
     }
     specs.push(spec);
   }
-  return { specs, yearless };
+  return { specs, yearless, assumedCurrency };
 }
 
 /** 入力規則のリストが、この列の表の行にかかっていればその選択肢 */

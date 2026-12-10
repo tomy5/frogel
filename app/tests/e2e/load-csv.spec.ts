@@ -36,6 +36,13 @@ test("年のない日付（12/5）の列は、日付にせずテキストで開�
   await expect.poll(() => cellText(page, 0, 1)).toBe("12/5");
 });
 
+test("「$」の列は米ドルとして開き、ほかの通貨なら列の設定で変えるよう知らせる", async ({ page }) => {
+  await openApp(page);
+  await importCsv(page, csv("送料.csv", "品名,送料\nA,$3\nB,$12.50\n"));
+  await expect(page.getByTestId("notice")).toContainText("「送料」の列は、米ドル（$）として読みました");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("$3.00");
+});
+
 test("CSV をドラッグ＆ドロップすると、そのファイルを新しいブックとして開く", async ({ page }) => {
   await openApp(page);
   await importCsv(page, SMALL_CSV);

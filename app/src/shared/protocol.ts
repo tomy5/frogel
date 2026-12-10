@@ -156,6 +156,8 @@ export type PreviewColumn = {
   samples: string[];
   /** 年のない日付（12/5）があるため、日付にせずテキストにした */
   yearless?: true;
+  /** 通貨が1つに決まらない記号（¥・$）から、円・米ドルとして読んだ */
+  assumedCurrency?: true;
 };
 
 export type ImportColumnSpec = { type: ColumnType; format?: ColumnFormat; options?: ChoiceOption[] };

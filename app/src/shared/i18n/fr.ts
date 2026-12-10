@@ -734,6 +734,7 @@ export default {
     needTruncate: (list: string, limit: string) => `${list} dépassent la limite de ${limit} caractères par cellule`,
     truncated: (list: string, limit: string) => `${list} dépassaient ${limit} caractères et ont été coupées à ${limit}`,
     yearless: (list: string) => `Les dates sans année (comme 12/5) de ${list} ont été lues comme du texte (l’année est inconnue, et 12/5 se lit mois/jour ou jour/mois selon le pays). Pour en faire des dates, changez le type de la colonne en Date (elles seront lues comme mois/jour de cette année)`,
+    assumedCurrency: (list: string, symbol: string, currency: string) => `${list} a été lu en ${currency} (« ${symbol} » sert aussi à d’autres devises : le symbole seul ne suffit pas). S’il s’agit d’une autre devise, changez « Devise » dans les paramètres de la colonne`,
     rounded: (list: string, fraction: number, significant: number) => `${list} avaient trop de chiffres et ont été arrondies (${significant} chiffres significatifs au maximum pour les nombres, ${fraction} décimales pour les montants)`,
     csvEmpty: "Le fichier CSV est vide",
     atRecord: (row: string, message: string) => `Ligne ${row} : ${message}`,

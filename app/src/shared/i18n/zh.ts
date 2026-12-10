@@ -734,6 +734,7 @@ export default {
     needTruncate: (list: string, limit: string) => `${list}超过每个单元格 ${limit} 个字符的上限`,
     truncated: (list: string, limit: string) => `${list}超过 ${limit} 个字符，已截断为 ${limit} 个字符读取`,
     yearless: (list: string) => `${list}列中有不含年份的日期（如 12/5），因此按文本读取（年份不明，且 12/5 是月/日还是日/月因国家而异）。如需改为日期，请将列的类型改为“日期”（按今年的月/日读取）`,
+    assumedCurrency: (list: string, symbol: string, currency: string) => `${list}列已按${currency}读取（“${symbol}”也用于其他国家的货币，仅凭符号无法确定）。如果是其他货币，请在列的设置中更改“货币”`,
     rounded: (list: string, fraction: number, significant: number) => `${list}位数过多，已舍入后读取（数值最多保留 ${significant} 位有效数字，货币最多 ${fraction} 位小数）`,
     csvEmpty: "CSV 文件为空",
     atRecord: (row: string, message: string) => `第 ${row} 行：${message}`,

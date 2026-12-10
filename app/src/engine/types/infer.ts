@@ -12,7 +12,11 @@ import { parseNumber } from "../io/parseNumber";
 import { parseBoolean, parseCurrency, parseDate, parseDatetime, type ParseContext } from "./values";
 
 /** yearless：年のない日付（12/5）があるため、日付にせずテキストにした列（ファイルを開くとき。知らせに使う） */
-export type Inferred = { type: ColumnType; format: ColumnFormat; options: ChoiceOption[]; yearless?: true };
+/** assumedCurrency：「¥」（円と人民元）・「$」（米ドルとほかの国のドル）のように通貨が1つに決まらない記号から、円・米ドルとして読んだ列（知らせに使う） */
+export type Inferred = { type: ColumnType; format: ColumnFormat; options: ChoiceOption[]; yearless?: true; assumedCurrency?: true };
+
+/** 通貨が1つに決まらない記号。読むときは円・米ドルとし、そう読んだことを知らせる */
+const AMBIGUOUS_SYMBOLS = new Set(["¥", "$"]);
 
 /** 年を補えば日付・日時として読める値か（年はなんでもよい。読めるかを見るだけ） */
 const ANY_YEAR: ParseContext = { currentYear: 2000 };
@@ -73,7 +77,12 @@ export function inferType(values: readonly string[], ctx: ParseContext): Inferre
     symbol ??= c.symbol;
     return SYMBOL_TO_CURRENCY[c.symbol] === SYMBOL_TO_CURRENCY[symbol];
   });
-  if (allCurrency && sawSymbol) return result("currency", { currency: SYMBOL_TO_CURRENCY[symbol!] ?? "JPY" });
+  if (allCurrency && sawSymbol) {
+    const currency = SYMBOL_TO_CURRENCY[symbol!] ?? "JPY";
+    // 「¥」と「円」が混ざっていれば円に決まる。「¥」「$」だけのときは、そう読んだことを知らせる
+    const sure = values.some((v) => { const s = parseCurrency(v, true)?.symbol; return s != null && !AMBIGUOUS_SYMBOLS.has(s); });
+    return { ...result("currency", { currency }), ...(!sure && { assumedCurrency: true as const }) };
+  }
 
   if (values.every((v) => parseDate(v, ctx) !== null)) return result("date");
   // 日付だけの値と時刻付きの値が混ざっていれば日時（日付だけの値は 0:00）

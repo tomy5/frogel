@@ -204,7 +204,11 @@ export function createEngine(options: EngineOptions = {}) {
         ({ table, rounded, tooLong } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
       }
       const yearless = preview.columns.filter((c) => c.yearless).map((c) => c.name);
-      const notices = importNotices([{ failures, rounded, tooLong, yearless }], truncateLongText);
+      const failedNames = new Set(failures.map((f) => f.columnName));
+      const assumedCurrency = preview.columns
+        .filter((c) => c.assumedCurrency && !failedNames.has(c.name))
+        .map((c) => ({ name: c.name, currency: c.format.currency }));
+      const notices = importNotices([{ failures, rounded, tooLong, yearless, assumedCurrency }], truncateLongText);
       if ("needTruncate" in notices) return notices;
       const notice = notices.list.length > 0 ? notices.list.join(msg.handler.sentenceSeparator) : null;
       return { table, notice };
@@ -240,11 +244,11 @@ export function createEngine(options: EngineOptions = {}) {
         uncalculated += grid.uncalculated;
       }
       for (const { grid, region } of regions) {
-        const { table, failures, rounded, tooLong, yearless } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        const { table, failures, rounded, tooLong, yearless, assumedCurrency } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
         tables.push(table);
         errors += errorsIn(grid, region);
         merges += mergesIn(grid, region);
-        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], ...(regions.length > 1 && { tableName: table.name }) });
+        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], ...(regions.length > 1 && { tableName: table.name }) });
       }
       if (tables.length === 0) return fail(msg.handler.noTableValues);
       const notices = importNotices(parts, truncateLongText);

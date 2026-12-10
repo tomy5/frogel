@@ -734,6 +734,7 @@ export default {
     needTruncate: (list: string, limit: string) => `${list} exceed the ${limit}-character limit per cell`,
     truncated: (list: string, limit: string) => `${list} exceeded ${limit} characters and were cut to ${limit}`,
     yearless: (list: string) => `Dates without a year (such as 12/5) in ${list} were kept as text (the year is unknown, and whether 12/5 is month/day or day/month depends on the country). To make them dates, change the column type to Date (they are read as month/day of this year)`,
+    assumedCurrency: (list: string, symbol: string, currency: string) => `${list} was read as ${currency} (“${symbol}” is also used for other currencies, so the symbol alone can’t tell). If it’s a different currency, change “Currency” in the column settings`,
     rounded: (list: string, fraction: number, significant: number) => `${list} had too many digits and were rounded (numbers keep up to ${significant} significant digits, currency up to ${fraction} decimal places)`,
     csvEmpty: "The CSV file is empty",
     atRecord: (row: string, message: string) => `Row ${row}: ${message}`,

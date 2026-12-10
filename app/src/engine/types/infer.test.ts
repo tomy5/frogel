@@ -38,6 +38,15 @@ describe("inferType", () => {
     expect(inferType(["$12.50", "$3"], ctx)).toMatchObject({ type: "currency", format: { currency: "USD" } });
   });
 
+  it("「¥」「$」は通貨が1つに決まらないので、円・米ドルとして読んだ印を付ける。「円」「€」があれば付けない", () => {
+    expect(inferType(["¥1,200", "980"], ctx).assumedCurrency).toBe(true);
+    expect(inferType(["$12.50", "$3"], ctx).assumedCurrency).toBe(true);
+    expect(inferType(["1,200円", "980円"], ctx).assumedCurrency).toBeUndefined();
+    expect(inferType(["¥1,200", "980円"], ctx)).toMatchObject({ type: "currency", format: { currency: "JPY" } });
+    expect(inferType(["¥1,200", "980円"], ctx).assumedCurrency).toBeUndefined();
+    expect(inferType(["€5", "€3.20"], ctx).assumedCurrency).toBeUndefined();
+  });
+
   it("通貨の種類が混ざっていたらテキスト", () => {
     expect(typeOf(["¥1,200", "$3", "€5"])).toBe("text");
   });
