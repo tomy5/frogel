@@ -46,5 +46,5 @@
 
 ## 覚えておくこと
 - やること・決めること・確かめること（まだ片付いていない件）は memo/todo.md に1つにまとめる。ほかの場所（app/docs/TODO.md など）に一覧を作らない。作らない・保留と決めたものは memo/not-todo.md に分けて書く（要るとわかったら todo.md に戻す）
-- アイコン案のページ（https://claude.ai/artifact/Khrv4vHfFDoirWHPVsroSX。前に採用したのは E2 の花札風の蝶。2026-12-10 に潜る紫のカエルへ変えた）は記録として残す。消さない
+- アイコン案のページ（https://claude.ai/artifact/Khrv4vHfFDoirWHPVsroSX。前に採用したのは E2 の花札風の蝶。2026-12-10 に紫のアマガエルの影絵へ変えた）は記録として残す。消さない
 - memo/ のうち git に入るのは todo.md と not-todo.md だけ。クラウドで作業するときはこの2つは読めるが、ほかのメモはチャットに貼ってもらう

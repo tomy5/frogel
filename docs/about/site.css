@@ -5,9 +5,9 @@
   --text: #2b2b2b;
   --muted: #5f6368;
   --line: #e6e0ea;
-  --purple: #540264;
-  --purple-dark: #3d0049;
-  --purple-tint: #f1e9f3;
+  --purple: #763491;
+  --purple-dark: #5a2470;
+  --purple-tint: #f3ebf6;
   --paper: #ffffff;
   --gold: #e8b931;
   --blue: #0969da;
@@ -525,7 +525,7 @@ section.tint {
 .instead td:first-child {
   color: var(--muted);
   text-decoration: line-through;
-  text-decoration-color: rgba(84, 2, 100, 0.5);
+  text-decoration-color: rgba(118, 52, 145, 0.5);
   width: 42%;
 }
 
