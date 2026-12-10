@@ -32,6 +32,46 @@ export function detectEncoding(head: Uint8Array): CsvEncoding {
 
 const PROGRESS_INTERVAL_MS = 100;
 
+/**
+ * BOM がなく UTF-8 として読み始めたファイルが、ASCII だけの部分のあとで UTF-8 として読めなくなった（先頭が英数字だけの Shift_JIS）。
+ * 呼ぶ側が、作り直した sink で先頭から Shift_JIS として読み直す
+ */
+class RetryAsShiftJis extends Error {}
+
+/** ASCII でない最初のバイトから始まる1文字が、UTF-8 として正しいか（正しければ、そのファイルは本当に UTF-8 で、あとで壊れている） */
+function startsWithUtf8(bytes: Uint8Array): boolean {
+  let i = 0;
+  while (i < bytes.length && bytes[i]! < 0x80) i++;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(i, i + 4), { stream: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * sink を作って読み、先頭が ASCII だけの Shift_JIS と分かったら、新しい sink で先頭から Shift_JIS として読み直す。
+ * 読み直すときは、途中まで読んだ行や列を持ち越さない（進み具合も初めからになる）
+ */
+async function readCsvWithRetry<S extends CsvSink>(
+  blob: Blob,
+  makeSink: () => S,
+  options: { onProgress?: LoadProgress | undefined; shouldStop?: (sink: S) => boolean; delimiter?: DelimiterChoice | undefined },
+): Promise<{ sink: S; encoding: CsvEncoding | null }> {
+  let sink = makeSink();
+  const shouldStop = options.shouldStop;
+  try {
+    const encoding = await readCsv(blob, sink, { ...options, shouldStop: shouldStop && (() => shouldStop(sink)) });
+    return { sink, encoding };
+  } catch (error) {
+    if (!(error instanceof RetryAsShiftJis)) throw error;
+    sink = makeSink();
+    const encoding = await readCsv(blob, sink, { ...options, shouldStop: shouldStop && (() => shouldStop(sink)), encoding: "shift_jis" });
+    return { sink, encoding };
+  }
+}
+
 /** 区切り文字の指定。"auto" なら1行目にタブとカンマのどちらが多いかで決める（拡張子が .txt のときなど） */
 export type DelimiterChoice = Delimiter | "auto";
 
@@ -62,7 +102,7 @@ export function detectDelimiter(text: string): Delimiter {
 async function readCsv(
   blob: Blob,
   sink: CsvSink,
-  options: { onProgress?: LoadProgress | undefined; shouldStop?: () => boolean; delimiter?: DelimiterChoice | undefined },
+  options: { onProgress?: LoadProgress | undefined; shouldStop?: (() => boolean) | undefined; delimiter?: DelimiterChoice | undefined; encoding?: CsvEncoding },
 ): Promise<CsvEncoding | null> {
   const choice = options.delimiter ?? ",";
   let tokenizer: CsvTokenizer | null = choice === "auto" ? null : new CsvTokenizer(sink, choice);
@@ -72,15 +112,31 @@ async function readCsv(
   let loaded = 0;
   let lastReport = 0;
   let stopped = false;
+  // BOM なしで UTF-8 と決めたファイルの、ここまでが ASCII だけか（途中で UTF-8 として読めなくなったら Shift_JIS で読み直すため）
+  let asciiSoFar = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!decoder) {
-        encoding = detectEncoding(value);
+        encoding = options.encoding ?? detectEncoding(value);
         decoder = new TextDecoder(encoding, { fatal: true });
+        asciiSoFar = options.encoding === undefined && encoding === "utf-8" && !(value[0] === 0xef && value[1] === 0xbb && value[2] === 0xbf);
       }
-      const text = decoder.decode(value, { stream: true });
+      let text: string;
+      try {
+        text = decoder.decode(value, { stream: true });
+      } catch (error) {
+        // ASCII だけの部分のあとで読めなくなり、その先が UTF-8 の文字でもなければ、Shift_JIS のファイル
+        if (asciiSoFar && !startsWithUtf8(value)) {
+          stopped = true;
+          throw new RetryAsShiftJis();
+        }
+        throw error;
+      }
+      // UTF-8 では、ASCII でないバイトは2〜4バイトで1文字（UTF-16 で1〜2単位）になるので、文字の数がバイトの数より少なければ ASCII でないものがあった。
+      // バイトを1つずつ見ないので、大きなファイルでも遅くならない
+      if (asciiSoFar && text.length !== value.byteLength) asciiSoFar = false;
       tokenizer ??= new CsvTokenizer(sink, detectDelimiter(text));
       tokenizer.push(text);
       loaded += value.byteLength;
@@ -96,10 +152,21 @@ async function readCsv(
     }
     if (!stopped) {
       tokenizer ??= new CsvTokenizer(sink, ",");
-      if (decoder) tokenizer.push(decoder.decode());
+      if (decoder) {
+        let rest: string;
+        try {
+          rest = decoder.decode();
+        } catch (error) {
+          // 最後が途中で切れた文字（ASCII だけの部分のあと）でも、Shift_JIS で読み直す
+          if (asciiSoFar) throw new RetryAsShiftJis();
+          throw error;
+        }
+        tokenizer.push(rest);
+      }
       tokenizer.end();
     }
   } catch (error) {
+    if (error instanceof RetryAsShiftJis) throw error;
     throw toLoadError(error);
   } finally {
     if (stopped) await reader.cancel().catch(() => {});
@@ -121,8 +188,7 @@ export async function previewCsv(
   ctx: ParseContext,
   delimiter: DelimiterChoice = ",",
 ): Promise<{ encoding: string; rowsScanned: number; columns: PreviewColumn[] }> {
-  const sink = new CsvPreviewSink(PREVIEW_ROWS);
-  const encoding = await readCsv(blob, sink, { shouldStop: () => sink.done, delimiter });
+  const { sink, encoding } = await readCsvWithRetry(blob, () => new CsvPreviewSink(PREVIEW_ROWS), { shouldStop: (s) => s.done, delimiter });
   if (!sink.hasHeader) throw new CsvLoadError(msg.io.csvEmpty);
   return {
     encoding: encoding ? ENCODING_LABELS[encoding] : "UTF-8",
@@ -141,8 +207,10 @@ export async function importCsv(
   specs: readonly ImportColumnSpec[],
   options: { id: string; name: string; ctx: ParseContext; onProgress?: LoadProgress; delimiter?: DelimiterChoice; truncateLongText?: boolean },
 ): Promise<{ table: Table; failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[] }> {
-  const sink = new CsvImportSink(specs, options.ctx, options.truncateLongText);
-  await readCsv(blob, sink, { onProgress: options.onProgress, delimiter: options.delimiter });
+  const { sink } = await readCsvWithRetry(blob, () => new CsvImportSink(specs, options.ctx, options.truncateLongText), {
+    onProgress: options.onProgress,
+    delimiter: options.delimiter,
+  });
   try {
     return sink.finish(options.id, options.name);
   } catch (error) {

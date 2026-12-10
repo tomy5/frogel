@@ -34,7 +34,8 @@ function isStrictNumber(s: string): boolean {
 
 const PERCENT_VALUE = /^[^%]+%$/;
 
-const SYMBOL_TO_CURRENCY: Record<string, CurrencyCode> = { "¥": "JPY", 円: "JPY", $: "USD", "€": "EUR" };
+/** 値に付いた通貨の記号から通貨を決める（読み込みで、列の通貨と違う記号を見つけるためにも使う） */
+export const SYMBOL_TO_CURRENCY: Record<string, CurrencyCode> = { "¥": "JPY", 円: "JPY", $: "USD", "€": "EUR" };
 
 /** 選択肢の一覧を作る（出てきた順。色は順に割り当てる） */
 export function makeOptions(labels: Iterable<string>): ChoiceOption[] {

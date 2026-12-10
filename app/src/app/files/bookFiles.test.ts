@@ -279,6 +279,40 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     expect(u.confirms).toHaveLength(2);
   });
 
+  it("名前を付けて保存で CSV・TSV を選んだら、書く前に値だけになることを確かめる。やめたら書かず、保存先も変えない。保存したら次の上書きでは聞かない", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ saveAs: ["売上.csv", "売上.tsv"] });
+    const u = fakeUi(e.engine, { confirm: [false, true] });
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("見積.frogel", "frogel"));
+
+    expect(await files.saveAs()).toBe(false);
+    expect(u.confirms[0]).toMatchObject({ title: "「売上.csv」に保存", confirmLabel: "保存" });
+    expect(u.confirms[0]!.paragraphs[0]).toContain("CSV には値だけを書きます");
+    expect(f.written).toEqual([]);
+    expect(files.getState().target).toMatchObject({ name: "見積.frogel", format: "frogel" });
+
+    expect(await files.saveAs()).toBe(true);
+    expect(u.confirms[1]!.paragraphs[0]).toContain("TSV には値だけを書きます");
+    expect(f.written).toEqual(["売上.tsv"]);
+    expect(files.getState().target).toMatchObject({ name: "売上.tsv", format: "tsv", overwriteChecked: true });
+
+    expect(await files.save()).toBe(true);
+    expect(u.confirms).toHaveLength(2);
+    expect(f.written).toEqual(["売上.tsv", "売上.tsv"]);
+  });
+
+  it("名前を付けて保存で .frogel・Excel 形式を選んだときは、確かめずに書く", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ saveAs: ["見積.frogel", "見積.xlsx"] });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    expect(await files.saveAs()).toBe(true);
+    expect(await files.saveAs()).toBe(true);
+    expect(u.confirms).toEqual([]);
+    expect(f.written).toEqual(["見積.frogel", "見積.xlsx"]);
+  });
+
   it("CSV に初めて上書きするときは、値だけになることを確かめる。元のフォントが BIZ UDゴシックなら、Excel でもフォントのことは書かない", async () => {
     const e = fakeEngine();
     const csv = fakeUi(e.engine);

@@ -527,6 +527,7 @@ export default {
     redone: (label: string) => `已恢复：${label}`,
     truncateNote: (max: string) => `超出部分将被截断为 ${max} 个字符。如果不想截断，请在原文件中拆分较长的值后重新打开。`,
     overwriteTitle: (file: string) => `覆盖保存“${file}”`,
+    saveTextTitle: (file: string) => `保存为“${file}”`,
     overwriteXlsx: "覆盖后，该文件将改为 Frogel 写出的形式。值会保留，但公式、单元格颜色和边框、图表、批注、正文以外的字体等 Frogel 未读取的内容将会丢失。",
     overwriteFont: (from: string, to: string) => `正文字体将从原来的“${from}”改为 ${to}。${to} 是等宽字体，字母和数字混合的代码也不会错位（未安装该字体的电脑上，Excel 会用其他字体显示）。`,
     overwriteText: (format: string) => `${format} 只写入值。列类型、选项颜色等 Frogel 的设置不会保存在文件中。编码为 UTF-8（带 BOM）。如需保留设置，请用“另存为”选择 Frogel 格式（.frogel）。`,

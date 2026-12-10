@@ -527,6 +527,7 @@ export default {
     redone: (label: string) => `Redone: ${label}`,
     truncateNote: (max: string) => `The excess will be cut to ${max} characters. To keep it, split the long values in the original file and open it again.`,
     overwriteTitle: (file: string) => `Save over “${file}”`,
+    saveTextTitle: (file: string) => `Save as “${file}”`,
     overwriteXlsx: "Saving over this file rewrites it the way Frogel writes files. The values stay, but anything Frogel didn’t read—formulas, cell colors and borders, charts, comments, fonts other than the body font—will be lost.",
     overwriteFont: (from: string, to: string) => `The body font changes from “${from}” to ${to}. ${to} is monospaced, so codes mixing letters and digits stay aligned (on computers without it, Excel shows another font).`,
     overwriteText: (format: string) => `${format} stores only the values. Frogel settings such as column types and choice colors aren’t kept in the file. The encoding is UTF-8 (with BOM). To keep the settings too, use Save As and choose Frogel format (.frogel).`,

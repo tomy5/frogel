@@ -549,6 +549,7 @@ export const ja = {
     redone: (label: string) => `やり直しました：${label}`,
     truncateNote: (max: string) => `超えた分は切り捨てて、${max}字にします。切り捨てたくないときは、元のファイルで長い値を分けてから開き直してください。`,
     overwriteTitle: (file: string) => `「${file}」に上書き保存`,
+    saveTextTitle: (file: string) => `「${file}」に保存`,
     overwriteXlsx: "上書きすると、このファイルは Frogel が書き出す形になります。値は残りますが、数式・セルの色や罫線・グラフ・コメント・本文以外のフォントなど、Frogel が読まなかったものは消えます。",
     overwriteFont: (from: string, to: string) => `本文のフォントは、元の「${from}」から ${to} に変えます。${to} は等幅なので、英字と数字の混ざったコードでも桁がずれません（入っていないパソコンでは、Excel がほかのフォントで表示します）。`,
     overwriteText: (format: string) => `${format} には値だけを書きます。列の型や選択肢の色などの Frogel の設定はファイルに残りません。文字コードは UTF-8（BOM 付き）になります。設定も残したいときは、「名前を付けて保存」で Frogel 形式（.frogel）を選んでください。`,

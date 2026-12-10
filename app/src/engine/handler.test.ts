@@ -118,6 +118,20 @@ describe("createEngine", () => {
     );
   });
 
+  it("CSV の後半に列と違う通貨の値があれば、黙ってその通貨にせず、列をテキストとして読み直して知らせる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    // 型の推定は先頭の行（円）で決まり、1001行目の「€20」は本読み込みで見つかる
+    const { result, tableId } = await importSales(send, "金額\n" + "10円\n".repeat(1000) + "€20\n", "通貨が混ざる.csv");
+    expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text"]);
+    expect(await send({ type: "getRows", tableId, start: 1000, count: 1 })).toEqual({ start: 1000, columns: [["€20"]] });
+    expect(result.notice).toBe("「金額」（通貨として読めない値が1件）は、値を消さないようテキストの列にしました。型は列の見出しを押して「列の設定」で変えられます");
+    // 「¥」と「円」と記号のない数は、同じ円として今までどおり読む
+    const same = await importSales(send, "金額\n" + "10円\n".repeat(1000) + "¥20\n30\n", "円だけ.csv");
+    expect(same.result.workbook.tables[0]!.columns.map((c) => [c.type, c.format.currency])).toEqual([["currency", "JPY"]]);
+    expect(same.result.notice).toBeNull();
+  });
+
   it("型に合わない入力は、エラーではなく理由つきの結果で返す", async () => {
     const { send } = setup();
     await importSales(send);

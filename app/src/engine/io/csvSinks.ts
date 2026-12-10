@@ -22,6 +22,7 @@ import {
 } from "../types/values";
 import { CsvSyntaxError, type CsvSink } from "./csvTokenizer";
 import { numberParse, parseNumber } from "./parseNumber";
+import { SYMBOL_TO_CURRENCY } from "../types/infer";
 import { defaultColumnName, msg } from "../../shared/i18n";
 
 /** 半角空白・タブ・全角空白 */
@@ -189,10 +190,15 @@ export class CsvImportSink implements CsvSink {
     } else {
       const raw = text.slice(s, e);
       switch (kind) {
-        case KIND_CURRENCY:
-          value = parseCurrency(raw, true)?.value ?? null;
-          if (numberParse.rounded) this.rounded[col]!++;
+        case KIND_CURRENCY: {
+          const parsed = parseCurrency(raw, true);
+          // 列の通貨と違う記号の値（円の列の「€20」など）は、型に合わない値にする。数だけを取ると、黙って別の通貨になるため。
+          // 型に合わない値のある列は、呼ぶ側がテキストの列として読み直して知らせる（「¥」と「円」はどちらも円）
+          const symbolCurrency = parsed?.symbol ? SYMBOL_TO_CURRENCY[parsed.symbol] : undefined;
+          value = parsed === null || (symbolCurrency !== undefined && symbolCurrency !== this.metas[col]!.format.currency) ? null : parsed.value;
+          if (value !== null && numberParse.rounded) this.rounded[col]!++;
           break;
+        }
         case KIND_BOOLEAN:
           value = parseBoolean(raw);
           break;

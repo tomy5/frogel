@@ -527,6 +527,7 @@ export default {
     redone: (label: string) => `Rétabli : ${label}`,
     truncateNote: (max: string) => `L’excédent sera coupé à ${max} caractères. Pour le garder, divisez les valeurs longues dans le fichier d’origine et rouvrez-le.`,
     overwriteTitle: (file: string) => `Enregistrer par-dessus « ${file} »`,
+    saveTextTitle: (file: string) => `Enregistrer sous « ${file} »`,
     overwriteXlsx: "Enregistrer par-dessus réécrit ce fichier à la manière d’Frogel. Les valeurs restent, mais tout ce qu’Frogel n’a pas lu — formules, couleurs et bordures de cellules, graphiques, commentaires, polices autres que celle du corps — sera perdu.",
     overwriteFont: (from: string, to: string) => `La police du corps passe de « ${from} » à ${to}. ${to} est à chasse fixe : les codes mêlant lettres et chiffres restent alignés (sur les ordinateurs qui ne l’ont pas, Excel utilise une autre police).`,
     overwriteText: (format: string) => `${format} ne contient que les valeurs. Les réglages Frogel comme les types de colonnes ou les couleurs des choix ne sont pas conservés. L’encodage est UTF-8 (avec BOM). Pour garder aussi les réglages, utilisez Enregistrer sous et choisissez le format Frogel (.frogel).`,

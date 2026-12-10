@@ -418,6 +418,11 @@ export class BookFiles {
       this.ui.error(msg.app.badExtension(handle.name));
       return false;
     }
+    // CSV・TSV は値だけになるので、書く前に確かめる（開いたファイルへの初めての上書きと同じ説明）。やめたら書かず、保存先も変えない
+    if (format === "csv" || format === "tsv") {
+      const ok = await this.ui.confirm({ title: msg.app.saveTextTitle(handle.name), paragraphs: [msg.app.overwriteText(FORMAT_LABELS[format])], confirmLabel: msg.commands.save });
+      if (!ok) return false;
+    }
     return this.writeBook({ handle, name: handle.name, format, lastModified: null, overwriteChecked: true, font: this.state.target?.font ?? null }, true);
   }
 

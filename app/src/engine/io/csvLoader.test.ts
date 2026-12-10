@@ -44,6 +44,13 @@ const names = (t: Table) => t.columns.map((c) => c.meta.name);
 const types = (t: Table) => t.columns.map((c) => c.meta.type);
 const all = (t: Table) => t.readRows(0, t.rowCount);
 
+/** ブラウザと同じく 64KB ずつ読まれる Blob（Node では1つの部品を1かたまりで読むため、部品に分けておく） */
+function chunked(bytes: Uint8Array): Blob {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let i = 0; i < bytes.length; i += 65536) parts.push(bytes.slice(i, i + 65536));
+  return new Blob(parts);
+}
+
 describe("previewCsv", () => {
   it("見出しを列名にし、先頭の行から型を推定して見本の値を返す", async () => {
     const preview = await previewCsv(
@@ -230,6 +237,28 @@ describe("importCsv", () => {
     const { table } = await load(bytes);
     expect(names(table)).toEqual(["名前", "値"]);
     expect(all(table)).toEqual([["東京"], ["1"]]);
+  });
+
+  it("先頭が ASCII だけで、あとに日本語のある Shift_JIS のファイルは、先頭から Shift_JIS で読み直す", async () => {
+    // 10万行の ASCII のあとに、Shift_JIS の「あ,3」（最初に読むかたまりには日本語が入らない）
+    const head = new TextEncoder().encode("a,b\n" + "1,2\n".repeat(100_000));
+    const bytes = new Uint8Array([...head, 0x82, 0xa0, 0x2c, 0x33, 0x0a]);
+    const preview = await previewCsv(chunked(bytes), ctx);
+    expect(preview.columns.map((c) => c.name)).toEqual(["a", "b"]);
+    const { table } = await importCsv(chunked(bytes), [{ type: "text" }, { type: "number" }], { id: "t", name: "x", ctx });
+    expect(table.rowCount).toBe(100_001);
+    expect(all(table).map((c) => c.at(-1))).toEqual(["あ", "3"]);
+  });
+
+  it("UTF-8 の日本語を読んだあとで壊れたバイトがあれば、Shift_JIS で読み直さず、読めないと知らせる", async () => {
+    const head = new TextEncoder().encode("名前\n" + "東京\n".repeat(50_000));
+    const bytes = new Uint8Array([...head, 0xff, 0x0a]);
+    await expect(importCsv(chunked(bytes), [{ type: "text" }], { id: "t", name: "x", ctx })).rejects.toThrow(CsvLoadError);
+  });
+
+  it("CSV の書き方の誤りは、文字コードを変えて読み直さない", async () => {
+    const bytes = new TextEncoder().encode("a\n" + "1\n".repeat(100_000) + '"abc\n');
+    await expect(importCsv(chunked(bytes), [{ type: "text" }], { id: "t", name: "x", ctx })).rejects.toThrow(/閉じ/);
   });
 
   it("進み具合を知らせ、最後に全体の大きさを知らせる", async () => {
