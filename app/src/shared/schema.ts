@@ -28,10 +28,12 @@ export type DatePattern = "yyyy-MM-dd" | "yyyy-MM" | "yy-MM" | "yyyy" | "yy";
 export type DatetimePattern =
   | "yyyy-MM-dd HH:mm"
   | "yyyy-MM-dd HH:mm:ss"
+  | "yyyy-MM-dd HH:mm:ss.SSS"
   | "yyyy-MM"
   | "yy-MM"
   | "yyyy"
   | "yy"
+  | "HH:mm:ss.SSS"
   | "HH:mm:ss"
   | "HH:mm";
 
@@ -41,9 +43,9 @@ export const DATE_PATTERN_GROUPS: readonly { label: string; patterns: readonly D
   { get label() { return msg.schema.patternGroups.yearMonth; }, patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
 ];
 export const DATETIME_PATTERN_GROUPS: readonly { label: string; patterns: readonly DatetimePattern[] }[] = [
-  { get label() { return msg.schema.patternGroups.dateTime; }, patterns: ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"] },
+  { get label() { return msg.schema.patternGroups.dateTime; }, patterns: ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS"] },
   { get label() { return msg.schema.patternGroups.yearMonth; }, patterns: ["yyyy-MM", "yy-MM", "yyyy", "yy"] },
-  { get label() { return msg.schema.patternGroups.timeOnly; }, patterns: ["HH:mm:ss", "HH:mm"] },
+  { get label() { return msg.schema.patternGroups.timeOnly; }, patterns: ["HH:mm:ss.SSS", "HH:mm:ss", "HH:mm"] },
 ];
 
 /** 日時の初めの形（前に保存した、日時の形の設定がない列もこの形で出す） */

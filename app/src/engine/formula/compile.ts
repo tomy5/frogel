@@ -5,7 +5,7 @@
 import type { ColumnMeta, ColumnType, CurrencyCode, DatePattern, DatetimePattern } from "../../shared/schema";
 import { CURRENCIES, DATETIME_PATTERNS, DATE_PATTERNS, DEFAULT_FORMAT } from "../../shared/schema";
 import type { Column } from "../store/column";
-import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
+import { MS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, isoDatetime, partsFromDatetime, ymdFromDays } from "../types/values";
 import { FormulaError, columnRefText, parse, type BinaryOp, type Node } from "./parse";
 import { msg } from "../../shared/i18n";
 import { aggregateUsage, functionUsage } from "../../shared/formulaGuide";
@@ -184,12 +184,12 @@ function unify(a: ValueType, b: ValueType): ValueType | null {
   return a.kind === b.kind ? a : null;
 }
 
-/** 日付の値（日数）を日時（秒数）にそろえる */
-function asSeconds(from: ValueType, e: Eval): Eval {
+/** 日付の値（日数）を日時（ミリ秒）にそろえる */
+function asMs(from: ValueType, e: Eval): Eval {
   if (from.kind !== "date") return e;
   return (s) => {
     const v = e(s);
-    return typeof v === "number" ? v * SECONDS_PER_DAY : v;
+    return typeof v === "number" ? v * MS_PER_DAY : v;
   };
 }
 
@@ -368,7 +368,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
               ),
             };
           }
-          return { type: DATETIME, e: strict2(a.e, an, b.e, bn, (x, y) => Math.round((x as number) + sign * (y as number) * SECONDS_PER_DAY)) };
+          return { type: DATETIME, e: strict2(a.e, an, b.e, bn, (x, y) => Math.round((x as number) + sign * (y as number) * MS_PER_DAY)) };
         }
         if (op === "+" && a.type.kind === "number" && isTime(b.type)) return binary("+", bn, an, at);
         // 日付 - 日付 = 日数（日時が混ざれば、小数の日数）
@@ -376,7 +376,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           if (a.type.kind === "date" && b.type.kind === "date") return { type: NUMBER, e: strict2(a.e, an, b.e, bn, (x, y) => (x as number) - (y as number)) };
           return {
             type: NUMBER,
-            e: strict2(asSeconds(a.type, a.e), an, asSeconds(b.type, b.e), bn, (x, y) => finish(((x as number) - (y as number)) / SECONDS_PER_DAY)),
+            e: strict2(asMs(a.type, a.e), an, asMs(b.type, b.e), bn, (x, y) => finish(((x as number) - (y as number)) / MS_PER_DAY)),
           };
         }
         if (a.type.kind === "text" || b.type.kind === "text") {
@@ -421,8 +421,8 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     let ea = a.e;
     let eb = b.e;
     if (isTime(a.type) && isTime(b.type) && a.type.kind !== b.type.kind) {
-      ea = asSeconds(a.type, ea);
-      eb = asSeconds(b.type, eb);
+      ea = asMs(a.type, ea);
+      eb = asMs(b.type, eb);
     } else if (!unify(a.type, b.type)) {
       throw new FormulaError(msg.formulaCheck.cantCompare(typeName(a.type), typeName(b.type)), at);
     }
@@ -470,12 +470,13 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   /** 日付・日時と比べる文字（"2026-12-01"）を、日付・日時の値にする。そうでなければ null */
   const literalAsTime = (node: Node, other: ValueType): { type: ValueType; e: Eval } | null => {
     if (node.k !== "str" || !isTime(other)) return null;
-    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(node.v.trim());
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/.exec(node.v.trim());
     const days = m ? daysFromYmd(Number(m[1]), Number(m[2]), Number(m[3])) : null;
     if (!m || days === null) throw new FormulaError(msg.formulaCheck.badDateLiteral(node.v), node.at);
     if (m[4] === undefined && other.kind === "date") return { type: DATE, e: () => days };
-    const seconds = days * SECONDS_PER_DAY + Number(m[4] ?? 0) * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0);
-    return { type: DATETIME, e: () => seconds };
+    const ms = Number((m[7] ?? "").padEnd(3, "0"));
+    const value = days * MS_PER_DAY + ((Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0)) * 60 + Number(m[6] ?? 0)) * 1000 + ms;
+    return { type: DATETIME, e: () => value };
   };
 
   const call = (node: Extract<Node, { k: "call" }>): { type: ValueType; e: Eval } => {
@@ -1080,7 +1081,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       return {
         type: NUMBER,
         e: h.strict1(a!.e, node.args[0]!, (v) => {
-          const days = datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number);
+          const days = datetime ? Math.floor((v as number) / MS_PER_DAY) : (v as number);
           return ((((days + 3) % 7) + 7) % 7) + 1;
         }),
       };
@@ -1110,7 +1111,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
         return {
           type: TEXT,
           e: h.strict1(a!.e, node.args[0]!, (v) =>
-            datetimeOk ? formatDatetime(v as number, format) : formatDate(datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number), format),
+            datetimeOk ? formatDatetime(v as number, format) : formatDate(datetime ? Math.floor((v as number) / MS_PER_DAY) : (v as number), format),
           ),
         };
       }
@@ -1147,8 +1148,8 @@ const FUNCTIONS: Record<string, FunctionDef> = {
           const amount = y as number;
           if (!Number.isInteger(amount)) return new RowError(msg.formulaCheck.dateaddInteger(String(amount)));
           const v = x as number;
-          const days = datetime ? Math.floor(v / SECONDS_PER_DAY) : v;
-          const time = datetime ? v - days * SECONDS_PER_DAY : 0;
+          const days = datetime ? Math.floor(v / MS_PER_DAY) : v;
+          const time = datetime ? v - days * MS_PER_DAY : 0;
           let next: number;
           switch (unit) {
             case "year":
@@ -1161,11 +1162,11 @@ const FUNCTIONS: Record<string, FunctionDef> = {
               next = days + amount;
               break;
             default:
-              return v + amount * (unit === "hour" ? 3600 : unit === "minute" ? 60 : 1);
+              return v + amount * (unit === "hour" ? 3_600_000 : unit === "minute" ? 60_000 : 1000);
           }
           const [yy] = ymdFromDays(next);
           if (yy < 1000 || yy > 9999) return new RowError(msg.formulaCheck.dateaddRange);
-          return datetime ? next * SECONDS_PER_DAY + time : next;
+          return datetime ? next * MS_PER_DAY + time : next;
         }),
       };
     },
@@ -1178,23 +1179,23 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       timeArg("DATEDIFF", b!, node.args[1]!, msg.formulaCheck.argN(2));
       const datetime = a!.type.kind === "datetime" || b!.type.kind === "datetime";
       const unit = unitArg("DATEDIFF", node.args[2]!, datetime ? DATETIME : DATE);
-      const ea = datetime ? asSeconds(a!.type, a!.e) : a!.e;
-      const eb = datetime ? asSeconds(b!.type, b!.e) : b!.e;
+      const ea = datetime ? asMs(a!.type, a!.e) : a!.e;
+      const eb = datetime ? asMs(b!.type, b!.e) : b!.e;
       return {
         type: NUMBER,
         e: all([{ type: a!.type, e: ea }, { type: b!.type, e: eb }], node.args, h, ([x, y]) => {
           const start = x as number;
           const end = y as number;
-          const toDays = (v: number) => (datetime ? Math.floor(v / SECONDS_PER_DAY) : v);
+          const toDays = (v: number) => (datetime ? Math.floor(v / MS_PER_DAY) : v);
           switch (unit) {
             case "year":
               return Math.trunc(monthsBetween(toDays(start), toDays(end)) / 12);
             case "month":
               return monthsBetween(toDays(start), toDays(end));
             case "day":
-              return datetime ? Math.trunc((end - start) / SECONDS_PER_DAY) : end - start;
+              return datetime ? Math.trunc((end - start) / MS_PER_DAY) : end - start;
             default:
-              return Math.trunc((end - start) / (unit === "hour" ? 3600 : unit === "minute" ? 60 : 1));
+              return Math.trunc((end - start) / (unit === "hour" ? 3_600_000 : unit === "minute" ? 60_000 : 1000));
           }
         }),
       };
@@ -1233,7 +1234,7 @@ function minMax(name: string, f: (...v: number[]) => number): FunctionDef {
         if (!u) throw new FormulaError(msg.formulaCheck.argTypes(name, typeName(type), typeName(a.type)), node.args[i]!.at);
         type = u;
       });
-      const es = args.map((a) => ({ type: a.type, e: type.kind === "datetime" ? asSeconds(a.type, a.e) : a.e }));
+      const es = args.map((a) => ({ type: a.type, e: type.kind === "datetime" ? asMs(a.type, a.e) : a.e }));
       return { type, e: all(es, node.args, h, (vs) => f(...(vs as number[]))) };
     },
   };
@@ -1278,7 +1279,7 @@ function datePart(name: string, index: 0 | 1 | 2): FunctionDef {
       const datetime = a!.type.kind === "datetime";
       return {
         type: NUMBER,
-        e: h.strict1(a!.e, node.args[0]!, (v) => ymdFromDays(datetime ? Math.floor((v as number) / SECONDS_PER_DAY) : (v as number))[index]),
+        e: h.strict1(a!.e, node.args[0]!, (v) => ymdFromDays(datetime ? Math.floor((v as number) / MS_PER_DAY) : (v as number))[index]),
       };
     },
   };

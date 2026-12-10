@@ -83,6 +83,9 @@ describe("表示形式とシリアル値", () => {
     expect(numberFormatCode(meta({ type: "date", format: { ...DEFAULT_FORMAT, datePattern: "yy-MM" } }), undefined)).toBe("yy-mm");
     expect(numberFormatCode(meta({ type: "datetime", format: { ...DEFAULT_FORMAT, datetimePattern: "HH:mm:ss" } }), undefined)).toBe("hh:mm:ss");
     expect(numberFormatCode(meta({ type: "datetime" }), undefined)).toBe("yyyy-mm-dd hh:mm");
+    // ミリ秒は Excel では ss.000
+    expect(numberFormatCode(meta({ type: "datetime", format: { ...DEFAULT_FORMAT, datetimePattern: "yyyy-MM-dd HH:mm:ss.SSS" } }), undefined)).toBe("yyyy-mm-dd hh:mm:ss.000");
+    expect(numberFormatCode(meta({ type: "datetime", format: { ...DEFAULT_FORMAT, datetimePattern: "HH:mm:ss.SSS" } }), undefined)).toBe("hh:mm:ss.000");
     expect(numberFormatCode(meta({ type: "text" }), undefined)).toBeNull();
   });
 

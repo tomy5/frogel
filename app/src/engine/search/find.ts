@@ -114,16 +114,17 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
     return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : day(values[slot]!)), chars: "0123456789-" };
   }
   if (meta.type === "datetime") {
-    // editText と同じ形（秒は 0 でなければ出す）。日付の部分は違う日ごとに1回だけ作る
+    // editText と同じ形（秒・ミリ秒は 0 でなければ出す）。日付の部分は違う日ごとに1回だけ作る
     const day = dayFormatter();
     return {
       kind: "rows",
       text: (slot) => {
         if (data.isNull(slot)) return null;
-        const { days, h, m, s } = partsFromDatetime(values[slot]!);
-        return `${day(days)} ${pad2(h)}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
+        const { days, h, m, s, ms } = partsFromDatetime(values[slot]!);
+        const seconds = ms !== 0 ? `:${pad2(s)}.${String(ms).padStart(3, "0")}` : s !== 0 ? `:${pad2(s)}` : "";
+        return `${day(days)} ${pad2(h)}:${pad2(m)}${seconds}`;
       },
-      chars: "0123456789-: ",
+      chars: "0123456789-:. ",
     };
   }
   const chars = meta.type === "number" || meta.type === "currency" ? "0123456789-.%" : null;

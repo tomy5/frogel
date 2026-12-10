@@ -46,18 +46,18 @@ describe("CSV の書き出し", () => {
   });
 
   it("日時は 2026-12-05 09:05:00 の形で書き、読み込み直すと日時の列に戻る", async () => {
-    const { wb, tableId } = tableOf([["受付", "メモ"], ["2026/12/5 9:05", "a"], ["2026/12/6 18:30:15", "b"], ["", "c"]]);
+    const { wb, tableId } = tableOf([["受付", "メモ"], ["2026/12/5 9:05", "a"], ["2026/12/6 18:30:15", "b"], ["", "c"], ["2026-12-07 07:00:00.05", "d"]]);
     const t = wb.table(tableId);
     expect(t.columns[0]!.meta.type).toBe("datetime");
     const blob = await writeCsv(t);
-    expect(await decode(blob)).toBe("\uFEFF受付,メモ\r\n2026-12-05 09:05:00,a\r\n2026-12-06 18:30:15,b\r\n,c\r\n");
+    expect(await decode(blob)).toBe("\uFEFF受付,メモ\r\n2026-12-05 09:05:00,a\r\n2026-12-06 18:30:15,b\r\n,c\r\n2026-12-07 07:00:00.050,d\r\n");
     const ctx = defaultContext();
     const preview = await previewCsv(blob, ctx);
     expect(preview.columns[0]!.type).toBe("datetime");
     const specs = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
     const { table, failures } = await importCsv(blob, specs, { id: "t9", name: "戻し", ctx });
     expect(failures).toEqual([]);
-    for (let r = 0; r < 3; r++) expect(table.columns[0]!.data.get(table.slot(r))).toBe(t.columns[0]!.data.get(t.slot(r)));
+    for (let r = 0; r < 4; r++) expect(table.columns[0]!.data.get(table.slot(r))).toBe(t.columns[0]!.data.get(t.slot(r)));
     expect(table.columns[0]!.data.isNull(table.slot(2))).toBe(true);
   });
 

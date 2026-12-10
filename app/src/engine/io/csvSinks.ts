@@ -2,7 +2,7 @@
 // - CsvPreviewSink：先頭の行だけ集めて型を推定する（読み込む前の確認の画面用）
 // - CsvImportSink：決めた型で、列ストアへ直接書き込む
 
-import { CHOICE_COLOR_ORDER, DEFAULT_FORMAT, MAX_CHOICES, defaultWidth, type ColumnMeta } from "../../shared/schema";
+import { CHOICE_COLOR_ORDER, DEFAULT_DATETIME_PATTERN, DEFAULT_FORMAT, MAX_CHOICES, defaultWidth, type ColumnMeta, type DatetimePattern } from "../../shared/schema";
 import type { ImportColumnSpec, ImportFailure } from "../../shared/protocol";
 import { MAX_TEXT_LENGTH, textOverLimit, truncateText } from "../../shared/textLimit";
 
@@ -246,6 +246,13 @@ export class CsvImportSink implements CsvSink {
     for (const column of table.columns) {
       if (!isDefaultColumnName(column.meta.name) && table.isEmpty(column.data)) column.meta.autoType = true;
     }
+    // 日時の列は、秒やミリ秒の入った値があれば、それが見える表示の形にする（開いたときに「消えた」と見えないように）
+    this.metas.forEach((meta, i) => {
+      if (meta.type === "datetime" && (meta.format.datetimePattern ?? DEFAULT_DATETIME_PATTERN) === DEFAULT_DATETIME_PATTERN) {
+        const pattern = finestDatetimePattern(this.columns[i] as TypedColumn, this.rowCount);
+        if (pattern !== null) meta.format = { ...meta.format, datetimePattern: pattern };
+      }
+    });
     const rounded = this.metas.map((m, i) => ({ columnName: m.name, count: this.rounded[i] ?? 0 })).filter((r) => r.count > 0);
     const tooLong = this.metas.map((m, i) => ({ columnName: m.name, count: this.tooLong[i] ?? 0 })).filter((r) => r.count > 0);
     return { table, failures: this.failures.filter((f) => f.count > 0), rounded, tooLong };
@@ -308,4 +315,19 @@ export class CsvImportSink implements CsvSink {
     f.count++;
     if (f.examples.length < MAX_EXAMPLES) f.examples.push({ row: this.rowCount + 1, value: value.trim() });
   }
+}
+
+/**
+ * 日時の列の値に、秒（0 でない秒）やミリ秒が入っていれば、それが見える表示の形。
+ * どちらもなければ null（初めの形 yyyy-MM-dd HH:mm のまま）
+ */
+function finestDatetimePattern(data: TypedColumn, rows: number): DatetimePattern | null {
+  let seconds = false;
+  for (let slot = 0; slot < rows; slot++) {
+    if (data.isNull(slot)) continue;
+    const v = data.get(slot);
+    if (v % 1000 !== 0) return "yyyy-MM-dd HH:mm:ss.SSS";
+    if (v % 60_000 !== 0) seconds = true;
+  }
+  return seconds ? "yyyy-MM-dd HH:mm:ss" : null;
 }

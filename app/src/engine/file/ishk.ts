@@ -35,7 +35,13 @@ import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } f
 import { msg } from "../../shared/i18n";
 
 export const FILE_FORMAT = "inoshika";
-export const FILE_VERSION = 1;
+/**
+ * ファイルの形の番号。2：日時の値を秒からミリ秒にした（2026-12-10）。
+ * 1 のファイルは、開くときに日時の値を 1000 倍して読む（DATETIME_MS_VERSION）
+ */
+export const FILE_VERSION = 2;
+/** 日時の値をミリ秒で持つようになった形の番号 */
+const DATETIME_MS_VERSION = 2;
 export const FILE_EXTENSION = ".ishk";
 export const MANIFEST_NAME = "manifest.json";
 
@@ -60,7 +66,7 @@ export type FileTable = {
   columns: FileColumn[];
 };
 
-/** 定数。value は型の値（テキストは文字、真偽値は 1・0、日付は日数、日時は秒数）。空なら null */
+/** 定数。value は型の値（テキストは文字、真偽値は 1・0、日付は日数、日時はミリ秒）。空なら null */
 export type FileConstant = { id: string; name: string; type: ConstantType; format: ColumnFormat; memo?: string; value: number | string | null };
 
 export type FileManifest = {
@@ -277,7 +283,8 @@ function checkManifest(raw: unknown): FileManifest {
   if (raw.version > FILE_VERSION) {
     throw new FileFormatError(msg.ishk.newerVersion);
   }
-  if (raw.version !== FILE_VERSION) throw new FileFormatError(msg.ishk.badVersion(String(raw.version)));
+  if (raw.version !== FILE_VERSION && raw.version !== 1) throw new FileFormatError(msg.ishk.badVersion(String(raw.version)));
+  const version = raw.version;
   if (raw.byteOrder !== "little") throw new FileFormatError(msg.ishk.badByteOrder);
   if (!Array.isArray(raw.tables) || raw.tables.length > MAX_TABLES) throw new FileFormatError(msg.ishk.badTableList);
   const tableIds = new Set<string>();
@@ -315,7 +322,9 @@ function checkManifest(raw: unknown): FileManifest {
     };
   });
   const constants = raw.constants === undefined ? [] : checkConstants(raw.constants);
-  return { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables, ...(constants.length > 0 && { constants }) };
+  // 前の形（日時が秒）のファイルは、日時の定数をミリ秒に直す（列の値は readColumn で直す）
+  if (version < DATETIME_MS_VERSION) for (const c of constants) if (c.type === "datetime" && typeof c.value === "number") c.value *= 1000;
+  return { format: FILE_FORMAT, version, byteOrder: "little", tables, ...(constants.length > 0 && { constants }) };
 }
 
 function checkConstants(raw: unknown): FileConstant[] {
@@ -379,7 +388,7 @@ function parseStrings(bytes: Uint8Array, where: string): string[] {
 }
 
 /** 1列を読む。値が型の決まりに合うかも確かめる（手で直したファイルなどで、壊れた値を入れないため） */
-async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promise<Column> {
+async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn, version: number): Promise<Column> {
   const where = msg.ishk.columnNamed(t.name, meta.name);
   const n = t.rowCount;
   // 計算列は空の列にしておき、開いたあとに計算する
@@ -402,8 +411,14 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
     const storage = meta.encoding as Exclude<Storage, "text">;
     const bytes = await read("bin");
     if (bytes.length !== n * BYTES[storage]) throw new FileFormatError(msg.ishk.valueSizeMismatch(where));
-    const values = typedView(storage, bytes);
-    if (meta.type === "number" || meta.type === "currency") {
+    let values = typedView(storage, bytes);
+    if (meta.type === "datetime" && storage === "f64" && version < DATETIME_MS_VERSION) {
+      // 前の形（日時が秒）のファイル：ミリ秒に直す
+      const ms = new Float64Array(n);
+      for (let r = 0; r < n; r++) ms[r] = values[r]! * 1000;
+      values = ms;
+    }
+    if (meta.type === "number" || meta.type === "currency" || meta.type === "datetime") {
       for (let r = 0; r < n; r++) if (!isNull(r) && !Number.isFinite(values[r]!)) throw new FileFormatError(msg.ishk.notNumbers(where));
     } else if (meta.type === "boolean") {
       for (let r = 0; r < n; r++) if (!isNull(r) && values[r]! > 1) throw new FileFormatError(msg.ishk.notBooleans(where));
@@ -467,7 +482,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
       table.nextColumnId = t.nextColumnId;
       for (const meta of t.columns) {
         const { encoding: _, ...columnMeta } = meta;
-        table.columns.push({ meta: columnMeta, data: await readColumn(zip, t, meta) });
+        table.columns.push({ meta: columnMeta, data: await readColumn(zip, t, meta, manifest.version) });
         onProgress?.(++columnsRead, columnCount);
       }
       table.resetOrder(t.rowCount);

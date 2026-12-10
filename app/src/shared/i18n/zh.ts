@@ -787,6 +787,7 @@ export default {
     notCurrency: (input: string) => `无法作为货币读取：“${input}”`,
     notDate: (input: string) => `无法作为日期读取：“${input}”（例：2026-12-05）`,
     notDateTime: (input: string) => `无法作为日期时间读取：“${input}”（例：2026-12-05 14:30）`,
+    finerThanMs: (input: string) => `日期时间最多只能精确到毫秒（秒的小数3位），因此无法输入：“${input}”。如需更精细的时间，请改用文本列`,
     notBoolean: (input: string) => `无法作为逻辑值读取：“${input}”（可使用 TRUE / FALSE、yes / no、✓）`,
     notInChoices: (input: string) => `不在选项中的值：“${input}”`,
     regexTimeout: "此正则表达式耗时过长，已中止。请减少重复（* 或 +），或写得更具体",

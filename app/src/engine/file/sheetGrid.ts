@@ -13,7 +13,7 @@ import { CsvImportSink, type ImportRounded } from "../io/csvSinks";
 import { PREVIEW_ROWS } from "../io/csvLoader";
 import type { Table } from "../store/table";
 import { inferType, makeOptions } from "../types/infer";
-import { isoDatetime, ymdFromDays, SECONDS_PER_DAY, type ParseContext } from "../types/values";
+import { isoDatetime, ymdFromDays, MS_PER_DAY, type ParseContext } from "../types/values";
 import { defaultColumnName } from "../../shared/i18n";
 
 // ---- セルの種類 ----
@@ -200,7 +200,7 @@ export class SheetGrid {
       }
       case CELL_DATETIME: {
         const days = serialToDays(v, this.date1904);
-        return days === null ? numberText(v) : isoDatetime(Math.round(days * SECONDS_PER_DAY));
+        return days === null ? numberText(v) : isoDatetime(Math.round(days * MS_PER_DAY));
       }
       case CELL_TIME:
         return timeText(v);
@@ -263,8 +263,10 @@ function isoDate(days: number): string {
 }
 
 function timeText(serial: number): string {
-  const total = Math.round((serial - Math.floor(serial)) * SECONDS_PER_DAY) % SECONDS_PER_DAY;
-  return `${pad2(Math.floor(total / 3600))}:${pad2(Math.floor(total / 60) % 60)}:${pad2(total % 60)}`;
+  const total = Math.round((serial - Math.floor(serial)) * MS_PER_DAY) % MS_PER_DAY;
+  const seconds = Math.floor(total / 1000);
+  const ms = total % 1000;
+  return `${pad2(Math.floor(seconds / 3600))}:${pad2(Math.floor(seconds / 60) % 60)}:${pad2(seconds % 60)}${ms === 0 ? "" : `.${String(ms).padStart(3, "0")}`}`;
 }
 
 /**

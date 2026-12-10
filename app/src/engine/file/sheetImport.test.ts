@@ -125,7 +125,7 @@ describe("INOSHIKA が書き出した .xlsx を読み戻す", () => {
     const csv =
       "日付,支店,金額,単価,済,日時,メモ,コード\n" +
       "2026-11-01,東京,1200.5,¥1980,TRUE,2026-11-01 09:30:00,あ,0123\n" +
-      "2026-11-02,大阪,300,¥260,FALSE,2026-11-02 18:05:10,,0456\n" +
+      "2026-11-02,大阪,300,¥260,FALSE,2026-11-02 18:05:10.250,,0456\n" +
       "2026-11-03,東京,0.1,¥780,TRUE,2026-11-03 00:00:00,い,0789\n" +
       "2026-11-04,大阪,-42,¥110,FALSE,2026-11-04 12:00:00,う,0001\n";
     const blob = new Blob([csv]);
@@ -140,6 +140,10 @@ describe("INOSHIKA が書き出した .xlsx を読み戻す", () => {
     expect(RECOMMENDED_FONT).toMatchObject({ name: "BIZ UDゴシック", size: 11 });
     const [back] = tablesOf(sheets);
     expect(shape(back!)).toEqual(shape(table));
+    // 日時はミリ秒まで戻る（表示の形では見えないので、値で比べる）
+    const datetimes = (t: Table) => Array.from({ length: t.viewCount() }, (_, r) => t.columns[5]!.data.get(t.slot(r)));
+    expect(datetimes(back!)).toEqual(datetimes(table));
+    expect((datetimes(table)[1] as number) % 1000).toBe(250);
   });
 
   it("選択肢が多く、隠したシートの一覧を指す入力規則でも、選択肢として戻る", async () => {

@@ -314,12 +314,13 @@ test("自動では保存せず、「保存」を押すと .ishk のファイル�
   expect(await cellText(page, 0, 3)).toBe("9600");
 });
 
-test("日時の列：時刻付きの CSV は日時の列になり、表示の形を変えられる。日付にすると時刻が消える数を確かめる", async ({ page }) => {
+test("日時の列：時刻付きの CSV は日時の列になり、表示の形を変えられる。ミリ秒まで持てる。日付にすると時刻が消える数を確かめる", async ({ page }) => {
   await importCsv(page, csv("受付.csv", "受付日時,件名\n2026/12/5 9:05,問い合わせ\n2026-12-06 18:30:15,見積\n"));
   await waitForGridDrawn(page);
   const widths = [160, 160];
-  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-05 09:05");
-  expect(await cellText(page, 1, 0)).toBe("2026-12-06 18:30");
+  // 秒の入った値があるので、秒の見える形で開く
+  await expect.poll(() => cellText(page, 0, 0)).toBe("2026-12-05 09:05:00");
+  expect(await cellText(page, 1, 0)).toBe("2026-12-06 18:30:15");
 
   await clickHeader(page, 0, widths);
   const panel = page.getByRole("complementary", { name: "列の設定" });
@@ -331,13 +332,17 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
   await expect(pattern.locator("option")).toHaveText([
     "2026-12-05 09:30",
     "2026-12-05 09:30:15",
+    "2026-12-05 09:30:15.250",
     "2026-12",
     "26-12",
     "2026",
     "26",
+    "09:30:15.250",
     "09:30:15",
     "09:30",
   ]);
+  await pattern.selectOption({ label: "2026-12-05 09:30" });
+  await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06 18:30");
   await pattern.selectOption({ label: "2026-12-05 09:30:15" });
   await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06 18:30:15");
   // 時刻だけにしても、値の日付は残る（入力を始めると全部の値が出る）
@@ -359,6 +364,25 @@ test("日時の列：時刻付きの CSV は日時の列になり、表示の形
   await page.keyboard.type("あした");
   await page.keyboard.press("Enter");
   await expect(page.locator(".edit-error")).toContainText("日時として読めません：「あした」（例：2026/12/5 14:30）");
+  await page.keyboard.press("Escape");
+
+  // ミリ秒：入れた値は残り、ミリ秒の形にすると見える。ミリ秒より細かい値は理由を出して止める
+  await clickCell(page, 1, 0, widths);
+  await page.keyboard.type("2026-12-06 18:30:15.25");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06 18:30:15");
+  await clickHeader(page, 0, widths);
+  await pattern.selectOption({ label: "2026-12-05 09:30:15.250" });
+  await expect.poll(() => cellText(page, 1, 0)).toBe("2026-12-06 18:30:15.250");
+  expect(await cellText(page, 0, 0)).toBe("2026-12-07 08:00:00.000");
+  await clickCell(page, 1, 0, widths);
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("cell-editor")).toHaveValue("2026-12-06 18:30:15.250");
+  await page.keyboard.press("Escape");
+  await clickCell(page, 1, 0, widths);
+  await page.keyboard.type("2026-12-06 18:30:15.2501");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".edit-error")).toContainText("日時はミリ秒（秒の小数3桁）までしか持てないため、入れられません");
   await page.keyboard.press("Escape");
 
   // 日付にする：時刻が消える行の数を先に知らせる

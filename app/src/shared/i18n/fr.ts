@@ -787,6 +787,7 @@ export default {
     notCurrency: (input: string) => `Illisible comme montant : « ${input} »`,
     notDate: (input: string) => `Illisible comme date : « ${input} » (ex. 2026-12-05)`,
     notDateTime: (input: string) => `Illisible comme date et heure : « ${input} » (ex. 2026-12-05 14:30)`,
+    finerThanMs: (input: string) => `Les dates et heures ne peuvent contenir que des millisecondes (3 décimales pour les secondes) : impossible de saisir « ${input} ». Pour des heures plus fines, utilisez une colonne de texte`,
     notBoolean: (input: string) => `Illisible comme booléen : « ${input} » (utilisez TRUE / FALSE, yes / no ou ✓)`,
     notInChoices: (input: string) => `Valeur hors des choix : « ${input} »`,
     regexTimeout: "Cette expression régulière prenait trop de temps et a été arrêtée. Réduisez les répétitions (* ou +) ou précisez le motif",

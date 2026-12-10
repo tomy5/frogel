@@ -16,7 +16,7 @@ import type { RenamedName } from "../../shared/protocol";
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnMeta } from "../../shared/schema";
 import type { Column, TextColumn } from "../store/column";
 import type { Table } from "../store/table";
-import { SECONDS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
+import { MS_PER_DAY, isoDatetime, ymdFromDays } from "../types/values";
 import { writeZip, type ZipEntryInput } from "./zip";
 import type { ExcelFont } from "./xlsxReader";
 import { msg } from "../../shared/i18n";
@@ -144,7 +144,8 @@ export function numberFormatCode(meta: ColumnMeta, autoDecimals: number | undefi
       // Excel の表示形式は小文字（mm は hh のあとなら分、それ以外は月）
       return f.datePattern.toLowerCase();
     case "datetime":
-      return (f.datetimePattern ?? DEFAULT_DATETIME_PATTERN).toLowerCase();
+      // ミリ秒は Excel では ss.000 と書く
+      return (f.datetimePattern ?? DEFAULT_DATETIME_PATTERN).replace(".SSS", ".000").toLowerCase();
   }
   return null;
 }
@@ -237,7 +238,7 @@ function cellWriter(plan: SheetPlan, col: number, data: Column, strings: SharedS
       return (slot, at) => `<c${at}${s}><v>${data.get(slot) as number}</v></c>`;
     case "date":
     case "datetime": {
-      const perDay = meta.type === "date" ? 1 : SECONDS_PER_DAY;
+      const perDay = meta.type === "date" ? 1 : MS_PER_DAY;
       return (slot, at, row) => {
         const raw = data.get(slot) as number;
         const serial = excelSerial(raw / perDay);

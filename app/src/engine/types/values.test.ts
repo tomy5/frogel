@@ -302,8 +302,8 @@ describe("fractionDigits（表示に要る小数の桁数）", () => {
 });
 
 describe("日時", () => {
-  /** 壁の時計の時刻（タイムゾーンなし）を秒にする */
-  const at = (y: number, mo: number, d: number, h = 0, mi = 0, sec = 0) => day(y, mo, d) * 86_400 + h * 3600 + mi * 60 + sec;
+  /** 壁の時計の時刻（タイムゾーンなし）をミリ秒にする */
+  const at = (y: number, mo: number, d: number, h = 0, mi = 0, sec = 0, ms = 0) => day(y, mo, d) * 86_400_000 + ((h * 60 + mi) * 60 + sec) * 1000 + ms;
 
   it("いろいろな書き方を読む。日付だけなら 0:00、年がなければ今年", () => {
     const cases: [string, number][] = [
@@ -316,7 +316,11 @@ describe("日時", () => {
       ["２０２６／１２／５　１４：３０", at(2026, 12, 5, 14, 30)],
       ["12/5 8:00", at(2026, 12, 5, 8)],
       ["2026/12/5", at(2026, 12, 5)],
-      ["2026-12-05 23:59:59.999", at(2026, 12, 5, 23, 59, 59)],
+      ["2026-12-05 23:59:59.999", at(2026, 12, 5, 23, 59, 59, 999)],
+      ["2026-12-05 09:05:07.5", at(2026, 12, 5, 9, 5, 7, 500)],
+      ["2026-12-05 09:05:07.05", at(2026, 12, 5, 9, 5, 7, 50)],
+      ["2026-12-05T09:05:07.123", at(2026, 12, 5, 9, 5, 7, 123)],
+      ["2026年12月5日 9:05:07.250", at(2026, 12, 5, 9, 5, 7, 250)],
       ["  2026/12/5   14:30  ", at(2026, 12, 5, 14, 30)],
     ];
     for (const [input, expected] of cases) expect(parseDatetime(input, ctx), input).toBe(expected);
@@ -329,6 +333,18 @@ describe("日時", () => {
     expect(parse("datetime", "あした")).toEqual({ ok: false, message: "日時として読めません：「あした」（例：2026/12/5 14:30）" });
   });
 
+  it("ミリ秒より細かい時刻は、黙って切り捨てずに読まない（理由を分けて伝える）", () => {
+    for (const input of ["2026-12-05 09:05:07.1234", "2026-12-05T09:05:07.123456Z", "2026/12/5 9:05:07.0000"]) {
+      expect(parseDatetime(input, ctx), input).toBeNull();
+      expect(parseDatetimeAscii(input, 0, input.length), input).not.toBe(at(2026, 12, 5, 9, 5, 7, 123));
+    }
+    expect(parse("datetime", "2026-12-05 09:05:07.1234")).toEqual({
+      ok: false,
+      message: "日時はミリ秒（秒の小数3桁）までしか持てないため、入れられません：「2026-12-05 09:05:07.1234」。それより細かい時刻が要るときは、テキストの列にしてください",
+    });
+    for (const input of ["2026-12-05 09:05.123", "2026-12-05 09:05:07."]) expect(parseDatetime(input, ctx), input).toBeNull();
+  });
+
   it("タイムゾーン付き（Z、+09:00）は、このパソコンの時刻に直す", () => {
     const instant = Date.UTC(2026, 11, 5, 5, 30);
     const local = new Date(instant);
@@ -336,22 +352,23 @@ describe("日時", () => {
     expect(parseDatetime("2026-12-05T05:30:00Z", ctx)).toBe(expected);
     expect(parseDatetime("2026-12-05T14:30:00+09:00", ctx)).toBe(expected);
     expect(parseDatetime("2026-12-04T21:30-0800", ctx)).toBe(expected);
+    expect(parseDatetime("2026-12-05T05:30:00.250Z", ctx)).toBe(expected + 250);
   });
 
   it("速い道（CSV）は、ふつうの読み方と同じ結果。ほかの形は任せる", () => {
-    for (const input of ["2026-12-05 09:05:07", "2026/1/5 9:05", "2026-12-05T23:59", "2026/2/30 10:00", "2026/12/5 24:00"]) {
+    for (const input of ["2026-12-05 09:05:07", "2026/1/5 9:05", "2026-12-05T23:59", "2026/2/30 10:00", "2026/12/5 24:00", "2026-12-05 09:05:07.5", "2026-12-05 09:05:07.123"]) {
       const fast = parseDatetimeAscii(input, 0, input.length);
       expect(fast, input).not.toBeUndefined();
       expect(fast, input).toBe(parseDatetime(input, ctx));
     }
-    for (const input of ["2026/12/5", "2026年12月5日 9:00", "2026/12/5 9:5", "2026-12-05T09:05Z", "12/5 9:00"]) {
+    for (const input of ["2026/12/5", "2026年12月5日 9:00", "2026/12/5 9:5", "2026-12-05T09:05Z", "12/5 9:00", "2026-12-05 09:05:07.1234", "2026-12-05 09:05:07."]) {
       expect(parseDatetimeAscii(input, 0, input.length), input).toBeUndefined();
     }
     expect(parseDatetimeAscii("x,2026-12-05 09:05,y", 2, 18)).toBe(at(2026, 12, 5, 9, 5));
   });
 
   it("表示の形を選べる。前に保存した列（形の設定がない）は初めの形", () => {
-    const v = at(2026, 12, 5, 9, 5, 7);
+    const v = at(2026, 12, 5, 9, 5, 7, 25);
     const show = (datetimePattern?: string) =>
       formatValue(meta("datetime", { format: { ...DEFAULT_FORMAT, datetimePattern: datetimePattern as never } }), v);
     expect(show("yyyy-MM-dd HH:mm")).toBe("2026-12-05 09:05");
@@ -361,19 +378,24 @@ describe("日時", () => {
     expect(show("yyyy")).toBe("2026");
     expect(show("yy")).toBe("26");
     expect(show("HH:mm:ss")).toBe("09:05:07");
+    expect(show("yyyy-MM-dd HH:mm:ss.SSS")).toBe("2026-12-05 09:05:07.025");
+    expect(show("HH:mm:ss.SSS")).toBe("09:05:07.025");
     expect(show("HH:mm")).toBe("09:05");
     const { datetimePattern: _omit, ...older } = DEFAULT_FORMAT;
     expect(formatValue(meta("datetime", { format: older }), v)).toBe("2026-12-05 09:05");
-    expect(isoDatetime(v)).toBe("2026-12-05 09:05:07");
+    expect(isoDatetime(v)).toBe("2026-12-05 09:05:07.025");
+    expect(isoDatetime(at(2026, 12, 5, 9, 5, 7))).toBe("2026-12-05 09:05:07");
     // 1970年より前も
     expect(isoDatetime(at(1969, 12, 31, 23, 0))).toBe("1969-12-31 23:00:00");
+    expect(isoDatetime(at(1969, 12, 31, 23, 59, 59, 999))).toBe("1969-12-31 23:59:59.999");
   });
 
-  it("編集の文字列を読み直すと、同じ値に戻る（秒は 0 でなければ出す）", () => {
+  it("編集の文字列を読み直すと、同じ値に戻る（秒・ミリ秒は 0 でなければ出す）", () => {
     const m = meta("datetime");
     expect(editText(m, at(2026, 12, 5, 9, 5))).toBe("2026-12-05 09:05");
     expect(editText(m, at(2026, 12, 5, 9, 5, 7))).toBe("2026-12-05 09:05:07");
-    for (const v of [at(2026, 12, 5, 9, 5), at(2026, 12, 5, 23, 59, 59), at(1969, 1, 1, 0, 0, 1)]) {
+    expect(editText(m, at(2026, 12, 5, 9, 5, 0, 7))).toBe("2026-12-05 09:05:00.007");
+    for (const v of [at(2026, 12, 5, 9, 5), at(2026, 12, 5, 23, 59, 59), at(1969, 1, 1, 0, 0, 1), at(2026, 12, 5, 9, 5, 7, 250), at(1969, 12, 31, 23, 59, 59, 999)]) {
       expect(parseInput(m, editText(m, v), ctx)).toEqual({ ok: true, value: v });
     }
   });

@@ -10,7 +10,7 @@
 import type { ColumnMeta } from "../../shared/schema";
 import { TextColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
-import { SECONDS_PER_DAY, isoDatetime, toPercent, ymdFromDays } from "../types/values";
+import { MS_PER_DAY, isoDatetime, toPercent, ymdFromDays } from "../types/values";
 import type { Delimiter } from "./csvTokenizer";
 import { plainNumber } from "./parseNumber";
 
@@ -60,17 +60,21 @@ function cellWriter(meta: ColumnMeta, data: Column, delimiter: Delimiter): (slot
       // 日付の部分は同じ日が多いので使い回し、時刻の部分だけ毎回作る
       const days = new Map<number, string>();
       return (slot) => {
-        const seconds = data.get(slot) as number;
-        const day = Math.floor(seconds / SECONDS_PER_DAY);
+        const value = data.get(slot) as number;
+        const day = Math.floor(value / MS_PER_DAY);
         let prefix = days.get(day);
         if (prefix === undefined) {
-          prefix = isoDatetime(day * SECONDS_PER_DAY).slice(0, 11);
+          prefix = isoDatetime(day * MS_PER_DAY).slice(0, 11);
           days.set(day, prefix);
         }
-        const rest = seconds - day * SECONDS_PER_DAY;
-        const h = Math.floor(rest / 3600);
-        const m = Math.floor((rest % 3600) / 60);
-        return `${prefix}${pad2(h)}:${pad2(m)}:${pad2(rest % 60)}`;
+        const rest = value - day * MS_PER_DAY;
+        const seconds = Math.floor(rest / 1000);
+        const ms = rest % 1000;
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        // ミリ秒は 0 でなければ付ける（2026-12-06 14:30:00.250）
+        const fraction = ms === 0 ? "" : ms < 10 ? `.00${ms}` : ms < 100 ? `.0${ms}` : `.${ms}`;
+        return `${prefix}${pad2(h)}:${pad2(m)}:${pad2(seconds % 60)}${fraction}`;
       };
     }
     case "boolean":

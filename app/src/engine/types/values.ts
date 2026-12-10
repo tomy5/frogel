@@ -3,7 +3,7 @@
 //
 // 列の中の値（CellRaw）は型によって次のように持つ：
 //   テキスト：文字列 / 数値・通貨：数 / 日付：1970-01-01 からの日数 /
-//   日時：1970-01-01 00:00 からの秒数（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
+//   日時：1970-01-01 00:00 からのミリ秒（タイムゾーンを持たない「壁の時計」の時刻。Excel と同じ） / 真偽値：1 か 0 / 選択肢：選択肢の ID
 
 import { CURRENCIES, DEFAULT_DATETIME_PATTERN, type ColumnFormat, type ColumnMeta, type DatePattern, type DatetimePattern } from "../../shared/schema";
 import { textOverLimit, textTooLongMessage } from "../../shared/textLimit";
@@ -22,7 +22,8 @@ export function defaultContext(): ParseContext {
   return { currentYear: new Date().getFullYear() };
 }
 
-const MS_PER_DAY = 86_400_000;
+/** 1日のミリ秒。日時の値は 1970-01-01 00:00 からのミリ秒で持つ */
+export const MS_PER_DAY = 86_400_000;
 
 // ---- 日付 ----
 
@@ -101,28 +102,38 @@ export function parseDate(input: string, ctx: ParseContext): number | null {
 
 // ---- 日時 ----
 
-export const SECONDS_PER_DAY = 86_400;
+/** 時刻の秒の小数の桁数の上限（ミリ秒まで）。これより細かい値は持てない */
+export const MAX_SECOND_FRACTION_DIGITS = 3;
 
-const TIME_COLON = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
+const TIME_COLON = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
 const TIME_JA = /^(\d{1,2})時(?:(\d{1,2})分(?:(\d{1,2})秒)?)?$/;
 const ZONE = /(Z|[+-]\d{2}(?::?\d{2})?)$/i;
 
-/** 時・分・秒を、その日の 0 時からの秒数に直す。ありえない時刻（25:00、10:60 など）は null */
-function secondsOfDay(h: number, m: number, sec: number): number | null {
+/** 時・分・秒・ミリ秒を、その日の 0 時からのミリ秒に直す。ありえない時刻（25:00、10:60 など）は null */
+function msOfDay(h: number, m: number, sec: number, ms = 0): number | null {
   if (h > 23 || m > 59 || sec > 59) return null;
-  return h * 3600 + m * 60 + sec;
+  return ((h * 60 + m) * 60 + sec) * 1000 + ms;
 }
 
-/** 時刻だけ（14:30、9:05:10、14時30分）を読む */
+/** 秒の小数（「.5」の「5」）をミリ秒にする。ミリ秒より細かい桁があれば null（黙って切り捨てないため） */
+function fractionMs(digits: string | undefined): number | null {
+  if (digits === undefined) return 0;
+  if (digits.length > MAX_SECOND_FRACTION_DIGITS) return null;
+  return Number(digits.padEnd(MAX_SECOND_FRACTION_DIGITS, "0"));
+}
+
+/** 時刻だけ（14:30、9:05:10、9:05:10.250、14時30分）を読む */
 function parseTime(s: string): number | null {
   const m = TIME_COLON.exec(s) ?? TIME_JA.exec(s);
   if (!m) return null;
-  return secondsOfDay(Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0));
+  const ms = fractionMs(m[4]);
+  if (ms === null) return null;
+  return msOfDay(Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0), ms);
 }
 
 /**
- * 半角の「年4桁・月・日 時:分[:秒]」（2026-12-06 14:30:00、2026/12/6 9:05、2026-12-06T14:30）を、文字列を作らずに読む速い道。
- * この形でなければ undefined（ふつうの読み方に任せる）。日時として正しくなければ null
+ * 半角の「年4桁・月・日 時:分[:秒[.ミリ秒]]」（2026-12-06 14:30:00、2026/12/6 9:05、2026-12-06T14:30:00.250）を、
+ * 文字列を作らずに読む速い道。この形でなければ undefined（ふつうの読み方に任せる）。日時として正しくなければ null
  */
 export function parseDatetimeAscii(text: string, start: number, end: number): number | null | undefined {
   // 日付の部分の終わり（空白か T）を探す
@@ -134,6 +145,7 @@ export function parseDatetimeAscii(text: string, start: number, end: number): nu
   let i = split + 1;
   const parts = [0, 0, 0];
   let count = 0;
+  let ms = 0;
   for (; count < 3; count++) {
     let n = 0;
     let digits = 0;
@@ -149,17 +161,35 @@ export function parseDatetimeAscii(text: string, start: number, end: number): nu
       count++;
       break;
     }
+    if (count === 2) {
+      // 秒の小数（ミリ秒）。ミリ秒より細かい桁は持てないので、ふつうの読み方に任せる（そこで null になる）
+      if (text.charCodeAt(i) !== 46) return undefined; // .
+      i++;
+      let fraction = 0;
+      for (; i < end; i++) {
+        const d = text.charCodeAt(i) - 48;
+        if (d < 0 || d > 9) return undefined;
+        if (fraction === MAX_SECOND_FRACTION_DIGITS) return undefined;
+        ms = ms * 10 + d;
+        fraction++;
+      }
+      if (fraction === 0) return undefined;
+      for (let k = fraction; k < MAX_SECOND_FRACTION_DIGITS; k++) ms *= 10;
+      count++;
+      break;
+    }
     if (text.charCodeAt(i) !== 58) return undefined; // :
     i++;
   }
   if (i !== end || count < 2) return undefined;
   if (days === null) return null;
-  const time = secondsOfDay(parts[0]!, parts[1]!, parts[2]!);
-  return time === null ? null : days * SECONDS_PER_DAY + time;
+  const time = msOfDay(parts[0]!, parts[1]!, parts[2]!, ms);
+  return time === null ? null : days * MS_PER_DAY + time;
 }
 
 /**
- * 日時として読む。日付だけなら 0:00。年がなければ今年とみなす。
+ * 日時として読む。日付だけなら 0:00。年がなければ今年とみなす。値は 1970-01-01 00:00 からのミリ秒。
+ * 秒の小数はミリ秒（3桁）まで。それより細かい値は読まない（黙って切り捨てないため）。
  * 「Z」や「+09:00」のようにタイムゾーンが付いた値は、このパソコンの時刻に直す
  */
 export function parseDatetime(input: string, ctx: ParseContext): number | null {
@@ -175,20 +205,26 @@ export function parseDatetime(input: string, ctx: ParseContext): number | null {
   if (days === null) return null;
   const time = m[2] === undefined ? 0 : parseTime(m[2].trim());
   if (time === null) return null;
-  const local = days * SECONDS_PER_DAY + time;
+  const local = days * MS_PER_DAY + time;
   if (!zone) return local;
   // タイムゾーン付き：その瞬間を、このパソコンの時刻（壁の時計）に直す
   const z = zone[0].toUpperCase();
   const offsetMinutes = z === "Z" ? 0 : (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.replace(":", "").slice(3, 5) || 0));
-  const instantMs = (local - offsetMinutes * 60) * 1000;
-  return Math.round(instantMs / 1000) - new Date(instantMs).getTimezoneOffset() * 60;
+  const instantMs = local - offsetMinutes * 60_000;
+  return instantMs - new Date(instantMs).getTimezoneOffset() * 60_000;
 }
 
-/** 日時の値を、年月日と時・分・秒に分ける */
-export function partsFromDatetime(seconds: number): { days: number; h: number; m: number; s: number } {
-  const days = Math.floor(seconds / SECONDS_PER_DAY);
-  const rest = seconds - days * SECONDS_PER_DAY;
-  return { days, h: Math.floor(rest / 3600), m: Math.floor((rest % 3600) / 60), s: rest % 60 };
+/** 秒の小数の桁がミリ秒より細かいため、日時として読めないか（読めない理由を分けて伝えるため） */
+export function finerThanMs(input: string): boolean {
+  return /\d:\d{2}:\d{2}\.\d{4,}(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i.test(input.normalize("NFKC").trim());
+}
+
+/** 日時の値（ミリ秒）を、年月日と時・分・秒・ミリ秒に分ける */
+export function partsFromDatetime(value: number): { days: number; h: number; m: number; s: number; ms: number } {
+  const days = Math.floor(value / MS_PER_DAY);
+  const rest = value - days * MS_PER_DAY;
+  const seconds = Math.floor(rest / 1000);
+  return { days, h: Math.floor(seconds / 3600), m: Math.floor((seconds % 3600) / 60), s: seconds % 60, ms: rest % 1000 };
 }
 
 // ---- 真偽値 ----
@@ -344,7 +380,7 @@ export function parseInput(meta: ColumnMeta, input: string, ctx: ParseContext): 
     case "datetime": {
       const d = parseDatetime(input, ctx);
       return d === null
-        ? { ok: false, message: msg.check.notDateTime(quote(input)) }
+        ? { ok: false, message: finerThanMs(input) ? msg.check.finerThanMs(quote(input)) : msg.check.notDateTime(quote(input)) }
         : { ok: true, value: d };
     }
     case "boolean": {
@@ -411,8 +447,12 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
+function pad3(n: number): string {
+  return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n);
+}
+
 /** 年月日と時刻を、表示の形（ISO 8601 の書き方。一部を省く形もある）にする */
-function formatParts(pattern: DatePattern | DatetimePattern, y: number, mo: number, d: number, h = 0, m = 0, s = 0): string {
+function formatParts(pattern: DatePattern | DatetimePattern, y: number, mo: number, d: number, h = 0, m = 0, s = 0, ms = 0): string {
   switch (pattern) {
     case "yyyy":
       return String(y);
@@ -422,10 +462,14 @@ function formatParts(pattern: DatePattern | DatetimePattern, y: number, mo: numb
       return `${y}-${pad2(mo)}`;
     case "yy-MM":
       return `${pad2(((y % 100) + 100) % 100)}-${pad2(mo)}`;
+    case "HH:mm:ss.SSS":
+      return `${pad2(h)}:${pad2(m)}:${pad2(s)}.${pad3(ms)}`;
     case "HH:mm:ss":
       return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
     case "HH:mm":
       return `${pad2(h)}:${pad2(m)}`;
+    case "yyyy-MM-dd HH:mm:ss.SSS":
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}.${pad3(ms)}`;
     case "yyyy-MM-dd HH:mm:ss":
       return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
     case "yyyy-MM-dd HH:mm":
@@ -440,17 +484,17 @@ export function formatDate(days: number, format: ColumnFormat): string {
   return formatParts(format.datePattern, y, m, d);
 }
 
-export function formatDatetime(seconds: number, format: ColumnFormat): string {
-  const { days, h, m, s } = partsFromDatetime(seconds);
+export function formatDatetime(value: number, format: ColumnFormat): string {
+  const { days, h, m, s, ms } = partsFromDatetime(value);
   const [y, mo, d] = ymdFromDays(days);
-  return formatParts(format.datetimePattern ?? DEFAULT_DATETIME_PATTERN, y, mo, d, h, m, s);
+  return formatParts(format.datetimePattern ?? DEFAULT_DATETIME_PATTERN, y, mo, d, h, m, s, ms);
 }
 
-/** 日時を、読み込み直せる形（2026-12-06 14:30:00）にする。CSV の書き出しで使う */
-export function isoDatetime(seconds: number): string {
-  const { days, h, m, s } = partsFromDatetime(seconds);
+/** 日時を、読み込み直せる形（2026-12-06 14:30:00。ミリ秒があれば 2026-12-06 14:30:00.250）にする */
+export function isoDatetime(value: number): string {
+  const { days, h, m, s, ms } = partsFromDatetime(value);
   const [y, mo, d] = ymdFromDays(days);
-  return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+  return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}:${pad2(s)}${ms === 0 ? "" : `.${pad3(ms)}`}`;
 }
 
 /**
@@ -499,10 +543,11 @@ export function editText(meta: ColumnMeta, raw: CellRaw): string {
       return `${y}-${pad2(m)}-${pad2(d)}`;
     }
     case "datetime": {
-      // 秒は 0 でなければ出す（入力し直しても値が変わらないように）
-      const { days, h, m, s } = partsFromDatetime(raw as number);
+      // 秒・ミリ秒は 0 でなければ出す（入力し直しても値が変わらないように）
+      const { days, h, m, s, ms } = partsFromDatetime(raw as number);
       const [y, mo, d] = ymdFromDays(days);
-      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}${s === 0 ? "" : `:${pad2(s)}`}`;
+      const seconds = ms !== 0 ? `:${pad2(s)}.${pad3(ms)}` : s !== 0 ? `:${pad2(s)}` : "";
+      return `${y}-${pad2(mo)}-${pad2(d)} ${pad2(h)}:${pad2(m)}${seconds}`;
     }
     default:
       return formatValue(meta, raw);

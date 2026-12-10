@@ -787,6 +787,7 @@ export default {
     notCurrency: (input: string) => `Can’t read as currency: “${input}”`,
     notDate: (input: string) => `Can’t read as a date: “${input}” (e.g. 2026-12-05)`,
     notDateTime: (input: string) => `Can’t read as a date and time: “${input}” (e.g. 2026-12-05 14:30)`,
+    finerThanMs: (input: string) => `Date and time values can only hold milliseconds (3 decimal places for seconds), so this can’t be entered: “${input}”. If you need finer times, use a text column`,
     notBoolean: (input: string) => `Can’t read as TRUE/FALSE: “${input}” (use TRUE / FALSE, yes / no or ✓)`,
     notInChoices: (input: string) => `Not one of the choices: “${input}”`,
     regexTimeout: "This regular expression took too long and was stopped. Use fewer repeats (* or +) or write a narrower pattern",

@@ -9,10 +9,9 @@
 
 import type { ColumnMeta } from "../../shared/schema";
 import { plainNumber, roundFraction } from "../io/parseNumber";
-import { numberDigitsProblem, ymdFromDays, type CellRaw } from "./values";
+import { MS_PER_DAY, numberDigitsProblem, ymdFromDays, type CellRaw } from "./values";
 import { msg } from "../../shared/i18n";
 
-const SECONDS_PER_DAY = 86_400;
 
 /** 続きの値が型の範囲を超えたとき（何番目の値か、と理由） */
 export class SeriesError extends Error {}
@@ -45,7 +44,7 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
     }
     case "date":
     case "datetime": {
-      const unit = meta.type === "date" ? 1 : SECONDS_PER_DAY;
+      const unit = meta.type === "date" ? 1 : MS_PER_DAY;
       const step = values.length === 1 ? unit : commonStep(values as number[]);
       if (step === null) return repeat;
       const last = values.at(-1) as number;
@@ -53,7 +52,7 @@ export function makeSeries(meta: ColumnMeta, values: readonly (CellRaw | null)[]
         kind: "series",
         at: (k) => {
           const v = last + step * (k + 1);
-          const days = meta.type === "date" ? v : Math.floor(v / SECONDS_PER_DAY);
+          const days = meta.type === "date" ? v : Math.floor(v / MS_PER_DAY);
           const year = ymdFromDays(days)[0];
           if (year < 1000 || year > 9999) throw new SeriesError(msg.check.seriesDateRange((k + 1).toLocaleString("ja-JP")));
           return v;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
-import { SECONDS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
+import { MS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
 import { RowError, compileFormula, roundResult, typeName, type FormulaColumn } from "./compile";
 import { FormulaError, closeParens, parse, referencedNames, renameColumnInFormula } from "./parse";
 
@@ -35,7 +35,7 @@ const COLS = env({
   空: { type: "number", value: null },
   名前: { type: "text", value: "山田" },
   日付: { type: "date", value: day(2026, 1, 31) },
-  日時: { type: "datetime", value: day(2026, 1, 31) * SECONDS_PER_DAY + 9 * 3600 + 30 * 60 },
+  日時: { type: "datetime", value: day(2026, 1, 31) * MS_PER_DAY + (9 * 3600 + 30 * 60) * 1000 },
   済: { type: "boolean", value: 1 },
   状態: { type: "choice", value: 1 },
   ドル: { type: "currency", value: 10, currency: "USD" },
@@ -307,7 +307,17 @@ describe("関数", () => {
     expect(value('DATEADD([日付], 1, "month")')).toBe(day(2026, 2, 28));
     expect(value('DATEADD([日付], -1, "year")')).toBe(day(2025, 1, 31));
     expect(value('DATEADD([日付], 10, "day")')).toBe(day(2026, 2, 10));
-    expect(value('DATEADD([日時], 90, "minute")')).toBe(day(2026, 1, 31) * SECONDS_PER_DAY + 11 * 3600);
+    expect(value('DATEADD([日時], 90, "minute")')).toBe(day(2026, 1, 31) * MS_PER_DAY + 11 * 3_600_000);
+    // 日時の値はミリ秒
+    const nineThirty = day(2026, 1, 31) * MS_PER_DAY + 9.5 * 3_600_000;
+    expect(value('DATEADD([日時], 15, "second")')).toBe(nineThirty + 15_000);
+    expect(value("[日時] + 0.5")).toBe(nineThirty + 12 * 3_600_000);
+    expect(value('DATEDIFF([日時], DATEADD([日時], 119, "minute"), "hour")')).toBe(1);
+    expect(value('DATEDIFF([日時], DATEADD([日時], 3, "second"), "second")')).toBe(3);
+    expect(value('[日時] < "2026-01-31 09:30:00.001"')).toBe(true);
+    expect(value('[日時] = "2026-01-31 09:30:00.000"')).toBe(true);
+    expect(value('DATEADD([日時], 1, "day") - [日時]')).toBe(1);
+    expect(value('DATEADD([日時], 6, "hour") - [日時]')).toBe(0.25);
     expect(value('DATEDIFF([日付], TODAY(), "day")')).toBe(TODAY - day(2026, 1, 31));
     expect(value('DATEDIFF([日付], TODAY(), "month")')).toBe(10);
     expect(value('DATEDIFF(DATEADD([日付], -3, "year"), [日付], "year")')).toBe(3);

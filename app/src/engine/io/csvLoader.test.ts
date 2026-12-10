@@ -143,6 +143,21 @@ describe("importCsv", () => {
     ]);
   });
 
+  it("ミリ秒付きの日時は日時の列として読み、ミリ秒より細かい時刻の列は切り捨てないようテキストの列として読む", async () => {
+    const { table } = await load("ログ,計測\n2026-12-05 09:05:07.250,2026-12-05 09:05:07.123456\n2026-12-05T09:05:08.5,2026-12-05 09:05:08.000001\n");
+    expect(types(table)).toEqual(["datetime", "text"]);
+    const log = table.columns[0]!.data;
+    expect(log.get(table.slot(1)) as number).toBe((log.get(table.slot(0)) as number) + 1250);
+    expect(all(table)[1]).toEqual(["2026-12-05 09:05:07.123456", "2026-12-05 09:05:08.000001"]);
+  });
+
+  it("日時の列は、秒やミリ秒の入った値があれば、それが見える表示の形で開く", async () => {
+    const { table } = await load("分まで,秒,ミリ秒\n2026-12-05 09:05,2026-12-05 09:05,2026-12-05 09:05\n2026-12-05 09:06,2026-12-05 09:06:30,2026-12-05 09:06:30.5\n");
+    expect(types(table)).toEqual(["datetime", "datetime", "datetime"]);
+    expect(table.columns.map((c) => c.meta.format.datetimePattern)).toEqual(["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.SSS"]);
+    expect(all(table)[2]).toEqual(["2026-12-05 09:05:00.000", "2026-12-05 09:06:30.500"]);
+  });
+
   it("テキストの列は元の表記のまま残す（先頭が0のコード）", async () => {
     const { table } = await load("コード\n007\n120\n");
     expect(types(table)).toEqual(["text"]);

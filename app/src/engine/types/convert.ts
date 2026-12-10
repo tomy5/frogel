@@ -13,7 +13,7 @@ import {
 } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
 import type { Table } from "../store/table";
-import { SECONDS_PER_DAY, formatValue, parseCurrency, parseInput, parseNumberInput, type CellRaw, type ParseContext } from "./values";
+import { MS_PER_DAY, formatValue, parseCurrency, parseInput, parseNumberInput, type CellRaw, type ParseContext } from "./values";
 import { msg } from "../../shared/i18n";
 
 const MAX_EXAMPLES = 5;
@@ -86,10 +86,10 @@ export function convertColumn(table: Table, index: number, type: ColumnType, ctx
     const raw = old.get(slot);
     let value: CellRaw | null;
     if (direct) value = raw;
-    else if (dateToDatetime) value = (raw as number) * SECONDS_PER_DAY;
+    else if (dateToDatetime) value = (raw as number) * MS_PER_DAY;
     else if (datetimeToDate) {
-      const days = Math.floor((raw as number) / SECONDS_PER_DAY);
-      if ((raw as number) !== days * SECONDS_PER_DAY) timesDropped++;
+      const days = Math.floor((raw as number) / MS_PER_DAY);
+      if ((raw as number) !== days * MS_PER_DAY) timesDropped++;
       value = days;
     } else {
       const text = formatValue(from, raw);

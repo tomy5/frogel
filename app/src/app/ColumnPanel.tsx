@@ -40,10 +40,12 @@ const DATE_EXAMPLES: Record<DatePattern, string> = {
 const DATETIME_EXAMPLES: Record<DatetimePattern, string> = {
   "yyyy-MM-dd HH:mm": "2026-12-05 09:30",
   "yyyy-MM-dd HH:mm:ss": "2026-12-05 09:30:15",
+  "yyyy-MM-dd HH:mm:ss.SSS": "2026-12-05 09:30:15.250",
   "yyyy-MM": "2026-12",
   "yy-MM": "26-12",
   yyyy: "2026",
   yy: "26",
+  "HH:mm:ss.SSS": "09:30:15.250",
   "HH:mm:ss": "09:30:15",
   "HH:mm": "09:30",
 };

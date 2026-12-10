@@ -813,6 +813,7 @@ export const ja = {
     notCurrency: (input: string) => `金額として読めません：「${input}」`,
     notDate: (input: string) => `日付として読めません：「${input}」（例：2026/12/5）`,
     notDateTime: (input: string) => `日時として読めません：「${input}」（例：2026/12/5 14:30）`,
+    finerThanMs: (input: string) => `日時はミリ秒（秒の小数3桁）までしか持てないため、入れられません：「${input}」。それより細かい時刻が要るときは、テキストの列にしてください`,
     notBoolean: (input: string) => `真偽値として読めません：「${input}」（TRUE / FALSE、はい / いいえ、✓ が使えます）`,
     notInChoices: (input: string) => `選択肢にない値です：「${input}」`,
     regexTimeout: "この正規表現は時間がかかりすぎるため、途中で止めました。繰り返し（* や +）を減らすか、もっと絞った書き方にしてください",

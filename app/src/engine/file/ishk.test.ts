@@ -125,7 +125,7 @@ describe("専用ファイル（.ishk）", () => {
     const dict = JSON.parse(new TextDecoder().decode(await zip.read("columns/t1/c1.dict"))) as string[];
     expect(dict).toEqual(["名古屋", "大阪", "東京"]);
     const manifest = JSON.parse(new TextDecoder().decode(await zip.read("manifest.json")));
-    expect(manifest).toMatchObject({ format: "inoshika", version: 1, byteOrder: "little", tables: [{ id: tableId, rowCount: 4 }] });
+    expect(manifest).toMatchObject({ format: "inoshika", version: 2, byteOrder: "little", tables: [{ id: tableId, rowCount: 4 }] });
     const back = new Workbook(defaultContext);
     await readIshkInto(back, await writeIshk(wb));
     expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
@@ -149,14 +149,14 @@ describe("専用ファイル（.ishk）", () => {
         (e: unknown) => (e instanceof FileFormatError ? e.message : `想定外：${String(e)}`),
       );
     const manifest = (m: unknown) => ({ name: "manifest.json", data: text(JSON.stringify(m)) });
-    const table = (columns: unknown[], rowCount = 1) => ({ format: "inoshika", version: 1, byteOrder: "little", tables: [{ id: "t1", name: "表", rowCount, frozenColumns: 0, nextColumnId: 2, columns }] });
+    const table = (columns: unknown[], rowCount = 1) => ({ format: "inoshika", version: 2, byteOrder: "little", tables: [{ id: "t1", name: "表", rowCount, frozenColumns: 0, nextColumnId: 2, columns }] });
     const numberColumn = { id: "c1", name: "金額", type: "number", format: {}, options: [], width: 120, encoding: "f64" };
 
     expect(await readIshkInto(new Workbook(defaultContext), new Blob(["a,b\n1,2\n"])).catch((e: Error) => e.message)).toContain(
       "INOSHIKA のファイルとして読めません",
     );
     expect(await open([{ name: "a.txt", data: text("x") }])).toBe("INOSHIKA のファイルではありません（manifest.json がありません）");
-    expect(await open([manifest({ format: "inoshika", version: 2 })])).toContain("新しいバージョンの INOSHIKA で保存されたファイルです");
+    expect(await open([manifest({ format: "inoshika", version: 3 })])).toContain("新しいバージョンの INOSHIKA で保存されたファイルです");
     expect(await open([manifest(table([{ ...numberColumn, type: "money" }]))])).toBe("テーブル「表」の列「金額」の型が正しくありません");
     expect(await open([manifest(table([numberColumn, { ...numberColumn, id: "c2" }]))])).toBe("テーブル「表」に同じ名前の列があります");
     expect(await open([manifest(table([numberColumn]))])).toBe("テーブル「表」の列「金額」のデータ（columns/t1/c1.null）がありません");
@@ -167,6 +167,35 @@ describe("専用ファイル（.ishk）", () => {
     expect(
       await open([manifest(table([numberColumn], 2)), { name: "columns/t1/c1.null", data: new Uint8Array(1) }, { name: "columns/t1/c1.bin", data: new Uint8Array(8) }]),
     ).toBe("テーブル「表」の列「金額」の値のデータの大きさが合いません");
+  });
+
+  it("前の形（版 1）のファイルは、日時の値（秒）をミリ秒に直して読む", async () => {
+    const seconds = 20_000 * 86_400 + 9 * 3600 + 30 * 60;
+    const datetimeColumn = { id: "c1", name: "受付", type: "datetime", format: {}, options: [], width: 160, encoding: "f64" };
+    const manifest = {
+      format: "inoshika",
+      version: 1,
+      byteOrder: "little",
+      tables: [{ id: "t1", name: "表", rowCount: 2, frozenColumns: 0, nextColumnId: 2, columns: [datetimeColumn] }],
+      constants: [{ id: "k1", name: "締め", type: "datetime", format: {}, value: seconds }],
+    };
+    const wb = new Workbook(defaultContext);
+    await readIshkInto(
+      wb,
+      await writeZip([
+        { name: "manifest.json", data: text(JSON.stringify(manifest)) },
+        { name: "columns/t1/c1.null", data: new Uint8Array([0b10]) },
+        { name: "columns/t1/c1.bin", data: new Uint8Array(new Float64Array([seconds, 0]).buffer) },
+      ]),
+    );
+    const column = wb.table("t1").columns[0]!.data;
+    expect(column.get(0)).toBe(seconds * 1000);
+    expect(column.isNull(1)).toBe(true);
+    expect(wb.constants[0]!.data.get(0)).toBe(seconds * 1000);
+    // 保存し直すと新しい形（版 2）で、値はミリ秒のまま
+    const back = await roundTrip(wb);
+    expect(back.table("t1").columns[0]!.data.get(0)).toBe(seconds * 1000);
+    expect(back.constants[0]!.data.get(0)).toBe(seconds * 1000);
   });
 
   it("読み込みに失敗したら、ワークブックの中身はそのまま", async () => {
