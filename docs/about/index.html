@@ -41,6 +41,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
             ソースコードを見る
           </a>
+          <a class="button" href="#video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            動画で見る（30秒）
+          </a>
         </div>
         <p class="note">インストールもアカウントも要りません。ブラウザで開けば、すぐに使えます。</p>
         <div class="shot">
@@ -187,6 +191,12 @@
           <div class="stat"><b>0.8<small>秒</small></b><span>保存した100万行のファイルを開くまで</span></div>
         </div>
         <p class="stats-note">macOS・Chromium での計測（2026年12月）。計算はページとは別の Web Worker で行い、表は Canvas に自前で描いています。</p>
+        <div class="shot" id="video">
+          <video controls muted playsinline preload="none" poster="../images/intro-ja.jpg" width="1280" height="720" aria-label="紹介動画">
+            <source src="../images/intro-ja.mp4" type="video/mp4">
+          </video>
+        </div>
+        <p class="stats-note">30秒の紹介動画（音なし）。100万行の CSV を開き、スクロール・並べ替え・数値の列に文字を入れようとして止まるところ・計算列を、実際の画面で見せます。</p>
       </div>
     </section>
 

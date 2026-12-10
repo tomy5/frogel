@@ -222,6 +222,15 @@ img {
   border-radius: var(--radius);
 }
 
+/* 紹介動画（30秒。音なし） */
+.shot video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
 /* ---- 節 ---- */
 
 section {
