@@ -1,4 +1,4 @@
-/** ビルドしたときに vite.config.ts の define で埋める、アプリのバージョン（ヘルプの「Version」に出す） */
+/** ビルドしたときに vite.config.ts の define で埋める、アプリのバージョン（ヘルプの「バージョン」に出す） */
 declare const __APP_BUILD__: {
   /** package.json の version（区切りのときだけ上げる。push では上げない） */
   version: string;

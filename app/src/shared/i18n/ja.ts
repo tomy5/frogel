@@ -464,7 +464,7 @@ export const ja = {
     openTableKeywords: "切り替え",
     about: "Frogel について",
     aboutKeywords: "趣旨 目的 使い方 説明 ヘルプ",
-    version: "Version",
+    version: "バージョン",
     versionKeywords: "バージョン 版 開発版 正式版 ビルド 変更の履歴",
     github: "GitHub のページを開く",
     githubKeywords: "ソース コード 公開 リポジトリ 不具合 報告 要望 更新",
@@ -1157,7 +1157,7 @@ export const ja = {
   help: {
     close: "閉じる",
     aboutLead: "Frogel（フロゲル）は、表のデータを**正しく、速く**扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。",
-    versionTitle: "Version",
+    versionTitle: "バージョン",
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `${version} のあとの変更を含むビルドです`,
     versionBuild: (date: string, commit: string) => `${date} にビルド${commit ? `・コミット ${commit}` : ""}`,

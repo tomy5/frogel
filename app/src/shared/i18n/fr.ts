@@ -883,7 +883,7 @@ export default {
     duplicateColumnName: (table: string) => `le tableau « ${table} » contient des colonnes de même nom`,
     notFrogel: "Ce n’est pas un fichier Frogel",
     noVersion: "La version du format de fichier est absente",
-    newerVersion: "Ce fichier a été enregistré avec une version plus récente d’Frogel. Mettez Frogel à jour puis ouvrez-le",
+    newerVersion: "Ce fichier a été enregistré avec une version plus récente de Frogel. Mettez Frogel à jour puis ouvrez-le",
     badVersion: (version: string) => `Cette version du format (${version}) est illisible`,
     badByteOrder: "L’ordre des octets des valeurs est illisible",
     badTableList: "La liste des tableaux n’est pas valide",

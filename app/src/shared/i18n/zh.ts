@@ -443,7 +443,7 @@ export default {
     openTableKeywords: "切换",
     about: "关于 Frogel",
     aboutKeywords: "宗旨 目的 用法 说明 帮助",
-    version: "Version",
+    version: "版本",
     versionKeywords: "版本 版本 开发版 正式版 构建 更新记录",
     github: "打开 GitHub 页面",
     githubKeywords: "源代码 公开 仓库 问题 报告 建议 更新",
@@ -1124,7 +1124,7 @@ export default {
   help: {
     close: "关闭",
     aboutLead: "Frogel（フロゲル）是一款用于**准确、快速**处理表格数据的电子表格软件。它并不追求与 Excel 功能相同，而是以“列具有固定类型的表”为核心，从一开始就让会破坏数据的用法无法实现。",
-    versionTitle: "Version",
+    versionTitle: "版本",
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `此构建包含 ${version} 之后的更改`,
     versionBuild: (date: string, commit: string) => `${date} 构建${commit ? `，提交 ${commit}` : ""}`,

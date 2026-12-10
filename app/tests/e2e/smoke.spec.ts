@@ -59,7 +59,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       表示倍率: ["拡大", "縮小", "100%"],
       保護: ["読み取り専用"],
     },
-    ヘルプ: { ヘルプ: ["Frogel について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub", "Version"] },
+    ヘルプ: { ヘルプ: ["Frogel について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub", "バージョン"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
@@ -96,9 +96,9 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await page.getByRole("tab", { name: "ヘルプ" }).click();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
-  // 「Version」（どの言語でも英語）を押すと、バージョンの番号・ビルドした日とコミット・付け方・変更の履歴へのリンクが見える
-  await ribbon.getByRole("button", { name: "Version", exact: true }).click();
-  const version = page.getByRole("dialog", { name: "Version" });
+  // 「バージョン」を押すと、バージョンの番号・ビルドした日とコミット・付け方・変更の履歴へのリンクが見える
+  await ribbon.getByRole("button", { name: "バージョン", exact: true }).click();
+  const version = page.getByRole("dialog", { name: "バージョン" });
   await expect(version.getByTestId("app-version")).toContainText(/^(\d+\.\d+\.\d+)(\1 のあとの変更を含むビルドです)?\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?1\.0\.0 からを正式版とします/);
   await expect(version.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md");
   await version.getByRole("button", { name: "閉じる" }).click();

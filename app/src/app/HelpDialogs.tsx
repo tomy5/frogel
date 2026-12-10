@@ -25,7 +25,7 @@ function CloseFooter({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 「Version」：バージョンの番号・ビルドした日とコミット・番号の付け方（1.0.0 から正式版）・変更の履歴。言葉はどの言語でも英語の Version */
+/** 「バージョン」：バージョンの番号・ビルドした日とコミット・番号の付け方（1.0.0 から正式版）・変更の履歴。言葉は言語ごと（日本語はバージョン、中国語は版本、英語・フランス語は Version） */
 export function VersionDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
   const { version, date, commit, released } = __APP_BUILD__;
