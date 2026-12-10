@@ -775,7 +775,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 
 ### 社内のサーバーに置く（2026-12-10 に作った）
 
-- **説明書も公開の場所に載せる**（2026-12-10 に開発者が決めた。情シスなどにリンク1つで渡せるように）：ビルドのとき introSite が docs/index.html を dist/docs/index.html に写し、写真のパス（images/）を ../images/ に書き換える（写真は紹介ページと同じ dist/images/）。https://tomy5.github.io/frogel/docs/ で読める。アプリではないので、Service Worker は取り置かず、社内に置く zip にも入れない
+- **説明書も公開の場所に載せる**（2026-12-10 に開発者が決めた。情シスなどにリンク1つで渡せるように）：ビルドのとき introSite が docs/index.html を dist/docs/index.html に写し、写真のパス（images/）を ../images/ に書き換える（写真は紹介ページと同じ dist/images/）。https://tomy5.github.io/frogel/docs/ で読める。アプリではないので、Service Worker は取り置かず、社内に置く zip にも入れない。説明書の見出しはアイコンと「Frogel」だけ、タブの名前も「Frogel」（2026-12-10 に開発者が決めた）。公開のときは src="images/ と href="images/（タブのアイコン）を ../images/ に書き換える
 
 - **相対パスでビルドする**：vite.config.ts の base を "./" にした（前は GitHub Pages のために BASE_PATH=/inoshika/ でビルドしていた）。同じビルドを、GitHub Pages の /frogel/ にも、社内のサーバーの /tools/frogel/ のような途中のパスにも、そのまま置ける。index.html のアイコン・manifest・スクリプトは ./ から、CSS のフォントは ../fonts/ から、Worker は import.meta.url から読む。Service Worker は import.meta.env.BASE_URL（"./"）で登録するので、受け持つ範囲は置いた場所になる。.github/workflows/pages.yml からも BASE_PATH を外した
 - **紹介ページへのリンクは絶対アドレスのまま**（https://tomy5.github.io/frogel/about/。2026-12-10 に開発者が決めた）。紹介ページは公開の場所のための宣伝のページで、社内に置いた版から開けなくても、アプリの動きには関わらないため。ライセンスの一覧（licenses.txt）は同じ場所のものを開く
@@ -925,7 +925,7 @@ await workbook.table("督促リスト").replaceRows(unpaid.select(["顧客", "�
 
 ### 紹介ページ（2026-12-07 に作った）
 
-- 使ってみたい人に向けた宣伝のページ。説明書（docs/index.html）とは別に、日本語版 docs/about/index.html と英語版 docs/about/en/index.html を置いた。見た目は docs/about/site.css（両方で共通。色はアイコンに合わせて墨・紫（#763491）・白。2026-12-10 に、花札の墨・朱・生成りから変えた）。アイコンは app/public/icon.svg の写しを docs/about/icon.svg に置いた（そのまま開いても、公開した場所でも同じ場所で見えるように。アイコンを変えたら写し直す）
+- 使ってみたい人に向けた宣伝のページ。説明書（docs/index.html）とは別に、日本語版 docs/about/index.html と英語版 docs/about/en/index.html を置いた。見た目は docs/about/site.css（両方で共通。色はアイコンに合わせて墨・紫（#763491）・白。2026-12-10 に、花札の墨・朱・生成りから変えた）。アイコンは app/public/icon.svg の写しを docs/about/icon.svg に置いた（そのまま開いても、公開した場所でも同じ場所で見えるように。アイコンを変えたら写し直す。説明書のタブと一番上の見出しのためにも docs/images/icon.svg に写しを置いた）
 - **前の公開の場所の案内**（2026-12-10 に開発者が決めた）：リポジトリの名前を変えても、GitHub Pages の URL は転送されない。そこで、案内だけの別のリポジトリ github.com/tomy5/inoshika（同じ名前を作り直したので、前のリポジトリの URL の自動の転送は効かない。README に新しい場所を書いた）を GitHub Pages で公開し、https://tomy5.github.io/inoshika/… を開いた人を https://tomy5.github.io/frogel/… へ送る（後ろのパス・?・# はそのまま。index.html と、ほかのパスのための同じ中身の 404.html、redirect.js）。前のアプリを PWA で入れた人のために sw.js も置く：前のアプリが更新を確かめると入れ替わり、前のアプリの取り置き（inoshika- で始まるもの）を消して自分を外し、開いている画面を新しい場所へ送る。インストールしたアプリは新しい場所へ移らないので、入れ直してもらう（案内のページに書いた）。紹介ページの訪問数の GoatCounter のサイトも frogel.goatcounter.com に変えた（GoatCounter の設定は開発者が変える）
 - **Service Worker の取り置きを消す範囲**（2026-12-10）：新しい版の sw.js が入ったとき、消すのは frogel- で始まる前の版の取り置きだけにした（前は自分以外をすべて消していたので、同じ tomy5.github.io のほかのページの取り置きまで消していた）
 - 公開の場所：https://tomy5.github.io/frogel/about/（英語版は about/en/）。アプリの URL は変えない（2026-12-07 に開発者が決めた）。ビルドのとき vite.config.ts の introSite プラグインが、docs/about/ を dist/about/ に、docs/images/ を dist/images/ に、docs/videos/ を dist/videos/ に、紹介ページからダウンロードできるサンプル（01_売上_基本.csv・14_長い文章.csv・15_数式.frogel・large/売上_10万行.csv）を dist/samples/ に写す。サンプルを同じ場所から配るので、押すだけでダウンロードになる（GitHub の raw のリンクだと、ブラウザが CSV を文字として開いてしまう）。「アプリを開く」とサンプルへのリンクは公開した場所の URL（https://tomy5.github.io/frogel/…）で書く。相対パスだと、docs/about/ のファイルをそのまま開いたときに手元のフォルダへ飛んでしまうため（2026-12-07 に直した）。日本語版・英語版の切り替えは index.html まで書く（ファイルのまま開いたときにフォルダの一覧が出ないように）

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Frogel 説明書</title>
+  <title>Frogel</title>
+  <link rel="icon" type="image/svg+xml" href="images/icon.svg">
   <style>
     /* 白い紙のような、シンプルな見た目。見出しは明朝体、本文はゴシック体（どちらもパソコンに入っているもの） */
     :root {
@@ -48,6 +49,9 @@
     /* 見出しと本文 */
     h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; color: var(--text); letter-spacing: 0.01em; }
     h1 { font-size: 34px; line-height: 1.4; margin: 0 0 14px; }
+    /* 一番上の見出し：アプリのアイコンと名前を並べる */
+    h1.brand { display: flex; align-items: center; gap: 14px; font-size: 40px; }
+    h1.brand img { width: 56px; height: 56px; }
     .doc-lead { color: var(--muted); margin: 0 0 8px; }
     h2 { font-size: 28px; line-height: 1.45; margin: 0 0 12px; padding-top: 8px; }
     h2 + .lead { color: var(--muted); margin: 0 0 24px; }
@@ -209,7 +213,7 @@
       </ol>
     </nav>
     <main class="doc">
-        <h1>Frogel 説明書</h1>
+        <h1 class="brand"><img src="images/icon.svg" alt="" width="56" height="56">Frogel</h1>
 
         <h2 id="about">Frogel とは</h2>
         <p class="lead">型の付いた列を持つ「テーブル」を中心にした、ブラウザで動く表計算ソフトです。Excel との互換はあえて捨て、セル番地（A1）ではなく列の名前で考えます。100万行でも引っかからずに動くことを、いちばん大事にしています。</p>

@@ -54,7 +54,7 @@ function introSite(): Plugin {
       cpSync("../docs/videos", join(outDir, "videos"), { recursive: true });
       // 説明書（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
       mkdirSync(join(outDir, "docs"), { recursive: true });
-      writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/'));
+      writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/').replaceAll('href="images/', 'href="../images/'));
       // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）
       for (const file of INTRO_SAMPLES) cpSync(join("../samples", file), join(outDir, "samples", file));
     },

@@ -74,6 +74,8 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
   // 説明書（docs/index.html）も docs/ に載り、写真が届く
   await page.goto("/docs/");
   await expect(page.locator("h2#performance")).toBeVisible();
+  const favicon = await page.locator('link[rel="icon"]').evaluate((el: HTMLLinkElement) => el.href);
+  expect((await request.get(favicon)).ok(), favicon).toBe(true);
   for (const img of await page.locator("img").all()) {
     const src = await img.evaluate((el: HTMLImageElement) => el.src);
     expect((await request.get(src)).ok(), src).toBe(true);
