@@ -99,7 +99,7 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   // 「Version」（どの言語でも英語）を押すと、バージョンの番号・ビルドした日とコミット・付け方・変更の履歴へのリンクが見える
   await ribbon.getByRole("button", { name: "Version", exact: true }).click();
   const version = page.getByRole("dialog", { name: "Version" });
-  await expect(version.getByTestId("app-version")).toContainText(/^\d+\.\d+\.\d+\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?1\.0\.0 からを正式版とします/);
+  await expect(version.getByTestId("app-version")).toContainText(/^(\d+\.\d+\.\d+)(\1 のあとの変更を含むビルドです)?\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?1\.0\.0 からを正式版とします/);
   await expect(version.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md");
   await version.getByRole("button", { name: "閉じる" }).click();
   await expect(version).toBeHidden();

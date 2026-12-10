@@ -28,13 +28,14 @@ function CloseFooter({ onClose }: { onClose: () => void }) {
 /** 「Version」：バージョンの番号・ビルドした日とコミット・番号の付け方（1.0.0 から正式版）・変更の履歴。言葉はどの言語でも英語の Version */
 export function VersionDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
-  const { version, date, commit } = __APP_BUILD__;
+  const { version, date, commit, released } = __APP_BUILD__;
   return (
     <Modal title={h.versionTitle} onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="app-version">
         <p className="help-lead">
           <RichText text={h.versionLine(version)} />
         </p>
+        {!released && <p data-testid="version-after">{h.versionAfter(version)}</p>}
         <p className="help-version">{h.versionBuild(date, commit)}</p>
         <p>{h.versionRule}</p>
         <p>
