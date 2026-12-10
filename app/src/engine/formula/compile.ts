@@ -58,6 +58,8 @@ export type FormulaTable = {
   /** 行の数と、行のスロット（LOOKUP・EXISTS は絞り込みにかかわらず、すべての行から探す） */
   rowCount: number;
   slot(row: number): number;
+  /** 行を足す・消す・並べ替えるたびに増える番号（LOOKUP・EXISTS の値から行への表を取っておくため。なければ取っておかない） */
+  orderVersion?: number;
 };
 
 export type FormulaEnv = {
@@ -659,15 +661,19 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     let index: Map<number | string | boolean, number> | null = null;
     let dups: Map<number | string | boolean, number> | null = null;
     const build = () => {
-      index = new Map();
-      dups = new Map();
-      for (let r = 0; r < target.rowCount; r++) {
-        const slot = target.slot(r);
-        const v = readKey(slot);
-        if (v === null || v instanceof RowError) continue;
-        if (index.has(v)) dups.set(v, (dups.get(v) ?? 1) + 1);
-        else index.set(v, slot);
-      }
+      const found = lookupIndex(target, key.column, () => {
+        const built: LookupIndex = { index: new Map(), dups: new Map() };
+        for (let r = 0; r < target.rowCount; r++) {
+          const slot = target.slot(r);
+          const v = readKey(slot);
+          if (v === null || v instanceof RowError) continue;
+          if (built.index.has(v)) built.dups.set(v, (built.dups.get(v) ?? 1) + 1);
+          else built.index.set(v, slot);
+        }
+        return built;
+      });
+      index = found.index;
+      dups = found.dups;
     };
     if (exists) {
       return {
@@ -724,6 +730,31 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
         }
       : root;
   return { type: result.type, evaluate, refs, constRefs, tableRefs, volatile };
+}
+
+// ---- LOOKUP・EXISTS の値から行への表 ----
+
+type LookupIndex = { index: Map<number | string | boolean, number>; dups: Map<number | string | boolean, number> };
+type LookupEntry = LookupIndex & { version: number; orderVersion: number; rowCount: number; labels: string };
+
+/**
+ * 引く先の列ごとに、値から行への表を取っておく（再計算のたびに作り直さないため）。
+ * 列の値（Column.version）・行の足し引きと並び（orderVersion）・選択肢の名前が変わったら作り直す。
+ * 列を消すと WeakMap から自然に消える
+ */
+const lookupCache = new WeakMap<Column, LookupEntry>();
+
+function lookupIndex(table: FormulaTable, column: FormulaColumn, build: () => LookupIndex): LookupIndex {
+  const orderVersion = table.orderVersion;
+  if (orderVersion === undefined) return build();
+  const { data, meta } = column;
+  // 選択肢の列は名前で引くので、名前が変わったら作り直す
+  const labels = meta.type === "choice" ? JSON.stringify(meta.options.map((o) => [o.id, o.label])) : "";
+  const cached = lookupCache.get(data);
+  if (cached && cached.version === data.version && cached.orderVersion === orderVersion && cached.rowCount === table.rowCount && cached.labels === labels) return cached;
+  const built = build();
+  lookupCache.set(data, { ...built, version: data.version, orderVersion, rowCount: table.rowCount, labels });
+  return built;
 }
 
 // ---- 関数 ----

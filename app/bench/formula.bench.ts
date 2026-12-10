@@ -44,7 +44,7 @@ test.skipIf(!existsSync(FILE))("計算列の再計算（100万行×20列）", as
   }
 });
 
-// LOOKUP：100万行の表から、ほかのテーブルの値を引く。引く先の値から行への表は、再計算のたびに作り直す（まず動くもの）
+// LOOKUP：100万行の表から、ほかのテーブルの値を引く。引く先の値から行への表は、引く列と行が変わらないあいだ取っておく
 test.skipIf(!existsSync(FILE))("LOOKUP の再計算（100万行×20列）", async ({ bench }) => {
   const blob = await openAsBlob(FILE);
   const ctx = defaultContext();

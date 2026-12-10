@@ -144,6 +144,39 @@ describe("LOOKUP", () => {
     expect(shown("t1", "計")[0]).toBe("¥100");
   });
 
+  it("値から行への表を取っておいても、引いた先の行を消す・足す・並べ替える・元に戻すと計算し直す", () => {
+    wb.setFormula("t1", "c3", "LOOKUP([商品コード], 商品[コード], 商品[名前], \"なし\")");
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "なし"]);
+    // 関わりのない列を変えても、結果は同じ（取っておいた表を使う）
+    wb.pasteCells("t2", 0, 1, [["120"]]);
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "なし"]);
+    wb.deleteRows("t2", 0, 1);
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["なし", "みかん", "なし"]);
+    wb.undo();
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "なし"]);
+    wb.sortRows("t2", [{ columnId: "c1", direction: "desc" }]);
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "なし"]);
+    wb.pasteCells("t2", 3, 0, [["Z-9", "1", "すいか"]]);
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "すいか"]);
+    // 同じ値の行ができたら、1行に決まらない
+    wb.pasteCells("t2", 4, 0, [["A-1", "1", "もも"]]);
+    expect(errorsOf("t1", "計")?.[0]).toContain("2");
+    wb.undo();
+    wb.undo();
+    expect(shown("t1", "計").slice(0, 3)).toEqual(["りんご", "みかん", "なし"]);
+  });
+
+  it("選択肢の列から引くとき、選択肢の名前を変えると計算し直す", () => {
+    wb.changeType("t2", "c1", "choice");
+    wb.setFormula("t1", "c3", "LOOKUP([商品コード], 商品[コード], 商品[名前], \"なし\")");
+    expect(shown("t1", "計")[0]).toBe("りんご");
+    const options = cols("t2")[0]!.meta.options.map((o) => (o.label === "A-1" ? { ...o, label: "A-100" } : o));
+    wb.updateColumn("t2", "c1", { options });
+    expect(shown("t1", "計")[0]).toBe("なし");
+    wb.undo();
+    expect(shown("t1", "計")[0]).toBe("りんご");
+  });
+
   it("引いた先の計算列を、先に計算する（テーブルの並びにかかわらず）", () => {
     wb.addColumns("t2", 3, 1);
     wb.setFormula("t2", cols("t2")[3]!.meta.id, "[単価] * 2");

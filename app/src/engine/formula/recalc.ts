@@ -82,6 +82,7 @@ export function envFor(table: Table, today: number, constants: FormulaConstants,
         },
         rowCount: t.rowCount,
         slot: (r) => t.slot(r),
+        orderVersion: t.orderVersion,
       };
     },
   };
