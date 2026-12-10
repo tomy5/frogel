@@ -23,6 +23,12 @@ describe("linkTarget", () => {
     expect(linkTarget("連絡先 taro@example.com")).toBeNull();
   });
 
+  it("ユーザー名・パスワードの入ったアドレスはリンクにしない（「@」の前の名前で別のサイトに見せかけられるため）", () => {
+    expect(linkTarget("https://example-bank.com@evil.example/login")).toBeNull();
+    expect(linkTarget("https://user:pass@example.com/")).toBeNull();
+    expect(linkTarget("https://example.com/path@note")).toBe("https://example.com/path@note");
+  });
+
   it("http・https・mailto 以外は開かない", () => {
     expect(linkTarget("javascript:alert(1)")).toBeNull();
     expect(linkTarget("ftp://example.com")).toBeNull();

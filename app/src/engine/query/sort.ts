@@ -47,17 +47,18 @@ function columnRanks(order: Uint32Array, n: number, meta: ColumnMeta, data: Colu
   const desc = direction === "desc";
   if (meta.type === "text") return textRanks(order, n, data as TextColumn, desc);
   if (meta.type === "choice") {
-    // 選択肢の並び順。選択肢にない番号は最後（空のセルよりは前）
+    // 選択肢の並び順。選択肢にない番号は、昇順でも降順でも選択肢のあと（空のセルよりは前）
     const rank = new Map(meta.options.map((o, i) => [o.id, i]));
-    const count = meta.options.length + 1;
+    const known = meta.options.length;
+    const count = known + 1;
     const values = (data as TypedColumn).values;
     const ranks = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const slot = order[i]!;
       if (data.isNull(slot)) ranks[i] = count;
       else {
-        const r = rank.get(values[slot]!) ?? meta.options.length;
-        ranks[i] = desc ? count - 1 - r : r;
+        const r = rank.get(values[slot]!);
+        ranks[i] = r === undefined ? known : desc ? known - 1 - r : r;
       }
     }
     return { ranks, max: count };

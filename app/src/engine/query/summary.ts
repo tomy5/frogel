@@ -45,18 +45,22 @@ const cachedMeta = new WeakMap<Cached, ColumnMeta>();
  * 集計の式の結果。式が使う値（どの列・定数か）までは追わず、テーブルの列と定数のどれかが変わったら計算し直す。
  * 見えている行（絞り込み中は条件に合う行）を集める
  */
+/** 選択肢の列の、選択肢の番号と名前（取り置きを見分けるため。選択肢の列でなければ空） */
+const optionsKey = (meta: TableColumn["meta"]): string => (meta.type === "choice" ? JSON.stringify(meta.options.map((o) => [o.id, o.label])) : "");
+
 function formulaSummary(table: Table, column: TableColumn, rows: number, context: SummaryContext): SummaryResult {
   const key = [
     table.orderVersion,
     table.shownVersion,
     rows,
     context.today,
-    ...table.columns.map((c) => `${c.meta.id}:${c.meta.type}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}`),
+    // 選択肢の列は名前で比べるので、選択肢の名前が変わったら計算し直す（名前だけの変更では値の番号は変わらない）
+    ...table.columns.map((c) => `${c.meta.id}:${c.meta.type}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}:${optionsKey(c.meta)}`),
     ...context.constants.map((c) => `${c.meta.id}:${c.meta.type}:${c.meta.format.currency}:${identity(c.data)}.${c.data.version}`),
     // LOOKUP・EXISTS で使うほかのテーブル（名前・行・列の値）
     ...referencedColumns(column.meta.summaryFormula!).flatMap((r) => {
       const t = r.table === undefined ? null : context.tables?.find((x) => x.name === r.table);
-      return t ? [`${t.id}:${t.name}:${t.rowCount}:${t.orderVersion}`, ...t.columns.map((c) => `${c.meta.id}:${c.meta.name}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}`)] : [];
+      return t ? [`${t.id}:${t.name}:${t.rowCount}:${t.orderVersion}`, ...t.columns.map((c) => `${c.meta.id}:${c.meta.name}:${c.meta.type}:${identity(c.data)}.${c.data.version}:${c.errors?.count ?? 0}:${optionsKey(c.meta)}`)] : [];
     }),
   ].join("/");
   const cached = cache.get(column);

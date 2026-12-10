@@ -35,7 +35,8 @@ export function aggregateRows(table: Table, view: boolean): AggregateRows {
   const inputs = table.columns.filter((c) => c.meta.formula === undefined);
   const slotOf = view ? (r: number) => table.viewSlot(r) : (r: number) => table.slot(r);
   let n = view ? table.viewCount() : table.rowCount;
-  while (n > 0) {
+  // 数式のない列が1つもない（計算列だけの表）ときは、値の入った最後の行を決められないので、すべての行を集める
+  while (inputs.length > 0 && n > 0) {
     const slot = slotOf(n - 1);
     if (inputs.some((c) => !c.data.isNull(slot))) break;
     n--;

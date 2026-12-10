@@ -365,12 +365,20 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           if (a.type.kind === "date") {
             return {
               type: DATE,
-              e: strict2(a.e, an, b.e, bn, (x, y) =>
-                Number.isInteger(y) ? (x as number) + sign * (y as number) : new RowError(msg.formulaCheck.dateAddInteger),
-              ),
+              e: strict2(a.e, an, b.e, bn, (x, y) => {
+                if (!Number.isInteger(y)) return new RowError(msg.formulaCheck.dateAddInteger);
+                const days = (x as number) + sign * (y as number);
+                return outsideYears(days) ? new RowError(msg.formulaCheck.dateRange) : days;
+              }),
             };
           }
-          return { type: DATETIME, e: strict2(a.e, an, b.e, bn, (x, y) => Math.round((x as number) + sign * (y as number) * MS_PER_DAY)) };
+          return {
+            type: DATETIME,
+            e: strict2(a.e, an, b.e, bn, (x, y) => {
+              const ms = Math.round((x as number) + sign * (y as number) * MS_PER_DAY);
+              return outsideYears(Math.floor(ms / MS_PER_DAY)) ? new RowError(msg.formulaCheck.dateRange) : ms;
+            }),
+          };
         }
         if (op === "+" && a.type.kind === "number" && isTime(b.type)) return binary("+", bn, an, at);
         // 日付 - 日付 = 日数（日時が混ざれば、小数の日数）
@@ -474,7 +482,8 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     if (node.k !== "str" || !isTime(other)) return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/.exec(node.v.trim());
     const days = m ? daysFromYmd(Number(m[1]), Number(m[2]), Number(m[3])) : null;
-    if (!m || days === null) throw new FormulaError(msg.formulaCheck.badDateLiteral(node.v), node.at);
+    const timeOk = !m || (Number(m[4] ?? 0) <= 23 && Number(m[5] ?? 0) <= 59 && Number(m[6] ?? 0) <= 59);
+    if (!m || days === null || !timeOk) throw new FormulaError(msg.formulaCheck.badDateLiteral(node.v), node.at);
     if (m[4] === undefined && other.kind === "date") return { type: DATE, e: () => days };
     const ms = Number((m[7] ?? "").padEnd(3, "0"));
     const value = days * MS_PER_DAY + ((Number(m[4] ?? 0) * 60 + Number(m[5] ?? 0)) * 60 + Number(m[6] ?? 0)) * 1000 + ms;
@@ -822,6 +831,13 @@ function unitArg(fn: string, node: Node, time: ValueType): Unit {
     throw new FormulaError(msg.formulaCheck.dateNoTime(fn, u), node.at);
   }
   return u;
+}
+
+/** 日数（1970-01-01 からの日数）が 1000〜9999 年の外か */
+function outsideYears(days: number): boolean {
+  if (!Number.isFinite(days)) return true;
+  const [yy] = ymdFromDays(days);
+  return yy < 1000 || yy > 9999;
 }
 
 /** 月を足す。月末を超えたら、その月の末日にする（1/31 + 1か月 = 2/28） */
@@ -1196,11 +1212,12 @@ const FUNCTIONS: Record<string, FunctionDef> = {
             case "day":
               next = days + amount;
               break;
-            default:
-              return v + amount * (unit === "hour" ? 3_600_000 : unit === "minute" ? 60_000 : 1000);
+            default: {
+              const ms = v + amount * (unit === "hour" ? 3_600_000 : unit === "minute" ? 60_000 : 1000);
+              return outsideYears(Math.floor(ms / MS_PER_DAY)) ? new RowError(msg.formulaCheck.dateaddRange) : ms;
+            }
           }
-          const [yy] = ymdFromDays(next);
-          if (yy < 1000 || yy > 9999) return new RowError(msg.formulaCheck.dateaddRange);
+          if (outsideYears(next)) return new RowError(msg.formulaCheck.dateaddRange);
           return datetime ? next * MS_PER_DAY + time : next;
         }),
       };

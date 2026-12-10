@@ -280,7 +280,9 @@ export function numberText(n: number): string {
   const s = String(rounded);
   if (!/e/i.test(s)) return s;
   if (Math.abs(rounded) >= 1) return BigInt(Math.round(rounded)).toString();
-  return rounded.toFixed(20).replace(/\.?0+$/, "");
+  // 小数20桁に収まらないほど小さい数（1e-21 など）は、0 にせず指数の形のまま渡す
+  const fixed = rounded.toFixed(20).replace(/\.?0+$/, "");
+  return Number(fixed) === rounded ? fixed : s;
 }
 
 // ---- テーブルにする ----
@@ -294,6 +296,8 @@ export type GridTableResult = {
   yearless?: string[];
   /** 通貨が1つに決まらない記号（¥・$）から、円・米ドルとして読んだ列 */
   assumedCurrency?: AssumedCurrency[];
+  /** 通貨の違うセル（円とドル）や、通貨のない数が混ざっていたため、通貨を外して数値の列にした列 */
+  droppedCurrency?: string[];
 };
 
 /**
@@ -305,14 +309,20 @@ export function regionToTable(
   region: SheetRegion,
   options: { id: string; ctx: ParseContext; truncateLongText?: boolean },
 ): GridTableResult {
-  const { specs, yearless, assumedCurrency } = decideSpecs(grid, region, options.ctx);
-  let result: GridTableResult = { ...fill(grid, region, specs, options), yearless, assumedCurrency };
+  const { specs, yearless, assumedCurrency, droppedCurrency } = decideSpecs(grid, region, options.ctx);
+  let result: GridTableResult = { ...fill(grid, region, specs, options), yearless, assumedCurrency, droppedCurrency };
   if (result.failures.length > 0) {
     const failed = new Set(result.failures.map((f) => f.columnName));
     const names = columnNames(grid, region);
     const retry = specs.map((spec, i) => (failed.has(names[i]!) ? ({ type: "text" } as ImportColumnSpec) : spec));
     const again = fill(grid, region, retry, options);
-    result = { ...again, failures: result.failures, yearless, assumedCurrency: assumedCurrency.filter((a) => !failed.has(a.name)) };
+    result = {
+      ...again,
+      failures: result.failures,
+      yearless,
+      assumedCurrency: assumedCurrency.filter((a) => !failed.has(a.name)),
+      droppedCurrency: droppedCurrency.filter((name) => !failed.has(name)),
+    };
   }
   return result;
 }
@@ -338,11 +348,16 @@ function columnNames(grid: SheetGrid, region: SheetRegion): string[] {
 }
 
 /** 列ごとの型。セルの種類がそろっていればそれに、混ざっていれば値の文字から（CSV と同じ） */
-function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): { specs: ImportColumnSpec[]; yearless: string[]; assumedCurrency: AssumedCurrency[] } {
+function decideSpecs(
+  grid: SheetGrid,
+  region: SheetRegion,
+  ctx: ParseContext,
+): { specs: ImportColumnSpec[]; yearless: string[]; assumedCurrency: AssumedCurrency[]; droppedCurrency: string[] } {
   const { start, end } = dataRows(region);
   const specs: ImportColumnSpec[] = [];
   const yearless: string[] = [];
   const assumedCurrency: AssumedCurrency[] = [];
+  const droppedCurrency: string[] = [];
   const names = columnNames(grid, region);
   for (let c = region.colStart; c < region.colEnd; c++) {
     const counts = new Uint32Array(16);
@@ -361,10 +376,13 @@ function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): {
     else if (all(CELL_PERCENT)) spec = { type: "number", format: { ...DEFAULT_FORMAT, percent: true } };
     else if (all(CELL_NUMBER, CELL_JPY, CELL_USD, CELL_EUR, CELL_PERCENT)) {
       const currencies = [CELL_JPY, CELL_USD, CELL_EUR].filter((k) => counts[k]! > 0);
-      spec =
-        currencies.length === 1 && counts[CELL_NUMBER] === 0
-          ? { type: "currency", format: { ...DEFAULT_FORMAT, currency: CURRENCY_OF[currencies[0]!]! } }
-          : { type: "number" };
+      if (currencies.length === 1 && counts[CELL_NUMBER] === 0) {
+        spec = { type: "currency", format: { ...DEFAULT_FORMAT, currency: CURRENCY_OF[currencies[0]!]! } };
+      } else {
+        spec = { type: "number" };
+        // 円とドルのセル、通貨と通貨のない数が混ざっていたら、数として読み、通貨を外したことを知らせる（黙って落とさない）
+        if (currencies.length > 0) droppedCurrency.push(names[c - region.colStart]!);
+      }
     } else if (all(CELL_DATE)) spec = { type: "date" };
     else if (all(CELL_DATE, CELL_DATETIME)) spec = { type: "datetime" };
     else if (all(CELL_STRING)) {
@@ -387,7 +405,7 @@ function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): {
     }
     specs.push(spec);
   }
-  return { specs, yearless, assumedCurrency };
+  return { specs, yearless, assumedCurrency, droppedCurrency };
 }
 
 /** 入力規則のリストが、この列の表の行にかかっていればその選択肢 */
@@ -408,7 +426,7 @@ function fill(
   specs: readonly ImportColumnSpec[],
   options: { id: string; ctx: ParseContext; truncateLongText?: boolean },
 ): GridTableResult {
-  const sink = new CsvImportSink(specs, options.ctx, options.truncateLongText);
+  const sink = new CsvImportSink(specs, options.ctx, options.truncateLongText, true);
   const names = columnNames(grid, region);
   const width = region.colEnd - region.colStart;
   names.forEach((name, i) => sink.field(i, name, 0, name.length));

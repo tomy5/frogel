@@ -15,6 +15,9 @@ export function linkTarget(value: string): string | null {
   if ((first === 104 || first === 72) && WEB.test(value)) {
     try {
       const url = new URL(value);
+      // ユーザー名・パスワードの入ったアドレス（https://銀行.example@偽.example/ など）は、行き先を見誤らせるのでリンクにしない。
+      // http: は社内のアドレスなどで使うので開く（2026-12-11 に開発者が決めた）
+      if (url.username !== "" || url.password !== "") return null;
       return url.protocol === "http:" || url.protocol === "https:" ? value : null;
     } catch {
       return null;

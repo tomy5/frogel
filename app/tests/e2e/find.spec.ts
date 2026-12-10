@@ -39,12 +39,14 @@ test("⌘F で探すと、件数を出して今のセルから先のいちばん
   await expect(page.getByTestId("find-bar")).toHaveCount(0);
 });
 
-test("大文字・小文字と全角・半角は区別しない。数値は区切りのない形で探し、見つからなければ探し方を出す", async ({ page }) => {
+test("大文字・小文字と全角・半角は区別しない。数値は表示の形（1,200）でも探せ、見つからなければ探し方を出す", async ({ page }) => {
   await (await ribbonButton(page, "検索")).click();
   const input = page.getByTestId("find-input");
   await input.fill("tokyo");
   await expect(page.getByTestId("find-count")).toHaveText("1 / 2件");
-  await input.fill("1,200");
+  await input.fill("¥1,200");
+  await expect(page.getByTestId("find-count")).toHaveText(/ \/ 2件$/);
+  await input.fill("1.200");
   await expect(page.getByTestId("find-count")).toHaveText("見つかりません");
   await expect(page.locator(".find-hint")).toContainText("数値は 1200");
   await input.fill("1200");
@@ -99,6 +101,24 @@ test("置換：今のセルを置き換えて次へ。すべて置換は 1 回�
   await page.getByTestId("replace-all").click();
   await expect(page.getByTestId("error")).toContainText("2セルは型に合わないため置換しませんでした");
   await expect.poll(() => column(page, 1)).toEqual(["1200.0", "300.0", "1200.5", "800.0"]);
+});
+
+test("探す文字を打った直後（結果が届く前）は、置換のボタンを押せない。Ctrl+Enter は結果を待ってから置き換える", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await page.keyboard.press("ControlOrMeta+Alt+f");
+  const replace = page.getByTestId("replace-input");
+  await replace.fill("札幌");
+  await page.getByTestId("find-input").fill("大阪");
+  // 古い結果で件数を確かめないよう、今の結果が届くまで押せない
+  await expect(page.getByTestId("replace-all")).toBeDisabled();
+  await expect(page.getByTestId("replace-one")).toBeDisabled();
+  await expect(page.getByTestId("find-count")).toHaveText("1 / 1件");
+  await expect(page.getByTestId("replace-all")).toBeEnabled();
+  // 打った直後に Ctrl+Enter を押しても、結果を待ってから置き換える
+  await page.getByTestId("find-input").fill("名古屋");
+  await replace.press("ControlOrMeta+Enter");
+  await expect(page.getByTestId("notice")).toHaveText("1セルを置換しました");
+  await expect.poll(() => column(page, 0)).toEqual(["東京", "大阪", "東京", "札幌"]);
 });
 
 test("置換のショートカットを2回押すと、置換の段を閉じて検索欄に戻る。もう一度押すとまた開く", async ({ page }) => {

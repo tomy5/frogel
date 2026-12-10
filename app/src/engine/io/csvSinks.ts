@@ -21,7 +21,7 @@ import {
   type ParseContext,
 } from "../types/values";
 import { CsvSyntaxError, type CsvSink } from "./csvTokenizer";
-import { numberParse, parseNumber } from "./parseNumber";
+import { numberParse, parseExponent, parseNumber } from "./parseNumber";
 import { SYMBOL_TO_CURRENCY } from "../types/infer";
 import { defaultColumnName, msg } from "../../shared/i18n";
 
@@ -140,6 +140,8 @@ export class CsvImportSink implements CsvSink {
     private readonly specs: readonly ImportColumnSpec[],
     private readonly ctx: ParseContext,
     private readonly truncateLongText = false,
+    /** 指数の形（1e-21）も数として読む。Excel のセルの数を渡すとき（CSV では部品番号などを数に化けさせないよう読まない） */
+    private readonly exponent = false,
   ) {}
 
   field(col: number, text: string, start: number, end: number): void {
@@ -179,7 +181,8 @@ export class CsvImportSink implements CsvSink {
     if (kind === KIND_NUMBER) {
       const n = parseNumber(text, s, e, true, true);
       // 全角数字などは、正規化してから読み直す
-      value = Number.isNaN(n) ? this.slowNumber(text.slice(s, e)) : n;
+      const exp = Number.isNaN(n) && this.exponent ? parseExponent(text.slice(s, e), true) : undefined;
+      value = exp !== undefined ? (Number.isNaN(exp) ? null : exp) : Number.isNaN(n) ? this.slowNumber(text.slice(s, e)) : n;
       if (numberParse.rounded) this.rounded[col]!++;
     } else if (kind === KIND_DATE) {
       const fast = parseYmdAscii(text, s, e);

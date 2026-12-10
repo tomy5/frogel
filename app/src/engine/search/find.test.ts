@@ -3,7 +3,7 @@ import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/s
 import { createColumn, type TextColumn } from "../store/column";
 import { Table } from "../store/table";
 import { Workbook } from "../workbook";
-import { BLOCK_ROWS, cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tableStamp, type JobControl } from "./find";
+import { BLOCK_ROWS, cellEditText, findInTable, ReplaceLimitError, replacementsInTable, SearchTimeoutError, tableStamp, type JobControl } from "./find";
 import { LocalRunner, WorkerRunner, type RunnerRequest, type RunnerResponse } from "./runner";
 
 function meta(id: string, name: string, type: ColumnType, extra: Partial<ColumnMeta> = {}): ColumnMeta {
@@ -50,7 +50,6 @@ describe("findInTable", () => {
     const t = sales();
     // 金額は 1200（区切りや記号のない形）で見つかる。日付は 2025-12-06 の形
     expect((await find(t, "1200"))!.cells).toEqual([[0, 1], [2, 1]]);
-    expect((await find(t, "¥1,200"))!.cells).toEqual([]);
     expect((await find(t, "2025-12"))!.cells).toEqual([[0, 4], [3, 4]]);
   });
 
@@ -150,6 +149,23 @@ describe("findInTable の数値・日付の列", () => {
     expect((await find(t, "12-0"))!.cells).toEqual([[0, 4], [3, 4]]);
   });
 
+  it("表示からそのまま写した形（1,200・¥1,200・2026/12/06）でも当たる", async () => {
+    const t = sales();
+    expect((await find(t, "1,200"))!.cells).toEqual([[0, 1], [2, 1]]);
+    expect((await find(t, "¥1,200"))!.cells).toEqual([[0, 1], [2, 1]]);
+    expect((await find(t, "￥１，２００"))!.cells).toEqual([[0, 1], [2, 1]]);
+    const day = cellEditText(t, 0, 4)!;
+    expect((await find(t, day.replaceAll("-", "/")))!.cells).toEqual([[0, 4]]);
+    // 記号だけの探す文字では、数値・日付の列は探さない
+    expect((await find(t, "¥"))!.cells).toEqual([]);
+    // すべて置換も同じ形で当たる
+    const edits = await replacementsInTable(t, { query: "1,200", regex: false }, "1500", new LocalRunner(), control());
+    expect(edits).toEqual([
+      { col: 1, row: 0, text: "1500" },
+      { col: 1, row: 2, text: "1500.5" },
+    ]);
+  });
+
   it("日付・日時の列は、編集用の文字と同じ形で探す", async () => {
     const t = new Table("t1", "日時");
     const specs: [ColumnMeta, (number | null)[]][] = [
@@ -215,6 +231,16 @@ describe("replacementsInTable と Workbook.applyReplacements", () => {
     // 選択肢の中の名前になら置き換えられる
     const ok = await replacementsInTable(t, { query: "完了", regex: false }, "未着手", new LocalRunner(), control());
     expect(wb.applyReplacements("t1", ok!, "すべて置換").applied).toBe(2);
+  });
+
+  it("置き換えるセルが上限を超えたら、作るのをやめて理由を返す", async () => {
+    const t = sales();
+    // 金額の 1200 と 1200.5、日付の2つ＝ "2" を含むセルは上限 2 を超える
+    await expect(replacementsInTable(t, { query: "2", regex: false }, "9", new LocalRunner(), control(), 2)).rejects.toBeInstanceOf(ReplaceLimitError);
+    await expect(replacementsInTable(t, { query: "2", regex: false }, "9", new LocalRunner(), control(), 2)).rejects.toThrow("置き換えるセルが2を超えるため");
+    // 状態（選択肢）の列でも数える
+    await expect(replacementsInTable(t, { query: "完了", regex: false }, "未着手", new LocalRunner(), control(), 1)).rejects.toBeInstanceOf(ReplaceLimitError);
+    expect(await replacementsInTable(t, { query: "完了", regex: false }, "未着手", new LocalRunner(), control(), 2)).toHaveLength(2);
   });
 
   it("正規表現の $1 で、テキストの列の値を組み替える。変わらないセルは含めない", async () => {

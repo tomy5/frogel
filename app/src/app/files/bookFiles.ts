@@ -372,7 +372,9 @@ export class BookFiles {
 
   /**
    * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：Frogel 形式（.frogel）のファイルをダウンロードする。
-   * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
+   * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする（決めた作り。2026-12-11）。
+   * 保存済みにしないと、ダウンロードできたあとも閉じるたびに聞き続けることになるため。
+   * 代わりに、知らせでブラウザのダウンロードの一覧を確かめるよう伝える
    */
   private async downloadBook(): Promise<boolean> {
     const engine = this.ui.engine();
@@ -389,7 +391,7 @@ export class BookFiles {
       const done = await engine.request({ type: "fileSaved", revision: r.revision, name: this.ui.book().name });
       this.ui.setBook(done.book);
       this.update({ downloaded: true });
-      this.ui.notice(withRenamed(msg.app.downloaded(r.fileName), r.renamed));
+      this.ui.notice(withRenamed(msg.app.savedByDownload(r.fileName), r.renamed));
       return true;
     } catch (e) {
       this.ui.fail(e);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { importCsv, previewCsv } from "../io/csvLoader";
+import { importNotices } from "../io/importNotices";
 import type { Table } from "../store/table";
 import {
   CELL_DATE,
@@ -97,6 +98,9 @@ describe("値を文字にする", () => {
     expect(numberText(-42)).toBe("-42");
     expect(numberText(1e-7)).toBe("0.0000001");
     expect(numberText(1e21)).toBe("1000000000000000000000");
+    // 小数20桁に収まらないほど小さい数は、0 にせず指数の形で渡す
+    expect(numberText(1e-21)).toBe("1e-21");
+    expect(numberText(-2.5e-30)).toBe("-2.5e-30");
   });
 
   it("範囲の書き方", () => {
@@ -251,6 +255,40 @@ describe("いろいろな .xlsx を読む", () => {
         ["改行\r\n入り", "ab", ""],
       ],
     });
+  });
+
+  it("円とドルのセルが混ざった列は、数値の列にして通貨を外したことを知らせる", async () => {
+    const styles =
+      `<styleSheet><numFmts count="2"><numFmt numFmtId="165" formatCode="&quot;¥&quot;#,##0"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts>` +
+      `<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs></styleSheet>`;
+    const sheet =
+      `<worksheet><sheetData>` +
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>金額</t></is></c><c r="B1" t="inlineStr"><is><t>円</t></is></c></row>` +
+      `<row r="2"><c r="A2" s="1"><v>1200</v></c><c r="B2" s="1"><v>100</v></c></row>` +
+      `<row r="3"><c r="A3" s="2"><v>3.5</v></c><c r="B3" s="1"><v>200</v></c></row>` +
+      `</sheetData></worksheet>`;
+    const { sheets } = await readXlsx(await makeXlsx(workbookFiles([{ name: "通貨", xml: sheet }], { "xl/styles.xml": styles })));
+    const grid = sheets[0]!;
+    const result = regionToTable(grid, grid.regions()[0]!, { id: "t1", ctx });
+    expect(result.table.columns.map((c) => c.meta.type)).toEqual(["number", "currency"]);
+    expect(result.table.columns[0]!.data.value(1)).toBe(3.5);
+    expect(result.droppedCurrency).toEqual(["金額"]);
+    const notices = importNotices([{ failures: [], rounded: [], tooLong: [], droppedCurrency: result.droppedCurrency ?? [] }], false);
+    expect(notices).toEqual({ list: [expect.stringContaining("「金額」の列は、通貨の違う値（円とドルなど）")] });
+  });
+
+  it("とても小さい数（1e-21）を 0 にしない", async () => {
+    const sheet =
+      `<worksheet><sheetData>` +
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>値</t></is></c></row>` +
+      `<row r="2"><c r="A2"><v>1E-21</v></c></row>` +
+      `<row r="3"><c r="A3"><v>2</v></c></row>` +
+      `</sheetData></worksheet>`;
+    const { sheets } = await readXlsx(await makeXlsx(workbookFiles([{ name: "小さい数", xml: sheet }])));
+    const table = tablesOf(sheets)[0]!;
+    expect(table.columns[0]!.meta.type).toBe("number");
+    expect(table.columns[0]!.data.value(0)).toBe(1e-21);
+    expect(table.columns[0]!.data.value(1)).toBe(2);
   });
 
   it("Excel の「テーブル」があれば、その範囲（見出しから、集計の行の前まで）を読む。1904 年基準の日付", async () => {

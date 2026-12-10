@@ -26,7 +26,7 @@ test("「ダウンロード」で .frogel をダウンロードすると保存�
   // マウスを当てると形式のメニューが出る。Frogel 形式は「保存」と同じ
   const download = await downloadAs(page, "Frogel");
   expect(download.suggestedFilename()).toBe("sales-small.frogel");
-  await expect(page.getByTestId("notice")).toHaveText("「sales-small.frogel」をダウンロードしました");
+  await expect(page.getByTestId("notice")).toHaveText("「sales-small.frogel」をダウンロードしました。ブラウザのダウンロードの一覧で、保存できたかを確かめてください");
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
   const saved = await download.path();
 

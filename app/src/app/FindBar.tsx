@@ -75,6 +75,20 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
   const seq = useRef(0);
   const foundRef = useRef(found);
   foundRef.current = found;
+  /**
+   * 今の探す文字・表の中身での結果がまだ届いていない（打った直後・表が変わった直後）。
+   * そのあいだの結果は古いので、置換の確かめ（1万セル以上なら聞く）や、置き換えるセルの判断に使わない
+   */
+  const [stale, setStale] = useState(false);
+  const staleRef = useRef(false);
+  const freshWaiters = useRef<((fresh: boolean) => void)[]>([]);
+  const settle = (fresh: boolean) => {
+    staleRef.current = false;
+    setStale(false);
+    for (const resolve of freshWaiters.current.splice(0)) resolve(fresh);
+  };
+  /** 今の探す文字・表の中身での結果が届くまで待つ。届けば true、探せなかった・やめたら false */
+  const waitFresh = () => (staleRef.current ? new Promise<boolean>((resolve) => freshWaiters.current.push(resolve)) : Promise.resolve(true));
   const currentRef = useRef(current);
   currentRef.current = current;
 
@@ -104,9 +118,12 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
       setCurrent(-1);
       setProblem(null);
       setSearching(false);
+      settle(false);
       void engine.request({ type: "cancelFind" });
       return;
     }
+    staleRef.current = true;
+    setStale(true);
     let busyTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       busyTimer = setTimeout(() => id === seq.current && setSearching(true), SHOW_BUSY_AFTER);
@@ -126,12 +143,16 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           if (r.status === "error") {
             setProblem(r.message);
             setFound(null);
+            foundRef.current = null;
             setCurrent(-1);
+            settle(false);
             return;
           }
           setProblem(null);
           const list: Found = { rows: r.rows, cols: r.cols, total: r.total, capped: r.capped };
           setFound(list);
+          foundRef.current = list;
+          settle(true);
           const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
           const move = moveOnResult.current;
           moveOnResult.current = null;
@@ -143,6 +164,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
           if (id !== seq.current) return;
           setSearching(false);
           setProblem(e instanceof Error ? e.message : String(e));
+          settle(false);
         });
     }, SEARCH_DELAY);
     return () => {
@@ -214,10 +236,13 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
 
   /** 今選んでいるセルが当たっていれば置き換え、次の見つけたセルへ。当たっていなければ次の見つけたセルへ移るだけ */
   const replaceOne = async () => {
-    const list = foundRef.current;
-    if (!list || replacing !== null) return;
+    if (!foundRef.current || replacing !== null) return;
     if (readOnly) return onError(readOnly);
     if (!(await commitEdit())) return;
+    // 打った直後・入力を確定した直後は、今の結果が届いてから判断する
+    if (!(await waitFresh())) return;
+    const list = foundRef.current;
+    if (!list) return;
     const anchor = grid()?.selection.anchor ?? { row: 0, col: 0 };
     if (indexOfCell(list, anchor) < 0) {
       step(1);
@@ -251,8 +276,12 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
         setReplacing(null);
       }
     };
+    // 結果が届く前（打った直後・入力を確定した直後）に押されたら、届くのを待ってから件数で確かめる。
+    // 古い結果や結果のないまま進むと、1万セル以上でも確かめずに置き換えてしまうため
+    if (!(await waitFresh())) return;
     const list = foundRef.current;
-    if (list && (list.capped || list.total >= CONFIRM_REPLACE_CELLS)) {
+    if (!list || list.total === 0) return;
+    if (list.capped || list.total >= CONFIRM_REPLACE_CELLS) {
       const cells = msg.find.cells(nf.format(list.total), list.capped);
       confirm({
         title: msg.find.replaceAll,
@@ -400,7 +429,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
               type="button"
               className="find-text-button"
               title={readOnly ?? msg.find.replaceOneTitle}
-              disabled={!found || found.total === 0 || replacing !== null || readOnly !== null}
+              disabled={!found || found.total === 0 || stale || replacing !== null || readOnly !== null}
               data-testid="replace-one"
               onClick={() => void replaceOne()}
             >
@@ -410,7 +439,7 @@ export function FindBar({ engine, table, grid, initialReplace, handleRef, commit
               type="button"
               className="find-text-button"
               title={readOnly ?? msg.find.replaceAllTitle(IS_MAC ? "⌘Enter" : "Ctrl+Enter", IS_MAC ? "⌘Z" : "Ctrl+Z")}
-              disabled={query === "" || problem !== null || replacing !== null || readOnly !== null}
+              disabled={query === "" || problem !== null || stale || !found || found.total === 0 || replacing !== null || readOnly !== null}
               data-testid="replace-all"
               onClick={() => void replaceAll()}
             >

@@ -34,7 +34,7 @@ import type { BookConstant } from "./store/constant";
 import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
 import type { Table } from "./store/table";
 import { defaultContext, fileContext } from "./types/values";
-import { cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tableStamp, type MatchRunner } from "./search/find";
+import { cellEditText, columnQueryAt, findInTable, ReplaceLimitError, replacementsInTable, SearchTimeoutError, tableStamp, type MatchRunner } from "./search/find";
 import { compileSearch } from "./search/matcher";
 import { LocalRunner } from "./search/runner";
 import { EditError, Workbook } from "./workbook";
@@ -244,11 +244,11 @@ export function createEngine(options: EngineOptions = {}) {
         uncalculated += grid.uncalculated;
       }
       for (const { grid, region } of regions) {
-        const { table, failures, rounded, tooLong, yearless, assumedCurrency } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        const { table, failures, rounded, tooLong, yearless, assumedCurrency, droppedCurrency } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
         tables.push(table);
         errors += errorsIn(grid, region);
         merges += mergesIn(grid, region);
-        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], ...(regions.length > 1 && { tableName: table.name }) });
+        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], droppedCurrency: droppedCurrency ?? [], ...(regions.length > 1 && { tableName: table.name }) });
       }
       if (tables.length === 0) return fail(msg.handler.noTableValues);
       const notices = importNotices(parts, truncateLongText);
@@ -465,9 +465,10 @@ export function createEngine(options: EngineOptions = {}) {
     if (!compiled.ok) return { ok: false, message: compiled.message };
     const table = wb.table(tableId);
     const text = cellEditText(table, row, col);
-    if (text === null) return { ok: false, message: msg.handler.notFoundInCell };
+    const cellQuery = columnQueryAt(table, col, query);
+    if (text === null || cellQuery === "skip") return { ok: false, message: msg.handler.notFoundInCell };
     try {
-      const [next] = await runnerFor(query).replace(query, replacement, [text]);
+      const [next] = await runnerFor(query).replace(cellQuery, replacement, [text]);
       if (next === null || next === undefined) return { ok: false, message: msg.handler.notFoundInCell };
       const applied = next === text ? { applied: 0, rejected: 0, firstError: null, tooLong: 0, firstTooLong: null } : wb.applyReplacements(tableId, [{ col, row, text: next }], msg.history.replace);
       return { ok: true, workbook: wb.info(), ...applied };
@@ -488,7 +489,7 @@ export function createEngine(options: EngineOptions = {}) {
       const applied = wb.applyReplacements(tableId, edits ?? [], msg.history.replaceAll);
       return { ok: true, workbook: wb.info(), ...applied };
     } catch (e) {
-      if (e instanceof SearchTimeoutError) return { ok: false, message: e.message };
+      if (e instanceof SearchTimeoutError || e instanceof ReplaceLimitError) return { ok: false, message: e.message };
       throw e;
     }
   }

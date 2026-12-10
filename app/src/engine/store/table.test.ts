@@ -293,14 +293,14 @@ describe("Table.sortedOrder（複数の列）", () => {
     expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }, { columnIndex: 1, direction: "desc" }]))).toEqual([3, 2, 1, 0]);
   });
 
-  it("選択肢にない番号は選択肢のあと、空のセルよりは前", () => {
+  it("選択肢にない番号は、昇順でも降順でも選択肢のあと（空のセルよりは前）", () => {
     const options = [
       { id: 1, label: "A", color: "gray" as const },
       { id: 2, label: "B", color: "gray" as const },
     ];
     const t = table([["choice", [9, null, 2, 1], { options }]]);
     expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "asc" }]))).toEqual([3, 2, 0, 1]);
-    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([0, 2, 3, 1]);
+    expect(slots(t.sortedOrder([{ columnIndex: 0, direction: "desc" }]))).toEqual([2, 3, 0, 1]);
   });
 
   it("値がほとんど重ならないテキストの列（辞書にしない列）も並べられる", () => {

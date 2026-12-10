@@ -36,6 +36,13 @@ export class SearchTimeoutError extends Error {
   }
 }
 
+/** すべて置換で、置き換えるセルが上限（検索と同じ MAX_FIND_RESULTS）を超えた。表は変えずに理由を返す */
+export class ReplaceLimitError extends Error {
+  constructor(limit: number) {
+    super(msg.handler.replaceTooMany(limit.toLocaleString("ja-JP")));
+  }
+}
+
 /** 一度に照らし合わせる行数 */
 export const BLOCK_ROWS = 16_384;
 
@@ -68,9 +75,10 @@ type ColumnSource =
   | { kind: "domain"; values: string[]; code: (slot: number) => number }
   /**
    * 行ごとに編集用の文字にする（null なら空のセル）。
-   * chars：数値・通貨・日付・日時の列で、編集用の文字に出てくる字の全部（英字を含まない）。ほかの列は null
+   * chars：数値・通貨・日付・日時の列で、編集用の文字に出てくる字の全部（英字を含まない）。ほかの列は null。
+   * shape：表示の形で打たれた探す文字を、編集用の形に直す（数は「,」と通貨の記号を除く、日付は「/」を「-」に）
    */
-  | { kind: "rows"; text: (slot: number) => string | null; chars: string | null };
+  | { kind: "rows"; text: (slot: number) => string | null; chars: string | null; shape?: "number" | "date" };
 
 const pad2 = (n: number) => (n < 10 ? `0${n}` : String(n));
 
@@ -111,7 +119,7 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
   const values = (data as TypedColumn).values;
   if (meta.type === "date") {
     const day = dayFormatter();
-    return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : day(values[slot]!)), chars: "0123456789-" };
+    return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : day(values[slot]!)), chars: "0123456789-", shape: "date" };
   }
   if (meta.type === "datetime") {
     // editText と同じ形（秒・ミリ秒は 0 でなければ出す）。日付の部分は違う日ごとに1回だけ作る
@@ -125,10 +133,36 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
         return `${day(days)} ${pad2(h)}:${pad2(m)}${seconds}`;
       },
       chars: "0123456789-:. ",
+      shape: "date",
     };
   }
-  const chars = meta.type === "number" || meta.type === "currency" ? "0123456789-.%e" : null;
-  return { kind: "rows", text: (slot) => (data.isNull(slot) ? null : editText(meta, data.get(slot))), chars };
+  const numeric = meta.type === "number" || meta.type === "currency";
+  return {
+    kind: "rows",
+    text: (slot) => (data.isNull(slot) ? null : editText(meta, data.get(slot))),
+    chars: numeric ? "0123456789-.%e" : null,
+    ...(numeric && { shape: "number" as const }),
+  };
+}
+
+/**
+ * この列で探す文字。表示からそのまま写した形（1,200・¥1,200・2026/12/06）でも当たるよう、
+ * 数値・通貨の列では「,」・通貨の記号・空白を除き、日付・日時の列では「/」を「-」にする。
+ * 探す文字にその列に出てこない字があれば "skip"（その列は探さない）。正規表現とほかの列はそのまま
+ */
+function columnQuery(source: ColumnSource, options: SearchOptions): SearchOptions | "skip" {
+  if (options.regex || source.kind !== "rows" || source.chars === null) return options;
+  let needle = foldWidth(options.query);
+  if (source.shape === "number") needle = needle.replace(/[,¥￥$€円\s]/g, "");
+  else if (source.shape === "date") needle = needle.replace(/\//g, "-");
+  if (needle === "") return "skip";
+  for (const ch of needle) if (!source.chars.includes(ch)) return "skip";
+  return needle === options.query ? options : { ...options, query: needle };
+}
+
+/** テーブルの col 列目で探す文字（1つのセルの置換で使う）。その列に当たる所がありえなければ "skip" */
+export function columnQueryAt(table: Table, col: number, options: SearchOptions): SearchOptions | "skip" {
+  return columnQuery(sourceOf(table.columns[col]!), options);
 }
 
 /**
@@ -137,8 +171,9 @@ function sourceOf({ meta, data }: TableColumn): ColumnSource {
  */
 function plainMatch(source: ColumnSource, options: SearchOptions): "skip" | ((text: string) => boolean) | null {
   if (options.regex || source.kind !== "rows" || source.chars === null) return null;
-  const needle = foldWidth(options.query);
-  for (const ch of needle) if (!source.chars.includes(ch)) return "skip";
+  const query = columnQuery(source, options);
+  if (query === "skip") return "skip";
+  const needle = foldWidth(query.query);
   return (text) => text.includes(needle);
 }
 
@@ -312,7 +347,8 @@ export type Replacement = { col: number; row: number; text: string };
 
 /**
  * テーブル全体で、当たる所を置き換えた文字を作る（表はまだ変えない）。途中でやめたら null。
- * 置き換えても文字が変わらないセルは含めない
+ * 置き換えても文字が変わらないセルは含めない。置き換えるセルが limit を超えたら ReplaceLimitError
+ * （大きな配列を作り続けて止まらないように。絞り込みで行を分ければ置き換えられる）
  */
 export async function replacementsInTable(
   table: Table,
@@ -320,6 +356,7 @@ export async function replacementsInTable(
   replacement: string,
   runner: MatchRunner,
   control: JobControl,
+  limit = MAX_FIND_RESULTS,
 ): Promise<Replacement[] | null> {
   const step = pacer(control);
   const out: Replacement[] = [];
@@ -328,8 +365,9 @@ export async function replacementsInTable(
   let done = 0;
   for (let c = 0; c < table.columns.length; c++) {
     const source = sourceOf(table.columns[c]!);
-    // 探す文字に出てこない字がある数値・日付の列は、置き換える所がない
-    if (plainMatch(source, options) === "skip") {
+    // 探す文字に出てこない字がある数値・日付の列は、置き換える所がない。表示の形（1,200）は編集用の形に直して探す
+    const query = columnQuery(source, options);
+    if (query === "skip") {
       done += rowCount;
       control.onProgress?.(done, total);
       continue;
@@ -347,6 +385,7 @@ export async function replacementsInTable(
         const code = source.code(table.viewSlot(r));
         const text = code >= 0 ? next[code] : null;
         if (text !== null && text !== undefined) out.push({ col: c, row: r, text });
+        if (out.length > limit) throw new ReplaceLimitError(limit);
       }
       done += rowCount;
       control.onProgress?.(done, total);
@@ -363,12 +402,13 @@ export async function replacementsInTable(
         at.push(r);
       }
       if (texts.length > 0) {
-        const replaced = await runner.replace(options, replacement, texts);
+        const replaced = await runner.replace(query, replacement, texts);
         if (control.shouldStop()) return null;
         for (let k = 0; k < texts.length; k++) {
           const text = replaced[k];
           if (text !== null && text !== undefined && text !== texts[k]) out.push({ col: c, row: at[k]!, text });
         }
+        if (out.length > limit) throw new ReplaceLimitError(limit);
       }
       done += end - start;
       control.onProgress?.(done, total);

@@ -16,6 +16,8 @@ export type ImportNoticePart = {
   yearless?: string[];
   /** 通貨が1つに決まらない記号（¥・$）から、その通貨として読んだ列 */
   assumedCurrency?: AssumedCurrency[];
+  /** 通貨の違う値や通貨のない数が混ざっていたため、通貨を外して数値の列にした列（Excel） */
+  droppedCurrency?: string[];
   tableName?: string;
 };
 
@@ -40,6 +42,8 @@ export function importNotices(parts: readonly ImportNoticePart[], truncateLongTe
     const columns = parts.flatMap((p) => (p.assumedCurrency ?? []).filter((a) => a.currency === code).map((a) => column(p, a.name)));
     if (columns.length > 0) list.push(msg.io.assumedCurrency(columns.join(msg.io.listSeparator), CURRENCIES[code].symbol, CURRENCIES[code].label));
   }
+  const dropped = parts.flatMap((p) => (p.droppedCurrency ?? []).map((name) => column(p, name)));
+  if (dropped.length > 0) list.push(msg.io.droppedCurrency(dropped.join(msg.io.listSeparator)));
   // 1セル10万字まで。超えたセルがあれば、切り詰めてよいかを利用者に聞く（黙って削らない）
   const tooLong = parts.flatMap((p) => p.tooLong.map((r) => msg.io.cellsIn(column(p, r.columnName), count(r.count))));
   if (tooLong.length > 0) {

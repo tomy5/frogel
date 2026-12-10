@@ -207,7 +207,7 @@ describe("BookFiles：Safari・Firefox の保存（ダウンロード）", () =>
     expect(f.downloads).toEqual(["12月の見積.frogel"]);
     expect(u.book()).toEqual({ name: "12月の見積", named: true });
     expect(files.getState().downloaded).toBe(true);
-    expect(u.notices.at(-1)).toBe("「12月の見積.frogel」をダウンロードしました");
+    expect(u.notices.at(-1)).toBe("「12月の見積.frogel」をダウンロードしました。ブラウザのダウンロードの一覧で、保存できたかを確かめてください");
 
     // 名前が付いたので、次は聞かない
     expect(await files.save()).toBe(true);

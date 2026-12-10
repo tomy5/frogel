@@ -13,7 +13,7 @@ type FilePickers = {
 };
 
 type WritableHandle = FileSystemFileHandle & {
-  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void>; abort?(): Promise<void> }>;
   queryPermission?(options: { mode: "read" | "readwrite" }): Promise<PermissionState>;
   requestPermission?(options: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 };
@@ -126,7 +126,11 @@ export async function lastModifiedOf(handle: FileSystemFileHandle): Promise<numb
 
 export class FileWriteError extends Error {}
 
-/** ファイルに書く（中身をまるごと置き換える）。書いたあとの最終更新の時刻を返す */
+/**
+ * ファイルに書く（中身をまるごと置き換える）。書いたあとの最終更新の時刻を返す。
+ * createWritable はブラウザが別の一時ファイルに書き、close() で元のファイルと入れ替える（Chrome・Edge）。
+ * 途中で失敗したら abort() で一時ファイルを捨て、元のファイルはそのまま残す
+ */
 export async function writeToFile(handle: FileSystemFileHandle, data: Blob): Promise<number | null> {
   const h = handle as WritableHandle;
   try {
@@ -136,8 +140,13 @@ export async function writeToFile(handle: FileSystemFileHandle, data: Blob): Pro
       }
     }
     const writable = await h.createWritable();
-    await writable.write(data);
-    await writable.close();
+    try {
+      await writable.write(data);
+      await writable.close();
+    } catch (e) {
+      await writable.abort?.().catch(() => undefined);
+      throw e;
+    }
   } catch (e) {
     if (e instanceof FileWriteError) throw e;
     if (e instanceof DOMException && e.name === "NotAllowedError") {

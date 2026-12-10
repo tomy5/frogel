@@ -186,6 +186,34 @@ describe("集計行の集計の式", () => {
     expect(editError(() => wb.deleteConstant(id))).toContain("「売上」の「数量」の集計行");
   });
 
+  it("選択肢の名前を変えたら計算し直す", () => {
+    wb.changeType("t1", "c1", "choice");
+    expect(t().columns[0]!.meta.options.map((o) => o.label)).toEqual(["東京", "大阪"]);
+    wb.setSummaryFormula("t1", "c2", 'SUM([売上], [支店] = "東京")');
+    wb.setSummaryFormula("t1", "c3", 'COUNT([支店] = "東京")');
+    expect(summaryOf("c2")).toEqual({ text: "¥300" });
+    expect(summaryOf("c3")).toEqual({ text: "2" });
+    const renamed = t().columns[0]!.meta.options.map((o) => (o.label === "東京" ? { ...o, label: "東京支店" } : o));
+    wb.updateColumn("t1", "c1", { options: renamed });
+    expect(summaryOf("c2")).toEqual({ text: "¥0" });
+    expect(summaryOf("c3")).toEqual({ text: "0" });
+  });
+
+  it("数式のない列が1つもない表でも、すべての行を集める", () => {
+    const only = new Table("t2", "計算だけ");
+    const data = createColumn("number");
+    for (let i = 0; i < 3; i++) data.push(null);
+    only.columns.push({ meta: meta("c1", "値", "number"), data });
+    only.nextColumnId = 2;
+    only.resetOrder(3);
+    wb.addTable(only);
+    wb.setFormula("t2", "c1", "1");
+    wb.setSummaryFormula("t2", "c1", "SUM([値])");
+    expect(wb.info().tables[1]!.summary["c1"]).toEqual({ text: "3" });
+    wb.setSummaryFormula("t2", "c1", "COUNT([値] = 1)");
+    expect(wb.info().tables[1]!.summary["c1"]).toEqual({ text: "3" });
+  });
+
   it(".frogel に保存して開き直しても同じ", async () => {
     wb.setSummaryFormula("t1", "c2", 'SUM([売上], [支店] = "東京")');
     wb.setFormula("t1", "c6", "[売上] / SUM([売上])");

@@ -329,6 +329,17 @@ describe("関数", () => {
     expect(compileError('DATEADD([日付], 1, "hour")')).toContain("時刻がない");
     expect(compileError("DATEADD([日付], 1, [名前])")).toContain('" で囲んで');
     expect(compileError('DATEDIFF([日付], TODAY(), "week")')).toContain("使えません");
+    // 1000〜9999 年の外になる計算は、単位や書き方によらず行のエラー
+    expect(errorOf('DATEADD([日時], 3000000, "day")')).toContain("1000〜9999");
+    expect(errorOf('DATEADD([日時], 24 * 3000000, "hour")')).toContain("1000〜9999");
+    expect(value('DATEADD([日時], 24 * 365, "hour")')).toBe(day(2027, 1, 31) * MS_PER_DAY + 9.5 * 3_600_000);
+    expect(errorOf('DATEADD([日時], -1100 * 365 * 24 * 60, "minute")')).toContain("1000〜9999");
+    expect(errorOf("[日付] + 10000000")).toContain("1000〜9999");
+    expect(errorOf("[日時] - 2000 * 365")).toContain("1000〜9999");
+    // 時刻の数字が範囲の外の日時の文字は読めない（25:00 を翌日の 1:00 にしない）
+    expect(compileError('[日時] = "2026-01-31 25:00"')).toContain("読めません");
+    expect(compileError('[日時] = "2026-01-31 09:60"')).toContain("読めません");
+    expect(value('[日時] < "2026-01-31 23:59:59"')).toBe(true);
   });
 
   it("引数の数・ない関数・別の名前・集計の関数", () => {
