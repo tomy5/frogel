@@ -1,5 +1,5 @@
 // 紹介ページに載せる紹介動画（日本語の画面と英語の画面。3分ほど）。npm run docs:video で撮り直す。
-// 問い合わせの一覧（小さな CSV）を開き、INOSHIKA ならではの機能を順に見せる：
+// 問い合わせの一覧（小さな CSV）を開き、Frogel ならではの機能を順に見せる：
 // ① 列ごとの型 ② 数式 ③ 定数 ④ 集計 ⑤ 重複データ非表示 ⑥ 全文のパネル ⑦ URL のデコード ⑧ 列の移動 ⑨ 行と列の入れ替え。字幕を重ねる。
 // 録画は Playwright の動画で、マウスの指先は映らないので、ページの上に丸い印を重ねて動きを見せる。
 // 撮れた動画は test-results/video/ に置き、scripts/video.ts が頭の待ち時間を切って ../docs/images/intro-ja.mp4・intro-en.mp4 にする
@@ -23,12 +23,12 @@ const DATA = {
     rows: [
       ["2026-12-01", "佐藤", "質問", "15", enc("https://example.com/ヘルプ/返品"), "返品の送り先を知りたい。\n箱は開けてしまったが、使ってはいない。"],
       ["2026-12-01", "佐藤", "不具合", "40", enc("https://example.com/注文/12345"), "注文の確認メールが届かない。\n迷惑メールにも入っていなかった。\n再送をお願いしたい。"],
-      ["2026-12-01", "佐藤", "要望", "10", enc("https://ja.wikipedia.org/wiki/猪"), "猪の絵の柄を増やしてほしい。"],
+      ["2026-12-01", "佐藤", "要望", "10", enc("https://ja.wikipedia.org/wiki/ニホンアマガエル"), "アマガエルの絵の柄を増やしてほしい。"],
       ["2026-12-02", "鈴木", "質問", "20", enc("https://example.com/ヘルプ/支払い"), "請求書払いはできますか。\n会社の経理に回すため。"],
-      ["2026-12-02", "鈴木", "質問", "5", enc("https://example.com/検索?q=鹿 蝶"), "鹿と蝶の柄はいつ入荷しますか。"],
+      ["2026-12-02", "鈴木", "質問", "5", enc("https://example.com/検索?q=カエル 柄"), "カエルの柄はいつ入荷しますか。"],
       ["2026-12-03", "鈴木", "不具合", "35", enc("https://example.com/会員/ログイン"), "パスワードを変えたらログインできなくなった。\nスマートフォンから。"],
       ["2026-12-03", "田中", "要望", "15", enc("https://example.com/お知らせ/年末年始"), "年末年始の営業日を早めに知らせてほしい。"],
-      ["2026-12-03", "田中", "質問", "25", enc("https://ja.wikipedia.org/wiki/花札"), "花札の遊び方の説明書は付いていますか。\n英語版もあると助かる。"],
+      ["2026-12-03", "田中", "質問", "25", enc("https://ja.wikipedia.org/wiki/カエル"), "カエルの置物の飾り方の説明書は付いていますか。\n英語版もあると助かる。"],
       ["2026-12-04", "田中", "不具合", "30", enc("https://example.com/注文/12399"), "届いた箱がへこんでいた。\n中身は無事。\n写真を送ります。"],
     ],
   },
@@ -38,12 +38,12 @@ const DATA = {
     rows: [
       ["2026-12-01", "Alice", "Question", "15", enc("https://example.com/ヘルプ/返品"), "Where should I send a return?\nThe box is open, but the item is unused."],
       ["2026-12-01", "Alice", "Bug", "40", enc("https://example.com/注文/12345"), "No order confirmation email.\nIt isn't in the spam folder either.\nPlease resend it."],
-      ["2026-12-01", "Alice", "Request", "10", enc("https://ja.wikipedia.org/wiki/猪"), "More patterns with boars, please."],
+      ["2026-12-01", "Alice", "Request", "10", enc("https://ja.wikipedia.org/wiki/ニホンアマガエル"), "More patterns with tree frogs, please."],
       ["2026-12-02", "Ben", "Question", "20", enc("https://example.com/ヘルプ/支払い"), "Can I pay by invoice?\nOur accounts team needs one."],
-      ["2026-12-02", "Ben", "Question", "5", enc("https://example.com/検索?q=鹿 蝶"), "When will the deer and butterfly design be back?"],
+      ["2026-12-02", "Ben", "Question", "5", enc("https://example.com/検索?q=カエル 柄"), "When will the frog design be back?"],
       ["2026-12-03", "Ben", "Bug", "35", enc("https://example.com/会員/ログイン"), "I changed my password and now can't sign in.\nThis is on my phone."],
       ["2026-12-03", "Chloe", "Request", "15", enc("https://example.com/お知らせ/年末年始"), "Please announce the holiday hours early."],
-      ["2026-12-03", "Chloe", "Question", "25", enc("https://ja.wikipedia.org/wiki/花札"), "Does it come with rules for hanafuda?\nAn English version would help."],
+      ["2026-12-03", "Chloe", "Question", "25", enc("https://ja.wikipedia.org/wiki/カエル"), "Does the frog figurine come with display instructions?\nAn English version would help."],
       ["2026-12-04", "Chloe", "Bug", "30", enc("https://example.com/注文/12399"), "The box arrived dented.\nThe contents are fine.\nI'll send a photo."],
     ],
   },
@@ -57,7 +57,7 @@ const NAMES = {
 
 const CAPTIONS = {
   ja: {
-    title: "INOSHIKA\nデータを壊さない、読みやすい表計算",
+    title: "Frogel\nデータを壊さない、読みやすい表計算",
     open: "問い合わせの一覧（CSV）を開きます",
     types: "① 列ごとに型があります",
     typeIcons: "列名の左のアイコンが型。押すと型を変えられます",
@@ -88,10 +88,10 @@ const CAPTIONS = {
     transpose: "⑨ 行と列を入れ替えて表示",
     transposeHow: "列の多い表は、1件ずつ縦に並べて読めます",
     transposeNote: "見せ方を変えるだけで、データは変わりません。もう一度押すと元に戻ります",
-    end: `INOSHIKA\n無料・インストール不要。ブラウザで開くだけ\ntomy5.github.io/inoshika\nナレーション：${CREDIT}`,
+    end: `Frogel\n無料・インストール不要。ブラウザで開くだけ\nナレーション：${CREDIT}`,
   },
   en: {
-    title: "INOSHIKA\nA spreadsheet that keeps your data intact and easy to read",
+    title: "Frogel\nA spreadsheet that keeps your data intact and easy to read",
     open: "Open a list of customer inquiries (CSV)",
     types: "① Every column has a type",
     typeIcons: "The icon left of the name shows the type. Click it to change the type",
@@ -122,7 +122,7 @@ const CAPTIONS = {
     transpose: "⑨ Swap rows and columns",
     transposeHow: "Read a wide table one record at a time, top to bottom",
     transposeNote: "Only the view changes, not the data. Click again to switch back",
-    end: "INOSHIKA\nFree. Nothing to install — just open it in your browser\ntomy5.github.io/inoshika",
+    end: "Frogel\nFree. Nothing to install — just open it in your browser",
   },
 } as const;
 

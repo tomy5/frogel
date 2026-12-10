@@ -1,6 +1,6 @@
 // 紹介動画（日本語版）のナレーション。字幕（intro.spec.ts の CAPTIONS.ja）と同じ鍵で、耳で聞きやすい言い方にした文。
 // scripts/video.ts が VOICEVOX（手元で起動しているエンジン）でこの文を読み上げた音声を作り、台本はその長さだけ待つ。
-// 英字や記号はうまく読めないので、読み方で書く（INOSHIKA → いのしか、⌘Enter → コマンドとエンター）。
+// 英字や記号はうまく読めないので、読み方で書く（Frogel → フロゲル、⌘Enter → コマンドとエンター）。
 // 読み違える言葉は、文を仮名に書き換えず、VOICEVOX のユーザー辞書に読みを登録して直す（DICTIONARY。文は字幕と同じ漢字のまま）。
 // 一括で仮名に置き換えると「数値」が「数あたい」になるような事故が起きたため（2026-12-10）。
 // 撮る前に scripts/video.ts が辞書を登録し、すべての文の読みを READINGS で確かめ、合わなければ止める
@@ -10,7 +10,7 @@ export const SPEAKER = 8;
 export const CREDIT = "VOICEVOX:春日部つむぎ";
 
 export const NARRATION = {
-  title: "いのしか。データを壊さない、読みやすい表計算です。",
+  title: "フロゲル。データを壊さない、読みやすい表計算です。",
   types: "ひとつめ。列ごとに、型があります。",
   typeIcons: "列名の左のアイコンが、型です。押すと、型を変えられます。",
   typeNumber: "時間の列は、数値の列です。ここに、さんじゅっぷん、と入れてみます。",
@@ -40,7 +40,7 @@ export const NARRATION = {
   transpose: "ここのつめ。行と列を、入れ替えて表示します。",
   transposeHow: "列の多い表は、一件ずつ、縦に並べて読めます。",
   transposeNote: "見せ方を変えるだけで、データは変わりません。もう一度押すと、元に戻ります。",
-  end: "いのしか。無料で、インストールも要りません。ブラウザで開くだけで使えます。",
+  end: "フロゲル。無料で、インストールも要りません。ブラウザで開くだけで使えます。",
 } as const;
 
 export type NarrationKey = keyof typeof NARRATION;
