@@ -302,7 +302,17 @@ test("左の一覧でテーブルを複数選び、まとめて削除する（Sh
   await item("テーブル3").click({ button: "right" });
   await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "2つのテーブルを削除" }).click();
   await expect(dialog.getByRole("listitem")).toHaveText(["テーブル1", "テーブル3"]);
-  await dialog.getByRole("button", { name: "やめる" }).click();
+  // 下のボタンは ←→ でも移れ、端では止まる（初めは「やめる」）。「やめる」なら何も変わらない
+  await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("button", { name: "削除する" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("button", { name: "削除する" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
   await expect(list.getByRole("button")).toHaveCount(4);
 
   // Backspace（Mac の delete キー）でも消せる

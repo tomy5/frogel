@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { msg } from "../shared/i18n";
 
 type ModalProps = {
@@ -40,10 +40,23 @@ export function Modal({ title, children, footer, onClose, wide = false }: ModalP
           {title}
         </h2>
         <div className="modal-body">{children}</div>
-        <div className="modal-footer">{footer}</div>
+        <div className="modal-footer" onKeyDown={moveAmongButtons}>
+          {footer}
+        </div>
       </div>
     </div>
   );
+}
+
+/** 下のボタン（「やめる」「削除する」など）のあいだを ←→ で移る。端では止まる */
+function moveAmongButtons(e: ReactKeyboardEvent<HTMLDivElement>) {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (index < 0) return;
+  e.preventDefault();
+  buttons[index + (e.key === "ArrowLeft" ? -1 : 1)]?.focus();
 }
 
 export type ConfirmRequest = {
