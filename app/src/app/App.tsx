@@ -2716,11 +2716,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           {ribbonTab === "help" && (
             <RibbonGroup label={msg.ribbon.groups.help}>
               {R("about")}
-              {R("version")}
               {R("formulaGuide")}
               {R("shortcutList")}
               {R("commandPalette")}
               {R("github")}
+              {R("version")}
             </RibbonGroup>
           )}
 

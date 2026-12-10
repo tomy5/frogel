@@ -59,7 +59,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       表示倍率: ["拡大", "縮小", "100%"],
       保護: ["読み取り専用"],
     },
-    ヘルプ: { ヘルプ: ["INOSHIKA について", "Version", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
+    ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub", "Version"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
