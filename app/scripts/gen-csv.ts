@@ -4,6 +4,7 @@
 //   既定：1,000,000行、samples/large/売上_100万行.csv（20列、約184MB。どこで実行してもこの場所に作る）
 //   出力先を指定したときは、実行した場所から見たパス
 //   --if-missing：出力先がすでにあれば何もしない
+//   UTF-8 で、先頭に BOM を付ける（Excel で開いても文字化けしないように）
 
 import { createWriteStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
@@ -110,7 +111,8 @@ function row(i: number): string {
 mkdirSync(dirname(out), { recursive: true });
 const stream = createWriteStream(out);
 const started = performance.now();
-stream.write(header.join(",") + "\n");
+// 先頭に BOM を付ける（Excel でダブルクリックして開いても、UTF-8 と分かって文字化けしないように）
+stream.write("\uFEFF" + header.join(",") + "\n");
 const BATCH = 10_000;
 for (let i = 0; i < rows; i += BATCH) {
   const lines: string[] = [];

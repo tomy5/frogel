@@ -1,4 +1,4 @@
-説明,URL
+﻿説明,URL
 日本語のページ（戻る）,https://ja.wikipedia.org/wiki/%E7%8C%AA%E9%B9%BF%E8%9D%B6
 検索の言葉（日本語は戻り、空白の %20 と & は残る）,https://www.google.com/search?q=%E8%8A%B1%E6%9C%AD%20%E5%BD%B9&hl=ja
 小文字の %xx（戻る）,https://ja.wikipedia.org/wiki/%e8%8a%b1%e6%9c%ad

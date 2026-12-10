@@ -201,7 +201,7 @@ LICENSE       ライセンス（Apache License 2.0）の全文
 NOTICE        著作権の表示（INOSHIKA、Copyright 2026 tomy5）
 INOSHIKA.code-workspace  VSCode でこのフォルダを開くためのファイル
 docs/         人向けの説明（HTML。ブラウザで index.html を開く。images/ に画面の写真）
-samples/      手で動きを確かめるためのデータ（large/ に計測用の大きな CSV。git には入れない）
+samples/      手で動きを確かめるためのデータ（large/ に計測用の大きな CSV。git には入れない）。UTF-8 の CSV は BOM 付き（Excel で開いても化けないように。05・06・11 を除く。tests/unit/samples.test.ts）
 memo/         開発者が Claude Code への次の指示や議事録を書いておくメモ（git には入れない。実装したら Claude Code が消す）
 package.json  app/ のコマンドを一番上から打つための中継
 app/          開発用
@@ -754,6 +754,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 2. **使う人が押したときだけの移動**（新しいタブで開く。データは送らない）：「INOSHIKA について」の紹介ページ（https://tomy5.github.io/inoshika/about/ の絶対アドレス。社内に置いた版からも公開の場所のものを開く）、「GitHub」（https://github.com/tomy5/inoshika）、セルの値のリンク（⌘・Ctrl+クリック。http・https・mailto だけ）、「新規」（同じアプリを新しいタブで）
 3. **データを送る通信**：ない。アプリのコードで fetch を使うのは Service Worker だけで、送るのは同じ場所への GET だけ。ファイルの読み書きはブラウザの中（File System Access API・ダウンロード・ファイルを選ぶ欄）で行い、サーバーには送らない。ブラウザの中（IndexedDB）にも業務データを置かない（2026-12-09 にやめた）
 
+- **紹介ページの訪問数**（2026-12-10 に開発者が決めた）：公開の場所の紹介ページ（docs/about/index.html・docs/about/en/index.html）にだけ、GoatCounter のスクリプト（`https://gc.zgo.at/count.js`、サイトは `inoshika.goatcounter.com`）を入れ、見られた回数・どこから来たか・国・ブラウザ・画面の大きさを数える。Cookie を使わず、人を見分けない。localhost では数えない（GoatCounter の決まり）。アプリ本体・説明書（docs/index.html）・社内向けの zip（紹介ページは入らない）には入れない。結果は GoatCounter の画面（https://inoshika.goatcounter.com/ 、開発者のアカウント）で見る。tests/unit/analytics.test.ts で、紹介ページの2つにだけ入っていることを確かめる。E2E で紹介ページを開くとき（pwa.spec.ts）は gc.zgo.at への通信を止める
 - **確かめ方**：E2E（tests/e2e/no-external-traffic.spec.ts）で、CSV を開く・セルを直す・正規表現で探す・「INOSHIKA について」を開く・保存（.ishk）・CSV と Excel 形式の書き出し・開き直す・言語の切り替えを一通り行い、そのあいだのページ・Worker・Service Worker の通信がすべて同じ場所であることを確かめる（blob:・data: は通信ではないので除く）。わざと Worker から外へ fetch させると、このテストが落ちることも確かめた。使う人は、開発者ツールのネットワークのタブで同じことを確かめられる
 - **Content-Security-Policy**（2026-12-10）：ビルドしたアプリの index.html に、文字コードの宣言のすぐ後に `<meta http-equiv="Content-Security-Policy">` を入れる（vite.config.ts の contentSecurityPolicy。中身は CONTENT_SECURITY_POLICY）。GitHub Pages ではレスポンスのヘッダーを付けられないので meta にした（meta では frame-ancestors・report-uri は効かないが、要るのは connect-src などなので足りる）。決まりは default-src 'self'、script-src 'self'、style-src 'self'、img-src 'self' data: blob:、font-src 'self'、connect-src 'self'、worker-src 'self'、manifest-src 'self'、object-src 'none'、base-uri 'self'、form-action 'none'。ページの中に書いたスクリプトを許さないので、描く前にテーマを決めるスクリプトは public/theme.js に分けた（開発者が決めた。ハッシュを書く案は、書き換えるたびにハッシュを直す手間があるので採らなかった）。スタイルは React の style（CSSOM）だけで、ページの中の `<style>` や style 属性の文字は使わないので 'unsafe-inline' は要らない。開発中（npm run dev）の Vite はページの中にスクリプトを入れるので、ビルドのときだけ付ける。使う人がリンクを押して外のページへ移るのは、CSP では止まらない（止めるものでもない）
 - **確かめ方**（CSP）：no-external-traffic.spec.ts の一通りの操作のあいだ、securitypolicyviolation が1つも起きないこと、ページと Worker から外へ fetch すると止まることを確かめる

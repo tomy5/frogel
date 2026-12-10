@@ -52,6 +52,8 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 
+  // 紹介ページの訪問数を数えるスクリプト（GoatCounter）は、テストでは読まない
+  await page.route("https://gc.zgo.at/**", (route) => route.abort());
   await page.goto("/about/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("どんなデータも");
   // 写真とアイコンが届く

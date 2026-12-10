@@ -278,6 +278,7 @@
           <thead><tr><th>通信</th><th>中身</th></tr></thead>
           <tbody>
             <tr><td>アプリを配るための取得</td><td>アプリを置いた場所（公開版なら <code>tomy5.github.io</code>、社内に置いたらそのサーバー）から、画面・計算エンジンのプログラム、フォント、アイコンを読み込むだけです。外のフォント・アクセス解析・エラーの報告は使っていません。</td></tr>
+            <tr><td>紹介ページの訪問数</td><td>公開の場所の紹介ページ（about/）だけは、見られた回数・どこから来たか・国・ブラウザを GoatCounter で数えています（Cookie を使わず、人を見分けません）。アプリ本体・この説明書・社内向けの zip には入れていません。</td></tr>
             <tr><td>使う人が押したときだけの移動</td><td>「INOSHIKA について」の紹介ページ、「GitHub」、セルの値の Web のアドレス（⌘・Ctrl+クリック）。新しいタブで開くだけで、データは送りません。</td></tr>
             <tr><td>データを送る通信</td><td><strong>ありません。</strong></td></tr>
           </tbody>
@@ -1178,6 +1179,11 @@
         </div>
 
         <h3 id="decisions-build">作り方</h3>
+        <div class="decision">
+          <p class="decision-title">訪問数は紹介ページだけで、GoatCounter で数える</p>
+          <p class="decision-why">理由：どこから見に来ているかを知りたいが、アプリは「データを外へ送らない」約束を守るため</p>
+          <p>紹介ページ（日本語版・英語版）にだけ GoatCounter のスクリプトを入れ、見られた回数・どこから来たか・国・ブラウザ・画面の大きさを数えます。Cookie を使わず、人を見分ける情報も残らないので、同意を求める表示は要りません。アプリ本体・説明書・社内向けの zip には入れず、アプリの Content-Security-Policy もそのままです。2026-12-10 に決めました。</p>
+        </div>
         <div class="decision">
           <p class="decision-title">外へ通信しないことを、ブラウザにも守らせる（Content-Security-Policy）</p>
           <p class="decision-why">理由：「データを外へ送らない」を、作りの約束だけでなく、ブラウザの決まりとして確かめられるようにするため</p>
