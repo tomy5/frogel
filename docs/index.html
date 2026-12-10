@@ -397,6 +397,7 @@
             <tr><td>長い文章の読み書き</td><td>テキストのセルを選ぶと、右のパネルに全文が出て、改行を含めて読み書きできる。表の中では1行で見せ、改行は「↵」の印にする</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>テーブルのコピー・貼り付け</td><td>左の一覧でテーブルを選んで <kbd>⌘C</kbd>・<kbd>⌘V</kbd>。型ごと別のブックにも貼れ、Excel などにはタブ区切りの文字で貼り付く。Excel からコピーした表も、一覧で <kbd>⌘V</kbd> すると新しいテーブルになる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>テーブルの並べ替え</td><td>左の一覧でテーブルをドラッグして上下に入れ替える。<kbd>⇧⌥⌘↑</kbd>・<kbd>⇧⌥⌘↓</kbd> や右クリックのメニューでも移せる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>テーブルをまとめて削除</td><td>左の一覧で <kbd>Shift</kbd>・<kbd>⌘</kbd>（Windows は <kbd>Ctrl</kbd>）を押しながらクリックするか、<kbd>Shift</kbd>+<kbd>↑</kbd><kbd>↓</kbd> で複数選び、<kbd>Delete</kbd>（Mac の <kbd>delete</kbd> でも）か右クリックの「3つのテーブルを削除」で、確かめてから消す。元に戻すのは1回でまとめて。一覧の <kbd>↑</kbd><kbd>↓</kbd> で上下のテーブルを開ける</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>同時に何人かで編集</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
           </tbody>
         </table></div>
@@ -534,7 +535,7 @@
           <li><strong>新しい列の型</strong>：新しい列は、最初に入力した値から型が決まります（1,200 なら数値、2026-12-06 なら日付）。</li>
           <li><strong>リンク</strong>：テキストの列で、値の全体が <code>https://…</code>・<code>http://…</code> の Web のアドレスか、メールアドレスのセルは、青い文字と下線で出ます。<kbd>Ctrl</kbd> を押しながらクリックすると開きます（Mac は <kbd>⌘</kbd> でも）。Web のアドレスはブラウザの新しいタブで、メールアドレスはメールのアプリで開きます。ふつうのクリックはセルを選ぶだけです。マウスを乗せると行き先が出ます。「詳しくは https://… を参照」のように、値の一部だけがアドレスのセルはリンクになりません。<code>www.example.com</code>（https:// がない）や <code>mailto:…</code>（先頭に mailto: が付いている）もリンクにしません。行と列を入れ替えた表示でも開けます。試すためのデータは <code>samples/16_リンクとメールアドレス.csv</code> です。</li>
           <li><strong>URL のデコード</strong>：<code>https://ja.wikipedia.org/wiki/%E7%8C%AA</code> のように日本語が %xx の形になったアドレスは、セルを選んで右クリックの「デコード」（「操作を探す」でも出ます。マウスを乗せると、どういう処理かが出ます）で <code>…/wiki/猪</code> に戻せます。列ごと選べば列のすべてを戻します。戻すのは値の全体が http・https のアドレスのセルの、日本語など ASCII 以外の文字だけです。<code>/</code>・<code>?</code>・<code>&amp;</code>・<code>#</code>・空白などの %xx は、戻すとアドレスの意味が変わるので残します。古いサイトの Shift_JIS で作られたアドレスなど、UTF-8 として読めないセルは変えずに件数を知らせます。「元に戻す」で戻せます。戻したアドレスも <kbd>Ctrl</kbd>+クリックで今までどおり開けます。</li>
-          <li><strong>右クリック</strong>：セル・行番号・列の見出しの上で、挿入・削除・コピーなどのメニューが出ます。テーブルの削除は、左の一覧の右クリックからだけ行えます（押し間違いを防ぐため）。</li>
+          <li><strong>右クリック</strong>：セル・行番号・列の見出しの上で、挿入・削除・コピーなどのメニューが出ます。テーブルの削除は、左の一覧の右クリックか、一覧でテーブルを選んで <kbd>Delete</kbd> を押して行います（表の上のボタンには置きません。押し間違いを防ぐため）。一覧で複数選べば、まとめて消せます。</li>
         </ul>
 
         <h3 id="screens-column">列の設定</h3>

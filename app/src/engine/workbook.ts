@@ -521,15 +521,37 @@ export class Workbook {
   }
 
   deleteTable(tableId: string): void {
-    const table = this.table(tableId);
-    // ほかのテーブルの数式（LOOKUP・EXISTS）で使っていれば消さない
-    const users = tableUsersOf(this.tables, table);
-    if (users.length > 0) {
-      const names = users.slice(0, 3).map((u) => msg.workbook.usedByColumn(u.table.name, u.column.meta.name)).join(msg.workbook.listSeparator);
-      throw new EditError(msg.workbook.tableInUse(table.name, users.length, names, users.length > 3));
+    this.deleteTables([tableId]);
+  }
+
+  /**
+   * テーブルをまとめて消す（左の一覧で複数選んで消すとき）。元に戻すのは1回でまとめて。
+   * 消さずに残るテーブルの数式（LOOKUP・EXISTS）で使っていれば、1つも消さない（いっしょに消すテーブルの数式で使っているのはよい）
+   */
+  deleteTables(tableIds: readonly string[]): void {
+    const doomed = [...new Set(tableIds)].map((id) => this.table(id));
+    if (doomed.length === 0) return;
+    for (const table of doomed) {
+      const users = tableUsersOf(this.tables, table).filter((u) => !doomed.includes(u.table));
+      if (users.length > 0) {
+        const names = users.slice(0, 3).map((u) => msg.workbook.usedByColumn(u.table.name, u.column.meta.name)).join(msg.workbook.listSeparator);
+        throw new EditError(msg.workbook.tableInUse(table.name, users.length, names, users.length > 3));
+      }
     }
-    const neutral = this.isBlankTable(table);
-    this.commit({ label: msg.history.deleteTable, neutral, ...this.removeTableStep(table) });
+    const neutral = doomed.every((t) => this.isBlankTable(t));
+    // 並びの上から順に消し、戻すときは逆の順に元の位置へ入れる
+    doomed.sort((a, b) => this.tables.indexOf(a) - this.tables.indexOf(b));
+    const steps = doomed.map((t) => this.removeTableStep(t));
+    this.commit({
+      label: doomed.length === 1 ? msg.history.deleteTable : msg.history.deleteTables(doomed.length),
+      neutral,
+      undo: () => {
+        for (let i = steps.length - 1; i >= 0; i--) steps[i]!.undo();
+      },
+      redo: () => {
+        for (const step of steps) step.redo();
+      },
+    });
   }
 
   private removeTableStep(table: Table): Step {

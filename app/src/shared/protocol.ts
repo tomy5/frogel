@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 44;
+export const ENGINE_PROTOCOL_VERSION = 45;
 
 // ---- 絞り込み ----
 
@@ -315,7 +315,7 @@ export type EngineRequestBody =
   | { type: "setStripes"; tableId: string; rows?: boolean; columns?: boolean }
   | { type: "setReadOnly"; tableId: string; on: boolean }
   | { type: "renameTable"; tableId: string; name: string }
-  | { type: "deleteTable"; tableId: string }
+  | { type: "deleteTable"; tableIds: string[] }
   | { type: "duplicateTable"; tableId: string }
   /** テーブルの並びを変える。to はほかのテーブルのあいだの位置（移すテーブルを除いて数える） */
   | { type: "moveTable"; tableId: string; to: number }

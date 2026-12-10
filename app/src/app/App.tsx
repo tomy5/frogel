@@ -267,6 +267,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 左の一覧でテーブルをドラッグしているとき：どのテーブルを、どのすき間（gap 番目のテーブルの上）へ。gap が null なら動かさない */
   const [tableDrop, setTableDrop] = useState<{ tableId: string; gap: number | null } | null>(null);
   const suppressTableClick = useRef(false);
+  /** 左の一覧で複数選んだテーブル（Shift・⌘＋クリック、Shift+↑↓）。null なら開いているテーブルだけ。anchor は Shift で広げる起点 */
+  const [pickedTables, setPickedTables] = useState<{ ids: string[]; anchor: string } | null>(null);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
   /** 列の見出しを押して列ごと選んだところか（そのときは選んだセルが変わっても、開いた列の設定を全文のパネルに入れ替えない） */
@@ -1789,20 +1791,66 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (r) setNotice(on ? msg.app.madeReadOnly(table.name) : msg.app.removedReadOnly(table.name));
   };
 
-  const deleteTable = (table: TableInfo | null) => {
-    if (!engine || !table) return;
+  const deleteTable = (table: TableInfo | null) => deleteTables(table ? [table] : []);
+
+  /** テーブルを確かめてから消す。複数なら名前を並べ、まとめて消す（元に戻すのも1回） */
+  const deleteTables = (list: readonly TableInfo[]) => {
+    if (!engine || list.length === 0) return;
+    const table = list[0]!;
+    const shown = list.slice(0, 10);
     setConfirm({
       title: msg.app.deleteTableTitle,
-      message: table.readOnly ? (
-        <p>{msg.app.deleteReadOnlyTable(table.name)}</p>
-      ) : (
-        <p>{msg.app.deleteTableMessage(table.name)}</p>
-      ),
+      message:
+        list.length === 1 ? (
+          table.readOnly ? (
+            <p>{msg.app.deleteReadOnlyTable(table.name)}</p>
+          ) : (
+            <p>{msg.app.deleteTableMessage(table.name)}</p>
+          )
+        ) : (
+          <>
+            <p>{msg.app.deleteTablesMessage(list.length)}</p>
+            <ul className="confirm-list">
+              {shown.map((t) => (
+                <li key={t.id}>{t.readOnly ? msg.app.readOnlyTableName(t.name) : t.name}</li>
+              ))}
+              {list.length > shown.length && <li>{msg.app.moreTables(list.length - shown.length)}</li>}
+            </ul>
+          </>
+        ),
       confirmLabel: msg.app.deleteConfirm,
       danger: true,
-      onConfirm: () => void tableOp(engine.request({ type: "deleteTable", tableId: table.id })),
+      onConfirm: () => {
+        setPickedTables(null);
+        void tableOp(engine.request({ type: "deleteTable", tableIds: list.map((t) => t.id) }));
+      },
     });
   };
+
+  // テーブルが消えたり（元に戻すなどで）入れ替わったりしたら、なくなったものを選びから外す
+  useEffect(() => {
+    setPickedTables((p) => {
+      if (!p) return p;
+      const ids = p.ids.filter((id) => tables.some((t) => t.id === id));
+      if (ids.length === p.ids.length) return p;
+      return ids.length === 0 ? null : { ids, anchor: ids.includes(p.anchor) ? p.anchor : ids[0]! };
+    });
+  }, [tables]);
+
+  /** 一覧で選んでいるテーブル（並びの順）。複数選んでいなければ、そのテーブル（focusId）だけ */
+  const pickedTableList = (focusId: string): TableInfo[] => {
+    if (pickedTables && pickedTables.ids.includes(focusId)) return tables.filter((t) => pickedTables.ids.includes(t.id));
+    return tables.filter((t) => t.id === focusId);
+  };
+
+  /** 一覧の from から to までを選ぶ（Shift＋クリック、Shift+↑↓） */
+  const pickTableRange = (anchor: string, to: string) => {
+    const a = tables.findIndex((t) => t.id === anchor);
+    const b = tables.findIndex((t) => t.id === to);
+    if (a < 0 || b < 0) return;
+    setPickedTables({ ids: tables.slice(Math.min(a, b), Math.max(a, b) + 1).map((t) => t.id), anchor });
+  };
+
 
   // ---- 計測 ----
 
@@ -2732,13 +2780,28 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     key={t.id}
                     type="button"
                     data-table-id={t.id}
-                    className={`table-item${t.id === activeId ? " active" : ""}${tableDrop?.tableId === t.id ? " dragging" : ""}${
+                    className={`table-item${t.id === activeId ? " active" : ""}${pickedTables?.ids.includes(t.id) ? " picked" : ""}${tableDrop?.tableId === t.id ? " dragging" : ""}${
                       tableDrop?.gap === i ? " drop-before" : ""
                     }${tableDrop?.gap === tables.length && i === tables.length - 1 ? " drop-after" : ""}`}
                     aria-current={t.id === activeId ? "page" : undefined}
-                    onPointerDown={(e) => startTableDrag(e, t.id)}
-                    onClick={() => {
+                    onPointerDown={(e) => {
+                      if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+                      startTableDrag(e, t.id);
+                    }}
+                    onClick={(e) => {
                       if (suppressTableClick.current) return;
+                      // Shift＋クリック：起点から続けて選ぶ。⌘（Ctrl）＋クリック：1つずつ足す・外す。開いているテーブルは変えない
+                      if (e.shiftKey) {
+                        pickTableRange(pickedTables?.anchor ?? activeId ?? t.id, t.id);
+                        return;
+                      }
+                      if (e.metaKey || e.ctrlKey) {
+                        const ids = pickedTables?.ids ?? (activeId ? [activeId] : []);
+                        const next = ids.includes(t.id) ? ids.filter((id) => id !== t.id) : [...ids, t.id];
+                        setPickedTables(next.length === 0 ? null : { ids: next, anchor: t.id });
+                        return;
+                      }
+                      setPickedTables(null);
                       setActiveId(t.id);
                       setSelection(single(0, 0));
                     }}
@@ -2749,6 +2812,33 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                       setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
                     }}
                     onKeyDown={(e) => {
+                      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+                      // ↑↓：上下のテーブルを開く。Shift+↑↓：選ぶ範囲を広げる・縮める（開いているテーブルは変えない）
+                      if (plain && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                        e.preventDefault();
+                        const next = tables[i + (e.key === "ArrowUp" ? -1 : 1)];
+                        if (!next) return;
+                        if (e.shiftKey) {
+                          pickTableRange(pickedTables?.anchor ?? t.id, next.id);
+                        } else {
+                          setPickedTables(null);
+                          setActiveId(next.id);
+                          setSelection(single(0, 0));
+                        }
+                        setFocusTableItem(next.id);
+                        return;
+                      }
+                      // Delete・Backspace：選んでいるテーブルを（確かめてから）消す
+                      if (plain && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace")) {
+                        e.preventDefault();
+                        deleteTables(pickedTableList(t.id));
+                        return;
+                      }
+                      if (e.key === "Escape" && pickedTables) {
+                        e.preventDefault();
+                        setPickedTables(null);
+                        return;
+                      }
                       // ⌘C：テーブルをまるごとコピーする
                       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
                         e.preventDefault();
@@ -3097,9 +3187,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
             { kind: "separator" },
             {
               kind: "item",
-              label: msg.commands.deleteTable,
+              label: pickedTableList(tableMenu.tableId).length > 1 ? msg.commands.deleteTables(pickedTableList(tableMenu.tableId).length) : msg.commands.deleteTable,
               danger: true,
-              onSelect: () => deleteTable(tables.find((t) => t.id === tableMenu.tableId) ?? null),
+              onSelect: () => deleteTables(pickedTableList(tableMenu.tableId)),
             },
           ]}
           onClose={closeTableMenu}

@@ -253,10 +253,18 @@ describe("テーブルをまたぐ参照と、名前の変更・削除", () => {
     // 使っていない列は消せる
     wb.deleteColumns("t2", ["c3"]);
     expect(cols("t2").map((c) => c.meta.name)).toEqual(["コード", "単価"]);
+    // 使っているテーブルもいっしょに消すなら消せる。使っている側を残すなら、1つも消さない
+    wb.addTable(new Table("t3", "メモ"));
+    expect(editError(() => wb.deleteTables(["t2", "t3"]))).toContain("「商品」は1つの列の数式");
+    expect(wb.tables.map((t) => t.name)).toEqual(["注文", "商品", "メモ"]);
+    wb.deleteTables(["t1", "t2"]);
+    expect(wb.tables.map((t) => t.name)).toEqual(["メモ"]);
+    wb.undo();
+    expect(wb.tables.map((t) => t.name)).toEqual(["注文", "商品", "メモ"]);
     // 数式をやめれば消せる
     wb.setFormula("t1", "c3", null);
     wb.deleteTable("t2");
-    expect(wb.tables.map((t) => t.name)).toEqual(["注文"]);
+    expect(wb.tables.map((t) => t.name)).toEqual(["注文", "メモ"]);
   });
 
   it("使っている数式が成り立たなくなる型には変えない", () => {

@@ -261,6 +261,58 @@ test("左の一覧でテーブルを右クリックして削除する", async ({
   await expect(list.getByRole("button")).toHaveText([/テーブル1/, /テーブル2/]);
 });
 
+test("左の一覧でテーブルを複数選び、まとめて削除する（Shift+↑↓・Delete、Shift・⌘＋クリック・右クリック）", async ({ page }) => {
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "新しいテーブル" }).click();
+  await expect(activeTable(page)).toHaveText("テーブル4");
+  const list = page.getByRole("navigation", { name: "テーブル" });
+  const item = (name: string) => list.getByRole("button", { name: new RegExp(name) });
+  const picked = list.locator(".table-item.picked");
+  const dialog = page.getByRole("dialog");
+
+  // ↑ で上のテーブルを開き、Shift+↑ で選ぶ範囲を広げる（開いているテーブルは変えない）
+  await item("テーブル4").focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(activeTable(page)).toHaveText("テーブル3");
+  await expect(item("テーブル3")).toBeFocused();
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(picked).toHaveText(["テーブル2", "テーブル3"]);
+  await expect(activeTable(page)).toHaveText("テーブル3");
+
+  // Delete：確かめてから、まとめて消す
+  await page.keyboard.press("Delete");
+  await expect(dialog).toContainText("次の2つのテーブルを削除しますか？");
+  await expect(dialog.getByRole("listitem")).toHaveText(["テーブル2", "テーブル3"]);
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(list.getByRole("button")).toHaveText([/テーブル1/, /テーブル4/]);
+  await expect(picked).toHaveCount(0);
+
+  // 元に戻すのは1回で、元の並びに戻る
+  await (await ribbonButton(page, "元に戻す")).click();
+  await expect(list.getByRole("button")).toHaveText([/テーブル1/, /テーブル2/, /テーブル3/, /テーブル4/]);
+
+  // Shift＋クリックで続けて選び、⌘（Ctrl）＋クリックで1つ外す
+  await item("テーブル1").click();
+  await item("テーブル3").click({ modifiers: ["Shift"] });
+  await expect(picked).toHaveText(["テーブル1", "テーブル2", "テーブル3"]);
+  await item("テーブル2").click({ modifiers: ["ControlOrMeta"] });
+  await expect(picked).toHaveText(["テーブル1", "テーブル3"]);
+  await expect(activeTable(page)).toHaveText("テーブル1");
+
+  // 選んだテーブルの上で右クリックすると、選んだ数だけ消す。「やめる」なら何も変わらない
+  await item("テーブル3").click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "2つのテーブルを削除" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveText(["テーブル1", "テーブル3"]);
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(list.getByRole("button")).toHaveCount(4);
+
+  // Backspace（Mac の delete キー）でも消せる
+  await item("テーブル3").focus();
+  await page.keyboard.press("Backspace");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(list.getByRole("button")).toHaveText([/テーブル2/, /テーブル4/]);
+  await expect(activeTable(page)).toHaveText(/テーブル2|テーブル4/);
+});
+
 test("左の一覧の右クリックで、名前を変え、テーブルをコピーする", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
   const list = page.getByRole("navigation", { name: "テーブル" });

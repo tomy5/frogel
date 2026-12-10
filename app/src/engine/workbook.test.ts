@@ -482,6 +482,21 @@ describe("テーブル", () => {
     wb.undo();
     expect(wb.info().tables[0]!.name).toBe("売上2026");
   });
+
+  it("複数のテーブルをまとめて消し、元に戻すと1回で元の並びに戻る", () => {
+    wb.addTable(sales("t2"));
+    wb.addTable(sales("t3"));
+    wb.addTable(sales("t4"));
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    // 渡す順や重なりにかかわらず、並びの上から消す
+    wb.deleteTables(["t4", "t2", "t4"]);
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", "t3"]);
+    expect(wb.info().undoLabel).toBe("2つのテーブルの削除");
+    wb.undo();
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    wb.redo();
+    expect(wb.info().tables.map((t) => t.id)).toEqual(["t1", "t3"]);
+  });
 });
 
 describe("空のテーブルと、一番下・右端の空の行・列", () => {

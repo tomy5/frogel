@@ -678,7 +678,7 @@ export function createEngine(options: EngineOptions = {}) {
         return { tableId, workbook: wb.info() };
       }
       case "deleteTable":
-        wb.deleteTable(request.tableId);
+        wb.deleteTables(request.tableIds);
         return { workbook: wb.info() };
       case "find":
         return find(request.tableId, request.query, request.from, onProgress, (data) => emit({ id: request.id, kind: "partial", data }));
