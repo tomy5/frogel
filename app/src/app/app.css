@@ -554,9 +554,10 @@ body,
   font-weight: 600;
 }
 
-/* 複数選んだテーブル（Shift・⌘＋クリック）。青い枠で示す（開いているテーブルの背景とは別に見えるように） */
-.table-item.picked {
-  box-shadow: inset 0 0 0 2px var(--accent-2);
+/* 複数選んだテーブル（Shift・⌘＋クリック）。開いているテーブル（--selected）より濃い青で塗り、見分けられるようにする */
+.table-item.picked,
+.table-item.picked:hover {
+  background: color-mix(in srgb, var(--accent-2) 26%, transparent);
 }
 
 /* ドラッグで並べ替えているテーブル。入る先は青い線で示す */
