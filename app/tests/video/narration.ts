@@ -5,9 +5,9 @@
 // 一括で仮名に置き換えると「数値」が「数あたい」になるような事故が起きたため（2026-12-10）。
 // 撮る前に scripts/video.ts が辞書を登録し、すべての文の読みを READINGS で確かめ、合わなければ止める
 
-/** 声：VOICEVOX のずんだもん（ノーマル）。動画の最後と紹介ページに「VOICEVOX:ずんだもん」と書く（利用規約の条件） */
-export const SPEAKER = 3;
-export const CREDIT = "VOICEVOX:ずんだもん";
+/** 声：VOICEVOX の春日部つむぎ（ノーマル）。動画の最後と紹介ページに「VOICEVOX:春日部つむぎ」と書く（利用規約の条件） */
+export const SPEAKER = 8;
+export const CREDIT = "VOICEVOX:春日部つむぎ";
 
 export const NARRATION = {
   title: "いのしか。データを壊さない、読みやすい表計算です。",
