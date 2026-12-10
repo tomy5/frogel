@@ -1651,6 +1651,20 @@ export const ja = {
             result: "りんご",
           },
           {
+            name: "FULLWIDTH",
+            usage: "FULLWIDTH(テキスト)",
+            description: "英字・数字・記号・空白・半角カタカナを全角にする（ｶﾞ は ガ に）",
+            example: "FULLWIDTH(\"AB-12\")",
+            result: "ＡＢ－１２",
+          },
+          {
+            name: "HALFWIDTH",
+            usage: "HALFWIDTH(テキスト)",
+            description: "全角の英字・数字・記号・空白を半角にする（カタカナは全角のまま）",
+            example: "HALFWIDTH(\"ＡＢ－１２\")",
+            result: "AB-12",
+          },
+          {
             name: "CONTAINS",
             usage: "CONTAINS(テキスト, 探す文字)",
             description: "探す文字が含まれていれば TRUE（大文字と小文字は区別する）",

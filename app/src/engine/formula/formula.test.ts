@@ -285,6 +285,8 @@ describe("関数", () => {
     expect(value('UPPER("abc")')).toBe("ABC");
     expect(value('LOWER("ABC")')).toBe("abc");
     expect(value('TRIM("  a   b  ")')).toBe("a b");
+    expect(value('FULLWIDTH("ｶﾞｽ AB-1")')).toBe("ガス　ＡＢ－１");
+    expect(value('HALFWIDTH("ガス　ＡＢ－１")')).toBe("ガス AB-1");
     expect(value('CONTAINS([名前], "山")')).toBe(true);
     expect(value('REPLACE("a-b-c", "-", "/")')).toBe("a/b/c");
     expect(value('REPLACE("a-b-c", "-", "")')).toBe("abc");

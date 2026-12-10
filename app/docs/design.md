@@ -422,11 +422,13 @@ AVERAGE([売上], [支店] = "東京")
 | --- | --- |
 | 論理 | IF、IFS、AND、OR、NOT、ISBLANK、IFBLANK（初めの案の COALESCE を、読んで意味の分かる名前にした。2026-12-09） |
 | 数値 | ROUND、FLOOR、CEILING、ABS、MIN、MAX、MOD、SQRT、PI、EXP、LN |
-| 文字列 | LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONTAINS、REPLACE、TEXT |
+| 文字列 | LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、FULLWIDTH、HALFWIDTH、CONTAINS、REPLACE、TEXT |
 | 日付 | TODAY、YEAR、MONTH、DAY、DATE、WEEKDAY、HOUR、MINUTE、SECOND、DATEADD、DATEDIFF |
 | 集計 | SUM、AVERAGE、MEDIAN、COUNT、MIN、MAX（MIN・MAX は引数が1つか、2つ目が条件なら集計。COUNTIF・SUMIF・AVERAGEIF・COUNTA は作らず、条件を2つ目に書く形を案内する。2026-12-09） |
 
-0.2.0 で、ほかのテーブルから引く LOOKUP・EXISTS を足した（45個。下の「テーブル間参照：LOOKUP・EXISTS」）
+0.2.0 で、ほかのテーブルから引く LOOKUP・EXISTS を足した（45個。下の「テーブル間参照：LOOKUP・EXISTS」）。そのあと、全角・半角を行き来する FULLWIDTH・HALFWIDTH を足した（47個）
+
+**全角と半角：FULLWIDTH・HALFWIDTH**（2026-12-10 に開発者が決めた）：FULLWIDTH(テキスト) は半角の英字・数字・記号（! から ~）と空白を全角（U+FF01〜FF5E、全角の空白 U+3000）に、半角カタカナと半角の句読点（｡｢｣､･ｰ）を全角にする。半角の濁点・半濁点は前の文字と1文字にまとめる（ｶﾞ → ガ、ﾊﾟ → パ、ｳﾞ → ヴ。付けられない文字のあとや濁点だけのときは ゛゜ にする）。HALFWIDTH(テキスト) は全角の英字・数字・記号・空白を半角にし、カタカナは全角のまま残す（半角カタカナは文字化けや並べ替えのずれのもとなので、数式で増やさない。Excel の ASC は半角カタカナにするが、そこは合わせない）。英数字は半角・カタカナは全角にそろえたいときは HALFWIDTH(FULLWIDTH([氏名])) と重ねる。名前は、ローマ字の ZENKAKU・HANKAKU や意味の分かりにくい Excel の JIS・ASC ではなく、英語で意味の通る名前にした。Excel の ASC・JIS・DBCS を書いたときの案内は出さない（ふつうの「関数がない」エラー）。処理は engine/formula/width.ts
 
 **関数の見直し**（2026-12-10 に開発者が決めた）：DATE(年, 月, 日)・WEEKDAY(日付)（ISO と同じく月曜が 1、日曜が 7）・MOD(数, 割る数)（余りの符号は割る数に合わせる。Excel と同じ）・HOUR・MINUTE・SECOND(日時)・TEXT(値, "形") を足した。TEXT の形は列の書式と同じ書き方にする（日付・日時は列の書式で選べる形 "yyyy-MM-dd"・"yyyy-MM"・"yy-MM"・"yyyy"・"yy"・"yyyy-MM-dd HH:mm"・"HH:mm" など。数は "0"・"0.00"・"#,##0"・"#,##0.00"・"0%"・"0.0%"）。形は " で囲んで直接書き、使えない形は書いた時点で止める。DATE は、ない日付（2026年2月30日・13月）をその行のエラーにする（Excel のように翌月へ繰り越さない）。AND・OR・NOT の関数の形（AND(…)）は、Excel に慣れた人がそのまま書けるよう残す（記号の形 `AND` と両方書ける）。VALUE（文字を数にする）は作らない（数はテキストの列ではなく数値の列に入れるのが正しい使い方で、型を変えれば数値の列にできるため）。`+` で文字をつなぐ案（Java のように、文字が混ざれば結合）は作らない（列の型を間違えたとき、足し算のつもりが黙って結合になり、エラーで気付けなくなるため。`&` だけにする）
 

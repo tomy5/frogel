@@ -9,6 +9,8 @@ import { SECONDS_PER_DAY, daysFromYmd, formatDate, formatDatetime, formatValue, 
 import { FormulaError, columnRefText, parse, type BinaryOp, type Node } from "./parse";
 import { msg } from "../../shared/i18n";
 import { aggregateUsage, functionUsage } from "../../shared/formulaGuide";
+import { toFullwidth, toHalfwidth } from "./width";
+
 
 /** 式の値の型。通貨は通貨の種類まで持つ */
 export type ValueType =
@@ -1010,6 +1012,9 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   LOWER: textMap("LOWER", (s) => s.toLowerCase()),
   // 前後の空白を除き、中の続いた空白を1つにする（Excel と同じ）
   TRIM: textMap("TRIM", (s) => s.trim().replace(/ {2,}/g, " ")),
+  // 半角と全角を行き来する（engine/formula/width.ts）。HALFWIDTH はカタカナを半角にしない
+  FULLWIDTH: textMap("FULLWIDTH", toFullwidth),
+  HALFWIDTH: textMap("HALFWIDTH", toHalfwidth),
   CONTAINS: {
     min: 2,
     max: 2,

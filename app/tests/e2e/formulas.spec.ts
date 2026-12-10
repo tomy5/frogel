@@ -104,6 +104,13 @@ test("値のある列を計算列にするときは、置き換わる数を出�
   expect(await selection(page)).toMatchObject({ anchor: { row: 0, col: 0 } });
 });
 
+test("FULLWIDTH で全角に、HALFWIDTH で半角にする（HALFWIDTH はカタカナを全角のまま残す）", async ({ page }) => {
+  await addFormulaColumn(page, '[商品] & FULLWIDTH(" ｶﾞｽ1")');
+  await expect.poll(() => cellText(page, 0, 3)).toBe("りんご　ガス１");
+  await addFormulaColumn(page, 'HALFWIDTH([商品] & "　ＡＢ－１ガス")');
+  await expect.poll(() => cellText(page, 0, 4)).toBe("りんご AB-1ガス");
+});
+
 test("ヘルプの「数式の書き方」に関数の一覧を出す。列の設定の数式の欄からも開ける", async ({ page }) => {
   await (await ribbonButton(page, "数式の書き方")).click();
   const dialog = page.getByRole("dialog", { name: "数式の書き方" });

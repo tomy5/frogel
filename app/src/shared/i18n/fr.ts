@@ -1617,6 +1617,20 @@ export default {
             result: "pomme",
           },
           {
+            name: "FULLWIDTH",
+            usage: "FULLWIDTH(texte)",
+            description: "Convertit les lettres, chiffres, symboles, espaces et katakana demi-chasse en pleine chasse",
+            example: "FULLWIDTH(\"AB-12\")",
+            result: "ＡＢ－１２",
+          },
+          {
+            name: "HALFWIDTH",
+            usage: "HALFWIDTH(texte)",
+            description: "Convertit les lettres, chiffres, symboles et espaces pleine chasse en demi-chasse (les katakana restent en pleine chasse)",
+            example: "HALFWIDTH(\"ＡＢ－１２\")",
+            result: "AB-12",
+          },
+          {
             name: "CONTAINS",
             usage: "CONTAINS(texte, texte cherché)",
             description: "TRUE si le texte cherché est contenu (respecte la casse)",

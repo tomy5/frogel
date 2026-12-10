@@ -1617,6 +1617,20 @@ export default {
             result: "apple",
           },
           {
+            name: "FULLWIDTH",
+            usage: "FULLWIDTH(text)",
+            description: "Convert letters, digits, symbols, spaces and half-width katakana to full-width",
+            example: "FULLWIDTH(\"AB-12\")",
+            result: "ＡＢ－１２",
+          },
+          {
+            name: "HALFWIDTH",
+            usage: "HALFWIDTH(text)",
+            description: "Convert full-width letters, digits, symbols and spaces to half-width (katakana stays full-width)",
+            example: "HALFWIDTH(\"ＡＢ－１２\")",
+            result: "AB-12",
+          },
+          {
             name: "CONTAINS",
             usage: "CONTAINS(text, search text)",
             description: "TRUE if the search text is contained (case-sensitive)",

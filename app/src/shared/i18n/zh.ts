@@ -1617,6 +1617,20 @@ export default {
             result: "苹果",
           },
           {
+            name: "FULLWIDTH",
+            usage: "FULLWIDTH(文本)",
+            description: "把字母、数字、符号、空格和半角片假名转换为全角",
+            example: "FULLWIDTH(\"AB-12\")",
+            result: "ＡＢ－１２",
+          },
+          {
+            name: "HALFWIDTH",
+            usage: "HALFWIDTH(文本)",
+            description: "把全角的字母、数字、符号和空格转换为半角（片假名保持全角）",
+            example: "HALFWIDTH(\"ＡＢ－１２\")",
+            result: "AB-12",
+          },
+          {
             name: "CONTAINS",
             usage: "CONTAINS(文本, 查找内容)",
             description: "包含查找内容则为 TRUE（区分大小写）",
