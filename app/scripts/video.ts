@@ -1,13 +1,13 @@
 // 紹介動画を撮り、mp4 にする（npm run docs:video）。
 // 1. playwright.video.config.ts で、日本語の画面と英語の画面の動画（webm）を撮る（tests/video/intro.spec.ts）
-// 2. ffmpeg で頭の読み込みの時間を切り、H.264 の mp4（音なし・Web 向けに先頭に目次）にして ../docs/images/intro-ja.mp4・intro-en.mp4 に置く。
+// 2. ffmpeg で頭の読み込みの時間を切り、H.264 の mp4（音なし・Web 向けに先頭に目次）にして ../docs/videos/intro-ja.mp4・intro-en.mp4 に置く。
 //    あわせて、再生前に出す1枚（ポスター）を intro-ja.jpg・intro-en.jpg に書き出す
 // ffmpeg が要る（Mac なら brew install ffmpeg）
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 
 const OUT = "test-results/video";
-const DOCS = "../docs/images";
+const DOCS = "../docs/videos";
 
 execFileSync("npx", ["playwright", "test", "-c", "playwright.video.config.ts"], { stdio: "inherit" });
 

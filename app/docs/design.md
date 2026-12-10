@@ -766,7 +766,7 @@ v0.1までを5つのフェーズに分ける。期間は決めず、各フェー
 
 - **相対パスでビルドする**：vite.config.ts の base を "./" にした（前は GitHub Pages のために BASE_PATH=/inoshika/ でビルドしていた）。同じビルドを、GitHub Pages の /inoshika/ にも、社内のサーバーの /tools/inoshika/ のような途中のパスにも、そのまま置ける。index.html のアイコン・manifest・スクリプトは ./ から、CSS のフォントは ../fonts/ から、Worker は import.meta.url から読む。Service Worker は import.meta.env.BASE_URL（"./"）で登録するので、受け持つ範囲は置いた場所になる。.github/workflows/pages.yml からも BASE_PATH を外した
 - **紹介ページへのリンクは絶対アドレスのまま**（https://tomy5.github.io/inoshika/about/。2026-12-10 に開発者が決めた）。紹介ページは公開の場所のための宣伝のページで、社内に置いた版から開けなくても、アプリの動きには関わらないため。ライセンスの一覧（licenses.txt）は同じ場所のものを開く
-- **配布用の zip**：npm run package（scripts/package.ts）で、ビルドしてから app/release/inoshika-（package.json の版）.zip を作る（release/ は git に入れない）。中身は inoshika/ のフォルダに、dist/ のうちアプリのファイル（about/・images/・samples/ の紹介ページの分と .map は入れない）と、LICENSE・NOTICE・README.txt（置き方の短い説明。日本語と英語）。約0.6MB。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflateRawSync・crc32）で自前で書く（エンジンの zip.ts は i18n などを読むので、Node の型を外すだけの実行では使えないため）。単体テスト tests/unit/package.test.ts で、入れるファイルの選び方と、エンジンの ZipReader で読み戻せることを確かめる
+- **配布用の zip**：npm run package（scripts/package.ts）で、ビルドしてから app/release/inoshika-（package.json の版）.zip を作る（release/ は git に入れない）。中身は inoshika/ のフォルダに、dist/ のうちアプリのファイル（about/・docs/・images/・videos/・samples/ の紹介ページの分と .map は入れない）と、LICENSE・NOTICE・README.txt（置き方の短い説明。日本語と英語）。約0.6MB。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflateRawSync・crc32）で自前で書く（エンジンの zip.ts は i18n などを読むので、Node の型を外すだけの実行では使えないため）。単体テスト tests/unit/package.test.ts で、入れるファイルの選び方と、エンジンの ZipReader で読み戻せることを確かめる
 - **確かめ方**：E2E（tests/e2e/subpath.spec.ts）で、テストの中に作った小さな静的ファイルのサーバーから dist/ を /tools/inoshika/ に配り、CSV を開く・フォント・アイコン・ライセンスの一覧が同じ場所から届く・Service Worker の範囲が /tools/inoshika/ になる・置いた場所の外を読みにいかない・ネットを切って開き直しても CSV を開ける、を確かめる。サーバーが返す Content-Type は、説明書の手順の表と同じ
 - **置き方の手順**は説明書の「社内のサーバーに置く」（HTTPS が要ること・Content-Type・更新のしかた）。GitHub Releases に載せるのは版の番号を付けるとき（memo/todo.md）
 
@@ -910,7 +910,7 @@ await workbook.table("督促リスト").replaceRows(unpaid.select(["顧客", "�
 ### 紹介ページ（2026-12-07 に作った）
 
 - 使ってみたい人に向けた宣伝のページ。説明書（docs/index.html）とは別に、日本語版 docs/about/index.html と英語版 docs/about/en/index.html を置いた。見た目は docs/about/site.css（両方で共通。色はアイコンに合わせて墨・朱・生成り）。アイコンは app/public/icon.svg の写しを docs/about/icon.svg に置いた（そのまま開いても、公開した場所でも同じ場所で見えるように。アイコンを変えたら写し直す）
-- 公開の場所：https://tomy5.github.io/inoshika/about/（英語版は about/en/）。アプリの URL は変えない（2026-12-07 に開発者が決めた）。ビルドのとき vite.config.ts の introSite プラグインが、docs/about/ を dist/about/ に、docs/images/ を dist/images/ に、紹介ページからダウンロードできるサンプル（01_売上_基本.csv・14_長い文章.csv・15_数式.ishk・large/売上_10万行.csv）を dist/samples/ に写す。サンプルを同じ場所から配るので、押すだけでダウンロードになる（GitHub の raw のリンクだと、ブラウザが CSV を文字として開いてしまう）。「アプリを開く」とサンプルへのリンクは公開した場所の URL（https://tomy5.github.io/inoshika/…）で書く。相対パスだと、docs/about/ のファイルをそのまま開いたときに手元のフォルダへ飛んでしまうため（2026-12-07 に直した）。日本語版・英語版の切り替えは index.html まで書く（ファイルのまま開いたときにフォルダの一覧が出ないように）
+- 公開の場所：https://tomy5.github.io/inoshika/about/（英語版は about/en/）。アプリの URL は変えない（2026-12-07 に開発者が決めた）。ビルドのとき vite.config.ts の introSite プラグインが、docs/about/ を dist/about/ に、docs/images/ を dist/images/ に、docs/videos/ を dist/videos/ に、紹介ページからダウンロードできるサンプル（01_売上_基本.csv・14_長い文章.csv・15_数式.ishk・large/売上_10万行.csv）を dist/samples/ に写す。サンプルを同じ場所から配るので、押すだけでダウンロードになる（GitHub の raw のリンクだと、ブラウザが CSV を文字として開いてしまう）。「アプリを開く」とサンプルへのリンクは公開した場所の URL（https://tomy5.github.io/inoshika/…）で書く。相対パスだと、docs/about/ のファイルをそのまま開いたときに手元のフォルダへ飛んでしまうため（2026-12-07 に直した）。日本語版・英語版の切り替えは index.html まで書く（ファイルのまま開いたときにフォルダの一覧が出ないように）
 - 中身：強み6つ（データが壊れない・100万行でもなめらか・データは手元だけ・Excel/CSV とのやり取り・キーボード・無料でソース公開）、よくある困りごと、止めるときの見本、性能の数字（「性能の記録」と同じ値）、画面の写真（docs/images/ を使う）、はじめ方、いまできること・これから。英語版には「アプリの画面は今は日本語だけ」と書いた
 - アプリからは「ヘルプ」→「INOSHIKA について」、README からリンクする。機能・性能の数字・写真が変わったら、紹介ページも直す
 
@@ -922,7 +922,7 @@ Tauri・Electron のデスクトップ版は作らない。将来も作らない
    - **manifest**：public/manifest.webmanifest（名前・アイコン 192px / 512px / SVG・アプリの窓で開く）。アイコンの元は public/icon.svg で、PNG（192・512px と、iPhone のホーム画面用の apple-touch-icon 180px）は npm run icons（app/scripts/gen-icons.ts。Playwright の Chromium で描く）で作る。iPhone 用は角を丸めず縁も付けない（iPhone が自分で角を丸めるため）。
    - **ダブルクリックで開く**（2026-12-10）：manifest の file_handlers に .ishk を書き、インストールしたアプリ（Chrome・Edge）では .ishk のファイルをダブルクリックすると INOSHIKA で開く（Excel・CSV は書かない。ほかのアプリの関連付けを横取りしないため）。launch_handler の client_mode は navigate-new にし、ダブルクリックのたびに新しい窓で開く（開いている窓のブックを入れ替えない。「新規」が新しいタブで開くのと同じ考え）。ファイルは launchQueue から受け取る（FileAccess.onLaunch → BookFiles.listenLaunch）。ブラウザは受け取り手が決まるまでファイルを預かるので、エンジンの準備ができてから受け取り始める。ファイルの場所（handle）も受け取るので、「保存」でそのファイルに上書きできる。1回の起動で開くのは1つ目のファイルだけ。Safari・Firefox には launchQueue がないので何もしない。.ishk のファイルのアイコンは、アプリのアイコンとは別に public/file-icon.svg（右上の角を折った生成りの紙に、朱の蝶と「ISHK」の朱の帯。.xlsx などと同じく、ファイルだと分かる形にした。2026-12-10 に開発者が決めた）から npm run icons で 256・512px の PNG を作り、file_handlers の icons に書く。Windows では、Chrome がこのアイコンを .ishk の種類として登録する。Mac の Finder でこのアイコンが使われるかは、Chrome の作りしだいで確かめられていない
    - **Service Worker**：依存ライブラリ（vite-plugin-pwa）は使わず、app/src/pwa/sw.js を自作した。ビルドのとき vite.config.ts のプラグインが、そのビルドのファイルの一覧と版（一覧から作るハッシュ）を書き入れて dist/sw.js にする。入れたときに画面・計算エンジン・アイコンをすべて取り置き、画面（index.html）はネットを先に、assets/ のファイル（名前に中身の印が付き、中身が変わらない）は取り置きを先に使う。ビルドが変われば sw.js も変わるので、ブラウザが新しい版に入れ替え、古い取り置きは消える。取り置きを探すときは Vary を見ない（画面は crossorigin 付きで読み込むので、「Vary: Origin」で取り置きが見つからなくなるのを防ぐ）。開発中（npm run dev）は登録しない。
-   - **紹介ページとの関係**（2026-12-07）：Service Worker が受け持つのはアプリの画面（スコープの直下と index.html）への移動だけ。紹介ページ（about/）・写真（images/）・サンプル（samples/）は取り置かず、扱わない。前は、スコープの中のどのページへの移動もアプリの画面として取り置いていたので、紹介ページを開くとオフライン用の画面が紹介ページに置き換わるところだった
+   - **紹介ページとの関係**（2026-12-07）：Service Worker が受け持つのはアプリの画面（スコープの直下と index.html）への移動だけ。紹介ページ（about/）・説明書（docs/）・写真（images/）・動画（videos/）・サンプル（samples/）は取り置かず、扱わない。前は、スコープの中のどのページへの移動もアプリの画面として取り置いていたので、紹介ページを開くとオフライン用の画面が紹介ページに置き換わるところだった
    - 弱い点：中身はブラウザのまま。ファイルへの直接の上書きは Chrome・Edge でだけできる（Safari・Firefox では「ダウンロード」でファイルにする）。
 - **前に考えていた案**：Tauri（OS のブラウザの部品で窓を作り、ファイルは Rust の側で扱う。アプリは小さいが、OS ごとに性能を測り直す）と Electron（Chromium を同梱。アプリは 100MB 以上）。PWA で足りるので、どちらも作らない。
 - **保存・読み込みの入口**：ブラウザで作り方が変わる部分（保存・読み込み・ダウンロード・ファイル選択・ダブルクリックで開いたファイルの受け取り）は、src/app/files/ の FileAccess と BookFiles の1か所にまとめてある（2026-12-10。上の「手元のファイルに保存」）
@@ -972,7 +972,7 @@ Claude Codeには「1フェーズ＝数回の依頼」の単位で任せ、各�
 
 ## 紹介動画
 
-紹介ページ（docs/about の日本語版・英語版）の「強み」の節の下に、約1分20秒・音なしの動画（docs/images/intro-ja.mp4・intro-en.mp4、表紙の絵は同じ名前の .jpg）を載せている（2026-12-10。はじめは100万行の速さを見せる30秒の動画だったが、速さは今の道具ではあたりまえなので、INOSHIKA ならではの機能を見せる動画に替えた。開発者が決めた）。
+紹介ページ（docs/about の日本語版・英語版）の「強み」の節の下に、約1分20秒・音なしの動画（docs/videos/intro-ja.mp4・intro-en.mp4、表紙の絵は同じ名前の .jpg。画面の写真の docs/images/ とは分ける）を載せている（2026-12-10。はじめは100万行の速さを見せる30秒の動画だったが、速さは今の道具ではあたりまえなので、INOSHIKA ならではの機能を見せる動画に替えた。開発者が決めた）。
 
 - 撮り方：`npm run docs:video`（app/ の中で）。tests/video/intro.spec.ts を Playwright（playwright.video.config.ts。1280×720、日本語と英語の2つ）で流して webm を録り、scripts/video.ts が ffmpeg で頭を切り、H.264 の mp4（crf 24・25fps・音なし・faststart）と表紙の jpg に直す。ffmpeg が要る
 - 中身：問い合わせの一覧（日付・担当・種類・時間（分）・URL・本文の9行。台本の中で CSV を作る）を開き、① 列ごとの型（型のアイコンとメニュー、数値の列に「30分」と入れて止められる）② 重複データ非表示（担当と日付の列を見出しのボタンで）③ 全文のパネル（本文を読み、書き足して ⌘Enter）④ URL のデコード（右クリックの「デコード」）⑤ 行と列の入れ替え、の順に見せる。章ごとに大きな題を出し、字幕で説明する。カーソルの赤い丸と字幕は、ページに足した要素で描く（アプリ本体には入れない）

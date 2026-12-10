@@ -93,7 +93,7 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
     const top = await cache.match("/", { ignoreVary: true });
     return { keys, top: top ? await top.text() : "" };
   });
-  expect(cached.keys.some((k) => ["/about/", "/docs/", "/images/", "/samples/"].some((dir) => k.startsWith(dir)))).toBe(false);
+  expect(cached.keys.some((k) => ["/about/", "/docs/", "/images/", "/videos/", "/samples/"].some((dir) => k.startsWith(dir)))).toBe(false);
   expect(cached.top).not.toContain("どんなデータも");
   expect(cached.top).toContain("<title>INOSHIKA</title>");
 });

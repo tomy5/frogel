@@ -33,8 +33,8 @@ function serviceWorker(): Plugin {
 }
 
 /**
- * 紹介ページ（../docs/about/、英語版は about/en/）と、そこで使う画面の写真（../docs/images/）、試すためのサンプルを、
- * ビルドした場所の about/・images/・samples/ に写す（https://tomy5.github.io/inoshika/about/ で見られるように）。アプリではないので、
+ * 紹介ページ（../docs/about/、英語版は about/en/）と、そこで使う画面の写真（../docs/images/）と動画（../docs/videos/）、試すためのサンプルを、
+ * ビルドした場所の about/・images/・videos/・samples/ に写す（https://tomy5.github.io/inoshika/about/ で見られるように）。アプリではないので、
  * Service Worker の取り置きの一覧には入れない（書き出したあとに写すので、一覧を作るときには見えない）
  */
 /** 紹介ページからダウンロードできるサンプル（../samples/ の中の場所） */
@@ -51,6 +51,7 @@ function introSite(): Plugin {
     writeBundle() {
       cpSync("../docs/about", join(outDir, "about"), { recursive: true });
       cpSync("../docs/images", join(outDir, "images"), { recursive: true });
+      cpSync("../docs/videos", join(outDir, "videos"), { recursive: true });
       // 説明書（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
       mkdirSync(join(outDir, "docs"), { recursive: true });
       writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/'));

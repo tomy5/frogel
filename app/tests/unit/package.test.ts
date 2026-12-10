@@ -4,8 +4,8 @@ import { appFiles, zip } from "../../scripts/package";
 
 // 社内のサーバーに置く zip（npm run package）
 describe("package", () => {
-  it("アプリのファイルだけを入れる。紹介ページ・写真・サンプルと .map は入れない", () => {
-    expect(appFiles(["sw.js", "about/index.html", "assets/index.js", "assets/index.js.map", "images/a.png", "samples/a.csv", "fonts/a.woff2", "index.html"])).toEqual([
+  it("アプリのファイルだけを入れる。紹介ページ・写真・動画・サンプルと .map は入れない", () => {
+    expect(appFiles(["sw.js", "about/index.html", "assets/index.js", "assets/index.js.map", "images/a.png", "videos/a.mp4", "samples/a.csv", "fonts/a.woff2", "index.html"])).toEqual([
       "assets/index.js",
       "fonts/a.woff2",
       "index.html",

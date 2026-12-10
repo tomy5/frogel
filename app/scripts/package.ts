@@ -1,13 +1,13 @@
 // 社内のサーバーに置くための zip（npm run package）を作る。ビルドした dist/ のうち、アプリのファイルだけを
 // inoshika/ のフォルダに入れ、LICENSE・NOTICE と置き方の短い説明（README.txt）を添える。
-// 紹介ページ・説明書・写真・サンプル（about/・docs/・images/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
+// 紹介ページ・説明書・写真・動画・サンプル（about/・docs/・images/・videos/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
 // 作ったものは app/release/inoshika-<版>.zip。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflate・crc32）で自前で書く
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 
 /** 公開の場所のためだけのもの（zip に入れない） */
-export const SITE_ONLY = ["about/", "docs/", "images/", "samples/"];
+export const SITE_ONLY = ["about/", "docs/", "images/", "videos/", "samples/"];
 
 /** zip に入れる dist/ のファイル（dist/ からの場所。/ 区切り、名前の順） */
 export function appFiles(all: readonly string[]): string[] {
