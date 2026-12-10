@@ -2719,6 +2719,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               {R("github")}
             </RibbonGroup>
           )}
+          {ribbonTab === "help" && (
+            <div className="ribbon-version" data-testid="ribbon-version">
+              {msg.ribbon.version(__APP_BUILD__.version)}
+            </div>
+          )}
         </Ribbon>
         <QuickAccessBar ids={quickAccess} items={ribbonItems} onMenu={openQuickMenu} onMove={moveQuick} />
       </header>

@@ -654,6 +654,8 @@ export default {
   },
   ribbon: {
     tabs: { file: "File", home: "Home", insert: "Insert", view: "View", help: "Help" },
+    /** ヘルプのタブのボタンの右に出すバージョン */
+    version: (version: string) => `Version ${version}`,
     groups: {
       book: "Workbook",
       save: "Save",

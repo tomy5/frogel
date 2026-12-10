@@ -654,6 +654,8 @@ export default {
   },
   ribbon: {
     tabs: { file: "Fichier", home: "Accueil", insert: "Insertion", view: "Affichage", help: "Aide" },
+    /** ヘルプのタブのボタンの右に出すバージョン */
+    version: (version: string) => `Version ${version}`,
     groups: {
       book: "Classeur",
       save: "Enregistrer",

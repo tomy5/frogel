@@ -677,6 +677,8 @@ export const ja = {
   /** リボンのまとまりとボタン（App.tsx） */
   ribbon: {
     tabs: { file: "ファイル", home: "ホーム", insert: "挿入", view: "表示", help: "ヘルプ" },
+    /** ヘルプのタブのボタンの右に出すバージョン */
+    version: (version: string) => `バージョン ${version}`,
     groups: {
       book: "ブック",
       save: "保存",
@@ -1149,7 +1151,7 @@ export const ja = {
     close: "閉じる",
     aboutLead: "INOSHIKA（猪鹿）は、表のデータを**正しく、速く**扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。",
     version: (version: string, date: string, commit: string, changelog: string) =>
-      `版 ${version}（${date} にビルド${commit ? `・${commit}` : ""}）。[変更の履歴](${changelog})`,
+      `バージョン ${version}（${date} にビルド${commit ? `・${commit}` : ""}）。[変更の履歴](${changelog})`,
     aboutIntro: (url: string) => `ほかの人に紹介するときは、[紹介ページ](${url})（英語版もあります）をお使いください。`,
     principlesTitle: "大事にしていること",
     typedTitle: "列ごとに型がある",

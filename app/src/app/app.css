@@ -381,6 +381,16 @@ body,
   border-right: 0;
 }
 
+/* ヘルプのタブで、ボタンの右に出すバージョン（押せない文字。薄く小さく） */
+.ribbon-version {
+  flex: none;
+  align-self: center;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .ribbon-buttons {
   display: flex;
   gap: 2px;
