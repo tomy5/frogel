@@ -25,7 +25,7 @@ export function canSaveToFiles(): boolean {
   return typeof window !== "undefined" && typeof (window as Partial<FilePickers>).showSaveFilePicker === "function" && typeof (window as Partial<FilePickers>).showOpenFilePicker === "function";
 }
 
-/** 開いたファイルの形式（.xls は開けるが書けない） */
+/** 開いたファイルの形式。"xls" は、開けるが上書きできない Excel のファイル（.xls と .xlsm） */
 export type OpenedFormat = FileFormat | "xls";
 
 export const FORMAT_LABELS: Record<FileFormat, string> = {
@@ -46,8 +46,9 @@ export function formatOfName(name: string): OpenedFormat | null {
     case "ishk":
       return "ishk";
     case "xlsx":
-    case "xlsm":
       return "xlsx";
+    // .xlsm（マクロ付き）は .xlsx の形で上書きすると Excel で開けなくなり、マクロも消えるので、.xls と同じく上書きしない
+    case "xlsm":
     case "xls":
       return "xls";
     case "csv":

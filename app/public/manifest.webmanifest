@@ -21,6 +21,16 @@
         { "src": "file-icon-256.png", "sizes": "256x256", "type": "image/png" },
         { "src": "file-icon-512.png", "sizes": "512x512", "type": "image/png" }
       ]
+    },
+    {
+      "action": "./",
+      "accept": {
+        "text/csv": [".csv"],
+        "text/tab-separated-values": [".tsv"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel.sheet.macroEnabled.12": [".xlsm"],
+        "application/vnd.ms-excel": [".xls"]
+      }
     }
   ],
   "launch_handler": { "client_mode": "navigate-new" }

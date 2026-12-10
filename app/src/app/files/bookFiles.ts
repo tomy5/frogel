@@ -171,7 +171,7 @@ export class BookFiles {
   };
 
   /**
-   * インストールしたアプリで .ishk をダブルクリックして開いたファイルを受け取り始める（エンジンの準備ができてから1回だけ呼ぶ）。
+   * インストールしたアプリで .ishk・CSV・TSV・Excel をダブルクリックして開いたファイルを受け取り始める（エンジンの準備ができてから1回だけ呼ぶ）。
    * manifest の launch_handler を navigate-new にしてあるので、ダブルクリックのたびに新しい窓で開く
    */
   listenLaunch(): void {
@@ -289,7 +289,7 @@ export class BookFiles {
     }
     if (!this.access.canWriteInPlace) return this.downloadBook();
     const target = this.state.target;
-    // 開いたファイルに上書きする（.xls には書けないので、保存先を選んでもらう）
+    // 開いたファイルに上書きする（.xls・.xlsm には書けないので、保存先を選んでもらう）
     if (target?.handle && target.format !== null && target.format !== "xls") return this.writeBook({ ...target, handle: target.handle, format: target.format }, false);
     return this.saveAsFile();
   };
@@ -399,7 +399,7 @@ export class BookFiles {
     }
   }
 
-  /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls なら .xlsx、新しいブックなら .ishk）を出す */
+  /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls・.xlsm なら .xlsx、新しいブックなら .ishk）を出す */
   private async saveAsFile(): Promise<boolean> {
     const access = this.access;
     if (!access.canWriteInPlace) return false;

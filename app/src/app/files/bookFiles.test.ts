@@ -463,4 +463,33 @@ describe("BookFiles：開く", () => {
     await expect.poll(() => u.notices).toEqual(["「見積.ishk」を開きました"]);
     expect(files.getState().target).toMatchObject({ name: "見積.ishk", format: "ishk" });
   });
+
+  it("CSV・TSV・Excel もダブルクリックで開ける。.xlsm は .xls と同じく上書きせず、保存先を選んでもらう（初めは .xlsx）", async () => {
+    for (const [name, format] of [
+      ["売上.csv", "csv"],
+      ["売上.tsv", "tsv"],
+      ["売上.xlsx", "xlsx"],
+      ["マクロ.xlsm", "xls"],
+      ["古い表.xls", "xls"],
+    ] as const) {
+      const e = fakeEngine();
+      const u = fakeUi(e.engine);
+      const f = fakeLocal({ saveAs: [] });
+      let launch: ((file: OpenedFile) => void) | null = null;
+      f.access.onLaunch = (open) => (launch = open);
+      const files = new BookFiles(f.access, u.ui);
+      files.listenLaunch();
+      launch!({ file: file(name), handle: handle(name) });
+      await expect.poll(() => u.notices).toEqual([`「${name}」を開きました`]);
+      expect(files.getState().target, name).toMatchObject({ name, format });
+    }
+    const e = fakeEngine({ name: "マクロ", named: true });
+    const f = fakeLocal({ saveAs: [] });
+    const u = fakeUi(e.engine);
+    u.setBook({ name: "マクロ", named: true });
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("マクロ.xlsm", "xls"));
+    expect(await files.save()).toBe(false);
+    expect(f.picks).toEqual([{ suggestedName: "マクロ.xlsx", preferred: "xlsx" }]);
+  });
 });

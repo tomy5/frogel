@@ -368,12 +368,15 @@ test("確定を待たずに ⌘S を押しても、確定し終えてから保�
 
 test("インストールしたアプリで .ishk をダブルクリックして開くと（file_handlers）、そのファイルを開き、⌘S でそのファイルに上書きする", async ({ page, request }) => {
   const manifest = (await (await request.get("/manifest.webmanifest")).json()) as {
-    file_handlers: { accept: Record<string, string[]>; icons: { src: string; sizes: string }[] }[];
+    file_handlers: { accept: Record<string, string[]>; icons?: { src: string; sizes: string }[] }[];
     launch_handler: { client_mode: string };
   };
-  expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"]]);
+  // .ishk のほかに、CSV・TSV・Excel も INOSHIKA で開ける
+  expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"], [".csv", ".tsv", ".xlsx", ".xlsm", ".xls"]]);
+  // CSV・Excel にはアイコンを付けない（INOSHIKA を既定のアプリにしても、Excel のファイルのアイコンを変えない）
+  expect(manifest.file_handlers[1]!.icons).toBeUndefined();
   // ファイルのアイコン（紙の形に蝶。アプリのアイコンとは別）
-  const icons = manifest.file_handlers[0]!.icons;
+  const icons = manifest.file_handlers[0]!.icons!;
   expect(icons.map((i) => i.sizes)).toEqual(["256x256", "512x512"]);
   for (const icon of icons) expect((await request.get(`/${icon.src}`)).ok()).toBe(true);
   // ダブルクリックのたびに新しい窓で開く（開いている窓のブックを入れ替えない）
@@ -417,4 +420,35 @@ test("インストールしたアプリで .ishk をダブルクリックして�
   await expect(page.getByText("「見積.ishk」に保存しました")).toBeVisible();
   expect((await fs(page)).savePickers).toEqual([]);
   expect((await fs(page)).files["見積.ishk"]!.lastModified).toBeGreaterThan(500);
+});
+
+test("インストールしたアプリで CSV をダブルクリックして開くと、そのファイルを開き、⌘S で初めの1回だけ確かめてから上書きする", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __launchConsumer?: (params: { files: unknown[] }) => void };
+    Object.defineProperty(window, "launchQueue", {
+      configurable: true,
+      value: { setConsumer: (c: (params: { files: unknown[] }) => void) => (w.__launchConsumer = c) },
+    });
+  });
+  await page.reload();
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __launchConsumer?: unknown }).__launchConsumer)).toBe("function");
+  await page.evaluate(() => {
+    const w = window as unknown as { __fs: FakeFs; __fsHandle: (name: string) => unknown; __launchConsumer: (params: { files: unknown[] }) => void };
+    w.__fs.files["売上.csv"] = { bytes: [...new TextEncoder().encode("支店,金額\n東京,1200\n")], lastModified: 1 };
+    w.__launchConsumer({ files: [w.__fsHandle("売上.csv")] });
+  });
+  await expect(page.getByText("「売上.csv」を開きました")).toBeVisible();
+  await expect(page.getByTestId("save-target")).toHaveText("売上.csv");
+  await waitForGridDrawn(page);
+  await expect.poll(() => cellText(page, 0, 1)).toBe("1200");
+
+  await typeFirstCell(page, "福岡");
+  await page.keyboard.press("ControlOrMeta+s");
+  const confirm = page.getByRole("dialog", { name: "「売上.csv」に上書き保存" });
+  await expect(confirm).toContainText("値だけを書きます");
+  await confirm.getByRole("button", { name: "上書き保存" }).click();
+  await expect(page.getByText("「売上.csv」に保存しました")).toBeVisible();
+  expect(await fileText(page, "売上.csv")).toBe("\uFEFF支店,金額\r\n福岡,1200\r\n");
+  expect((await fs(page)).savePickers).toHaveLength(0);
 });
