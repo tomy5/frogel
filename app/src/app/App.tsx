@@ -2790,6 +2790,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     }}
                     onClick={(e) => {
                       if (suppressTableClick.current) return;
+                      // Safari・Mac の Firefox はボタンをクリックしてもフォーカスを置かないので、自分で置く（続けて Delete・Backspace・↑↓ を使えるように）
+                      e.currentTarget.focus();
                       // Shift＋クリック：起点から続けて選ぶ。⌘（Ctrl）＋クリック：1つずつ足す・外す。開いているテーブルは変えない
                       if (e.shiftKey) {
                         pickTableRange(pickedTables?.anchor ?? activeId ?? t.id, t.id);
