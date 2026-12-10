@@ -119,23 +119,23 @@ test("新しいブックは、初めの保存で保存先を選び、次から�
   await expect.poll(async () => (await fs(page)).savePickers.length).toBe(1);
   await expect(status(page)).toHaveAttribute("data-status", "unsaved");
 
-  await setFs(page, { nextSave: "売上.ishk" });
+  await setFs(page, { nextSave: "売上.frogel" });
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText("「売上.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByText("「売上.frogel」に保存しました")).toBeVisible();
   const pickers = (await fs(page)).savePickers;
-  expect(pickers.at(-1)).toEqual({ suggestedName: pickers.at(-1)!.suggestedName, first: ".ishk" });
-  expect(pickers.at(-1)!.suggestedName).toMatch(/\.ishk$/);
+  expect(pickers.at(-1)).toEqual({ suggestedName: pickers.at(-1)!.suggestedName, first: ".frogel" });
+  expect(pickers.at(-1)!.suggestedName).toMatch(/\.frogel$/);
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   await expect(page.getByTestId("book-name")).toHaveText("売上");
-  await expect(page.getByTestId("save-target")).toHaveText("売上.ishk");
-  const first = (await fs(page)).files["売上.ishk"]!;
+  await expect(page.getByTestId("save-target")).toHaveText("売上.frogel");
+  const first = (await fs(page)).files["売上.frogel"]!;
 
   // 2回目からは選ばずに上書きする（Frogel 形式なので確かめない）
   await typeFirstCell(page, "1500");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   expect((await fs(page)).savePickers).toHaveLength(2);
-  expect((await fs(page)).files["売上.ishk"]!.lastModified).toBeGreaterThan(first.lastModified);
+  expect((await fs(page)).files["売上.frogel"]!.lastModified).toBeGreaterThan(first.lastModified);
 });
 
 test("開いた CSV には、初めの1回だけ確かめてから上書きする。ほかで書き換えられていたら確かめる", async ({ page }) => {
@@ -290,10 +290,10 @@ test("保存は裏で行い、保存中も入力できる。表の真ん中に�
   await typeFirstCell(page, "1");
   const busy = page.getByText(/に保存しています…/);
   // 新しいブックの初めの保存（保存先を選ぶ）も同じ：すぐ終われば真ん中の表示は出さない
-  await setFs(page, { nextSave: "裏.ishk", closeDelay: 300 });
+  await setFs(page, { nextSave: "裏.frogel", closeDelay: 300 });
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveText("保存中…");
-  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByText("「裏.frogel」に保存しました")).toBeVisible();
   await expect(busy).toHaveCount(0);
   await expect(status(page)).toHaveAttribute("data-status", "saved");
 
@@ -308,7 +308,7 @@ test("保存は裏で行い、保存中も入力できる。表の真ん中に�
   await page.keyboard.type("3");
   await page.keyboard.press("Enter");
   await expect(editor).toHaveClass(/\bidle\b/);
-  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByText("「裏.frogel」に保存しました")).toBeVisible();
   await expect(status(page)).toHaveAttribute("data-status", "unsaved");
   await expect(busy).toHaveCount(0);
   expect(await cellText(page, 1, 0)).toBe("3");
@@ -320,7 +320,7 @@ test("保存は裏で行い、保存中も入力できる。表の真ん中に�
   await page.waitForTimeout(800);
   await expect(status(page)).toHaveText(/^保存中…/);
   await expect(busy).toHaveCount(0);
-  await expect(page.getByText("「裏.ishk」に保存しました")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText("「裏.frogel」に保存しました")).toBeVisible({ timeout: 5000 });
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   await setFs(page, { closeDelay: 300, writes: 0 });
   await typeFirstCell(page, "4");
@@ -335,11 +335,11 @@ test("保存は裏で行い、保存中も入力できる。表の真ん中に�
 
 test("裏で保存しているあいだは、ほかのファイルを開かずに理由を出す", async ({ page }) => {
   await typeFirstCell(page, "1");
-  await setFs(page, { nextSave: "裏.ishk" });
+  await setFs(page, { nextSave: "裏.frogel" });
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   await typeFirstCell(page, "2");
-  await setFs(page, { closeDelay: 1500, nextOpen: "裏.ishk" });
+  await setFs(page, { closeDelay: 1500, nextOpen: "裏.frogel" });
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveText("保存中…");
   await (await ribbonButton(page, "開く")).click();
@@ -348,14 +348,14 @@ test("裏で保存しているあいだは、ほかのファイルを開かず�
 });
 
 test("確定を待たずに ⌘S を押しても、確定し終えてから保存する（「型に合わない」とは出さない）", async ({ page }) => {
-  await setFs(page, { nextSave: "速い.ishk" });
+  await setFs(page, { nextSave: "速い.frogel" });
   const editor = page.getByTestId("cell-editor");
   await editor.focus();
   // Enter の確定がエンジンから返ってくる前に ⌘S を押す
   await page.keyboard.type("1200");
   await page.keyboard.press("Enter");
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText("「速い.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByText("「速い.frogel」に保存しました")).toBeVisible();
   await expect(page.getByTestId("error")).toHaveCount(0);
   await expect(status(page)).toHaveAttribute("data-status", "saved");
   // 入力中のまま ⌘S を押したときも、確定してから保存する
@@ -366,13 +366,13 @@ test("確定を待たずに ⌘S を押しても、確定し終えてから保�
   await expect.poll(() => cellText(page, 1, 0)).toBe("1500");
 });
 
-test("インストールしたアプリで .ishk をダブルクリックして開くと（file_handlers）、そのファイルを開き、⌘S でそのファイルに上書きする", async ({ page, request }) => {
+test("インストールしたアプリで .frogel をダブルクリックして開くと（file_handlers）、そのファイルを開き、⌘S でそのファイルに上書きする", async ({ page, request }) => {
   const manifest = (await (await request.get("/manifest.webmanifest")).json()) as {
     file_handlers: { accept: Record<string, string[]>; icons?: { src: string; sizes: string }[] }[];
     launch_handler: { client_mode: string };
   };
-  // .ishk のほかに、CSV・TSV・Excel も Frogel で開ける
-  expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"], [".csv", ".tsv", ".xlsx", ".xlsm", ".xls"]]);
+  // .frogel のほかに、CSV・TSV・Excel も Frogel で開ける
+  expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".frogel"], [".csv", ".tsv", ".xlsx", ".xlsm", ".xls"]]);
   // CSV・Excel にはアイコンを付けない（Frogel を既定のアプリにしても、Excel のファイルのアイコンを変えない）
   expect(manifest.file_handlers[1]!.icons).toBeUndefined();
   // ファイルのアイコン（紙の形に蝶。アプリのアイコンとは別）
@@ -384,10 +384,10 @@ test("インストールしたアプリで .ishk をダブルクリックして�
 
   // 開くファイルを作る
   await typeFirstCell(page, "1200");
-  await setFs(page, { nextSave: "見積.ishk" });
+  await setFs(page, { nextSave: "見積.frogel" });
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveAttribute("data-status", "saved");
-  const saved = (await fs(page)).files["見積.ishk"]!;
+  const saved = (await fs(page)).files["見積.frogel"]!;
 
   // ブラウザの launchQueue のまね。受け取り手（setConsumer）が決まるまでファイルを預かる
   await page.addInitScript(() => {
@@ -404,12 +404,12 @@ test("インストールしたアプリで .ishk をダブルクリックして�
   await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __launchConsumer?: unknown }).__launchConsumer)).toBe("function");
   await page.evaluate((file) => {
     const w = window as unknown as { __fs: FakeFs; __fsHandle: (name: string) => unknown; __launchConsumer: (params: { files: unknown[] }) => void };
-    w.__fs.files["見積.ishk"] = file;
-    w.__launchConsumer({ files: [w.__fsHandle("見積.ishk")] });
+    w.__fs.files["見積.frogel"] = file;
+    w.__launchConsumer({ files: [w.__fsHandle("見積.frogel")] });
   }, saved);
-  await expect(page.getByText("「見積.ishk」を開きました")).toBeVisible();
+  await expect(page.getByText("「見積.frogel」を開きました")).toBeVisible();
   await expect(page.getByTestId("book-name")).toHaveText("見積");
-  await expect(page.getByTestId("save-target")).toHaveText("見積.ishk");
+  await expect(page.getByTestId("save-target")).toHaveText("見積.frogel");
   await waitForGridDrawn(page);
   await expect.poll(() => cellText(page, 0, 0)).toBe("1200");
 
@@ -417,9 +417,9 @@ test("インストールしたアプリで .ishk をダブルクリックして�
   await expect(page.getByTestId("cell-editor")).toBeFocused();
   await typeFirstCell(page, "1500");
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText("「見積.ishk」に保存しました")).toBeVisible();
+  await expect(page.getByText("「見積.frogel」に保存しました")).toBeVisible();
   expect((await fs(page)).savePickers).toEqual([]);
-  expect((await fs(page)).files["見積.ishk"]!.lastModified).toBeGreaterThan(500);
+  expect((await fs(page)).files["見積.frogel"]!.lastModified).toBeGreaterThan(500);
 });
 
 test("インストールしたアプリで CSV をダブルクリックして開くと、そのファイルを開き、⌘S で初めの1回だけ確かめてから上書きする", async ({ page }) => {

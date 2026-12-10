@@ -42,7 +42,7 @@ test("CSV を開く・直す・探す・保存する・書き出す・開き直�
   await expect(page.getByRole("dialog", { name: "Frogel について" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // 保存（.ishk のダウンロード）・CSV と Excel 形式の書き出し・保存したファイルを開き直す
+  // 保存（.frogel のダウンロード）・CSV と Excel 形式の書き出し・保存したファイルを開き直す
   const saved = await saveBook(page);
   await downloadAs(page, "CSV");
   await downloadAs(page, "Excel");

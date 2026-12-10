@@ -21,7 +21,7 @@ const MIME: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
   ".txt": "text/plain; charset=utf-8",
   ".csv": "text/csv; charset=utf-8",
-  ".ishk": "application/octet-stream",
+  ".frogel": "application/octet-stream",
 };
 
 let server: Server;

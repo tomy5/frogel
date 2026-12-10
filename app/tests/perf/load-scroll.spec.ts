@@ -8,7 +8,7 @@ const FILE = "../samples/large/売上_100万行.csv";
 const LOAD_TARGET_SECONDS = 3;
 const FPS_TARGET = 60;
 const EDIT_TARGET_MS = 50;
-/** 起動して表が出るまで・.ishk を開いて表が描けるまで（秒） */
+/** 起動して表が出るまで・.frogel を開いて表が描けるまで（秒） */
 const STARTUP_TARGET_SECONDS = 1;
 const OPEN_TARGET_SECONDS = 1;
 /** 編集を測る列（9列目「数量」、数値） */
@@ -262,12 +262,12 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   await xlsxDownload.saveAs("test-results/100万行.xlsx");
   const xlsxSizeMb = statSync("test-results/100万行.xlsx").size / 1024 / 1024;
 
-  // 専用ファイル（.ishk）に保存し（ダウンロードが始まるまで。「保存」と同じ）、そのファイルを新しいブックとして開いて描けるまで
+  // 専用ファイル（.frogel）に保存し（ダウンロードが始まるまで。「保存」と同じ）、そのファイルを新しいブックとして開いて描けるまで
   const fileSaveStarted = Date.now();
   const download = await saveFileAs("Frogel");
   const fileSaveSeconds = (Date.now() - fileSaveStarted) / 1000;
   // ダウンロードの置き場のファイル名には拡張子がないので、名前を付けて置き直す
-  const savedFile = "test-results/100万行.ishk";
+  const savedFile = "test-results/100万行.frogel";
   await download.saveAs(savedFile);
   const fileSizeMb = statSync(savedFile).size / 1024 / 1024;
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
@@ -328,7 +328,7 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
 
   expect.soft(loadSeconds, "読み込みから表示まで（秒）").toBeLessThan(LOAD_TARGET_SECONDS);
   expect.soft(startupSeconds, "起動して表が出るまで（秒）").toBeLessThan(STARTUP_TARGET_SECONDS);
-  expect.soft(fileOpenSeconds, ".ishk を開いて表が描けるまで（秒）").toBeLessThan(OPEN_TARGET_SECONDS);
+  expect.soft(fileOpenSeconds, ".frogel を開いて表が描けるまで（秒）").toBeLessThan(OPEN_TARGET_SECONDS);
   // rAF の間隔の誤差を見込み、平均 58fps 以上を 60fps 相当とみなす
   expect.soft(normal.fps, "普通のスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);
   expect.soft(fast.fps, "速いスクロールの fps").toBeGreaterThanOrEqual(FPS_TARGET - 2);

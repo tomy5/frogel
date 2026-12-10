@@ -1,5 +1,5 @@
 // public/icon.svg から、PNG のアイコン（PWA の 192・512px、iPhone のホーム画面の 180px）を作る。
-// public/file-icon.svg（.ishk のファイルのアイコン。manifest の file_handlers の icons）からは 256・512px を作る。
+// public/file-icon.svg（.frogel のファイルのアイコン。manifest の file_handlers の icons）からは 256・512px を作る。
 // アイコンの絵を変えたら npm run icons で作り直す。描くのは Playwright の Chromium（ブラウザと同じ描き方にするため）
 import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";

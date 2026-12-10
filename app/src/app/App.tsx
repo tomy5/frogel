@@ -399,7 +399,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const openFileInput = useRef<HTMLInputElement>(null);
   /**
    * ファイルの出し入れ（ブラウザごとの違いはこの中）。Chrome・Edge は手元のファイルに直接保存し、
-   * Safari・Firefox は、Frogel 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
+   * Safari・Firefox は、Frogel 形式（.frogel）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
    */
   const [access] = useState(() => browserFileAccess(() => openFileInput.current?.click()));
   const FILE_SAVE = access.canWriteInPlace;
@@ -597,7 +597,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const fileTarget = filesState.target;
   const downloaded = filesState.downloaded;
   const savingInBackground = filesState.saving;
-  // インストールしたアプリで .ishk をダブルクリックしたときのファイルは、エンジンの準備ができてから受け取る（それまではブラウザが預かる）
+  // インストールしたアプリで .frogel をダブルクリックしたときのファイルは、エンジンの準備ができてから受け取る（それまではブラウザが預かる）
   useEffect(() => {
     if (status.kind === "ready") files.listenLaunch();
   }, [status.kind, files]);
@@ -2026,7 +2026,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         setDownloadOpen(true);
       },
     },
-    { id: "downloadIshk", group: G.book, label: C.downloadIshk, keywords: C.downloadIshkKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
+    { id: "downloadFrogel", group: G.book, label: C.downloadFrogel, keywords: C.downloadFrogelKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
     { id: "downloadXlsx", group: G.book, label: C.downloadXlsx, keywords: C.downloadXlsxKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
     { id: "downloadCsv", group: G.book, label: C.downloadCsv, keywords: C.downloadCsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
     { id: "downloadTsv", group: G.book, label: C.downloadTsv, keywords: C.downloadTsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
@@ -2427,7 +2427,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     save: {
       command: cmd("save"),
       icon: SaveIcon,
-      title: FILE_SAVE ? msg.ribbon.saveTitle : msg.ribbon.downloadIshkTitle,
+      title: FILE_SAVE ? msg.ribbon.saveTitle : msg.ribbon.downloadFrogelTitle,
     },
     saveAs: {
       command: cmd("saveAs"),
@@ -2639,7 +2639,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                     tableName={activeTable?.name ?? null}
                     openNow={downloadOpen}
                     onOpened={() => setDownloadOpen(false)}
-                    onChoose={(format) => void (format === "ishk" ? saveNow() : saveToFile(format))}
+                    onChoose={(format) => void (format === "frogel" ? saveNow() : saveToFile(format))}
                   />
                 )}
               </RibbonGroup>
@@ -2734,7 +2734,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           <input
             ref={openFileInput}
             type="file"
-            accept=".ishk,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
+            accept=".frogel,.xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,text/tab-separated-values"
             hidden
             data-testid="open-file-input"
             onChange={(e) => {

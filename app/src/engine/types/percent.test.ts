@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta } from "../../shared/schema";
-import { readIshkInto, writeIshk } from "../file/ishk";
+import { readFrogelInto, writeFrogel } from "../file/frogel";
 import { numberKindOfCode, numberKindOfFormat, CELL_PERCENT, CELL_NUMBER } from "../file/sheetGrid";
 import { numberFormatCode } from "../file/xlsx";
 import { importCsv, previewCsv } from "../io/csvLoader";
@@ -102,19 +102,19 @@ describe("% の列", () => {
     expect(back.table.readRows(0, 2)).toEqual([["12.5%", "7.0%"]]);
   });
 
-  it("セルのバーの設定も .ishk に保存する", async () => {
+  it("セルのバーの設定も .frogel に保存する", async () => {
     const { wb, tableId, table } = percentTable("12.5%");
     const meta = table().columns[0]!.meta;
     wb.updateColumn(tableId, meta.id, { format: { ...meta.format, bar: true } });
     const back = new Workbook(defaultContext);
-    await readIshkInto(back, await writeIshk(wb));
+    await readFrogelInto(back, await writeFrogel(wb));
     expect(back.tables[0]!.columns[0]!.meta.format).toMatchObject({ percent: true, bar: true });
   });
 
-  it(".ishk に保存して開くと % のまま", async () => {
+  it(".frogel に保存して開くと % のまま", async () => {
     const { wb } = percentTable("12.5%");
     const back = new Workbook(defaultContext);
-    await readIshkInto(back, await writeIshk(wb));
+    await readFrogelInto(back, await writeFrogel(wb));
     expect(back.tables[0]!.columns[0]!.meta.format.percent).toBe(true);
     expect(back.tables[0]!.columns[0]!.meta.format.bar).toBeUndefined();
     expect(back.tables[0]!.readRows(0, 1)).toEqual([["12.5%"]]);

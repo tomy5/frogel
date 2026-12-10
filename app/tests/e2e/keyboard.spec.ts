@@ -18,7 +18,7 @@ test("ボタンにマウスを当てると、名前で分かるボタンはシ�
   // ショートカットキーのないボタンには何も出さない
   await expect(await ribbonButton(page, "行の縞")).not.toHaveAttribute("title");
   // 名前から分からないこと（保存のしかた）は説明する
-  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "Frogel 形式（.ishk）のファイルをダウンロード（⌘S）" : "Frogel 形式（.ishk）のファイルをダウンロード（Ctrl+S）");
+  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "Frogel 形式（.frogel）のファイルをダウンロード（⌘S）" : "Frogel 形式（.frogel）のファイルをダウンロード（Ctrl+S）");
   // 使えないときは理由を出す
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /元に戻す操作はありません/);
 });

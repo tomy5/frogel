@@ -1,4 +1,4 @@
-// 専用ファイル（.ishk）の書き出しと読み込み。
+// 専用ファイル（.frogel）の書き出しと読み込み。
 //
 // 中身は ZIP。行は表示順に並べ直して書く（消した行の跡は残さない）。
 //   manifest.json                 形式のバージョンと、テーブル・列の定義（人が読めるテキスト）
@@ -34,10 +34,10 @@ import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "../store/con
 import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } from "./zip";
 import { msg } from "../../shared/i18n";
 
-export const FILE_FORMAT = "inoshika";
+export const FILE_FORMAT = "frogel";
 /** ファイルの形の番号。2：日時の値を秒からミリ秒にした（2026-12-10。正式リリースまでは前の形のファイルは開かない） */
 export const FILE_VERSION = 2;
-export const FILE_EXTENSION = ".ishk";
+export const FILE_EXTENSION = ".frogel";
 export const MANIFEST_NAME = "manifest.json";
 
 /** 列の値の持ち方。計算列（formula）は値を書かず、開いたときに計算する */
@@ -134,12 +134,12 @@ function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntr
   return "dict";
 }
 
-/** ワークブックを .ishk の中身（ZIP）にする */
-export async function writeIshk(
+/** ワークブックを .frogel の中身（ZIP）にする */
+export async function writeFrogel(
   wb: Pick<Workbook, "tables"> & { constants?: readonly BookConstant[] },
   options: { now?: Date; onProgress?: ZipProgress } = {},
 ): Promise<Blob> {
-  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.ishk.cantSaveEndian);
+  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.frogel.cantSaveEndian);
   const data: ZipEntryInput[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({
     id: t.id,
@@ -175,38 +175,38 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
   const f = isObject(raw) ? raw : {};
   const format: ColumnFormat = { ...DEFAULT_FORMAT };
   if ("decimals" in f) {
-    if (f.decimals !== null && !isInt(f.decimals, 0, 10)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_decimals));
+    if (f.decimals !== null && !isInt(f.decimals, 0, 10)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_decimals));
     format.decimals = f.decimals as number | null;
   }
   if ("thousands" in f) {
-    if (typeof f.thousands !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_thousands));
+    if (typeof f.thousands !== "boolean") throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_thousands));
     format.thousands = f.thousands;
   }
   if ("percent" in f) {
-    if (typeof f.percent !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_percent));
+    if (typeof f.percent !== "boolean") throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_percent));
     if (f.percent) format.percent = true;
   }
   if ("exponent" in f) {
-    if (typeof f.exponent !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_exponent));
+    if (typeof f.exponent !== "boolean") throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_exponent));
     if (f.exponent) format.exponent = true;
   }
   if ("bar" in f) {
-    if (typeof f.bar !== "boolean") throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_bar));
+    if (typeof f.bar !== "boolean") throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_bar));
     if (f.bar) format.bar = true;
   }
   if ("currency" in f) {
-    if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_currency));
+    if (typeof f.currency !== "string" || !(f.currency in CURRENCIES)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_currency));
     format.currency = f.currency as ColumnFormat["currency"];
   }
   if ("datePattern" in f) {
     if (!isKnownDatePattern(f.datePattern)) {
-      throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_dateFormat));
+      throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_dateFormat));
     }
     format.datePattern = f.datePattern as ColumnFormat["datePattern"];
   }
   if ("datetimePattern" in f) {
     if (!isKnownDatetimePattern(f.datetimePattern)) {
-      throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_dateTimeFormat));
+      throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_dateTimeFormat));
     }
     format.datetimePattern = f.datetimePattern as NonNullable<ColumnFormat["datetimePattern"]>;
   }
@@ -214,15 +214,15 @@ function checkFormat(raw: unknown, where: string): ColumnFormat {
 }
 
 function checkOptions(raw: unknown, where: string): ChoiceOption[] {
-  if (!Array.isArray(raw) || raw.length > MAX_CHOICES) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choices));
+  if (!Array.isArray(raw) || raw.length > MAX_CHOICES) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_choices));
   const ids = new Set<number>();
   const labels = new Set<string>();
   return raw.map((o) => {
-    if (!isObject(o) || !isInt(o.id, 1, 0xffff) || ids.has(o.id)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choiceIds));
+    if (!isObject(o) || !isInt(o.id, 1, 0xffff) || ids.has(o.id)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_choiceIds));
     if (typeof o.label !== "string" || o.label.trim() === "" || labels.has(o.label)) {
-      throw new FileFormatError(msg.ishk.choiceNameEmptyOrDuplicate(where));
+      throw new FileFormatError(msg.frogel.choiceNameEmptyOrDuplicate(where));
     }
-    if (typeof o.color !== "string" || !(o.color in CHOICE_COLORS)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_choiceColor));
+    if (typeof o.color !== "string" || !(o.color in CHOICE_COLORS)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_choiceColor));
     ids.add(o.id);
     labels.add(o.label);
     return { id: o.id, label: o.label, color: o.color as ChoiceOption["color"] };
@@ -230,17 +230,17 @@ function checkOptions(raw: unknown, where: string): ChoiceOption[] {
 }
 
 function checkColumn(raw: unknown, tableName: string, index: number): FileColumn {
-  const where = msg.ishk.columnAt(tableName, index + 1);
-  if (!isObject(raw)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_definition));
-  if (typeof raw.id !== "string" || !ID_PATTERN.test(raw.id)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_id));
-  if (typeof raw.name !== "string" || raw.name.trim() === "") throw new FileFormatError(msg.ishk.columnNameEmpty(where));
-  const named = msg.ishk.columnNamed(tableName, raw.name);
-  if (!COLUMN_TYPES.includes(raw.type as ColumnMeta["type"])) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_type));
+  const where = msg.frogel.columnAt(tableName, index + 1);
+  if (!isObject(raw)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_definition));
+  if (typeof raw.id !== "string" || !ID_PATTERN.test(raw.id)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_id));
+  if (typeof raw.name !== "string" || raw.name.trim() === "") throw new FileFormatError(msg.frogel.columnNameEmpty(where));
+  const named = msg.frogel.columnNamed(tableName, raw.name);
+  if (!COLUMN_TYPES.includes(raw.type as ColumnMeta["type"])) throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_type));
   const type = raw.type as ColumnMeta["type"];
   const storage = storageFor(type);
   const encoding = raw.encoding as ColumnEncoding;
   if (raw.formula !== undefined && (typeof raw.formula !== "string" || raw.formula.trim() === "" || raw.formula.length > 10_000)) {
-    throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_formula));
+    throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_formula));
   }
   const encodingOk =
     raw.formula !== undefined
@@ -248,16 +248,16 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
       : storage === "text"
         ? encoding === "dict" || encoding === "strings"
         : encoding === storage;
-  if (!encodingOk) throw new FileFormatError(msg.ishk.encodingMismatch(named));
-  if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_width));
-  if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_settings));
-  if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_settings));
-  if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_summary));
+  if (!encodingOk) throw new FileFormatError(msg.frogel.encodingMismatch(named));
+  if (typeof raw.width !== "number" || !Number.isFinite(raw.width)) throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_width));
+  if (raw.hideRepeats !== undefined && typeof raw.hideRepeats !== "boolean") throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_settings));
+  if (raw.autoType !== undefined && typeof raw.autoType !== "boolean") throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_settings));
+  if (raw.summary !== undefined && !SUMMARY_KINDS.includes(raw.summary as SummaryKind)) throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_summary));
   if (
     raw.summaryFormula !== undefined &&
     (typeof raw.summaryFormula !== "string" || raw.summaryFormula.trim() === "" || raw.summaryFormula.length > 10_000 || raw.summary !== undefined)
   ) {
-    throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_summaryFormula));
+    throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_summaryFormula));
   }
   const meta: FileColumn = {
     id: raw.id,
@@ -277,34 +277,34 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
 }
 
 function checkManifest(raw: unknown): FileManifest {
-  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError(msg.ishk.notFrogel);
-  if (typeof raw.version !== "number") throw new FileFormatError(msg.ishk.noVersion);
+  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError(msg.frogel.notFrogel);
+  if (typeof raw.version !== "number") throw new FileFormatError(msg.frogel.noVersion);
   if (raw.version > FILE_VERSION) {
-    throw new FileFormatError(msg.ishk.newerVersion);
+    throw new FileFormatError(msg.frogel.newerVersion);
   }
-  if (raw.version !== FILE_VERSION) throw new FileFormatError(msg.ishk.badVersion(String(raw.version)));
-  if (raw.byteOrder !== "little") throw new FileFormatError(msg.ishk.badByteOrder);
-  if (!Array.isArray(raw.tables) || raw.tables.length > MAX_TABLES) throw new FileFormatError(msg.ishk.badTableList);
+  if (raw.version !== FILE_VERSION) throw new FileFormatError(msg.frogel.badVersion(String(raw.version)));
+  if (raw.byteOrder !== "little") throw new FileFormatError(msg.frogel.badByteOrder);
+  if (!Array.isArray(raw.tables) || raw.tables.length > MAX_TABLES) throw new FileFormatError(msg.frogel.badTableList);
   const tableIds = new Set<string>();
   const tableNames = new Set<string>();
   const tables = raw.tables.map((t, i): FileTable => {
-    if (!isObject(t)) throw new FileFormatError(msg.ishk.invalid(msg.ishk.tableAt(i + 1), msg.ishk.field_definition));
+    if (!isObject(t)) throw new FileFormatError(msg.frogel.invalid(msg.frogel.tableAt(i + 1), msg.frogel.field_definition));
     if (typeof t.id !== "string" || !ID_PATTERN.test(t.id) || tableIds.has(t.id)) {
-      throw new FileFormatError(msg.ishk.invalidOrDuplicate(msg.ishk.tableAt(i + 1), msg.ishk.field_id));
+      throw new FileFormatError(msg.frogel.invalidOrDuplicate(msg.frogel.tableAt(i + 1), msg.frogel.field_id));
     }
     if (typeof t.name !== "string" || t.name.trim() === "" || tableNames.has(t.name)) {
-      throw new FileFormatError(msg.ishk.nameEmptyOrDuplicate(msg.ishk.tableAt(i + 1)));
+      throw new FileFormatError(msg.frogel.nameEmptyOrDuplicate(msg.frogel.tableAt(i + 1)));
     }
     const name = t.name;
-    if (!isInt(t.rowCount, 0, 0xffffffff)) throw new FileFormatError(msg.ishk.invalid(msg.ishk.tableNamed(name), msg.ishk.field_rowCount));
+    if (!isInt(t.rowCount, 0, 0xffffffff)) throw new FileFormatError(msg.frogel.invalid(msg.frogel.tableNamed(name), msg.frogel.field_rowCount));
     if (!Array.isArray(t.columns) || t.columns.length === 0 || t.columns.length > MAX_COLUMNS) {
-      throw new FileFormatError(msg.ishk.tableColumnCount(name, MAX_COLUMNS));
+      throw new FileFormatError(msg.frogel.tableColumnCount(name, MAX_COLUMNS));
     }
     const columns = t.columns.map((c, j) => checkColumn(c, name, j));
     const ids = new Set(columns.map((c) => c.id));
     const names = new Set(columns.map((c) => c.name));
-    if (ids.size !== columns.length) throw new FileFormatError(msg.ishk.duplicateColumnId(name));
-    if (names.size !== columns.length) throw new FileFormatError(msg.ishk.duplicateColumnName(name));
+    if (ids.size !== columns.length) throw new FileFormatError(msg.frogel.duplicateColumnId(name));
+    if (names.size !== columns.length) throw new FileFormatError(msg.frogel.duplicateColumnName(name));
     tableIds.add(t.id);
     tableNames.add(name);
     return {
@@ -324,23 +324,23 @@ function checkManifest(raw: unknown): FileManifest {
 }
 
 function checkConstants(raw: unknown): FileConstant[] {
-  if (!Array.isArray(raw) || raw.length > MAX_COLUMNS) throw new FileFormatError(msg.ishk.badConstantList);
+  if (!Array.isArray(raw) || raw.length > MAX_COLUMNS) throw new FileFormatError(msg.frogel.badConstantList);
   const ids = new Set<string>();
   const names = new Set<string>();
   return raw.map((c, i): FileConstant => {
-    const where = msg.ishk.constantAt(i + 1);
-    if (!isObject(c)) throw new FileFormatError(msg.ishk.invalid(where, msg.ishk.field_definition));
-    if (typeof c.id !== "string" || !ID_PATTERN.test(c.id) || ids.has(c.id)) throw new FileFormatError(msg.ishk.invalidOrDuplicate(where, msg.ishk.field_id));
-    if (typeof c.name !== "string" || c.name.trim() === "" || names.has(c.name)) throw new FileFormatError(msg.ishk.nameEmptyOrDuplicate(where));
-    const named = msg.ishk.constantNamed(c.name);
-    if (!CONSTANT_TYPES.includes(c.type as ConstantType)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_type));
+    const where = msg.frogel.constantAt(i + 1);
+    if (!isObject(c)) throw new FileFormatError(msg.frogel.invalid(where, msg.frogel.field_definition));
+    if (typeof c.id !== "string" || !ID_PATTERN.test(c.id) || ids.has(c.id)) throw new FileFormatError(msg.frogel.invalidOrDuplicate(where, msg.frogel.field_id));
+    if (typeof c.name !== "string" || c.name.trim() === "" || names.has(c.name)) throw new FileFormatError(msg.frogel.nameEmptyOrDuplicate(where));
+    const named = msg.frogel.constantNamed(c.name);
+    if (!CONSTANT_TYPES.includes(c.type as ConstantType)) throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_type));
     const type = c.type as ConstantType;
-    if (c.memo !== undefined && (typeof c.memo !== "string" || c.memo.length > MAX_CONSTANT_MEMO)) throw new FileFormatError(msg.ishk.invalid(named, msg.ishk.field_memo));
+    if (c.memo !== undefined && (typeof c.memo !== "string" || c.memo.length > MAX_CONSTANT_MEMO)) throw new FileFormatError(msg.frogel.invalid(named, msg.frogel.field_memo));
     const value = c.value;
     const valueOk =
       value === null ||
       (type === "text" ? typeof value === "string" && value !== "" : typeof value === "number" && Number.isFinite(value) && (type !== "boolean" || value === 0 || value === 1));
-    if (!valueOk) throw new FileFormatError(msg.ishk.valueMismatch(named));
+    if (!valueOk) throw new FileFormatError(msg.frogel.valueMismatch(named));
     ids.add(c.id);
     names.add(c.name);
     return { id: c.id, name: c.name, type, format: checkFormat(c.format, named), ...(typeof c.memo === "string" && c.memo !== "" && { memo: c.memo }), value: value as number | string | null };
@@ -377,15 +377,15 @@ function parseStrings(bytes: Uint8Array, where: string): string[] {
   try {
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
-    throw new FileFormatError(msg.ishk.valuesUnreadable(where));
+    throw new FileFormatError(msg.frogel.valuesUnreadable(where));
   }
-  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) throw new FileFormatError(msg.ishk.valuesNotStrings(where));
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string")) throw new FileFormatError(msg.frogel.valuesNotStrings(where));
   return value as string[];
 }
 
 /** 1列を読む。値が型の決まりに合うかも確かめる（手で直したファイルなどで、壊れた値を入れないため） */
 async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promise<Column> {
-  const where = msg.ishk.columnNamed(t.name, meta.name);
+  const where = msg.frogel.columnNamed(t.name, meta.name);
   const n = t.rowCount;
   // 計算列は空の列にしておき、開いたあとに計算する
   if (meta.encoding === "formula") {
@@ -395,42 +395,42 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   }
   const read = async (ext: string) => {
     const name = path(t.id, meta.id, ext);
-    if (!zip.has(name)) throw new FileFormatError(msg.ishk.dataMissing(where, name));
+    if (!zip.has(name)) throw new FileFormatError(msg.frogel.dataMissing(where, name));
     return zip.read(name);
   };
   const nulls = await read("null");
-  if (nulls.length !== (n + 7) >>> 3) throw new FileFormatError(msg.ishk.nullSizeMismatch(where));
+  if (nulls.length !== (n + 7) >>> 3) throw new FileFormatError(msg.frogel.nullSizeMismatch(where));
   const isNull = (r: number) => (nulls[r >>> 3]! & (1 << (r & 7))) !== 0;
   const data = createColumn(meta.type);
 
   if (data instanceof TypedColumn) {
     const storage = meta.encoding as Exclude<Storage, "text">;
     const bytes = await read("bin");
-    if (bytes.length !== n * BYTES[storage]) throw new FileFormatError(msg.ishk.valueSizeMismatch(where));
+    if (bytes.length !== n * BYTES[storage]) throw new FileFormatError(msg.frogel.valueSizeMismatch(where));
     const values = typedView(storage, bytes);
     if (meta.type === "number" || meta.type === "currency" || meta.type === "datetime") {
-      for (let r = 0; r < n; r++) if (!isNull(r) && !Number.isFinite(values[r]!)) throw new FileFormatError(msg.ishk.notNumbers(where));
+      for (let r = 0; r < n; r++) if (!isNull(r) && !Number.isFinite(values[r]!)) throw new FileFormatError(msg.frogel.notNumbers(where));
     } else if (meta.type === "boolean") {
-      for (let r = 0; r < n; r++) if (!isNull(r) && values[r]! > 1) throw new FileFormatError(msg.ishk.notBooleans(where));
+      for (let r = 0; r < n; r++) if (!isNull(r) && values[r]! > 1) throw new FileFormatError(msg.frogel.notBooleans(where));
     } else if (meta.type === "choice") {
       const ids = new Set(meta.options.map((o) => o.id));
-      for (let r = 0; r < n; r++) if (!isNull(r) && !ids.has(values[r]!)) throw new FileFormatError(msg.ishk.notChoices(where));
+      for (let r = 0; r < n; r++) if (!isNull(r) && !ids.has(values[r]!)) throw new FileFormatError(msg.frogel.notChoices(where));
     }
     data.loadValues(0, values);
   } else {
     const text = data as TextColumn;
     if (meta.encoding === "strings") {
       const strings = parseStrings(await read("strings"), where);
-      if (strings.length !== n) throw new FileFormatError(msg.ishk.countMismatch(where));
+      if (strings.length !== n) throw new FileFormatError(msg.frogel.countMismatch(where));
       text.loadPlain(0, strings);
     } else {
       const dict = parseStrings(await read("dict"), where);
       if (dict.length === 0) dict.push("");
       const bytes = await read("bin");
-      if (bytes.length !== n * 4) throw new FileFormatError(msg.ishk.valueSizeMismatch(where));
+      if (bytes.length !== n * 4) throw new FileFormatError(msg.frogel.valueSizeMismatch(where));
       const codes = typedView("i32", bytes);
       const u = new Uint32Array(codes.buffer);
-      for (let r = 0; r < n; r++) if (u[r]! >= dict.length) throw new FileFormatError(msg.ishk.notInDictionary(where));
+      for (let r = 0; r < n; r++) if (u[r]! >= dict.length) throw new FileFormatError(msg.frogel.notInDictionary(where));
       text.loadDictionary(dict);
       text.loadCodes(0, u);
     }
@@ -440,24 +440,24 @@ async function readColumn(zip: ZipReader, t: FileTable, meta: FileColumn): Promi
   return data;
 }
 
-/** .ishk を読み、ワークブックの中身をそれで置き換える */
+/** .frogel を読み、ワークブックの中身をそれで置き換える */
 /** onProgress には、読み終えた列の数と列の数を渡す */
-export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipProgress): Promise<void> {
-  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.ishk.cantOpenEndian);
+export async function readFrogelInto(wb: Workbook, file: Blob, onProgress?: ZipProgress): Promise<void> {
+  if (!LITTLE_ENDIAN) throw new FileFormatError(msg.frogel.cantOpenEndian);
   let zip: ZipReader;
   try {
     zip = await ZipReader.open(file);
   } catch (e) {
-    throw new FileFormatError(e instanceof ZipError ? msg.ishk.unreadableAsFrogel(e.message) : msg.ishk.unreadable);
+    throw new FileFormatError(e instanceof ZipError ? msg.frogel.unreadableAsFrogel(e.message) : msg.frogel.unreadable);
   }
-  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError(msg.ishk.noManifest);
+  if (!zip.has(MANIFEST_NAME)) throw new FileFormatError(msg.frogel.noManifest);
   try {
     let raw: unknown;
     try {
       raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await zip.read(MANIFEST_NAME)));
     } catch (e) {
       if (e instanceof ZipError) throw e;
-      throw new FileFormatError(msg.ishk.manifestNotJson);
+      throw new FileFormatError(msg.frogel.manifestNotJson);
     }
     const manifest = checkManifest(raw);
     const tables: Table[] = [];
@@ -484,7 +484,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
     wb.nextConstantId = wb.constants.reduce((n, c) => Math.max(n, Number(/^k(\d+)$/.exec(c.meta.id)?.[1] ?? 0) + 1), 1);
     wb.history.clear();
   } catch (e) {
-    if (e instanceof ZipError) throw new FileFormatError(msg.ishk.broken(e.message));
+    if (e instanceof ZipError) throw new FileFormatError(msg.frogel.broken(e.message));
     throw e;
   }
 }

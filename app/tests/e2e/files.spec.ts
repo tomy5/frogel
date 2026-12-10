@@ -16,7 +16,7 @@ async function openFromFile(page: Page, file: string | { name: string; mimeType:
   await (await chooser).setFiles(file);
 }
 
-test("「ダウンロード」で .ishk をダウンロードすると保存済みになり、「開く」からそのファイルを開ける", async ({ page }) => {
+test("「ダウンロード」で .frogel をダウンロードすると保存済みになり、「開く」からそのファイルを開ける", async ({ page }) => {
   await importCsv(page, SMALL_CSV);
   await clickCell(page, 0, 1, W);
   await page.keyboard.type("仙台");
@@ -25,8 +25,8 @@ test("「ダウンロード」で .ishk をダウンロードすると保存済�
 
   // マウスを当てると形式のメニューが出る。Frogel 形式は「保存」と同じ
   const download = await downloadAs(page, "Frogel");
-  expect(download.suggestedFilename()).toBe("sales-small.ishk");
-  await expect(page.getByTestId("notice")).toHaveText("「sales-small.ishk」をダウンロードしました");
+  expect(download.suggestedFilename()).toBe("sales-small.frogel");
+  await expect(page.getByTestId("notice")).toHaveText("「sales-small.frogel」をダウンロードしました");
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
   const saved = await download.path();
 
@@ -34,7 +34,7 @@ test("「ダウンロード」で .ishk をダウンロードすると保存済�
   // 新しいページで開き直す（「新規」は新しいタブで開くので、同じタブを読み込み直す）
   await openApp(page);
   await expect(page.getByTestId("book-name")).toHaveCount(0);
-  await openFromFile(page, { name: "12月の売上.ishk", mimeType: "application/zip", buffer: readFileSync(saved) });
+  await openFromFile(page, { name: "12月の売上.frogel", mimeType: "application/zip", buffer: readFileSync(saved) });
   // ファイルの名前がブックの名前になる
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
   await expect(page.getByTestId("save-status")).toBeEmpty();
@@ -79,7 +79,7 @@ test("「ダウンロード」にフォーカスを移すとメニューが出�
   await button.focus();
   await expect(menu).toBeVisible();
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Frogel 形式（\.ishk）/, /^Excel 形式（\.xlsx）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Frogel 形式（\.frogel）/, /^Excel 形式（\.xlsx）/, /^CSV 形式（\.csv）/, /^TSV 形式（\.tsv）/]);
 
   // ↓ でメニューへ。Esc でボタンへ戻り、メニューは閉じる
   await page.keyboard.press("ArrowDown");
@@ -142,10 +142,10 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
 
   await openFromFile(page, SMALL_CSV);
   const ask = page.getByRole("dialog", { name: "保存していない変更があります" });
-  // 保存する：今のブックを .ishk でダウンロードしてから開く
+  // 保存する：今のブックを .frogel でダウンロードしてから開く
   const downloading = page.waitForEvent("download");
   await ask.getByRole("button", { name: "保存する" }).click();
-  expect((await nameBookIfAsked(page, downloading)).suggestedFilename()).toBe("Book.ishk");
+  expect((await nameBookIfAsked(page, downloading)).suggestedFilename()).toBe("Book.frogel");
 
   await expect(page.getByTestId("book-name")).toHaveText("sales-small");
   await expect(page.getByRole("navigation", { name: "テーブル" }).getByRole("button")).toHaveText([/sales-small$/]);
@@ -156,10 +156,10 @@ test("「開く」から CSV を選ぶと新しいブックとして開く。今
 test("開けないファイルは、理由と選べるファイルを示す", async ({ page }) => {
   await openFromFile(page, { name: "メモ.txt.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
   await expect(page.getByRole("alert")).toContainText(
-    "「メモ.txt.docx」は開けません。Frogel のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
+    "「メモ.txt.docx」は開けません。Frogel のファイル（.frogel）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
   );
 
-  await openFromFile(page, { name: "壊れた.ishk", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
-  await expect(page.getByRole("alert")).toContainText("「壊れた.ishk」を開けませんでした。Frogel のファイルとして読めません");
+  await openFromFile(page, { name: "壊れた.frogel", mimeType: "application/zip", buffer: Buffer.from("これは ZIP ではない") });
+  await expect(page.getByRole("alert")).toContainText("「壊れた.frogel」を開けませんでした。Frogel のファイルとして読めません");
   await expect(page.getByTestId("book-name")).toHaveCount(0);
 });

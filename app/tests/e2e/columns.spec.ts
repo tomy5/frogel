@@ -273,7 +273,7 @@ test("テーブル名を変え、テーブルを削除して元に戻す", async
   await expect(page.getByRole("button", { name: /12月の売上$/ })).toBeVisible();
 });
 
-test("自動では保存せず、「保存」を押すと .ishk のファイルをダウンロードし、「開く」から開ける", async ({ page }) => {
+test("自動では保存せず、「保存」を押すと .frogel のファイルをダウンロードし、「開く」から開ける", async ({ page }) => {
   const status = page.getByTestId("save-status");
   // CSV を新しいブックとして開いただけでは、保存していない変更はない
   await expect(status).toBeEmpty();
@@ -288,7 +288,7 @@ test("自動では保存せず、「保存」を押すと .ishk のファイル�
   await bookName.click();
   await expect(page.getByRole("textbox", { name: "ブック名の変更" })).toHaveCount(0);
   const first = await saveBook(page);
-  expect(first.name).toBe("sales-small.ishk");
+  expect(first.name).toBe("sales-small.frogel");
   await expect(status).toHaveText("保存済み");
 
   // 保存したあとの変更は、⌘S（Ctrl+S）でもう一度ダウンロードする。入力中のセルも確定してから保存する

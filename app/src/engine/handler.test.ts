@@ -189,9 +189,9 @@ describe("ブックと保存", () => {
     expect((await send({ type: "setBookName", name: " 12月/見積 " })).book).toEqual({ name: "12月/見積", named: true });
     const tableId = (await send({ type: "open" })).workbook.tables[0]!.id;
     await send({ type: "setCell", tableId, row: 0, columnId: "c1", input: "札幌" });
-    const saved = await send({ type: "fileContent", format: "ishk" });
+    const saved = await send({ type: "fileContent", format: "frogel" });
     if (!saved.ok) throw new Error(saved.message);
-    expect(saved.fileName).toBe("12月_見積.ishk");
+    expect(saved.fileName).toBe("12月_見積.frogel");
     expect((await send({ type: "newBook" })).book.named).toBe(false);
   });
 
@@ -202,11 +202,11 @@ describe("ブックと保存", () => {
     await importSales(send, undefined, "12月/売上?.csv");
     const saved = await send({ type: "saveFile" });
     if (!saved.ok) throw new Error(saved.message);
-    expect(saved.fileName).toBe("12月_売上_.ishk");
+    expect(saved.fileName).toBe("12月_売上_.frogel");
 
     await send({ type: "newBook" });
     events.length = 0;
-    const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.ishk" });
+    const opened = await send({ type: "openFile", file: saved.file, fileName: "12月の売上.frogel" });
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.book).toEqual({ name: "12月の売上", named: true });
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["12月/売上?", 2]]);
@@ -221,9 +221,9 @@ describe("ブックと保存", () => {
     });
 
     // 開けないファイルなら、今のブックのまま理由を返す
-    expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.ishk" })).toMatchObject({
+    expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.frogel" })).toMatchObject({
       ok: false,
-      message: expect.stringContaining("「x.ishk」を開けませんでした。Frogel のファイルとして読めません"),
+      message: expect.stringContaining("「x.frogel」を開けませんでした。Frogel のファイルとして読めません"),
     });
   });
 
@@ -460,7 +460,7 @@ describe("空のテーブル・行・列と保存", () => {
     expect(await send({ type: "exportCsv", tableId: blankId })).toMatchObject({ ok: false });
     const file = await send({ type: "saveFile" });
     if (!file.ok) throw new Error(file.message);
-    const opened = await send({ type: "openFile", file: file.file, fileName: "売上.ishk" });
+    const opened = await send({ type: "openFile", file: file.file, fileName: "売上.frogel" });
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.workbook.tables.map((t) => [t.name, t.rowCount, t.columns.length])).toEqual([["売上", 2, 2]]);
   });
@@ -587,15 +587,15 @@ describe("手元のファイルに保存する", () => {
     const xlsx = await send({ type: "fileContent", format: "xlsx" });
     if (!xlsx.ok) throw new Error(xlsx.message);
     expect(new Uint8Array(await xlsx.file.slice(0, 2).arrayBuffer())).toEqual(new Uint8Array([0x50, 0x4b]));
-    const ishk = await send({ type: "fileContent", format: "ishk" });
-    if (!ishk.ok) throw new Error(ishk.message);
+    const frogel = await send({ type: "fileContent", format: "frogel" });
+    if (!frogel.ok) throw new Error(frogel.message);
 
-    const done = await send({ type: "fileSaved", revision: ishk.revision, name: "四半期" });
+    const done = await send({ type: "fileSaved", revision: frogel.revision, name: "四半期" });
     expect(done).toMatchObject({ ok: true, saved: true, book: { name: "四半期" } });
     expect(events.at(-1)).toEqual({ type: "saveStatus", status: "saved" });
 
     // 書き出したものは開き直せる
-    const reopened = await send({ type: "openFile", file: ishk.file, fileName: "四半期.ishk" });
+    const reopened = await send({ type: "openFile", file: frogel.file, fileName: "四半期.frogel" });
     if (!reopened.ok) throw new Error(reopened.message);
     expect(reopened.workbook.tables.map((t) => [t.name, t.rowCount])).toEqual([["売上", 2]]);
   });
@@ -605,7 +605,7 @@ describe("手元のファイルに保存する", () => {
     const { send } = setup({ onEvent: (e) => events.push(e) });
     await send({ type: "open" });
     const { tableId } = await importSales(send);
-    const file = await send({ type: "fileContent", format: "ishk" });
+    const file = await send({ type: "fileContent", format: "frogel" });
     if (!file.ok) throw new Error(file.message);
     await send({ type: "setCell", tableId, row: 0, columnId: "c2", input: "9" });
     expect(await send({ type: "fileSaved", revision: file.revision, name: "売上" })).toMatchObject({ ok: true, saved: false });

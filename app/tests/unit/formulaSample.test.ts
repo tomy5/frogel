@@ -2,14 +2,14 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CHOICE_COLOR_ORDER, DEFAULT_FORMAT, type ChoiceOption, type ColumnMeta } from "../../src/shared/schema";
-import { readIshkInto, writeIshk } from "../../src/engine/file/ishk";
+import { readFrogelInto, writeFrogel } from "../../src/engine/file/frogel";
 import { createColumn } from "../../src/engine/store/column";
 import { Table } from "../../src/engine/store/table";
 import { defaultContext } from "../../src/engine/types/values";
 import { Workbook } from "../../src/engine/workbook";
 import { FORMULA_SAMPLE, FORMULA_SAMPLE_FILE } from "../../scripts/formulaSample";
 
-// 計算列のサンプル（samples/15_数式.ishk）が、今の版で開けて、思ったとおりに計算されるかを確かめる
+// 計算列のサンプル（samples/15_数式.frogel）が、今の版で開けて、思ったとおりに計算されるかを確かめる
 // WRITE_SAMPLES=1 のとき（npm run samples）は、scripts/formulaSample.ts から作り直して書き出す
 
 const path = fileURLToPath(new URL(`../../../samples/${FORMULA_SAMPLE_FILE}`, import.meta.url));
@@ -47,13 +47,13 @@ const summary = (wb: Workbook) =>
 
 describe(`計算列のサンプル（${FORMULA_SAMPLE_FILE}）`, () => {
   it.runIf(process.env.WRITE_SAMPLES)("作り直して書き出す", async () => {
-    const blob = await writeIshk(build(), { now: new Date(2026, 11, 9, 9, 0, 0) });
+    const blob = await writeFrogel(build(), { now: new Date(2026, 11, 9, 9, 0, 0) });
     await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
   });
 
   it("今の版で開けて、作るときの中身と同じになる", async () => {
     const opened = new Workbook(defaultContext);
-    await readIshkInto(opened, new Blob([await readFile(path)]));
+    await readFrogelInto(opened, new Blob([await readFile(path)]));
     opened.recalc(); // 開いたあとに計算する（handler と同じ）
     const built = build();
     expect(summary(opened)).toEqual(summary(built));

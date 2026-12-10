@@ -204,10 +204,10 @@ describe("BookFiles：Safari・Firefox の保存（ダウンロード）", () =>
     expect(files.getState().downloaded).toBe(false);
 
     expect(await files.save()).toBe(true);
-    expect(f.downloads).toEqual(["12月の見積.ishk"]);
+    expect(f.downloads).toEqual(["12月の見積.frogel"]);
     expect(u.book()).toEqual({ name: "12月の見積", named: true });
     expect(files.getState().downloaded).toBe(true);
-    expect(u.notices.at(-1)).toBe("「12月の見積.ishk」をダウンロードしました");
+    expect(u.notices.at(-1)).toBe("「12月の見積.frogel」をダウンロードしました");
 
     // 名前が付いたので、次は聞かない
     expect(await files.save()).toBe(true);
@@ -240,22 +240,22 @@ describe("BookFiles：Safari・Firefox の保存（ダウンロード）", () =>
 });
 
 describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () => {
-  it("新しいブックは保存先を聞き（初めは Book.ishk）、2回目からはそのファイルに上書きする", async () => {
+  it("新しいブックは保存先を聞き（初めは Book.frogel）、2回目からはそのファイルに上書きする", async () => {
     const e = fakeEngine();
-    const f = fakeLocal({ saveAs: ["見積.ishk"] });
+    const f = fakeLocal({ saveAs: ["見積.frogel"] });
     const u = fakeUi(e.engine);
     const files = new BookFiles(f.access, u.ui);
 
     expect(await files.save()).toBe(true);
-    expect(f.picks).toEqual([{ suggestedName: "Book.ishk", preferred: "ishk" }]);
-    expect(f.written).toEqual(["見積.ishk"]);
-    expect(files.getState().target).toMatchObject({ name: "見積.ishk", format: "ishk", overwriteChecked: true, lastModified: 1001 });
+    expect(f.picks).toEqual([{ suggestedName: "Book.frogel", preferred: "frogel" }]);
+    expect(f.written).toEqual(["見積.frogel"]);
+    expect(files.getState().target).toMatchObject({ name: "見積.frogel", format: "frogel", overwriteChecked: true, lastModified: 1001 });
     expect(u.book()).toEqual({ name: "見積", named: true });
-    expect(u.notices.at(-1)).toBe("「見積.ishk」に保存しました");
+    expect(u.notices.at(-1)).toBe("「見積.frogel」に保存しました");
 
     expect(await files.save()).toBe(true);
     expect(f.picks).toHaveLength(1);
-    expect(f.written).toEqual(["見積.ishk", "見積.ishk"]);
+    expect(f.written).toEqual(["見積.frogel", "見積.frogel"]);
     expect(u.confirms).toEqual([]);
   });
 
@@ -299,7 +299,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     const f = fakeLocal({ modified: 999 });
     const u = fakeUi(e.engine, { confirm: [false] });
     const files = new BookFiles(f.access, u.ui);
-    files.bookOpened(opened("見積.ishk", "ishk", { lastModified: 500 }));
+    files.bookOpened(opened("見積.frogel", "frogel", { lastModified: 500 }));
     expect(await files.save()).toBe(false);
     expect(u.confirms).toEqual([expect.objectContaining({ danger: true, paragraphs: [expect.stringContaining("ほかのアプリなどで書き換えられています")] })]);
     expect(f.written).toEqual([]);
@@ -314,7 +314,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     files.bookOpened(opened("古い表.xls", "xls"));
     expect(await files.save()).toBe(false);
     expect(f.picks).toEqual([{ suggestedName: "古い表.xlsx", preferred: "xlsx" }]);
-    expect(u.errors).toEqual(["「古い表.xls」には保存できません。ファイル名の最後を .ishk・.xlsx・.csv・.tsv のどれかにしてください"]);
+    expect(u.errors).toEqual(["「古い表.xls」には保存できません。ファイル名の最後を .frogel・.xlsx・.csv・.tsv のどれかにしてください"]);
   });
 
   it("保存中にもう一度頼まれたら、何回頼まれても、終わってから1回だけ続けて保存する。保存中は saving", async () => {
@@ -322,7 +322,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     const f = fakeLocal();
     const u = fakeUi(e.engine);
     const files = new BookFiles(f.access, u.ui);
-    files.bookOpened(opened("見積.ishk", "ishk", { lastModified: null }));
+    files.bookOpened(opened("見積.frogel", "frogel", { lastModified: null }));
     const release = e.holdContent();
     const first = files.save();
     await Promise.resolve();
@@ -332,7 +332,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
     const third = files.save();
     release();
     expect(await Promise.all([first, second, third])).toEqual([true, true, true]);
-    expect(f.written).toEqual(["見積.ishk", "見積.ishk"]);
+    expect(f.written).toEqual(["見積.frogel", "見積.frogel"]);
     expect(files.isSaving).toBe(false);
     expect(files.getState().saving).toBe(false);
   });
@@ -340,7 +340,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
   it("何も入っていないブックは保存しない。入力中のセルが型に合わなければ保存しない", async () => {
     const e = fakeEngine();
     const blank = fakeUi(e.engine, { blank: true });
-    const f = fakeLocal({ saveAs: ["a.ishk"] });
+    const f = fakeLocal({ saveAs: ["a.frogel"] });
     expect(await new BookFiles(f.access, blank.ui).save()).toBe(false);
     expect(blank.notices[0]).toContain("保存");
     const invalid = fakeUi(e.engine, { commitEdit: false });
@@ -351,7 +351,7 @@ describe("BookFiles：Chrome・Edge の保存（手元のファイル）", () =>
 
   it("Safari・Firefox では、開いたファイルを保存先として覚えない", () => {
     const files = new BookFiles(fakeDownloadOnly().access, fakeUi(fakeEngine().engine).ui);
-    files.bookOpened(opened("見積.ishk", "ishk"));
+    files.bookOpened(opened("見積.frogel", "frogel"));
     expect(files.getState().target).toBeNull();
   });
 });
@@ -371,9 +371,9 @@ describe("BookFiles：開く", () => {
     // 切り替えのあいだだけ表への入力を止める
     expect(u.switching).toEqual([true, false]);
 
-    await files.open({ file: file("見積.ishk"), handle: null });
+    await files.open({ file: file("見積.frogel"), handle: null });
     expect(u.measured).toEqual(["t1"]);
-    expect(files.getState().target).toMatchObject({ name: "見積.ishk", handle: null, lastModified: null });
+    expect(files.getState().target).toMatchObject({ name: "見積.frogel", handle: null, lastModified: null });
   });
 
   it("開けない種類のファイルは理由を出して断る（.xlsb は別の案内）", async () => {
@@ -404,7 +404,7 @@ describe("BookFiles：開く", () => {
     const saving = fakeUi(e.engine);
     const f = fakeLocal();
     const files2 = new BookFiles(f.access, saving.ui);
-    files2.bookOpened(opened("見積.ishk", "ishk", { lastModified: null }));
+    files2.bookOpened(opened("見積.frogel", "frogel", { lastModified: null }));
     const release = e.holdContent();
     const save = files2.save();
     await Promise.resolve();
@@ -433,8 +433,8 @@ describe("BookFiles：開く", () => {
     const e = fakeEngine();
     const u = fakeUi(e.engine);
     const files = new BookFiles(fakeLocal().access, u.ui);
-    await files.open({ file: file("壊れた.ishk", 0), handle: null });
-    expect(u.errors).toEqual(["「壊れた.ishk」を開けませんでした"]);
+    await files.open({ file: file("壊れた.frogel", 0), handle: null });
+    expect(u.errors).toEqual(["「壊れた.frogel」を開けませんでした"]);
     expect(u.shown).toEqual([]);
   });
 
@@ -459,9 +459,9 @@ describe("BookFiles：開く", () => {
     const files = new BookFiles(f.access, u.ui);
     expect(launch).toBeNull();
     files.listenLaunch();
-    launch!({ file: file("見積.ishk"), handle: handle("見積.ishk") });
-    await expect.poll(() => u.notices).toEqual(["「見積.ishk」を開きました"]);
-    expect(files.getState().target).toMatchObject({ name: "見積.ishk", format: "ishk" });
+    launch!({ file: file("見積.frogel"), handle: handle("見積.frogel") });
+    await expect.poll(() => u.notices).toEqual(["「見積.frogel」を開きました"]);
+    expect(files.getState().target).toMatchObject({ name: "見積.frogel", format: "frogel" });
   });
 
   it("CSV・TSV・Excel もダブルクリックで開ける。.xlsm は .xls と同じく上書きせず、保存先を選んでもらう（初めは .xlsx）", async () => {

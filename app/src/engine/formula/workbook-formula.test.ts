@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
-import { readIshkInto, writeIshk } from "../file/ishk";
+import { readFrogelInto, writeFrogel } from "../file/frogel";
 import { createColumn } from "../store/column";
 import { Table } from "../store/table";
 import { EditError, formulaInCellMessage, Workbook } from "../workbook";
@@ -225,11 +225,11 @@ describe("計算列", () => {
     expect(shown("計")).toEqual(["4", "6", "10"]);
   });
 
-  it(".ishk には式だけを書き、開くと計算する", async () => {
+  it(".frogel には式だけを書き、開くと計算する", async () => {
     wb.setFormula("t1", "c4", "[単価] * [数量]");
-    const file = await writeIshk(wb);
+    const file = await writeFrogel(wb);
     const next = new Workbook(ctx);
-    await readIshkInto(next, file);
+    await readFrogelInto(next, file);
     next.recalc();
     const table = next.table("t1");
     expect(table.columns[3]!.meta.formula).toBe("[単価] * [数量]");

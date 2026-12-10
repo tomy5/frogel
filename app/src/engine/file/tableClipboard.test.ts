@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { Workbook } from "../workbook";
-import { FileFormatError } from "./ishk";
+import { FileFormatError } from "./frogel";
 import { tableFromClipboardHtml, tableToClipboard } from "./tableClipboard";
 
 /** 型の違う列を持つ表（文字・数値・日付・真偽値・選択肢）。値は入力と同じ道で入れる */

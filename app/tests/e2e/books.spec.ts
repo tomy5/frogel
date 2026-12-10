@@ -39,9 +39,9 @@ test("開くといつも名前のない新しいブック。上の帯に名前�
   await expect(ask.getByRole("alert")).toHaveText("名前を入力してください");
 
   const saved = await saveBookWithName(page, "12月の見積");
-  expect(saved.name).toBe("12月の見積.ishk");
+  expect(saved.name).toBe("12月の見積.frogel");
   await expect(page.getByTestId("save-status")).toHaveText("保存済み");
-  await expect(page.getByTestId("notice")).toHaveText("「12月の見積.ishk」をダウンロードしました");
+  await expect(page.getByTestId("notice")).toHaveText("「12月の見積.frogel」をダウンロードしました");
   // 付けた名前を上の帯とタブに出す。ただの表示（押しても変えられない）。次の保存では聞かない
   const bookName = page.getByTestId("book-name");
   await expect(bookName).toHaveText("12月の見積");
@@ -50,7 +50,7 @@ test("開くといつも名前のない新しいブック。上の帯に名前�
   await bookName.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await typeValue(page, "200");
-  expect((await saveBook(page)).name).toBe("12月の見積.ishk");
+  expect((await saveBook(page)).name).toBe("12月の見積.frogel");
 });
 
 /** 開いている名前の欄（「保存」を押したあと）に name を入れて Enter */
@@ -69,7 +69,7 @@ test("開いたファイルの名前がブックの名前になる", async ({ pa
   await expect(page).toHaveTitle("12月の売上 - Frogel");
   await typeValue(page, "みかん");
   const saved = await saveBook(page);
-  expect(saved.name).toBe("12月の売上.ishk");
+  expect(saved.name).toBe("12月の売上.frogel");
 });
 
 test("⌘O（Ctrl+O）と「開く」は、一覧を出さずにファイルを選ぶ画面を出す", async ({ page }) => {

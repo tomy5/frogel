@@ -10,7 +10,7 @@ export const ROW_HEIGHT = 28;
 /** アプリを開き、計算エンジンの起動を待つ。ページのエラーを集める */
 /**
  * アプリを開く。初めは、手元のファイルに保存できないブラウザ（Safari・Firefox）と同じにする
- * （ファイルを選ぶ画面の関数を消し、保存は .ishk のダウンロードで確かめる）。
+ * （ファイルを選ぶ画面の関数を消し、保存は .frogel のダウンロードで確かめる）。
  * fileSave を付けると、Chrome のまま開く（選ぶ画面は、テストの中で置き換える）
  */
 export async function openApp(page: Page, { fileSave = false }: { fileSave?: boolean } = {}): Promise<string[]> {
@@ -122,7 +122,7 @@ export async function clickCell(page: Page, row: number, col: number, widths: nu
   await page.mouse.click(x, y);
 }
 
-/** 保存したファイル（手元のファイルに保存できないブラウザでは、「保存」で .ishk をダウンロードする） */
+/** 保存したファイル（手元のファイルに保存できないブラウザでは、「保存」で .frogel をダウンロードする） */
 export type SavedFile = { name: string; mimeType: string; buffer: Buffer };
 
 /**
@@ -139,7 +139,7 @@ export async function nameBookIfAsked<T>(page: Page, downloading: Promise<T>, na
   return downloading;
 }
 
-/** 上の「保存」を押す（.ishk のダウンロード）。名前のないブックなら name（初めは Book）を付ける。保存済みになるのを待ち、ダウンロードしたファイルを返す */
+/** 上の「保存」を押す（.frogel のダウンロード）。名前のないブックなら name（初めは Book）を付ける。保存済みになるのを待ち、ダウンロードしたファイルを返す */
 export async function saveBook(page: Page, name = "Book"): Promise<SavedFile> {
   const downloading = page.waitForEvent("download", { timeout: 120_000 });
   await (await ribbonButton(page, "保存")).click();
@@ -151,7 +151,7 @@ export async function saveBook(page: Page, name = "Book"): Promise<SavedFile> {
 /** 保存したファイルを「開く」で開き直す */
 export async function openSaved(page: Page, file: SavedFile): Promise<void> {
   await chooseFileToOpen(page, file);
-  await expect(page.getByTestId("book-name")).toHaveText(file.name.replace(/\.ishk$/, ""));
+  await expect(page.getByTestId("book-name")).toHaveText(file.name.replace(/\.frogel$/, ""));
 }
 
 /** リボンのボタンがあるタブ */

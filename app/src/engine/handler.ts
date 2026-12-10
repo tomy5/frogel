@@ -28,7 +28,7 @@ import { XmlError } from "./file/xml";
 import { importNotices, type ImportNoticePart } from "./io/importNotices";
 import { CsvLoadError, delimiterFromFileName, importCsv, previewCsv, tableNameFromFile, type DelimiterChoice } from "./io/csvLoader";
 import { XlsxError, writeXlsx } from "./file/xlsx";
-import { FILE_EXTENSION, FileFormatError, readIshkInto, writeIshk } from "./file/ishk";
+import { FILE_EXTENSION, FileFormatError, readFrogelInto, writeFrogel } from "./file/frogel";
 import { ZipError } from "./file/zip";
 import type { BookConstant } from "./store/constant";
 import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
@@ -317,7 +317,7 @@ export function createEngine(options: EngineOptions = {}) {
   async function openFile(file: Blob, fileName: string, onProgress: (done: number, total: number) => void): Promise<EngineResult> {
     const next = new Workbook(defaultContext);
     try {
-      await readIshkInto(next, file, onProgress);
+      await readFrogelInto(next, file, onProgress);
     } catch (e) {
       if (!(e instanceof FileFormatError)) throw e;
       return { ok: false, message: msg.handler.cantOpen(fileName, e.message) };
@@ -331,7 +331,7 @@ export function createEngine(options: EngineOptions = {}) {
     try {
       if (wb.isBlank()) return { ok: false, message: nothingToSave() };
       // 空のテーブル・行・列は、ファイルにだけ入れない（ブックの中身は変えない）
-      const file = await writeIshk({ tables: wb.tablesWithoutBlanks(), constants: wb.constants }, { onProgress });
+      const file = await writeFrogel({ tables: wb.tablesWithoutBlanks(), constants: wb.constants }, { onProgress });
       return { ok: true, file, fileName: `${safeFileName(bookName)}${FILE_EXTENSION}` };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof ZipError)) throw e;
@@ -360,7 +360,7 @@ export function createEngine(options: EngineOptions = {}) {
         const { file, renamed } = await writeXlsx(tables, { onProgress });
         return { ok: true, file, fileName, revision: at, renamed };
       }
-      return { ok: true, file: await writeIshk({ tables, constants: wb.constants }, { onProgress }), fileName, revision: at, renamed: [] };
+      return { ok: true, file: await writeFrogel({ tables, constants: wb.constants }, { onProgress }), fileName, revision: at, renamed: [] };
     } catch (e) {
       if (!(e instanceof FileFormatError || e instanceof XlsxError || e instanceof ZipError)) throw e;
       return { ok: false, message: e.message };

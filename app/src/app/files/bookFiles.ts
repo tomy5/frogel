@@ -110,9 +110,9 @@ function isExcelFile(file: File): boolean {
   return /\.(xlsx|xlsm|xls)$/i.test(file.name);
 }
 
-/** 専用ファイル（.ishk） */
-function isIshkFile(file: File): boolean {
-  return /\.ishk$/i.test(file.name);
+/** 専用ファイル（.frogel） */
+function isFrogelFile(file: File): boolean {
+  return /\.frogel$/i.test(file.name);
 }
 
 export class BookFiles {
@@ -171,7 +171,7 @@ export class BookFiles {
   };
 
   /**
-   * インストールしたアプリで .ishk・CSV・TSV・Excel をダブルクリックして開いたファイルを受け取り始める（エンジンの準備ができてから1回だけ呼ぶ）。
+   * インストールしたアプリで .frogel・CSV・TSV・Excel をダブルクリックして開いたファイルを受け取り始める（エンジンの準備ができてから1回だけ呼ぶ）。
    * manifest の launch_handler を navigate-new にしてあるので、ダブルクリックのたびに新しい窓で開く
    */
   listenLaunch(): void {
@@ -197,7 +197,7 @@ export class BookFiles {
     }
     const excel = isExcelFile(file);
     const csv = !excel && isCsvFile(file);
-    if (!csv && !excel && !isIshkFile(file)) {
+    if (!csv && !excel && !isFrogelFile(file)) {
       this.ui.error(/\.xlsb$/i.test(file.name) ? msg.app.cannotOpenXlsb(file.name) : msg.app.cannotOpen(file.name));
       return;
     }
@@ -371,7 +371,7 @@ export class BookFiles {
   }
 
   /**
-   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：Frogel 形式（.ishk）のファイルをダウンロードする。
+   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：Frogel 形式（.frogel）のファイルをダウンロードする。
    * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
    */
   private async downloadBook(): Promise<boolean> {
@@ -380,7 +380,7 @@ export class BookFiles {
     if (!(await this.ensureBookName())) return false;
     const busyView = this.ui.headerProgress(msg.app.savingProgress);
     try {
-      const r = await engine.request({ type: "fileContent", format: "ishk" }, busyView.progress);
+      const r = await engine.request({ type: "fileContent", format: "frogel" }, busyView.progress);
       if (!r.ok) {
         this.ui.error(r.message);
         return false;
@@ -399,12 +399,12 @@ export class BookFiles {
     }
   }
 
-  /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls・.xlsm なら .xlsx、新しいブックなら .ishk）を出す */
+  /** 保存する場所・名前・形式を選んで、手元のファイルに保存する。初めは開いたときの形式（.xls・.xlsm なら .xlsx、新しいブックなら .frogel）を出す */
   private async saveAsFile(): Promise<boolean> {
     const access = this.access;
     if (!access.canWriteInPlace) return false;
     const current = this.state.target?.format ?? null;
-    const preferred: FileFormat = current === null ? "ishk" : current === "xls" ? "xlsx" : current;
+    const preferred: FileFormat = current === null ? "frogel" : current === "xls" ? "xlsx" : current;
     let handle: FileSystemFileHandle | null;
     try {
       handle = await access.pickToSave(`${this.ui.book().name}.${preferred}`, preferred);
@@ -430,7 +430,7 @@ export class BookFiles {
     const access = this.access;
     if (!engine || !access.canWriteInPlace) return false;
     const { handle, format } = target;
-    if (!isNew && !target.overwriteChecked && format !== "ishk") {
+    if (!isNew && !target.overwriteChecked && format !== "frogel") {
       // 元のフォントが今の言語で書き出すフォントでなければ、変えることと、その理由を書く
       const otherFont = format === "xlsx" && target.font !== null && !isRecommendedFont(target.font) ? target.font : null;
       const ok = await this.ui.confirm({

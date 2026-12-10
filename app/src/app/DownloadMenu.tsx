@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { msg } from "../shared/i18n";
 
-export type DownloadFormat = "ishk" | "xlsx" | "csv" | "tsv";
+export type DownloadFormat = "frogel" | "xlsx" | "csv" | "tsv";
 
 type Option = { format: DownloadFormat; title: string; detail: string; disabled: boolean };
 
@@ -53,9 +53,9 @@ export function DownloadMenu({
   const noTable = tableName === null ? msg.download.noTable : null;
   const options: Option[] = [
     {
-      format: "ishk",
-      title: msg.download.ishkTitle,
-      detail: msg.download.ishkDetail(bookName),
+      format: "frogel",
+      title: msg.download.frogelTitle,
+      detail: msg.download.frogelDetail(bookName),
       disabled: false,
     },
     {

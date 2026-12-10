@@ -82,7 +82,7 @@ test("CSV・Excel・Frogel 以外のファイルは、ドロップしても開�
   await openApp(page);
   await dropFile(page, { name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(page.getByRole("alert")).toContainText(
-    "「memo.pdf」は開けません。Frogel のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
+    "「memo.pdf」は開けません。Frogel のファイル（.frogel）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
   );
 });
 

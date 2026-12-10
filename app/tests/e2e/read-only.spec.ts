@@ -85,7 +85,7 @@ test("左の一覧の右クリックで切り替えられる。読み取り専�
   await expect(activeTable(page)).toHaveText("売上");
 });
 
-test("読み取り専用の設定は .ishk に残り、開き直しても読み取り専用のまま", async ({ page }) => {
+test("読み取り専用の設定は .frogel に残り、開き直しても読み取り専用のまま", async ({ page }) => {
   await toggleReadOnly(page);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "unsaved");
   const saved = await saveBook(page);

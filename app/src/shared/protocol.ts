@@ -234,7 +234,7 @@ export type CellRange = { rowStart: number; rowEnd: number; colStart: number; co
 export type BookInfo = { name: string; named: boolean };
 
 /** 手元のファイルに保存できる形式 */
-export type FileFormat = "ishk" | "xlsx" | "csv" | "tsv";
+export type FileFormat = "frogel" | "xlsx" | "csv" | "tsv";
 
 /** Excel 形式に書き出すとき、Excel の決まりに合わせて変えた名前 */
 export type RenamedName = { kind: "sheet" | "table"; from: string; to: string };
@@ -337,7 +337,7 @@ export type EngineRequestBody =
    */
   | { type: "pasteTable"; afterTableId: string | null; html: string; text: string; truncateLongText?: boolean }
   | { type: "newBook" }
-  /** 今のブックを専用ファイル（.ishk）の中身にする */
+  /** 今のブックを専用ファイル（.frogel）の中身にする */
   | { type: "saveFile" }
   /**
    * 手元のファイルに保存するための中身を作る（形式は保存先のファイルの拡張子）。CSV・TSV はテーブルが1つのときだけ。

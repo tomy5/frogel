@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, summaryKindsFor, type ColumnMeta, type ColumnType, type SummaryKind } from "../../shared/schema";
-import { readIshkInto, writeIshk } from "../file/ishk";
+import { readFrogelInto, writeFrogel } from "../file/frogel";
 import { createColumn } from "../store/column";
 import { Table } from "../store/table";
 import { defaultContext } from "../types/values";
@@ -182,11 +182,11 @@ describe("集計行", () => {
     for (const [, type] of COLUMNS) expect(summaryKindsFor(type).length).toBeGreaterThan(0);
   });
 
-  it(".ishk に列ごとの集計を書いて読み戻す", async () => {
+  it(".frogel に列ごとの集計を書いて読み戻す", async () => {
     const { wb, t } = book();
     summarize(wb, t, "単価", "average");
     const back = new Workbook(defaultContext);
-    await readIshkInto(back, await writeIshk(wb));
+    await readFrogelInto(back, await writeFrogel(wb));
     expect(back.tables[0]!.columns[1]!.meta.summary).toBe("average");
     expect(back.tableInfo(back.tables[0]!.id).summary).toEqual({ [id(t, "単価")]: { text: "¥167" } });
   });

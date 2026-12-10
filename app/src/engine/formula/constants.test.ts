@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
-import { readIshkInto, writeIshk } from "../file/ishk";
+import { readFrogelInto, writeFrogel } from "../file/frogel";
 import { tableFromClipboardHtml, tableToClipboard } from "../file/tableClipboard";
 import { createColumn } from "../store/column";
 import { Table } from "../store/table";
@@ -151,12 +151,12 @@ describe("定数", () => {
     expect(editError(() => wb.updateConstant(due, { type: "choice" as never }))).toBe("定数には選べない型です");
   });
 
-  it(".ishk に保存して開くと、定数と、それを使う数式が戻る", async () => {
+  it(".frogel に保存して開くと、定数と、それを使う数式が戻る", async () => {
     const id = taxRate();
     wb.updateConstant(id, { memo: "2026年の税率" });
     wb.setFormula("t1", "c2", "[金額] * {税率}");
     const next = new Workbook(ctx);
-    await readIshkInto(next, await writeIshk(wb));
+    await readFrogelInto(next, await writeFrogel(wb));
     next.recalc();
     expect(next.info().constants).toEqual(wb.info().constants);
     expect(next.table("t1").readRows(0, 3)[1]).toEqual(["¥100", "¥200", ""]);

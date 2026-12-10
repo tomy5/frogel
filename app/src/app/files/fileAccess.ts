@@ -21,7 +21,7 @@ interface CommonFileAccess {
   /** ダウンロードとして渡す（どのブラウザでも同じ動き） */
   download(data: Blob, fileName: string): void;
   /**
-   * インストールしたアプリ（PWA）で .ishk・CSV・TSV・Excel をダブルクリックして開いたときのファイルを受け取る（manifest の file_handlers と launchQueue）。
+   * インストールしたアプリ（PWA）で .frogel・CSV・TSV・Excel をダブルクリックして開いたときのファイルを受け取る（manifest の file_handlers と launchQueue）。
    * ブラウザは受け取り手が決まるまでファイルを預かるので、エンジンの準備ができてから呼ぶ。launchQueue のないブラウザでは何もしない
    */
   onLaunch(open: (file: OpenedFile) => void): void;

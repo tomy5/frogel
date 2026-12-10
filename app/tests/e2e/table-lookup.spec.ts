@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { activeTable, cellText, dropFile, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
-// ほかのテーブルから値を引く（LOOKUP・EXISTS）。サンプルの samples/15_数式.ishk の「受注」は、在庫と社員名簿から引く
+// ほかのテーブルから値を引く（LOOKUP・EXISTS）。サンプルの samples/15_数式.frogel の「受注」は、在庫と社員名簿から引く
 // 受注の列：受注番号・受注日・商品コード・数量・担当・商品名・在庫で足りるか・担当者・担当を確認
 
 const grid = (page: Page) => page.getByRole("grid", { name: "表" });
@@ -31,8 +31,8 @@ async function tableMenu(page: Page, name: string, item: string) {
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
-  const buffer = readFileSync(new URL("../../../samples/15_数式.ishk", import.meta.url));
-  await dropFile(page, { name: "15_数式.ishk", mimeType: "application/zip", buffer });
+  const buffer = readFileSync(new URL("../../../samples/15_数式.frogel", import.meta.url));
+  await dropFile(page, { name: "15_数式.frogel", mimeType: "application/zip", buffer });
   await expect(page.getByTestId("book-name")).toHaveText("15_数式");
   await openTable(page, "受注");
 });
