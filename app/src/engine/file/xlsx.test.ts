@@ -301,6 +301,11 @@ describe("本文のフォントはテーマから", () => {
     expect(theme).toContain("<a:fmtScheme");
     const styles = await read("xl/styles.xml");
     expect(styles).toContain('<fonts count="1"><font><sz val="11"/><name val="BIZ UDゴシック"/><family val="3"/><charset val="128"/><scheme val="minor"/></font></fonts>');
+    // 値は上下の中央にそろえる（標準スタイルにも、列ごとの書式にも）
+    wellFormed(styles);
+    expect(styles).toContain('<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="center"/></xf></cellStyleXfs>');
+    expect(styles.match(/<xf [^>]*xfId="0"[^>]*>/g)!.every((xf) => xf.includes('applyAlignment="1"'))).toBe(true);
+    expect(styles.split('<alignment vertical="center"/>').length - 1).toBe(styles.match(/<xf /g)!.length);
     expect(await read("xl/_rels/workbook.xml.rels")).toContain('/theme" Target="theme/theme1.xml"/>');
     expect(await read("[Content_Types].xml")).toContain('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>');
   });

@@ -406,9 +406,14 @@ function stylesXml(formats: readonly string[], font: ExcelFont): string {
   xml += `<scheme val="minor"/></font></fonts>`;
   xml += `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>`;
   xml += `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>`;
-  xml += `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`;
-  xml += `<cellXfs count="${formats.length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`;
-  formats.forEach((_, i) => (xml += `<xf numFmtId="${164 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`));
+  // 値は上下の中央にそろえる（Excel の既定の下揃えだと、行の高さを広げたときに値が下に寄る。2026-12-10 に開発者が決めた）。
+  // 「標準」スタイルにも付け、Excel で新しく入れたセルも同じにする
+  const middle = `<alignment vertical="center"/>`;
+  xml += `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1">${middle}</xf></cellStyleXfs>`;
+  xml += `<cellXfs count="${formats.length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">${middle}</xf>`;
+  formats.forEach(
+    (_, i) => (xml += `<xf numFmtId="${164 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1">${middle}</xf>`),
+  );
   xml += `</cellXfs><cellStyles count="1"><cellStyle name="標準" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return xml;
 }
