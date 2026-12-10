@@ -59,7 +59,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       表示倍率: ["拡大", "縮小", "100%"],
       保護: ["読み取り専用"],
     },
-    ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
+    ヘルプ: { ヘルプ: ["INOSHIKA について", "バージョン", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
@@ -96,15 +96,19 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await page.getByRole("tab", { name: "ヘルプ" }).click();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
-  // ヘルプのタブを開いただけで、ボタンの右にバージョンが見える
-  await expect(ribbon.getByTestId("ribbon-version")).toHaveText(/^バージョン \d+\.\d+\.\d+(-dev)?$/);
+  // 「バージョン」を押すと、バージョン・開発版か正式版か・ビルドした日とコミット・変更の履歴へのリンクが見える
+  await ribbon.getByRole("button", { name: "バージョン", exact: true }).click();
+  const version = page.getByRole("dialog", { name: "バージョン" });
+  await expect(version.getByTestId("app-version")).toContainText(/^バージョン \d+\.\d+\.\d+（(開発版|正式版)）\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?1\.0\.0 からを正式版とします/);
+  await expect(version.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md");
+  await version.getByRole("button", { name: "閉じる" }).click();
+  await expect(version).toBeHidden();
 
   await ribbon.getByRole("button", { name: "INOSHIKA について" }).click();
   const about = page.getByRole("dialog", { name: "INOSHIKA について" });
   await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
-  // バージョン（package.json の version）・ビルドした日・コミットと、変更の履歴へのリンク
-  await expect(about.getByTestId("app-version")).toHaveText(/^バージョン \d+\.\d+\.\d+(-dev)?（\d{4}-\d{2}-\d{2} にビルド(・[0-9a-f]{7,})?）。変更の履歴$/);
-  await expect(about.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md");
+  // バージョンは「バージョン」の画面だけに出す
+  await expect(about.getByTestId("app-version")).toHaveCount(0);
   await expect(about.getByRole("heading", { level: 3 })).toHaveText([
     "大事にしていること",
     "型のアイコン",

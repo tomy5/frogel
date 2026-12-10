@@ -25,6 +25,29 @@ function CloseFooter({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 1.0.0 からを正式版とする（左の数が 0 のあいだは開発版） */
+export const isOfficialVersion = (version: string) => Number(version.split(".")[0]) >= 1;
+
+/** 「バージョン」：バージョン・開発版か正式版か・ビルドした日とコミット・番号の付け方・変更の履歴 */
+export function VersionDialog({ onClose }: { onClose: () => void }) {
+  const h = msg.help;
+  const { version, date, commit } = __APP_BUILD__;
+  return (
+    <Modal title={h.versionTitle} onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+      <div className="help" data-testid="app-version">
+        <p className="help-lead">
+          <RichText text={h.versionLine(version, isOfficialVersion(version))} />
+        </p>
+        <p className="help-version">{h.versionBuild(date, commit)}</p>
+        <p>{h.versionRule}</p>
+        <p>
+          <RichText text={h.changelog(CHANGELOG_URL)} />
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
 /** 「INOSHIKA について」：このアプリの趣旨と目的、考え方 */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
@@ -43,9 +66,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         </p>
         <p>
           <RichText text={h.aboutIntro(introUrl())} />
-        </p>
-        <p className="help-version" data-testid="app-version">
-          <RichText text={h.version(__APP_BUILD__.version, __APP_BUILD__.date, __APP_BUILD__.commit, CHANGELOG_URL)} />
         </p>
 
         <h3>{h.principlesTitle}</h3>

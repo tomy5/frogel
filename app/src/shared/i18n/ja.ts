@@ -462,6 +462,8 @@ export const ja = {
     openTableKeywords: "切り替え",
     about: "INOSHIKA について",
     aboutKeywords: "趣旨 目的 使い方 説明 ヘルプ",
+    version: "バージョン",
+    versionKeywords: "版 開発版 正式版 ビルド 変更の履歴",
     github: "GitHub のページを開く",
     githubKeywords: "ソース コード 公開 リポジトリ 不具合 報告 要望 更新",
     formulaGuide: "数式の書き方",
@@ -677,8 +679,6 @@ export const ja = {
   /** リボンのまとまりとボタン（App.tsx） */
   ribbon: {
     tabs: { file: "ファイル", home: "ホーム", insert: "挿入", view: "表示", help: "ヘルプ" },
-    /** ヘルプのタブのボタンの右に出すバージョン */
-    version: (version: string) => `バージョン ${version}`,
     groups: {
       book: "ブック",
       save: "保存",
@@ -1150,8 +1150,11 @@ export const ja = {
   help: {
     close: "閉じる",
     aboutLead: "INOSHIKA（猪鹿）は、表のデータを**正しく、速く**扱うための表計算ソフトです。Excel と同じことができるのを目指すのではなく、「型の決まった列を持つテーブル」を中心にして、データを壊してしまう使い方が最初からできないように作っています。",
-    version: (version: string, date: string, commit: string, changelog: string) =>
-      `バージョン ${version}（${date} にビルド${commit ? `・${commit}` : ""}）。[変更の履歴](${changelog})`,
+    versionTitle: "バージョン",
+    versionLine: (version: string, official: boolean) => `**バージョン ${version}**（${official ? "正式版" : "開発版"}）`,
+    versionBuild: (date: string, commit: string) => `${date} にビルド${commit ? `・コミット ${commit}` : ""}`,
+    versionRule: "1.0.0 からを正式版とします。それまでは開発版で、機能や専用ファイル（.ishk）の形が変わることがあります。機能を足したら真ん中の数、軽い直しなら右の数を上げます。",
+    changelog: (url: string) => `[変更の履歴](${url})`,
     aboutIntro: (url: string) => `ほかの人に紹介するときは、[紹介ページ](${url})（英語版もあります）をお使いください。`,
     principlesTitle: "大事にしていること",
     typedTitle: "列ごとに型がある",

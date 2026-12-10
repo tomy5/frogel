@@ -441,6 +441,8 @@ export default {
     openTableKeywords: "switch",
     about: "About INOSHIKA",
     aboutKeywords: "purpose how to use help about",
+    version: "Version",
+    versionKeywords: "release build development changelog",
     github: "Open the GitHub page",
     githubKeywords: "source code repository bug report request update",
     formulaGuide: "Formula guide",
@@ -654,8 +656,6 @@ export default {
   },
   ribbon: {
     tabs: { file: "File", home: "Home", insert: "Insert", view: "View", help: "Help" },
-    /** ヘルプのタブのボタンの右に出すバージョン */
-    version: (version: string) => `Version ${version}`,
     groups: {
       book: "Workbook",
       save: "Save",
@@ -1117,8 +1117,11 @@ export default {
   help: {
     close: "Close",
     aboutLead: "INOSHIKA is a spreadsheet for handling table data **correctly and quickly**. Rather than trying to do everything Excel does, it is built around “tables whose columns have fixed types”, so that ways of working that break your data are impossible from the start.",
-    version: (version: string, date: string, commit: string, changelog: string) =>
-      `Version ${version} (built ${date}${commit ? `, ${commit}` : ""}). [Changelog](${changelog})`,
+    versionTitle: "Version",
+    versionLine: (version: string, official: boolean) => `**Version ${version}** (${official ? "official release" : "development version"})`,
+    versionBuild: (date: string, commit: string) => `Built ${date}${commit ? `, commit ${commit}` : ""}`,
+    versionRule: "Version 1.0.0 will be the first official release. Until then this is a development version, and features and the .ishk file format may change. The middle number goes up when features are added, and the last number for small fixes.",
+    changelog: (url: string) => `[Changelog](${url})`,
     aboutIntro: (url: string) => `To introduce INOSHIKA to others, please use the [introduction page](${url}) (also available in Japanese).`,
     principlesTitle: "What we value",
     typedTitle: "Every column has a type",

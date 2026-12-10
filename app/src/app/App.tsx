@@ -18,6 +18,7 @@ import {
   DeleteRowIcon,
   DownloadIcon,
   InfoIcon,
+  VersionIcon,
   KeyboardIcon,
   ThousandsIcon,
   FormulaGuideIcon,
@@ -81,7 +82,7 @@ import {
 } from "./quickAccess";
 import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu } from "./DownloadMenu";
-import { AboutDialog, FormulaGuideDialog, ShortcutsDialog } from "./HelpDialogs";
+import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
 import { applyLocaleToPage, saveLocale } from "./localeChoice";
@@ -362,7 +363,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** クイックアクセスツールバーに足す・外すメニュー */
   const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
   /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
-  const [help, setHelp] = useState<"about" | "shortcuts" | "formula" | null>(null);
+  const [help, setHelp] = useState<"about" | "version" | "shortcuts" | "formula" | null>(null);
   /** 複数の列で並べ替える窓を開いているか */
   const [sortDialog, setSortDialog] = useState(false);
   /** 表の表示倍率（1 = 100%） */
@@ -2333,6 +2334,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       }),
     ),
     { id: "about", group: G.help, label: C.about, keywords: C.aboutKeywords, run: () => setHelp("about") },
+    { id: "version", group: G.help, label: C.version, keywords: C.versionKeywords, run: () => setHelp("version") },
     {
       id: "github",
       group: G.help,
@@ -2500,6 +2502,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: msg.ribbon.rowStripes, pressed: !!activeTable?.rowStripes },
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: msg.ribbon.columnStripes, pressed: !!activeTable?.columnStripes },
     about: { command: cmd("about"), icon: InfoIcon },
+    version: { command: cmd("version"), icon: VersionIcon },
     shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: msg.ribbon.shortcutList },
     formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
     commandPalette: { command: cmd("commandPalette"), icon: SearchIcon },
@@ -2713,17 +2716,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           {ribbonTab === "help" && (
             <RibbonGroup label={msg.ribbon.groups.help}>
               {R("about")}
+              {R("version")}
               {R("formulaGuide")}
               {R("shortcutList")}
               {R("commandPalette")}
               {R("github")}
             </RibbonGroup>
           )}
-          {ribbonTab === "help" && (
-            <div className="ribbon-version" data-testid="ribbon-version">
-              {msg.ribbon.version(__APP_BUILD__.version)}
-            </div>
-          )}
+
         </Ribbon>
         <QuickAccessBar ids={quickAccess} items={ribbonItems} onMenu={openQuickMenu} onMove={moveQuick} />
       </header>
@@ -3118,6 +3118,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         />
       )}
       {help === "about" && <AboutDialog onClose={() => setHelp(null)} />}
+      {help === "version" && <VersionDialog onClose={() => setHelp(null)} />}
       {help === "shortcuts" && <ShortcutsDialog onClose={() => setHelp(null)} />}
       {help === "formula" && <FormulaGuideDialog onClose={() => setHelp(null)} />}
       {paletteOpen && (
@@ -3225,7 +3226,7 @@ const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "newTable", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "formulaGuide", "shortcutList", "commandPalette", "github",
+  "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
 const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "insert", "view", "help"];

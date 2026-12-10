@@ -441,6 +441,8 @@ export default {
     openTableKeywords: "changer",
     about: "À propos d’INOSHIKA",
     aboutKeywords: "but objectif utilisation explication aide",
+    version: "Version",
+    versionKeywords: "version publication développement historique",
     github: "Ouvrir la page GitHub",
     githubKeywords: "code source dépôt bogue signaler demande mise à jour",
     formulaGuide: "Écrire une formule",
@@ -654,8 +656,6 @@ export default {
   },
   ribbon: {
     tabs: { file: "Fichier", home: "Accueil", insert: "Insertion", view: "Affichage", help: "Aide" },
-    /** ヘルプのタブのボタンの右に出すバージョン */
-    version: (version: string) => `Version ${version}`,
     groups: {
       book: "Classeur",
       save: "Enregistrer",
@@ -1117,8 +1117,11 @@ export default {
   help: {
     close: "Fermer",
     aboutLead: "INOSHIKA est un tableur pour manipuler des données en tableau **correctement et rapidement**. Plutôt que de chercher à tout faire comme Excel, il s’organise autour de « tableaux dont les colonnes ont un type fixe », afin que les usages qui abîment les données soient impossibles dès le départ.",
-    version: (version: string, date: string, commit: string, changelog: string) =>
-      `Version ${version} (compilée le ${date}${commit ? `, ${commit}` : ""}). [Historique des modifications](${changelog})`,
+    versionTitle: "Version",
+    versionLine: (version: string, official: boolean) => `**Version ${version}** (${official ? "version officielle" : "version de développement"})`,
+    versionBuild: (date: string, commit: string) => `Compilée le ${date}${commit ? `, commit ${commit}` : ""}`,
+    versionRule: "La version 1.0.0 sera la première version officielle. D’ici là, il s’agit d’une version de développement : les fonctions et le format des fichiers .ishk peuvent changer. Le chiffre du milieu augmente quand des fonctions sont ajoutées, le dernier pour les petites corrections.",
+    changelog: (url: string) => `[Historique des modifications](${url})`,
     aboutIntro: (url: string) => `Pour présenter INOSHIKA à d’autres personnes, utilisez la [page de présentation](${url}) (en anglais et en japonais).`,
     principlesTitle: "Ce qui compte pour nous",
     typedTitle: "Chaque colonne a un type",
