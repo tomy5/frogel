@@ -18,11 +18,11 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
   expect(errors).toEqual([]);
 });
 
-test("タブのアイコン（水たまりに飛び込むカエル）が読める", async ({ page, request }) => {
+test("タブのアイコン（潜るカエルの顔とボンベを円く切り取ったもの）が読める", async ({ page, request }) => {
   await page.goto("/");
   const href = await page.locator('link[rel="icon"]').getAttribute("href");
   // 置く場所のパスによらず動くよう、相対パス
-  expect(href).toBe("./icon.svg");
+  expect(href).toBe("./favicon.svg");
   const icon = await request.get(href!);
   expect(icon.ok()).toBe(true);
   expect(icon.headers()["content-type"]).toContain("image/svg+xml");

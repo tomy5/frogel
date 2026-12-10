@@ -2549,7 +2549,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       <header className="app-header">
         <div className="topbar">
           <h1 className="app-title">
-            <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
+            <img className="app-icon" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={22} height={22} />
             Frogel
           </h1>
           {book.named && (
