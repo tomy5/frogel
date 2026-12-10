@@ -7,10 +7,12 @@ playwright-report/
 *.local
 # 大きいサンプルは 100万行（184MB）を外す。10万行（18MB）はデモでダウンロードして使えるよう git に入れる
 samples/large/*
-!samples/large/売上_10万行.csv
 *.tsbuildinfo
 
 # 利用者が Claude Code への次の指示などを書いておくメモ。git に入れるのは todo.md（やることの一覧）だけで、ほかは入れない（実装したら Claude Code が消す）
 memo/*
 !memo/todo.md
 !memo/not-todo.md
+
+# 紹介動画は大きく、撮り直すたびにリポジトリが重くなるので git に入れない。GitHub の Releases の media に置く（npm run docs:video:upload）
+docs/videos/*.mp4

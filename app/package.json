@@ -18,6 +18,7 @@
     "samples": "WRITE_SAMPLES=1 vitest run tests/unit/formulaSample.test.ts",
     "docs:screenshots": "playwright test -c playwright.docs.config.ts",
     "docs:video": "node scripts/video.ts",
+    "docs:video:upload": "gh release upload media ../docs/videos/intro-ja.mp4 ../docs/videos/intro-en.mp4 --clobber",
     "stats": "node scripts/stats.ts",
     "package": "npm run build && node scripts/package.ts",
     "licenses": "node scripts/licenses.ts"

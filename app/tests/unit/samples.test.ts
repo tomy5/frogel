@@ -1,4 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { previewCsv } from "../../src/engine/io/csvLoader";
@@ -21,9 +24,10 @@ describe("サンプルの CSV", () => {
     expect(hasBom(readFileSync(dir + f))).toBe(false);
   });
 
-  it("10万行のサンプルにも BOM がある", () => {
-    const head = new Uint8Array(readFileSync(dir + "large/売上_10万行.csv").subarray(0, 3));
-    expect(hasBom(head)).toBe(true);
+  it("大きいサンプル（10万行・100万行。git に入れずスクリプトで作る）にも BOM がある", () => {
+    const out = join(mkdtempSync(join(tmpdir(), "frogel-")), "small.csv");
+    execFileSync(process.execPath, [fileURLToPath(new URL("../../scripts/gen-csv.ts", import.meta.url)), "3", out]);
+    expect(hasBom(new Uint8Array(readFileSync(out).subarray(0, 3)))).toBe(true);
   });
 
   it.each(["01_売上_基本.csv", "06_UTF8_BOMなし.csv"])("%s：BOM があってもなくても、1列目の名前に BOM が混ざらない", async (f) => {

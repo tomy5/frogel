@@ -51,11 +51,14 @@ function introSite(): Plugin {
     writeBundle() {
       cpSync("../docs/about", join(outDir, "about"), { recursive: true });
       cpSync("../docs/images", join(outDir, "images"), { recursive: true });
+      // 動画（mp4）は git に入れず、GitHub の Releases の media に置く。公開版のビルド（pages.yml）が先に取ってくる。手元になければ写さない
       cpSync("../docs/videos", join(outDir, "videos"), { recursive: true });
       // 説明書（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
       mkdirSync(join(outDir, "docs"), { recursive: true });
       writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/').replaceAll('href="images/', 'href="../images/'));
-      // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）
+      // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）。
+      // 10万行のサンプル（18MB）は git に入れず、なければここで作る（乱数の種を固定しているので毎回同じ中身。2026-12-11）
+      execFileSync(process.execPath, ["scripts/gen-csv.ts", "100000", "../samples/large/売上_10万行.csv", "--if-missing"], { stdio: "ignore" });
       for (const file of INTRO_SAMPLES) cpSync(join("../samples", file), join(outDir, "samples", file));
     },
   };

@@ -36,6 +36,10 @@ jobs:
       - run: npm ci
       # 型チェックと単体テスト（E2E は ci.yml で流す）
       - run: npm test
+      # 紹介動画（mp4）は git に入れず Releases の media に置いてあるので、取ってくる（なければここで止まる）
+      - run: gh release download media --pattern 'intro-*.mp4' --dir ../docs/videos --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
       # 相対パスでビルドするので、置く場所のパス（/frogel/）は渡さない。社内に置く zip と同じビルド
       - run: npm run build
       - uses: actions/configure-pages@v6
