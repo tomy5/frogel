@@ -2,11 +2,11 @@
 
 型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。どんなデータでも、速く・見やすく・壊さずに見られる。Excel に取って代わるのではなく、Excel と行き来しながら、Excel だとつらいところ（100万行の CSV、列の多いデータ、長い文章の混ざったデータ）を受け持つ。
 
-**アプリ：[https://tomy5.github.io/inoshika/](https://tomy5.github.io/inoshika/)**
+**アプリ：[https://tomy5.github.io/frogel/](https://tomy5.github.io/frogel/)**
 
-**紹介ページ：[https://tomy5.github.io/inoshika/about/](https://tomy5.github.io/inoshika/about/)**（英語版：[https://tomy5.github.io/inoshika/about/en/](https://tomy5.github.io/inoshika/about/en/)）
+**紹介ページ：[https://tomy5.github.io/frogel/about/](https://tomy5.github.io/frogel/about/)**（英語版：[https://tomy5.github.io/frogel/about/en/](https://tomy5.github.io/frogel/about/en/)）
 
-**説明書：[https://tomy5.github.io/inoshika/docs/](https://tomy5.github.io/inoshika/docs/)**
+**説明書：[https://tomy5.github.io/frogel/docs/](https://tomy5.github.io/frogel/docs/)**
 
 ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
 

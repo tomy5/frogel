@@ -11,9 +11,9 @@ Please do not open a public issue. Use GitHub's **Private vulnerability reportin
 
 ## サポートする版 / Supported versions
 
-最新の版だけを直します。古い版を使っているときは、最新の版に入れ替えてください。公開版（https://tomy5.github.io/inoshika/ ）はいつも最新のビルドです。
+最新の版だけを直します。古い版を使っているときは、最新の版に入れ替えてください。公開版（https://tomy5.github.io/frogel/ ）はいつも最新のビルドです。
 
-Only the latest version receives fixes. The public site (https://tomy5.github.io/inoshika/) always runs the latest build.
+Only the latest version receives fixes. The public site (https://tomy5.github.io/frogel/) always runs the latest build.
 
 | 版 / Version | サポート / Supported |
 | --- | --- |
@@ -30,4 +30,4 @@ Only the latest version receives fixes. The public site (https://tomy5.github.io
 - **No business data stored in the browser**: data is saved only to local files (not to IndexedDB or similar).
 - **Few runtime dependencies**: the shipped app contains only React (react, react-dom, scheduler) and the Noto Sans Mono font.
 
-くわしくは説明書の「企業で使うとき」（https://tomy5.github.io/inoshika/docs/#enterprise ）をご覧ください。
+くわしくは説明書の「企業で使うとき」（https://tomy5.github.io/frogel/docs/#enterprise ）をご覧ください。

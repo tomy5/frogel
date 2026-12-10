@@ -34,7 +34,7 @@ function serviceWorker(): Plugin {
 
 /**
  * 紹介ページ（../docs/about/、英語版は about/en/）と、そこで使う画面の写真（../docs/images/）と動画（../docs/videos/）、試すためのサンプルを、
- * ビルドした場所の about/・images/・videos/・samples/ に写す（https://tomy5.github.io/inoshika/about/ で見られるように）。アプリではないので、
+ * ビルドした場所の about/・images/・videos/・samples/ に写す（https://tomy5.github.io/frogel/about/ で見られるように）。アプリではないので、
  * Service Worker の取り置きの一覧には入れない（書き出したあとに写すので、一覧を作るときには見えない）
  */
 /** 紹介ページからダウンロードできるサンプル（../samples/ の中の場所） */
@@ -167,7 +167,7 @@ function buildInfo() {
 
 export default defineConfig({
   define: { __APP_BUILD__: JSON.stringify(buildInfo()) },
-  // 置く場所のパスによらず動くよう、相対パスでビルドする（GitHub Pages の /inoshika/ にも、社内のサーバーの
+  // 置く場所のパスによらず動くよう、相対パスでビルドする（GitHub Pages の /frogel/ にも、社内のサーバーの
   // /tools/frogel/ のような途中のパスにも、同じビルドをそのまま置ける。2026-12-10）
   base: "./",
   // licenses は serviceWorker より先に置く（licenses.txt も取り置く一覧に入れるため）

@@ -173,7 +173,7 @@ const many = (n: number): string | null => (n > 1 ? nf.format(n) : null);
 const FIND_COMMANDS: ReadonlySet<string> = new Set(["find", "replace", "findNext", "findPrevious"]);
 
 /** ソースコードを公開している GitHub のページ */
-const GITHUB_URL = "https://github.com/tomy5/inoshika";
+const GITHUB_URL = "https://github.com/tomy5/frogel";
 /** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとしたときの理由と戻し方 */
 const transposedMessage = (): string => msg.app.transposed;
 /** 行と列を入れ替えた表示のあいだ止める操作（値・列・並び・絞り込みの条件・表の設定を変えるもの） */

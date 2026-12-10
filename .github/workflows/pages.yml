@@ -36,7 +36,7 @@ jobs:
       - run: npm ci
       # 型チェックと単体テスト（E2E は ci.yml で流す）
       - run: npm test
-      # 相対パスでビルドするので、置く場所のパス（/inoshika/）は渡さない。社内に置く zip と同じビルド
+      # 相対パスでビルドするので、置く場所のパス（/frogel/）は渡さない。社内に置く zip と同じビルド
       - run: npm run build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

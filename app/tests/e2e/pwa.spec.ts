@@ -63,7 +63,7 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
   }
   // アプリとサンプルへのリンクは公開した場所の URL（ファイルのまま開いても、手元のパスに飛ばない）。
   // 同じ中身がこのビルドの中にもあることを確かめる
-  const PUBLIC = "https://tomy5.github.io/inoshika/";
+  const PUBLIC = "https://tomy5.github.io/frogel/";
   await expect(page.getByRole("link", { name: "アプリを開く" }).first()).toHaveAttribute("href", PUBLIC);
   for (const link of await page.locator(".downloads a").all()) {
     const href = (await link.getAttribute("href"))!;

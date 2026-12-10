@@ -13,5 +13,5 @@ test("見出しのアプリ名の左にアイコンを出し、ヘルプの「Gi
   const opened = context.waitForEvent("page");
   await (await ribbonButton(page, "GitHub")).click();
   const tab = await opened;
-  await expect.poll(() => tab.url()).toBe("https://github.com/tomy5/inoshika");
+  await expect.poll(() => tab.url()).toBe("https://github.com/tomy5/frogel");
 });

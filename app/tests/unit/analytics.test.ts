@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // アプリ本体と説明書には入れない（アプリは「データを外へ送らない」。Content-Security-Policy もそのまま）
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const SCRIPT = '<script data-goatcounter="https://inoshika.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>';
+const SCRIPT = '<script data-goatcounter="https://frogel.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>';
 
 describe("訪問数の計測", () => {
   it.each(["../../../docs/about/index.html", "../../../docs/about/en/index.html"])("紹介ページ %s に入っている", (path) => {

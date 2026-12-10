@@ -37,7 +37,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      // 消すのは前の版の Frogel の取り置きだけ。同じ場所（tomy5.github.io）のほかのページの取り置きには触れない
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("frogel-") && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });

@@ -217,7 +217,7 @@
         <p>名前の Frogel（フロゲル）は、カエルの frog と、Excel の E を一つ進めた F から付けました（2026-12-10。前の名前は INOSHIKA）。保存するファイルの拡張子は <code>.frogel</code> です。</p>
         <p>オープンソースとして、無料で公開しています。ライセンスは <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> です（全文は一番上のフォルダの <code>LICENSE</code>）。</p>
 
-        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/inoshika/" target="_blank" rel="noopener">https://tomy5.github.io/inoshika/</a> で開けます。人に紹介するときは、<a href="https://tomy5.github.io/inoshika/about/" target="_blank" rel="noopener">紹介ページ</a>（英語版もあります）が使えます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
+        <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/frogel/" target="_blank" rel="noopener">https://tomy5.github.io/frogel/</a> で開けます。人に紹介するときは、<a href="https://tomy5.github.io/frogel/about/" target="_blank" rel="noopener">紹介ページ</a>（英語版もあります）が使えます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（ファイルを表の上にドラッグ＆ドロップすると開きます）。</p></div></div>
 
         <h3 id="about-pillars">大事にしていること</h3>
         <div class="cards">
@@ -292,11 +292,11 @@
         <div class="table-wrap"><table class="row-heads">
           <thead><tr><th></th><th>公開版を使う</th><th>社内のサーバーに置く</th></tr></thead>
           <tbody>
-            <tr><td>場所</td><td><code>https://tomy5.github.io/inoshika/</code></td><td>社内の Web サーバーの好きな場所（<a href="#screens-intranet">置き方</a>）</td></tr>
+            <tr><td>場所</td><td><code>https://tomy5.github.io/frogel/</code></td><td>社内の Web サーバーの好きな場所（<a href="#screens-intranet">置き方</a>）</td></tr>
             <tr><td>準備</td><td>要りません</td><td>zip の中身を置くだけ（サーバーのプログラムやデータベースは要りません。HTTPS が要ります）</td></tr>
             <tr><td>版</td><td>いつも最新。開発者が更新するたびに変わります</td><td>置いた版のまま。更新する時期を自分で決められます</td></tr>
             <tr><td>ネット</td><td>一度開けば、つながらなくても使えます</td><td>インターネットにつながらない社内でも使えます</td></tr>
-            <tr><td>気をつけること</td><td>アプリのプログラムは GitHub から届きます。届くものが変わっても、データを外へ送らないことは Content-Security-Policy で守られます</td><td>新しい版で直ったことを取り込むには、置き直しが要ります（<a href="https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md">変更の履歴</a>）</td></tr>
+            <tr><td>気をつけること</td><td>アプリのプログラムは GitHub から届きます。届くものが変わっても、データを外へ送らないことは Content-Security-Policy で守られます</td><td>新しい版で直ったことを取り込むには、置き直しが要ります（<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>）</td></tr>
           </tbody>
         </table></div>
 
@@ -313,15 +313,15 @@
 
         <h4>ライセンスと費用</h4>
         <ul>
-          <li><strong>Apache License 2.0</strong>：費用はかからず、会社の仕事でも使えます。ソースコードはすべて <a href="https://github.com/tomy5/inoshika">GitHub</a> で読めます。</li>
+          <li><strong>Apache License 2.0</strong>：費用はかからず、会社の仕事でも使えます。ソースコードはすべて <a href="https://github.com/tomy5/frogel">GitHub</a> で読めます。</li>
           <li><strong>中に入っているもの</strong>：配るアプリに入るのは、React（MIT License）とフォントの Noto Sans Mono（SIL Open Font License 1.1）だけです。全文は「ヘルプ」→「Frogel について」のライセンスの一覧にあります。開発だけで使うものも含めた一覧は、ソースから <code>npm run licenses</code> で出せます。</li>
         </ul>
 
         <h4>版と、続けていく体制</h4>
         <ul>
-          <li><strong>バージョン</strong>：使っているバージョンは「ヘルプ」→「Version」で見られます。1.0.0 からを正式版とし、それまでは開発版です（機能を足したらマイナーバージョン（0.4.0 → 0.5.0）、軽い直しならパッチ（0.4.0 → 0.4.1）を上げます）。バージョンごとの変更は<a href="https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md">変更の履歴</a>に書きます。</li>
+          <li><strong>バージョン</strong>：使っているバージョンは「ヘルプ」→「Version」で見られます。1.0.0 からを正式版とし、それまでは開発版です（機能を足したらマイナーバージョン（0.4.0 → 0.5.0）、軽い直しならパッチ（0.4.0 → 0.4.1）を上げます）。バージョンごとの変更は<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>に書きます。</li>
           <li><strong>ファイルの形</strong>：正式リリース（1.0.0）までは、Frogel 形式（.frogel）の形が変わることがあり、前の版で保存した .frogel を新しい版で開けなくなることがあります。形が変わるときは、変更の履歴に必ず書きます。長く残すデータは、Excel 形式や CSV でも書き出しておくと安心です。</li>
-          <li><strong>体制</strong>：個人で開発しています。不具合や要望は <a href="https://github.com/tomy5/inoshika/issues">GitHub の Issues</a> へ。脆弱性は公開の Issue に書かず、<a href="https://github.com/tomy5/inoshika/security/policy">セキュリティの方針</a>のとおり非公開で知らせてください。直すのは最新の版だけです。</li>
+          <li><strong>体制</strong>：個人で開発しています。不具合や要望は <a href="https://github.com/tomy5/frogel/issues">GitHub の Issues</a> へ。脆弱性は公開の Issue に書かず、<a href="https://github.com/tomy5/frogel/security/policy">セキュリティの方針</a>のとおり非公開で知らせてください。直すのは最新の版だけです。</li>
         </ul>
 
         <h3 id="about-position">ほかの道具との違い</h3>
@@ -843,7 +843,7 @@
         </table></div>
         <ul>
           <li><strong>インターネットにつながらない社内でも</strong>：すべての機能が動きます。アプリは置いた場所以外へ通信しません。外へのリンク（「Frogel について」の紹介ページ・GitHub）は、押しても開けないだけで、ほかの動きは止まりません。紹介ページは公開の場所のものを開きます。</li>
-          <li><strong>版を確かめる</strong>：置いた版は、「ヘルプ」→「Frogel について」の初めに「版 0.1.0（2026-12-10 にビルド・6dc0fdf）」のように出ます。版ごとの変更は <a href="https://github.com/tomy5/inoshika/blob/main/docs/CHANGELOG.md">変更の履歴</a>にあります。Frogel 形式（.frogel）の形が変わるときも、そこに書きます。正式リリース（1.0.0）までは、前の版で保存した .frogel を新しい版で開けなくなることがあります。</li>
+          <li><strong>版を確かめる</strong>：置いた版は、「ヘルプ」→「Frogel について」の初めに「版 0.1.0（2026-12-10 にビルド・6dc0fdf）」のように出ます。版ごとの変更は <a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>にあります。Frogel 形式（.frogel）の形が変わるときも、そこに書きます。正式リリース（1.0.0）までは、前の版で保存した .frogel を新しい版で開けなくなることがあります。</li>
           <li><strong>確かめ方</strong>：途中のパス（<code>/tools/frogel/</code>）に置いて CSV を開くことと、ネットを切って開き直しても使えることを、自動のテストで毎回確かめています。</li>
         </ul>
 

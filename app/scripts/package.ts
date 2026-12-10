@@ -27,7 +27,7 @@ export const README = `Frogel
   .woff2 は font/woff2、.svg は image/svg+xml（ほかはふつうの設定で足ります）
 - 更新するときは、フォルダの中身をすべて入れ替えてください（古いファイルは消してかまいません）
 - アプリは、置いた場所以外へ通信しません。データはサーバーにも送りません
-- くわしい手順：説明書 https://tomy5.github.io/inoshika/docs/#screens-intranet
+- くわしい手順：説明書 https://tomy5.github.io/frogel/docs/#screens-intranet
 
 [English]
 Put the contents of this folder (frogel/) on your internal web server as they are.
@@ -39,7 +39,7 @@ Any path works (e.g. https://intra.example.co.jp/tools/frogel/).
   .woff2 font/woff2, .svg image/svg+xml (defaults are fine for the rest).
 - To update, replace the whole folder contents (old files can be deleted).
 - The app talks only to the place it is served from. No data is sent to any server.
-- Details (Japanese): https://tomy5.github.io/inoshika/docs/#screens-intranet
+- Details (Japanese): https://tomy5.github.io/frogel/docs/#screens-intranet
 
 License: Apache License 2.0 (see LICENSE and NOTICE).
 `;
