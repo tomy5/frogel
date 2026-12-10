@@ -1,14 +1,14 @@
-/* Frogel の紹介ページ（日本語版・英語版で共通）。色は花札のアイコンに合わせる：墨・朱・生成り */
+/* Frogel の紹介ページ（日本語版・英語版で共通）。色はアイコンに合わせる：墨・紫・白（2026-12-10。前は花札の墨・朱・生成り） */
 
 :root {
   --ink: #1a1a1a;
   --text: #2b2b2b;
   --muted: #5f6368;
-  --line: #e4ddc9;
-  --vermilion: #c8102e;
-  --vermilion-dark: #a00d25;
-  --kinari: #f4ecd8;
-  --kinari-light: #faf6ec;
+  --line: #e6e0ea;
+  --purple: #540264;
+  --purple-dark: #3d0049;
+  --purple-tint: #f1e9f3;
+  --paper: #ffffff;
   --gold: #e8b931;
   --blue: #0969da;
   --radius: 14px;
@@ -39,7 +39,7 @@ body:lang(en) {
 }
 
 a {
-  color: var(--vermilion-dark);
+  color: var(--purple-dark);
 }
 
 img {
@@ -106,7 +106,7 @@ img {
 }
 
 .site-nav a:hover {
-  color: var(--vermilion);
+  color: var(--purple);
 }
 
 .site-nav .lang {
@@ -144,7 +144,7 @@ img {
 
 .button.primary {
   color: #ffffff;
-  background: var(--vermilion);
+  background: var(--purple);
   border-color: var(--ink);
 }
 
@@ -159,7 +159,7 @@ img {
   padding: 72px 0 56px;
   background:
     radial-gradient(circle at 85% 10%, rgba(232, 185, 49, 0.18), transparent 40%),
-    linear-gradient(180deg, var(--kinari-light), #ffffff 85%);
+    linear-gradient(180deg, var(--paper), #ffffff 85%);
   text-align: center;
 }
 
@@ -184,7 +184,7 @@ img {
 
 .hero h1 em {
   font-style: normal;
-  color: var(--vermilion);
+  color: var(--purple);
 }
 
 .hero .lead {
@@ -238,7 +238,7 @@ section {
 }
 
 section.tint {
-  background: var(--kinari-light);
+  background: var(--paper);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -251,7 +251,7 @@ section.tint {
 
 .section-head .kicker {
   margin: 0 0 8px;
-  color: var(--vermilion);
+  color: var(--purple);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -342,8 +342,8 @@ section.tint {
   margin-bottom: 16px;
   border: 2px solid var(--ink);
   border-radius: 12px;
-  background: var(--kinari);
-  color: var(--vermilion);
+  background: var(--purple-tint);
+  color: var(--purple);
 }
 
 .feature .icon svg {
@@ -422,8 +422,8 @@ section.tint {
   top: 0.55em;
   width: 14px;
   height: 8px;
-  border-left: 3px solid var(--vermilion);
-  border-bottom: 3px solid var(--vermilion);
+  border-left: 3px solid var(--purple);
+  border-bottom: 3px solid var(--purple);
   transform: rotate(-45deg);
 }
 
@@ -517,7 +517,7 @@ section.tint {
 }
 
 .instead thead th {
-  background: var(--kinari);
+  background: var(--purple-tint);
   color: var(--ink);
   font-size: 13px;
 }
@@ -525,7 +525,7 @@ section.tint {
 .instead td:first-child {
   color: var(--muted);
   text-decoration: line-through;
-  text-decoration-color: rgba(200, 16, 46, 0.5);
+  text-decoration-color: rgba(84, 2, 100, 0.5);
   width: 42%;
 }
 
@@ -555,7 +555,7 @@ section.tint {
 
 .stat b {
   display: block;
-  color: var(--vermilion);
+  color: var(--purple);
   font-size: clamp(36px, 5vw, 48px);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -684,7 +684,7 @@ section.tint {
 }
 
 .downloads a:hover {
-  border-color: var(--vermilion);
+  border-color: var(--purple);
 }
 
 /* ---- これから ---- */
@@ -731,7 +731,7 @@ section.tint {
 
 .cta p {
   margin: 14px 0 0;
-  color: #d6d0c0;
+  color: #d4cdd8;
 }
 
 .cta .actions {

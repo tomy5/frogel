@@ -5,8 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
 const svg = readFileSync("public/icon.svg", "utf8");
-// iPhone は角を自分で丸めるので、角を丸めず、縁も付けない四角にする
-const square = svg.replace(/<rect id="bg"[^>]*\/>/, '<rect id="bg" width="128" height="128" fill="#F4ECD8"/>');
+// iPhone は角を自分で丸めるので、角を丸めない四角にする
+const square = svg.replace(/<rect id="bg"[^>]*\/>/, '<rect id="bg" width="128" height="128" fill="#540264"/>');
 
 const fileIcon = readFileSync("public/file-icon.svg", "utf8");
 
