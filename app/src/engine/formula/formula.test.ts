@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
 import { SECONDS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
-import { RowError, compileFormula, typeName, type FormulaColumn } from "./compile";
+import { RowError, compileFormula, roundResult, typeName, type FormulaColumn } from "./compile";
 import { FormulaError, closeParens, parse, referencedNames, renameColumnInFormula } from "./parse";
 
 const day = (y: number, m: number, d: number) => daysFromYmd(y, m, d)!;
@@ -48,7 +48,11 @@ function run(source: string, e = COLS) {
   return { value: c.evaluate(0), type: typeName(c.type), refs: [...c.refs] };
 }
 
-const value = (source: string) => run(source).value;
+/** 1行目の結果。数は、列に入れるときと同じく小数10桁に丸める（recalc.ts） */
+const value = (source: string) => {
+  const v = run(source).value;
+  return typeof v === "number" ? roundResult(v) : v;
+};
 const errorOf = (source: string) => {
   const v = run(source).value;
   return v instanceof RowError ? v.message : null;
@@ -218,6 +222,29 @@ describe("行ごとのエラー", () => {
     expect(value("0.1 + 0.2")).toBe(0.3);
     expect(value("1 / 3")).toBe(0.3333333333);
   });
+
+  it("計算の途中では丸めない（20 / 60 * 3000 は 999.9999999 ではなく 1000）", () => {
+    expect(value("20 / 60 * 3000")).toBe(1000);
+    expect(value("[数量] / 60 * 3000")).toBe(150);
+    expect(value("5 / 60 * 3000")).toBe(250);
+    expect(value("1 / 3 * 3")).toBe(1);
+    expect(value("(1 / 7) * 7 * 100")).toBe(100);
+  });
+
+  it("数どうしの比べ算は小数10桁に丸めてから比べる", () => {
+    expect(value("0.1 + 0.2 = 0.3")).toBe(true);
+    expect(value("1 / 3 * 3 = 1")).toBe(true);
+    expect(value("0.1 + 0.2 > 0.3")).toBe(false);
+    expect(value('(0.1 + 0.2) & ""')).toBe("0.3");
+  });
+
+  it("FLOOR・CEILING・MOD・ROUND は、割り算の誤差で切り捨てがずれない", () => {
+    expect(value("FLOOR(0.3 / 0.1)")).toBe(3);
+    expect(value("FLOOR(0.7, 0.1)")).toBe(0.7);
+    expect(value("CEILING(0.1 * 3, 0.1)")).toBe(0.3);
+    expect(value("MOD(0.3, 0.1)")).toBe(0);
+    expect(value("ROUND(1.005 * 1000 / 1000, 2)")).toBe(1.01);
+  });
 });
 
 describe("関数", () => {
@@ -302,7 +329,7 @@ describe("関数", () => {
 
 describe("2026-12-10 に足した関数", () => {
   it("PI・SQRT・EXP・LN：円周率・平方根・e の累乗・自然対数。結果は数値", () => {
-    expect(value("PI()")).toBe(Math.PI);
+    expect(value("PI()")).toBe(3.1415926536);
     expect(value("ROUND(PI() * 3 ^ 2, 10)")).toBe(28.2743338823);
     expect(value("SQRT(16)")).toBe(4);
     expect(value("SQRT(2)")).toBe(1.4142135624);

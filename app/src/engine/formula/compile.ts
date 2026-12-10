@@ -147,11 +147,25 @@ export const tableRefKey = (tableId: string, columnId: string): string => `${tab
 /** 計算の結果を入れるときの小数の桁（「数の桁の上限」と同じ10桁） */
 const ROUND_DIGITS = 1e10;
 
-/** 数を10桁に丸める。数として表せなければ RowError */
+/**
+ * 計算の途中の数を確かめる。数として表せなければ RowError。途中では丸めない
+ * （1回ごとに丸めると、20 / 60 * 3000 が 0.3333333333 * 3000 = 999.9999999 になるため。2026-12-10 に直した）
+ */
 export function finish(v: number): number | RowError {
   if (!Number.isFinite(v)) return new RowError(msg.formulaCheck.notFinite);
+  return Object.is(v, -0) ? 0 : v;
+}
+
+/**
+ * 数を小数10桁に丸める。計算の結果を列に入れるとき（recalc.ts）と、数式の中で数を比べる・文字にする・探すとき、
+ * FLOOR・MOD などで切り捨てる前に使う（0.1 + 0.2 を 0.3 として扱う）
+ */
+export function roundResult(v: number): number {
+  // 整数・無限・NaN はそのまま（Number.isInteger や v % 1 より Math.floor のほうが、100万行でずっと速い）
+  if (Math.floor(v) === v || v !== v) return v;
   const r = Math.round(v * ROUND_DIGITS) / ROUND_DIGITS;
-  return Number.isFinite(r) ? (Object.is(r, -0) ? 0 : r) : v;
+  // 大きすぎて10桁ずらすと表せない数はそのまま。-0 は 0 にする
+  return r === Infinity || r === -Infinity ? v : r === 0 ? 0 : r;
 }
 
 const isNum = (t: ValueType) => t.kind === "number" || t.kind === "currency";
@@ -189,7 +203,7 @@ function textOf(t: ValueType, v: Exclude<Value, RowError>): string {
       return v ? "TRUE" : "FALSE";
     case "number":
     case "currency":
-      return String(v);
+      return String(roundResult(v as number));
     default:
       return String(v);
   }
@@ -440,6 +454,12 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           const same = (x ?? "") === (y ?? "");
           return test(same ? 0 : 1);
         }
+        // 数は小数10桁に丸めてから比べる（計算の誤差で 0.1 + 0.2 = 0.3 が FALSE にならないように）
+        if (typeof x === "number" && typeof y === "number") {
+          const rx = roundResult(x);
+          const ry = roundResult(y);
+          return test(rx < ry ? -1 : rx > ry ? 1 : 0);
+        }
         return test(x < y ? -1 : x > y ? 1 : 0);
       },
     };
@@ -650,7 +670,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           if (v instanceof RowError) return v;
           if (v === null) return false;
           if (!index) build();
-          return index!.has(v);
+          return index!.has(typeof v === "number" ? roundResult(v) : v);
         },
       };
     }
@@ -671,9 +691,11 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
     return {
       type,
       e: (s) => {
-        const v = value.e(s);
-        if (v instanceof RowError) return v;
-        if (v === null) return emptyError(valueNode);
+        const found = value.e(s);
+        if (found instanceof RowError) return found;
+        if (found === null) return emptyError(valueNode);
+        // 計算した数で探すときは、列に入れる値と同じく小数10桁に丸める
+        const v = typeof found === "number" ? roundResult(found) : found;
         if (!index) build();
         const count = dups!.get(v);
         if (count !== undefined) return new RowError(msg.formulaCheck.lookupDuplicate(target.name, key.name, textOf(vt, v), count.toLocaleString("ja-JP")));
@@ -685,7 +707,16 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
   };
 
   const result = compile(tree);
-  return { type: result.type, evaluate: result.e, refs, constRefs, tableRefs, volatile };
+  // 数値・通貨の結果は、最後に1回だけ小数10桁に丸める（途中は丸めない。列に入れる値・集計の式の結果になる）
+  const root = result.e;
+  const evaluate: Eval =
+    result.type.kind === "number" || result.type.kind === "currency"
+      ? (s) => {
+          const v = root(s);
+          return typeof v === "number" ? roundResult(v) : v;
+        }
+      : root;
+  return { type: result.type, evaluate, refs, constRefs, tableRefs, volatile };
 }
 
 // ---- 関数 ----
@@ -890,7 +921,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
           if (!Number.isInteger(digits) || digits < -15 || digits > 10) return new RowError(msg.formulaCheck.roundDigits(String(digits)));
           const p = 10 ** digits;
           // 四捨五入（負の数は絶対値で丸める。Excel と同じ）
-          const v = x as number;
+          const v = roundResult(x as number);
           return finish((Math.sign(v) * Math.round(Math.abs(v) * p + 1e-9)) / p);
         }),
       };
@@ -1016,7 +1047,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
       return {
         type: a!.type,
         // 余りの符号は割る数に合わせる（Excel と同じ。MOD(-1, 3) は 2）
-        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish((x as number) - (y as number) * Math.floor(finish((x as number) / (y as number)) as number)))),
+        e: all([a!, b!], node.args, h, ([x, y]) => ((y as number) === 0 ? new RowError(msg.formulaCheck.divByZero) : finish((x as number) - (y as number) * Math.floor(roundResult((x as number) / (y as number)))))),
       };
     },
   },
@@ -1178,7 +1209,7 @@ function roundTo(name: string, f: (v: number) => number): FunctionDef {
         e: all(args, node.args, h, ([x, unit]) => {
           const u = (unit as number | undefined) ?? 1;
           if (u === 0) return new RowError(msg.formulaCheck.unitZero(name));
-          return finish(f(finish((x as number) / u) as number) * u);
+          return finish(f(roundResult((x as number) / u)) * u);
         }),
       };
     },
