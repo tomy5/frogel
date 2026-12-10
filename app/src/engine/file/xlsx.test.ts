@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { Workbook } from "../workbook";
-import { XlsxError, columnLetters, excelSerial, numberFormatCode, sheetNameFor, tableNameFor, writeXlsx, xmlAttr, xmlText } from "./xlsx";
+import { INTERNATIONAL_FONT, RECOMMENDED_FONT, XlsxError, columnLetters, excelSerial, numberFormatCode, sheetNameFor, tableNameFor, themeXml, writeXlsx, xmlAttr, xmlText } from "./xlsx";
+import { XmlScanner } from "./xml";
 import { ZipReader } from "./zip";
 import type { TextColumn } from "../store/column";
 import { DEFAULT_FORMAT, type ColumnMeta } from "../../shared/schema";
@@ -263,5 +264,51 @@ describe("Excel 形式の書き出し", () => {
     const seen: [number, number][] = [];
     await writeXlsx(wb.tables, { onProgress: (d, t) => seen.push([d, t]) });
     expect(seen.at(-1)).toEqual([2, 2]);
+  });
+});
+
+/** XML の要素が正しく入れ子になっているか（開いた要素を同じ名前で閉じているか。<a/> も開いて閉じたと数える）を確かめ、要素の名前の並びを返す */
+function wellFormed(xml: string): string[] {
+  const stack: string[] = [];
+  const names: string[] = [];
+  const scanner = new XmlScanner({
+    open(name) {
+      names.push(name);
+      stack.push(name);
+    },
+    close(name) {
+      expect(stack.pop()).toBe(name);
+    },
+    text() {},
+  });
+  scanner.push(xml.replace(/^<\?xml[^>]*\?>/, ""));
+  scanner.end();
+  expect(stack).toEqual([]);
+  return names;
+}
+
+describe("本文のフォントはテーマから", () => {
+  it("テーマの本文のフォントと見出しのフォントを BIZ UDゴシック（日本語の文字も）にし、標準スタイルはテーマの本文のフォントを使う", async () => {
+    const wb = new Workbook(defaultContext);
+    addTable(wb, "売上", [["支店"], ["東京"]]);
+    const read = await unzip((await writeXlsx(wb.tables, { font: RECOMMENDED_FONT })).file);
+    const theme = await read("xl/theme/theme1.xml");
+    wellFormed(theme);
+    const fonts = '<a:latin typeface="BIZ UDゴシック"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="BIZ UDゴシック"/>';
+    expect(theme).toContain(`<a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont>`);
+    // Excel がテーマとして受け付けるよう、色と書式の決まりも一式書く
+    expect(theme).toContain("<a:clrScheme");
+    expect(theme).toContain("<a:fmtScheme");
+    const styles = await read("xl/styles.xml");
+    expect(styles).toContain('<fonts count="1"><font><sz val="11"/><name val="BIZ UDゴシック"/><family val="3"/><charset val="128"/><scheme val="minor"/></font></fonts>');
+    expect(await read("xl/_rels/workbook.xml.rels")).toContain('/theme" Target="theme/theme1.xml"/>');
+    expect(await read("[Content_Types].xml")).toContain('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>');
+  });
+
+  it("日本語以外の画面のフォント（Noto Sans Mono）では、日本語の文字のフォントは指定しない", () => {
+    const theme = themeXml(INTERNATIONAL_FONT);
+    wellFormed(theme);
+    expect(theme).toContain('<a:minorFont><a:latin typeface="Noto Sans Mono"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>');
+    expect(theme).not.toContain("Jpan");
   });
 });

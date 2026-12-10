@@ -399,11 +399,11 @@ function stylesXml(formats: readonly string[], font: ExcelFont): string {
     formats.forEach((code, i) => (xml += `<numFmt numFmtId="${164 + i}" formatCode="${xmlAttr(code)}"/>`));
     xml += "</numFmts>";
   }
-  // 本文のフォント（「標準」スタイルのフォント）
+  // 本文のフォント（「標準」スタイルのフォント）。scheme="minor" で、テーマの「本文のフォント」を使う印を付ける（themeXml と同じフォント）
   xml += `<fonts count="1"><font><sz val="${font.size}"/><name val="${xmlAttr(font.name)}"/>`;
   if (font.family !== undefined) xml += `<family val="${font.family}"/>`;
   if (font.charset !== undefined) xml += `<charset val="${font.charset}"/>`;
-  xml += `</font></fonts>`;
+  xml += `<scheme val="minor"/></font></fonts>`;
   xml += `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>`;
   xml += `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>`;
   xml += `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`;
@@ -411,6 +411,44 @@ function stylesXml(formats: readonly string[], font: ExcelFont): string {
   formats.forEach((_, i) => (xml += `<xf numFmtId="${164 + i}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`));
   xml += `</cellXfs><cellStyles count="1"><cellStyle name="標準" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return xml;
+}
+
+/**
+ * テーマ（xl/theme/theme1.xml）。本文のフォントと見出しのフォントを、どちらも書き出すフォントにする
+ * （Excel のフォントの一覧で「BIZ UDゴシック（本文）」と出て、新しく作るスタイルもこのフォントになる。2026-12-10 に開発者が決めた）。
+ * 日本語のフォントのときは、日本語の文字（Jpan）にも同じフォントを指定する。色と書式の決まりは Office の既定の値（Excel がテーマとして受け付ける一式）
+ */
+export function themeXml(font: ExcelFont): string {
+  const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  const name = xmlAttr(font.name);
+  const japanese = font.charset === 128;
+  const fonts = `<a:latin typeface="${name}"/><a:ea typeface=""/><a:cs typeface=""/>${japanese ? `<a:font script="Jpan" typeface="${name}"/>` : ""}`;
+  const colors: [string, string][] = [
+    ["dk1", '<a:sysClr val="windowText" lastClr="000000"/>'],
+    ["lt1", '<a:sysClr val="window" lastClr="FFFFFF"/>'],
+    ["dk2", '<a:srgbClr val="44546A"/>'],
+    ["lt2", '<a:srgbClr val="E7E6E6"/>'],
+    ["accent1", '<a:srgbClr val="4472C4"/>'],
+    ["accent2", '<a:srgbClr val="ED7D31"/>'],
+    ["accent3", '<a:srgbClr val="A5A5A5"/>'],
+    ["accent4", '<a:srgbClr val="FFC000"/>'],
+    ["accent5", '<a:srgbClr val="5B9BD5"/>'],
+    ["accent6", '<a:srgbClr val="70AD47"/>'],
+    ["hlink", '<a:srgbClr val="0563C1"/>'],
+    ["folHlink", '<a:srgbClr val="954F72"/>'],
+  ];
+  const solid = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+  const line = (w: number) => `<a:ln w="${w}" cap="flat" cmpd="sng" algn="ctr">${solid}<a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>`;
+  return (
+    `${XML_HEAD}<a:theme xmlns:a="${A}" name="INOSHIKA"><a:themeElements>` +
+    `<a:clrScheme name="Office">${colors.map(([n, c]) => `<a:${n}>${c}</a:${n}>`).join("")}</a:clrScheme>` +
+    `<a:fontScheme name="INOSHIKA"><a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont></a:fontScheme>` +
+    `<a:fmtScheme name="Office"><a:fillStyleLst>${solid}${solid}${solid}</a:fillStyleLst>` +
+    `<a:lnStyleLst>${line(6350)}${line(12700)}${line(19050)}</a:lnStyleLst>` +
+    `<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>` +
+    `<a:bgFillStyleLst>${solid}${solid}${solid}</a:bgFillStyleLst></a:fmtScheme>` +
+    `</a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`
+  );
 }
 
 function sharedStringsXml(strings: SharedStrings): AsyncIterable<Uint8Array> {
@@ -580,6 +618,7 @@ export async function writeXlsx(
       contentTypes += `<Override PartName="/xl/tables/table${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`;
     }
   });
+  contentTypes += `<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>`;
   contentTypes += `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`;
   contentTypes += `<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>`;
   contentTypes += "</Types>";
@@ -595,14 +634,17 @@ export async function writeXlsx(
   }
   workbookRels += `<Relationship Id="rId${sheetCount + 1}" Type="${REL_TYPE}/styles" Target="styles.xml"/>`;
   workbookRels += `<Relationship Id="rId${sheetCount + 2}" Type="${REL_TYPE}/sharedStrings" Target="sharedStrings.xml"/>`;
+  workbookRels += `<Relationship Id="rId${sheetCount + 3}" Type="${REL_TYPE}/theme" Target="theme/theme1.xml"/>`;
   workbookRels += "</Relationships>";
 
+  const font = options.font ?? recommendedFont();
   const entries: ZipEntryInput[] = [
     text("[Content_Types].xml", contentTypes),
     text("_rels/.rels", `${XML_HEAD}<Relationships xmlns="${NS_PKG_REL}"><Relationship Id="rId1" Type="${REL_TYPE}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
     text("xl/workbook.xml", workbook),
     text("xl/_rels/workbook.xml.rels", workbookRels),
-    text("xl/styles.xml", stylesXml(formats, options.font ?? recommendedFont())),
+    text("xl/theme/theme1.xml", themeXml(font)),
+    text("xl/styles.xml", stylesXml(formats, font)),
   ];
   plans.forEach((plan, i) => {
     const n = i + 1;
