@@ -1,11 +1,11 @@
-INOSHIKA
+Frogel
 Copyright 2026 tomy5
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The built application (app/dist, the GitHub Pages site and the release zip) bundles
 the following third-party software. Their full license texts are in licenses.txt,
-which is shipped with the application (Help > About INOSHIKA).
+which is shipped with the application (Help > About Frogel).
 
 - React, React DOM and Scheduler (MIT License), Copyright (c) Meta Platforms, Inc. and affiliates.
 - Noto Sans Mono (SIL Open Font License, Version 1.1), Copyright 2022 The Noto Project Authors

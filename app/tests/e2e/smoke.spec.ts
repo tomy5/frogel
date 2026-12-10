@@ -7,10 +7,10 @@ test("空の表（1行1列）が開き、計算エンジンが起動する", asy
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "INOSHIKA" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Frogel" })).toBeVisible();
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
-  // タブの名前は、名前のない新しいブックでは「INOSHIKA」だけ（名前が付くと「ブックの名前 - INOSHIKA」）
-  await expect(page).toHaveTitle("INOSHIKA");
+  // タブの名前は、名前のない新しいブックでは「Frogel」だけ（名前が付くと「ブックの名前 - Frogel」）
+  await expect(page).toHaveTitle("Frogel");
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await expect(page.getByRole("button", { name: "新しいテーブル" })).toBeEnabled();
@@ -59,7 +59,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       表示倍率: ["拡大", "縮小", "100%"],
       保護: ["読み取り専用"],
     },
-    ヘルプ: { ヘルプ: ["INOSHIKA について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub", "Version"] },
+    ヘルプ: { ヘルプ: ["Frogel について", "数式の書き方", "ショートカットキー", "操作を探す", "GitHub", "Version"] },
   };
   const gridTop = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!.y;
   const top = await gridTop();
@@ -104,8 +104,8 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   await version.getByRole("button", { name: "閉じる" }).click();
   await expect(version).toBeHidden();
 
-  await ribbon.getByRole("button", { name: "INOSHIKA について" }).click();
-  const about = page.getByRole("dialog", { name: "INOSHIKA について" });
+  await ribbon.getByRole("button", { name: "Frogel について" }).click();
+  const about = page.getByRole("dialog", { name: "Frogel について" });
   await expect(about).toContainText("表のデータを正しく、速く扱うための表計算ソフトです");
   // バージョンは「バージョン」の画面だけに出す
   await expect(about.getByTestId("app-version")).toHaveCount(0);

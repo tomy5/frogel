@@ -333,7 +333,7 @@ export type EngineRequestBody =
   | { type: "copyTable"; tableId: string }
   /**
    * クリップボードの中身をテーブルとして、afterTableId のすぐ下に貼る。
-   * html に INOSHIKA のテーブルが入っていればそれを、なければ text を表（1行目は列名、型は値から決める）として読む
+   * html に Frogel のテーブルが入っていればそれを、なければ text を表（1行目は列名、型は値から決める）として読む
    */
   | { type: "pasteTable"; afterTableId: string | null; html: string; text: string; truncateLongText?: boolean }
   | { type: "newBook" }

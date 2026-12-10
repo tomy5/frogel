@@ -4,8 +4,8 @@
 import { msg } from "../shared/i18n";
 
 /** localStorage のキー */
-export const QUICK_ACCESS_KEY = "inoshika.quickAccess";
-export const RIBBON_COLLAPSED_KEY = "inoshika.ribbonCollapsed";
+export const QUICK_ACCESS_KEY = "frogel.quickAccess";
+export const RIBBON_COLLAPSED_KEY = "frogel.ribbonCollapsed";
 
 /** 初めて開いたときに入れておくボタン（Excel と同じ） */
 export const DEFAULT_QUICK_ACCESS: readonly string[] = ["save", "undo", "redo"];

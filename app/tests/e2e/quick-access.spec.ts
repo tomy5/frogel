@@ -85,7 +85,7 @@ test("ドラッグで並べ替える", async ({ page }) => {
 test("12個までしか入らない。超えて足そうとすると理由を出す", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem(
-      "inoshika.quickAccess",
+      "frogel.quickAccess",
       JSON.stringify(["save", "undo", "redo", "copy", "cut", "paste", "find", "zoomIn", "zoomOut", "zoomReset", "newTable", "addRows"]),
     );
   });

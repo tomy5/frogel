@@ -10,7 +10,7 @@ import { msg } from "../shared/i18n";
 export type ColorScheme = "light" | "dark";
 
 /** localStorage のキー（index.html のスクリプトと同じ） */
-export const COLOR_SCHEME_KEY = "inoshika.colorScheme";
+export const COLOR_SCHEME_KEY = "frogel.colorScheme";
 
 /** テーマの名前（画面の言語で変わる） */
 export function colorSchemeLabel(scheme: ColorScheme): string {

@@ -3,7 +3,7 @@ import { openApp, ribbonButton } from "./helpers";
 
 test("見出しのアプリ名の左にアイコンを出し、ヘルプの「GitHub」で GitHub のページを新しいタブで開く", async ({ page, context }) => {
   await openApp(page);
-  const icon = page.getByRole("heading", { name: "INOSHIKA" }).locator("img.app-icon");
+  const icon = page.getByRole("heading", { name: "Frogel" }).locator("img.app-icon");
   await expect(icon).toBeVisible();
   // 画像が読み込めている
   expect(await icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);

@@ -1,7 +1,7 @@
 // 社内のサーバーに置くための zip（npm run package）を作る。ビルドした dist/ のうち、アプリのファイルだけを
-// inoshika/ のフォルダに入れ、LICENSE・NOTICE と置き方の短い説明（README.txt）を添える。
+// frogel/ のフォルダに入れ、LICENSE・NOTICE と置き方の短い説明（README.txt）を添える。
 // 紹介ページ・説明書・写真・動画・サンプル（about/・docs/・images/・videos/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
-// 作ったものは app/release/inoshika-<版>.zip。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflate・crc32）で自前で書く
+// 作ったものは app/release/frogel-<版>.zip。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflate・crc32）で自前で書く
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -14,12 +14,12 @@ export function appFiles(all: readonly string[]): string[] {
   return all.filter((file) => !SITE_ONLY.some((dir) => file.startsWith(dir)) && !file.endsWith(".map")).sort();
 }
 
-export const README = `INOSHIKA
+export const README = `Frogel
 ========
 
 [日本語]
-このフォルダ（inoshika/）の中身を、そのまま社内の Web サーバーに置いてください。
-置く場所のパスは自由です（例：https://intra.example.co.jp/tools/inoshika/）。
+このフォルダ（frogel/）の中身を、そのまま社内の Web サーバーに置いてください。
+置く場所のパスは自由です（例：https://intra.example.co.jp/tools/frogel/）。
 
 - HTTPS で配ってください。HTTP では、アプリとしてのインストール・ネットにつながらないときの起動・
   手元のファイルへの上書き保存（Chrome・Edge）が使えません（ダウンロードでの保存だけになります）
@@ -30,8 +30,8 @@ export const README = `INOSHIKA
 - くわしい手順：説明書 https://tomy5.github.io/inoshika/docs/#screens-intranet
 
 [English]
-Put the contents of this folder (inoshika/) on your internal web server as they are.
-Any path works (e.g. https://intra.example.co.jp/tools/inoshika/).
+Put the contents of this folder (frogel/) on your internal web server as they are.
+Any path works (e.g. https://intra.example.co.jp/tools/frogel/).
 
 - Serve it over HTTPS. Over plain HTTP, installing as an app, starting offline, and saving
   over a local file (Chrome, Edge) are not available (saving falls back to downloads).
@@ -100,13 +100,13 @@ function main(): void {
   const all = (readdirSync("dist", { recursive: true }) as string[]).map((f) => f.split(sep).join("/")).filter((f) => statSync(join("dist", f)).isFile());
   if (!all.includes("index.html")) throw new Error("dist/index.html がありません。先に npm run build を流してください");
   const entries = [
-    ...appFiles(all).map((file) => ({ name: `inoshika/${file}`, data: readFileSync(join("dist", file)) })),
-    { name: "inoshika/LICENSE", data: readFileSync("../LICENSE") },
-    { name: "inoshika/NOTICE", data: readFileSync("../NOTICE") },
-    { name: "inoshika/README.txt", data: new TextEncoder().encode(README) },
+    ...appFiles(all).map((file) => ({ name: `frogel/${file}`, data: readFileSync(join("dist", file)) })),
+    { name: "frogel/LICENSE", data: readFileSync("../LICENSE") },
+    { name: "frogel/NOTICE", data: readFileSync("../NOTICE") },
+    { name: "frogel/README.txt", data: new TextEncoder().encode(README) },
   ];
   mkdirSync("release", { recursive: true });
-  const out = `release/inoshika-${version}.zip`;
+  const out = `release/frogel-${version}.zip`;
   const data = zip(entries);
   writeFileSync(out, data);
   console.log(`${out}（${entries.length}個のファイル、${(data.length / 1024 / 1024).toFixed(1)}MB）を作りました`);

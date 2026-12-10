@@ -20,9 +20,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("列を選んで右クリックで戻す。記号と空白は残し、読めないものは理由を出す。元に戻せる", async ({ page }) => {
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 1 }, focus: { row: 3, col: 1 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 1 }, focus: { row: 3, col: 1 } }));
   await expect(page.getByTestId("selection-size")).toHaveText("選択：4行 × 1列");
-  const box = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(1, 1)))!;
+  const box = (await page.evaluate(() => window.__frogel!.grid!.cellBox(1, 1)))!;
   const canvas = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   // 選んだ範囲の中で右クリックすると、選択はそのまま
   await page.mouse.click(canvas.x + box.x + box.width / 2, canvas.y + box.y + box.height / 2, { button: "right" });
@@ -64,7 +64,7 @@ test("サンプル（samples/16_リンクとメールアドレス.csv）の10行
   await chooseFileToOpen(page, "../samples/16_リンクとメールアドレス.csv");
   await expect(page.getByTestId("book-name")).toHaveText("16_リンクとメールアドレス");
   await waitForGridDrawn(page);
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 14, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 14, col: 3 } }));
   await expect(page.getByTestId("selection-size")).toHaveText("選択：15行 × 1列");
   await page.keyboard.press("ControlOrMeta+KeyK");
   await page.keyboard.type("デコード");

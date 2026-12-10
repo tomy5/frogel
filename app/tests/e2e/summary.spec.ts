@@ -5,12 +5,12 @@ import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, waitForGrid
 const SALES = "支店,金額,日付\n東京,1200,2026-12-01\n大阪,300,2026-12-03\n東京,800,2026-12-02\n名古屋,500,\n";
 const W = [120, 120, 120];
 
-const summaryCell = (page: Page, col: number) => page.evaluate((c) => window.__inoshika!.grid!.summaryCell(c), col);
+const summaryCell = (page: Page, col: number) => page.evaluate((c) => window.__frogel!.grid!.summaryCell(c), col);
 
 /** 集計行の列 col を押す */
 async function clickSummary(page: Page, col: number): Promise<void> {
-  await expect.poll(() => page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col)).not.toBeNull();
-  const rect = await page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col);
+  await expect.poll(() => page.evaluate((c) => window.__frogel!.grid!.summaryScreenRect(c), col)).not.toBeNull();
+  const rect = await page.evaluate((c) => window.__frogel!.grid!.summaryScreenRect(c), col);
   await page.mouse.click((rect!.left + rect!.right) / 2, (rect!.top + rect!.bottom) / 2);
 }
 
@@ -24,11 +24,11 @@ test("集計行はいつも表の下に出ている。集計を選んでいな�
   // 出し入れのボタンはない
   await page.getByRole("tab", { name: "表示" }).click();
   await expect(page.getByRole("button", { name: "集計行" })).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1))).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(1))).not.toBeNull();
   expect(await summaryCell(page, 1)).toBeNull();
-  const hint = () => page.evaluate(() => window.__inoshika!.grid!.summaryHintColumn);
+  const hint = () => page.evaluate(() => window.__frogel!.grid!.summaryHintColumn);
   expect(await hint()).toBe(-1);
-  const r1 = (await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1)))!;
+  const r1 = (await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(1)))!;
   await page.mouse.move((r1.left + r1.right) / 2, (r1.top + r1.bottom) / 2);
   await expect.poll(hint).toBe(1);
   await expect(page.locator("canvas").first()).toHaveAttribute("title", /押すと「金額」の集計を選べます/);
@@ -71,13 +71,13 @@ test("集計行はいつも表の下に出ている。集計を選んでいな�
 });
 
 test("集計行は表示範囲の一番下にあり、縦にスクロールしても動かない", async ({ page }) => {
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(0))).not.toBeNull();
   const canvas = await page.locator("canvas").first().boundingBox();
-  const before = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0));
+  const before = await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(0));
   // 表示範囲の下端（横のスクロールバーの上）にある
   expect(Math.abs(before!.bottom + 12 - (canvas!.y + canvas!.height))).toBeLessThan(2);
-  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(0, 10_000));
-  expect(await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).toEqual(before);
+  await page.evaluate(() => window.__frogel!.grid!.scrollTo(0, 10_000));
+  expect(await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(0))).toEqual(before);
 });
 
 test("絞り込み中は見えている行だけを集計し、マウスを乗せるとそう出る", async ({ page }) => {
@@ -93,7 +93,7 @@ test("絞り込み中は見えている行だけを集計し、マウスを乗�
   await page.getByTestId("filter-apply").click();
   await expect.poll(() => summaryCell(page, 1)).toEqual({ label: "合計", text: "2000", excluded: 0 });
 
-  const rect = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(1));
+  const rect = await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(1));
   await page.mouse.move((rect!.left + rect!.right) / 2, (rect!.top + rect!.bottom) / 2);
   await expect(page.locator("canvas").first()).toHaveAttribute("title", /絞り込み中：見えている 2 行だけを集計しています/);
 });
@@ -113,15 +113,15 @@ test("計算列の計算できない行は除き、印と理由を出す", async
   await menu.getByRole("menuitemradio", { name: "件数" }).click();
   // 名古屋（500）は 0 で割るので除く
   await expect.poll(() => summaryCell(page, 3)).toEqual({ label: "件数", text: "3", excluded: 1 });
-  const rect = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(3));
+  const rect = await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(3));
   await page.mouse.move((rect!.left + rect!.right) / 2, (rect!.top + rect!.bottom) / 2);
   await expect(page.locator("canvas").first()).toHaveAttribute("title", /1行は計算できないため除いています/);
 });
 
 test("行と列を入れ替えた表示では集計行を出さない", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+Alt+Shift+KeyX");
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
-  expect(await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0))).toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.isTransposed)).toBe(true);
+  expect(await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(0))).toBeNull();
 });
 
 test("集計を「式で書く…」を選ぶと、列の設定の「集計の式」で書ける。条件付きの集計・ほかの列の件数。名前を変えると式も変わる", async ({ page }) => {
@@ -159,7 +159,7 @@ test("集計を「式で書く…」を選ぶと、列の設定の「集計の�
   await input.fill("SUM(1 / ([金額] - 300))");
   await input.press("ControlOrMeta+Enter");
   await expect.poll(() => summaryCell(page, 0)).toMatchObject({ label: "式", text: "", error: "SUM の中で計算できない行があります（2行目：0 で割ることはできません）" });
-  const rect = await page.evaluate(() => window.__inoshika!.grid!.summaryScreenRect(0));
+  const rect = await page.evaluate(() => window.__frogel!.grid!.summaryScreenRect(0));
   await page.mouse.move((rect!.left + rect!.right) / 2, (rect!.top + rect!.bottom) / 2);
   await expect(page.locator("canvas").first()).toHaveAttribute("title", /0 で割ることはできません/);
   // 式をやめると集計なし

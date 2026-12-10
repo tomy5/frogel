@@ -5,7 +5,7 @@
 import { LOCALES, READY_LOCALES, detectLocale, isLocale, type Locale } from "../shared/i18n";
 
 /** localStorage のキー */
-export const LOCALE_KEY = "inoshika.locale";
+export const LOCALE_KEY = "frogel.locale";
 
 export type LocaleChoice = {
   locale: Locale;

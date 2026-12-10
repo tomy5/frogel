@@ -6,7 +6,7 @@ export type DownloadFormat = "ishk" | "xlsx" | "csv" | "tsv";
 type Option = { format: DownloadFormat; title: string; detail: string; disabled: boolean };
 
 /**
- * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（INOSHIKA・Excel・CSV・TSV）のメニューを出す
+ * リボンの「ダウンロード」。マウスを当てるかフォーカスを移すと、形式（Frogel・Excel・CSV・TSV）のメニューを出す
  * （Google スプレッドシートの「ダウンロード」のように）。選ぶとすぐダウンロードする。
  * ボタンの上で ↓・Enter・Space を押すとメニューの最初の項目へ移り、↑↓ で選び、Esc でボタンへ戻る
  */

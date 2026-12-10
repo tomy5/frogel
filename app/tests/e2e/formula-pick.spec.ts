@@ -13,11 +13,11 @@ const editor = (page: Page) => page.getByTestId("cell-editor");
 async function press(page: Page, row: number, col: number) {
   const box = (await grid(page).boundingBox())!;
   if (row < 0) {
-    const r = (await page.evaluate((c) => window.__inoshika!.grid!.headerScreenRect(c), col))!;
+    const r = (await page.evaluate((c) => window.__frogel!.grid!.headerScreenRect(c), col))!;
     await page.mouse.click(r.left + 12, (r.top + r.bottom) / 2);
     return;
   }
-  const cell = (await page.evaluate(([r, c]) => window.__inoshika!.grid!.cellBox(r!, c!), [row, col]))!;
+  const cell = (await page.evaluate(([r, c]) => window.__frogel!.grid!.cellBox(r!, c!), [row, col]))!;
   await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
 }
 
@@ -69,7 +69,7 @@ test("列の設定の数式の欄：値を置けない位置で押すと、欄�
 });
 
 test("セルで「=」から打つ数式：表の列を押すと列名が入り、Enter で計算列になる", async ({ page }) => {
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type("=");
   await press(page, 1, 1);

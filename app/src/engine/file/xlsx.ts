@@ -373,7 +373,7 @@ function tableXml(plan: SheetPlan, id: number): string {
   const last = Math.max(1, table.rowCount) + 1;
   const ref = `A1:${columnLetters(table.columns.length - 1)}${last}`;
   const name = xmlAttr(plan.tableName);
-  // 縞模様は INOSHIKA の「行の縞」「列の縞」に合わせる
+  // 縞模様は Frogel の「行の縞」「列の縞」に合わせる
   let xml = `${XML_HEAD}<table xmlns="${NS_MAIN}" id="${id}" name="${name}" displayName="${name}" ref="${ref}" totalsRowShown="0">`;
   xml += `<autoFilter ref="${ref}"/><tableColumns count="${plan.headers.length}">`;
   plan.headers.forEach((h, i) => (xml += `<tableColumn id="${i + 1}" name="${xmlAttr(h)}"/>`));
@@ -448,9 +448,9 @@ export function themeXml(font: ExcelFont): string {
   const solid = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
   const line = (w: number) => `<a:ln w="${w}" cap="flat" cmpd="sng" algn="ctr">${solid}<a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>`;
   return (
-    `${XML_HEAD}<a:theme xmlns:a="${A}" name="INOSHIKA"><a:themeElements>` +
+    `${XML_HEAD}<a:theme xmlns:a="${A}" name="Frogel"><a:themeElements>` +
     `<a:clrScheme name="Office">${colors.map(([n, c]) => `<a:${n}>${c}</a:${n}>`).join("")}</a:clrScheme>` +
-    `<a:fontScheme name="INOSHIKA"><a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont></a:fontScheme>` +
+    `<a:fontScheme name="Frogel"><a:majorFont>${fonts}</a:majorFont><a:minorFont>${fonts}</a:minorFont></a:fontScheme>` +
     `<a:fmtScheme name="Office"><a:fillStyleLst>${solid}${solid}${solid}</a:fillStyleLst>` +
     `<a:lnStyleLst>${line(6350)}${line(12700)}${line(19050)}</a:lnStyleLst>` +
     `<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>` +

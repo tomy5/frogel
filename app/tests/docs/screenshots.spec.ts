@@ -35,15 +35,15 @@ test("列の設定", async ({ page }) => {
 test("計算列", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   // 一番右の列（状態）を選び、その右に計算列を足す
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
   await (await ribbonButton(page, "計算列を追加")).click();
   const input = page.getByRole("textbox", { name: "数式" });
   await input.fill('IF([金額] >= 100000, "大口", "小口")');
   await expect(page.getByTestId("formula-type")).toBeVisible();
   await input.press("ControlOrMeta+Enter");
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 9))).toBe("大口");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.cellText(0, 9))).toBe("大口");
   // 足した列が見えるよう、表を右端までスクロールする
-  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await page.evaluate(() => window.__frogel!.grid!.scrollTo(100000, 0));
   await waitForGridDrawn(page);
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${OUT}/formula.png` });
@@ -61,15 +61,15 @@ test("定数", async ({ page }) => {
   await panel.locator("[data-field=value]").press("Enter");
   await panel.locator("[data-field=memo]").fill("消費税の標準税率。変わったらここだけ直す");
   await panel.locator("[data-field=memo]").blur();
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
   await (await ribbonButton(page, "計算列を追加")).click();
   const input = page.getByRole("textbox", { name: "数式" });
   await input.fill("ROUND([金額] * (1 + {税率}), 0)");
   await input.press("ControlOrMeta+Enter");
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 9))).not.toBe("");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.cellText(0, 9))).not.toBe("");
   await page.locator(".constant-item", { hasText: "税率" }).click();
   await expect(panel.getByTestId("constant-users")).toBeVisible();
-  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await page.evaluate(() => window.__frogel!.grid!.scrollTo(100000, 0));
   await waitForGridDrawn(page);
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${OUT}/constant.png` });
@@ -78,13 +78,13 @@ test("定数", async ({ page }) => {
 test("% の表示とバー", async ({ page }) => {
   await open(page, "20_達成率.csv");
   // 達成率（5列目）の列の設定を開き、セルにバーを出す
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 4 }, focus: { row: 0, col: 4 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 4 }, focus: { row: 0, col: 4 } }));
   await (await ribbonButton(page, "列の設定")).click();
   const bar = page.getByTestId("percent-bar");
   await bar.click();
   await expect(bar).toBeChecked();
   // 達成率の列が見えるよう右端までスクロールし、列の設定を開いたまま撮る
-  await page.evaluate(() => window.__inoshika!.grid!.scrollTo(100000, 0));
+  await page.evaluate(() => window.__frogel!.grid!.scrollTo(100000, 0));
   await waitForGridDrawn(page);
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${OUT}/percent-bar.png` });
@@ -93,8 +93,8 @@ test("% の表示とバー", async ({ page }) => {
 test("集計行", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   const clickSummary = async (col: number) => {
-    await expect.poll(() => page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col)).not.toBeNull();
-    const r = (await page.evaluate((c) => window.__inoshika!.grid!.summaryScreenRect(c), col))!;
+    await expect.poll(() => page.evaluate((c) => window.__frogel!.grid!.summaryScreenRect(c), col)).not.toBeNull();
+    const r = (await page.evaluate((c) => window.__frogel!.grid!.summaryScreenRect(c), col))!;
     await page.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
   };
   // 日付（1列目）はいちばん後、金額（8列目）は合計。最後に金額の一覧を開いたまま撮る
@@ -102,7 +102,7 @@ test("集計行", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: "いちばん後" }).click();
   await clickSummary(7);
   await page.getByRole("menuitemradio", { name: "合計" }).click();
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.summaryCell(7)?.label)).toBe("合計");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.summaryCell(7)?.label)).toBe("合計");
   await clickSummary(7);
   await expect(page.getByRole("menu", { name: "集計のメニュー" })).toBeVisible();
   await page.screenshot({ path: `${OUT}/summary.png` });
@@ -123,8 +123,8 @@ test("重複データ非表示（前と後）", async ({ page }) => {
   await (await ribbonButton(page, "重複データ非表示")).click();
   await expect(await ribbonButton(page, "重複データ非表示")).toHaveAttribute("aria-pressed", "true");
   await clickCell(0, 5);
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection.anchor)).toEqual({ row: 0, col: 5 });
-  await expect.poll(() => page.evaluate(() => [window.__inoshika!.grid!.isRepeatHidden(1, 0), window.__inoshika!.grid!.isRepeatHidden(1, 1)])).toEqual([true, true]);
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.selection.anchor)).toEqual({ row: 0, col: 5 });
+  await expect.poll(() => page.evaluate(() => [window.__frogel!.grid!.isRepeatHidden(1, 0), window.__frogel!.grid!.isRepeatHidden(1, 1)])).toEqual([true, true]);
   await page.mouse.move(0, 0);
   await shootGrid(page, `${OUT}/hide-repeats-on.png`, 48 + 120 * 3 + 2, 48 + 28 * 12);
 });
@@ -148,7 +148,7 @@ test("暗い画面", async ({ page }) => {
 test("全文のパネル", async ({ page }) => {
   await open(page, "02_引用符と改行.csv");
   // 2行目の住所（改行を含む）を選ぶと、全文のパネルが開く（テキストの列のため）
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 1, col: 1 }, focus: { row: 1, col: 1 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 1, col: 1 }, focus: { row: 1, col: 1 } }));
   await expect(page.getByTestId("text-panel-input")).toHaveValue(/梅田ビル/);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(200);
@@ -184,7 +184,7 @@ test("絞り込み", async ({ page }) => {
   await popover.getByRole("checkbox", { name: /東京/ }).uncheck();
   await page.getByTestId("filter-apply").click();
   await expect(page.getByTestId("table-size")).toContainText("/");
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.rowLabel(1))).toBe("3");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.rowLabel(1))).toBe("3");
   await page.keyboard.press("ControlOrMeta+Shift+KeyL");
   await expect(page.getByTestId("filter-values")).toBeVisible();
   await page.mouse.move(0, 0);
@@ -195,7 +195,7 @@ test("絞り込み", async ({ page }) => {
 test("行と列を入れ替えて表示", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   await (await ribbonButton(page, "行と列を入れ替え")).click();
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.isTransposed)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.isTransposed)).toBe(true);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(200);
   // 上の帯（行番号）と、9つの列（左に型のアイコンと列名。幅 96px）、横に4件

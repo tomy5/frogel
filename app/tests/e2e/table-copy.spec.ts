@@ -27,7 +27,7 @@ test("左の一覧で ⌘C を押すとテーブルをまるごとコピーし�
   // ほかのアプリ向けのテキスト：1行目は列名、日付は 2026-12-01、数は桁区切りなし。区切り文字を含む値はそのまま
   const { text, html } = await readClipboard(page);
   expect(text.split("\n").slice(0, 3)).toEqual(["日付\t支店\t商品\t金額", "2026-12-01\t東京\tコピー用紙 A4\t9600", "2026-12-01\t大阪\tボールペン 黒\t13200"]);
-  expect(html).toContain("data-inoshika=");
+  expect(html).toContain("data-frogel=");
   expect(html).toContain("<th>日付</th>");
 
   // 同じブックに貼る：すぐ下に「sales-small (2)」として並び、型も同じ

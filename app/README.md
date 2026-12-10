@@ -1,6 +1,6 @@
 # app（開発用）
 
-INOSHIKA のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（開発用の設計書。人向けの説明は一番上の [docs/](../docs/index.html) にある HTML）。
+Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（開発用の設計書。人向けの説明は一番上の [docs/](../docs/index.html) にある HTML）。
 
 コマンドはこのフォルダの中で打つ（一番上で打っても、`../package.json` がここへ中継する）。
 

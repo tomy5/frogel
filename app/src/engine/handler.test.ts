@@ -223,7 +223,7 @@ describe("ブックと保存", () => {
     // 開けないファイルなら、今のブックのまま理由を返す
     expect(await send({ type: "openFile", file: csv("a,b\n"), fileName: "x.ishk" })).toMatchObject({
       ok: false,
-      message: expect.stringContaining("「x.ishk」を開けませんでした。INOSHIKA のファイルとして読めません"),
+      message: expect.stringContaining("「x.ishk」を開けませんでした。Frogel のファイルとして読めません"),
     });
   });
 
@@ -490,7 +490,7 @@ describe("テーブルのコピーと貼り付け", () => {
     });
   });
 
-  it("INOSHIKA のテーブルでないときは、テキストを表として読む（1行目は列名、型は値から）。空なら理由を返す", async () => {
+  it("Frogel のテーブルでないときは、テキストを表として読む（1行目は列名、型は値から）。空なら理由を返す", async () => {
     const { send } = setup();
     const opened = await send({ type: "open" });
     const pasted = await send({ type: "pasteTable", afterTableId: null, html: "<table><tr><td>x</td></tr></table>", text: "日付\t金額\n2026/12/07\t100\n" });
@@ -505,7 +505,7 @@ describe("テーブルのコピーと貼り付け", () => {
       ok: false,
       message: "クリップボードに貼り付けられる表がありません",
     });
-    expect(await send({ type: "pasteTable", afterTableId: null, html: '<table data-inoshika="AAAA">', text: "" })).toMatchObject({ ok: false });
+    expect(await send({ type: "pasteTable", afterTableId: null, html: '<table data-frogel="AAAA">', text: "" })).toMatchObject({ ok: false });
     expect(await send({ type: "copyTable", tableId: "t99" })).toMatchObject({ ok: false });
   });
 });

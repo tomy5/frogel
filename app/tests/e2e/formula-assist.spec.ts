@@ -33,7 +33,7 @@ test("関数の括弧の中では、書き方と説明を出し、今打って�
   await input.press("Escape");
 
   // セルで「=」から打つときも出す
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
   await expect(page.getByTestId("cell-editor")).toBeFocused();
   await page.keyboard.type('=SUM([金額], [支店] = "東京"');
   await expect(cellHint(page).locator("code")).toHaveText("SUM(値, [条件])");
@@ -51,7 +51,7 @@ test("計算列の「N行は計算できません」から、計算できない�
   await panel(page).getByTestId("filter-formula-errors").click();
   await expect(page.getByTestId("table-size")).toContainText("1 / 4行を表示");
   await expect.poll(() => cellText(page, 0, 0)).toBe("東京");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.rowLabel(0))).toBe("3");
+  expect(await page.evaluate(() => window.__frogel!.grid!.rowLabel(0))).toBe("3");
 
   // 絞り込みの欄でも、計算列なら「計算できない行」が選べ、今の条件として出る
   await page.keyboard.press("ControlOrMeta+Shift+KeyL");

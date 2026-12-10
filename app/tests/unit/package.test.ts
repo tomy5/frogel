@@ -17,11 +17,11 @@ describe("package", () => {
     const big = new TextEncoder().encode("猪鹿".repeat(1000));
     const small = new Uint8Array([1, 2, 3]);
     const data = zip([
-      { name: "inoshika/index.html", data: big },
-      { name: "inoshika/置き方.txt", data: small },
+      { name: "frogel/index.html", data: big },
+      { name: "frogel/置き方.txt", data: small },
     ]);
     const reader = await ZipReader.open(new Blob([data as Uint8Array<ArrayBuffer>]));
-    expect(await reader.read("inoshika/index.html")).toEqual(big);
-    expect(await reader.read("inoshika/置き方.txt")).toEqual(small);
+    expect(await reader.read("frogel/index.html")).toEqual(big);
+    expect(await reader.read("frogel/置き方.txt")).toEqual(small);
   });
 });

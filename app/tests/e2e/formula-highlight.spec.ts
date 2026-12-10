@@ -50,14 +50,14 @@ test("列の設定の数式の欄：打っているあいだも、欄から離�
 });
 
 test("セルで「=」から打つ数式は色分けし、ふつうの値を打つときは色分けしない", async ({ page }) => {
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type(`=${FORMULA}`);
   expect(await parts(page, "cell")).toEqual(["function:IF", "column:[単価]", "column:[数量]", "number:300", 'string:"大口"', "function:ROUND", "column:[単価]", "number:0"]);
   expect(await aligned(page, ".cell-editor", ".cell-editor-highlight")).toEqual({ same: true, transparent: true, hidden: false });
   await page.keyboard.press("Escape");
   // テキストの列でふつうに打つときは重ねない
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } }));
   await page.keyboard.type("[単価] 100");
   expect((await aligned(page, ".cell-editor", ".cell-editor-highlight")).hidden).toBe(true);
   expect((await aligned(page, ".cell-editor", ".cell-editor-highlight")).transparent).toBe(false);

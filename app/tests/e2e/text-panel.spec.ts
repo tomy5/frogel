@@ -6,7 +6,7 @@ const W = [160, 160, 120];
 const DATA = '件名,メモ,数量\n見積,"1行目\n2行目",3\n請求,短いメモ,5\n納品,"上\n中\n下",7\n';
 
 const drawn = (page: Page, row: number, col: number) =>
-  page.evaluate(([r, c]) => window.__inoshika!.grid!.cellDrawnText(r!, c!), [row, col]);
+  page.evaluate(([r, c]) => window.__frogel!.grid!.cellDrawnText(r!, c!), [row, col]);
 const panel = (page: Page) => page.getByRole("complementary", { name: "全文" });
 const panelInput = (page: Page) => page.getByTestId("text-panel-input");
 

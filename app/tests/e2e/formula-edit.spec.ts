@@ -12,7 +12,7 @@ const editor = (page: Page) => page.getByTestId("cell-editor");
 
 async function cellPoint(page: Page, row: number, col: number) {
   const box = (await grid(page).boundingBox())!;
-  const cell = (await page.evaluate(([r, c]) => window.__inoshika!.grid!.cellBox(r!, c!), [row, col]))!;
+  const cell = (await page.evaluate(([r, c]) => window.__frogel!.grid!.cellBox(r!, c!), [row, col]))!;
   return { x: box.x + cell.x + 12, y: box.y + cell.y + cell.height / 2 };
 }
 

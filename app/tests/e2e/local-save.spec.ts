@@ -130,7 +130,7 @@ test("新しいブックは、初めの保存で保存先を選び、次から�
   await expect(page.getByTestId("save-target")).toHaveText("売上.ishk");
   const first = (await fs(page)).files["売上.ishk"]!;
 
-  // 2回目からは選ばずに上書きする（INOSHIKA 形式なので確かめない）
+  // 2回目からは選ばずに上書きする（Frogel 形式なので確かめない）
   await typeFirstCell(page, "1500");
   await page.keyboard.press("ControlOrMeta+s");
   await expect(status(page)).toHaveAttribute("data-status", "saved");
@@ -242,8 +242,8 @@ test("選ぶ画面を使わずに開いたファイルは、初めの保存で�
 test("ヘルプには、手元のファイルに保存することを書き、ダウンロードのショートカットキーは出さない", async ({ page }) => {
   await page.getByRole("tab", { name: "ヘルプ" }).click();
   const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
-  await ribbon.getByRole("button", { name: "INOSHIKA について" }).click();
-  const about = page.getByRole("dialog", { name: "INOSHIKA について" });
+  await ribbon.getByRole("button", { name: "Frogel について" }).click();
+  const about = page.getByRole("dialog", { name: "Frogel について" });
   await expect(about).toContainText("データはこのパソコンのファイルに保存され");
   await about.getByRole("button", { name: "閉じる" }).click();
   await ribbon.getByRole("button", { name: "ショートカットキー" }).click();
@@ -280,7 +280,7 @@ test("ほかのフォントの Excel のファイルに上書きするときは�
   await typeFirstCell(page, "福岡");
   await page.keyboard.press("ControlOrMeta+s");
   const confirm2 = page.getByRole("dialog", { name: "「BIZ.xlsx」に上書き保存" });
-  await expect(confirm2).toContainText("INOSHIKA が読まなかったものは消えます");
+  await expect(confirm2).toContainText("Frogel が読まなかったものは消えます");
   await expect(confirm2).not.toContainText("本文のフォントは");
   await confirm2.getByRole("button", { name: "上書き保存" }).click();
   await expect(status(page)).toHaveAttribute("data-status", "saved");
@@ -371,9 +371,9 @@ test("インストールしたアプリで .ishk をダブルクリックして�
     file_handlers: { accept: Record<string, string[]>; icons?: { src: string; sizes: string }[] }[];
     launch_handler: { client_mode: string };
   };
-  // .ishk のほかに、CSV・TSV・Excel も INOSHIKA で開ける
+  // .ishk のほかに、CSV・TSV・Excel も Frogel で開ける
   expect(manifest.file_handlers.map((h) => Object.values(h.accept).flat())).toEqual([[".ishk"], [".csv", ".tsv", ".xlsx", ".xlsm", ".xls"]]);
-  // CSV・Excel にはアイコンを付けない（INOSHIKA を既定のアプリにしても、Excel のファイルのアイコンを変えない）
+  // CSV・Excel にはアイコンを付けない（Frogel を既定のアプリにしても、Excel のファイルのアイコンを変えない）
   expect(manifest.file_handlers[1]!.icons).toBeUndefined();
   // ファイルのアイコン（紙の形に蝶。アプリのアイコンとは別）
   const icons = manifest.file_handlers[0]!.icons!;

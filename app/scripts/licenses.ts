@@ -30,7 +30,7 @@ export function toMarkdown(deps: readonly Dependency[]): string {
   const counts = new Map<string, number>();
   for (const d of dev) counts.set(d.license, (counts.get(d.license) ?? 0) + 1);
   return [
-    "# INOSHIKA の依存ライブラリ",
+    "# Frogel の依存ライブラリ",
     "",
     `## 配るアプリに入るもの（${runtime.length}個）`,
     "",

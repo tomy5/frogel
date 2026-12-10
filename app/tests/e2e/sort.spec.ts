@@ -70,12 +70,12 @@ test("右端の空の列では並べ替えられず、理由を出す。並べ�
 
 /** 見出しの並べ替えのボタンの中心（画面上の位置）。見えていなければ null */
 async function sortButton(page: Page, col: number): Promise<{ x: number; y: number } | null> {
-  const box = await page.evaluate((c) => window.__inoshika!.grid!.sortButtonBox(c), col);
+  const box = await page.evaluate((c) => window.__frogel!.grid!.sortButtonBox(c), col);
   if (!box) return null;
   const canvas = (await page.locator("canvas").first().boundingBox())!;
   return { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
 }
-const buttonState = (page: Page, col: number) => page.evaluate((c) => window.__inoshika!.grid!.sortButtonState(c), col);
+const buttonState = (page: Page, col: number) => page.evaluate((c) => window.__frogel!.grid!.sortButtonState(c), col);
 
 test("見出しの並べ替えのボタン：最初は昇順、もう一度押すと降順、また押すと昇順。値を直すと印が消える", async ({ page }) => {
   await clickCell(page, 0, 0, W);
@@ -95,7 +95,7 @@ test("見出しの並べ替えのボタン：最初は昇順、もう一度押�
   await expect.poll(() => column(page, 0)).toEqual(["りんご", "みかん", "品10", "品2", "ぶどう"]);
   await expect.poll(() => buttonState(page, 1)).toBe("asc");
   // どの列で並べ替えたかが分かるよう、その列全体を選ぶ
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 4, col: 1 } });
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.selection)).toEqual({ anchor: { row: 0, col: 1 }, focus: { row: 4, col: 1 } });
   // 列の設定は開かない
   await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
 
@@ -140,7 +140,7 @@ test("複数の列で並べ替える窓：上の列から順に並べ、同じ�
   await expect(page.getByTestId("notice")).toHaveText("「金額」（昇順）→「商品」（昇順）で並べ替えました");
   await expect.poll(() => column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
   // 見出しの三角に 1・2 の順番を添える
-  expect(await page.evaluate(() => [window.__inoshika!.grid!.sortButtonPosition(1), window.__inoshika!.grid!.sortButtonPosition(0)])).toEqual([1, 2]);
+  expect(await page.evaluate(() => [window.__frogel!.grid!.sortButtonPosition(1), window.__frogel!.grid!.sortButtonPosition(0)])).toEqual([1, 2]);
   expect(await buttonState(page, 0)).toBe("asc");
 
   // 開き直すと今の指定が入っている。商品を上に動かすと、商品の順が先になる

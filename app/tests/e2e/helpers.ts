@@ -90,20 +90,20 @@ export function csv(name: string, text: string): { name: string; mimeType: strin
 
 /** 表の見えている範囲が、値の届いていないセルなしで描かれるまで待つ */
 export async function waitForGridDrawn(page: Page): Promise<void> {
-  await expect.poll(() => page.evaluate(() => window.__inoshika?.lastFrame?.missingCells)).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.__frogel?.lastFrame?.missingCells)).toBe(0);
 }
 
 export function cellText(page: Page, row: number, col: number): Promise<string | undefined> {
-  return page.evaluate(([r, c]) => window.__inoshika!.grid!.cellText(r!, c!), [row, col]);
+  return page.evaluate(([r, c]) => window.__frogel!.grid!.cellText(r!, c!), [row, col]);
 }
 
 /** 「重複データ非表示」で、そのセルの値を描いていないか */
 export function cellHidden(page: Page, row: number, col: number): Promise<boolean> {
-  return page.evaluate(([r, c]) => window.__inoshika!.grid!.isRepeatHidden(r!, c!), [row, col]);
+  return page.evaluate(([r, c]) => window.__frogel!.grid!.isRepeatHidden(r!, c!), [row, col]);
 }
 
 export function selection(page: Page) {
-  return page.evaluate(() => window.__inoshika!.grid!.selection);
+  return page.evaluate(() => window.__frogel!.grid!.selection);
 }
 
 /** セルの中心の画面上の位置。widths は左からの列幅 */
@@ -200,7 +200,7 @@ export async function ribbonButton(page: Page, name: string) {
 }
 
 /** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */
-export async function downloadAs(page: Page, format: "INOSHIKA" | "Excel" | "CSV" | "TSV", timeout?: number, name = "Book") {
+export async function downloadAs(page: Page, format: "Frogel" | "Excel" | "CSV" | "TSV", timeout?: number, name = "Book") {
   await (await ribbonButton(page, "ダウンロード")).hover();
   const downloading = page.waitForEvent("download", timeout === undefined ? {} : { timeout });
   await page.getByRole("menu", { name: "ダウンロードする形式" }).getByRole("menuitem", { name: new RegExp(`^${format} 形式`) }).click();

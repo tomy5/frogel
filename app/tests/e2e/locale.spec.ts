@@ -67,7 +67,7 @@ test("?lang=fr で開くとフランス語。上の帯の右端の言語の一�
   await page.getByRole("menuitemradio", { name: "日本語" }).click();
   await expect(page.getByRole("tab", { name: "表示" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-  expect(await page.evaluate(() => localStorage.getItem("inoshika.locale"))).toBe("ja");
+  expect(await page.evaluate(() => localStorage.getItem("frogel.locale"))).toBe("ja");
 
   await page.goto("/?debug");
   await expect(page.getByRole("tab", { name: "ホーム" })).toBeVisible();
@@ -105,7 +105,7 @@ test("英語の画面では、リボン・操作を探す・表の読み上げ�
   await expect(page.getByRole("button", { name: "並べ替え", exact: true })).toBeVisible();
 });
 
-test("英語の画面では、ヘルプ（数式の書き方・INOSHIKA について）も英語。例は英語の列名で書き、新しいテーブルの名前も英語", async ({ page }) => {
+test("英語の画面では、ヘルプ（数式の書き方・Frogel について）も英語。例は英語の列名で書き、新しいテーブルの名前も英語", async ({ page }) => {
   await page.goto("/?debug&lang=en");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect(page.getByRole("complementary", { name: "Tables" })).toContainText("Table1");
@@ -115,7 +115,7 @@ test("英語の画面では、ヘルプ（数式の書き方・INOSHIKA につ�
   await expect(guide.getByRole("table").filter({ hasText: "ROUND(number, decimal places)" })).toBeVisible();
   await expect(guide).toContainText("[Price] * [Qty]");
   await guide.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "About INOSHIKA" }).click();
-  const about = page.getByRole("dialog", { name: "About INOSHIKA" });
+  await page.getByRole("button", { name: "About Frogel" }).click();
+  const about = page.getByRole("dialog", { name: "About Frogel" });
   await expect(about.getByRole("link", { name: "introduction page" })).toHaveAttribute("href", /\/about\/en\/$/);
 });

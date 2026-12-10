@@ -2,15 +2,15 @@
 株式会社みなと商事,取引先,sales@example.co.jp,https://www.example.com/,
 有限会社さくら工房,取引先,info@example.com,http://example.org/,「http://」で始まるアドレスもリンクになる
 ひかり物流株式会社,取引先,support@example.net,www.example.net,https:// がないのでリンクにならない
-あおば設計事務所,取引先,mailto:office@example.com,https://example.com/contact?from=inoshika&lang=ja,メールは先頭に mailto: が付いているのでリンクにならない。アドレスの ? や & はそのまま開く
+あおば設計事務所,取引先,mailto:office@example.com,https://example.com/contact?from=frogel&lang=ja,メールは先頭に mailto: が付いているのでリンクにならない。アドレスの ? や & はそのまま開く
 Northwind Trading,取引先,j.smith@example.com,https://example.org/en/,
 株式会社つばさ,取引先,,詳しくは https://www.example.com/about を参照,文の一部だけがアドレスなのでリンクにならない
-問い合わせ窓口,取引先,Help.Desk+inoshika@example.co.jp,,メールアドレスの + や大文字もそのまま
+問い合わせ窓口,取引先,Help.Desk+frogel@example.co.jp,,メールアドレスの + や大文字もそのまま
 Google,参考サイト,,https://www.google.com/,
 Wikipedia（日本語版）,参考サイト,,https://ja.wikipedia.org/wiki/表計算ソフト,日本語を含むアドレス
 Wikipedia（エンコードされた形）,参考サイト,,https://ja.wikipedia.org/wiki/%E7%8C%AA%E9%B9%BF%E8%9D%B6,日本語が %xx の形になったアドレス。右クリックの「デコード」で …/wiki/猪鹿蝶 になる
 GitHub,参考サイト,,https://github.com/,
 MDN Web Docs,参考サイト,,https://developer.mozilla.org/ja/,
-INOSHIKA（アプリ）,INOSHIKA,,https://tomy5.github.io/inoshika/,
-INOSHIKA の紹介ページ,INOSHIKA,,https://tomy5.github.io/inoshika/about/,
-INOSHIKA のソースコード,INOSHIKA,,https://github.com/tomy5/inoshika,
+Frogel（アプリ）,Frogel,,https://tomy5.github.io/inoshika/,
+Frogel の紹介ページ,Frogel,,https://tomy5.github.io/inoshika/about/,
+Frogel のソースコード,Frogel,,https://github.com/tomy5/inoshika,

@@ -4,12 +4,12 @@ import { cellText, csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
 // 支店（テキスト）・金額（数値）・日付・済（真偽値）
 const SALES = "支店,金額,日付,済\n東京,1200,2026-12-01,TRUE\n大阪,300,2026-12-02,FALSE\n";
 
-const iconName = (page: Page, col: number) => page.evaluate((c) => window.__inoshika!.grid!.typeIconName(c), col);
+const iconName = (page: Page, col: number) => page.evaluate((c) => window.__frogel!.grid!.typeIconName(c), col);
 
 /** 見出しの型のアイコンを押す */
 async function clickTypeIcon(page: Page, col: number) {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const icon = (await page.evaluate((c) => window.__inoshika!.grid!.typeIconBox(c), col))!;
+  const icon = (await page.evaluate((c) => window.__frogel!.grid!.typeIconBox(c), col))!;
   await page.mouse.click(box.x + icon.x + icon.width / 2, box.y + icon.y + icon.height / 2);
 }
 
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 test("見出しの型は、列名の左のアイコンで見せ、マウスを乗せると名前が出る", async ({ page }) => {
   expect(await Promise.all([0, 1, 2, 3].map((c) => iconName(page, c)))).toEqual(["テキスト", "数値", "日付", "真偽値"]);
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const icon = (await page.evaluate(() => window.__inoshika!.grid!.typeIconBox(1)))!;
+  const icon = (await page.evaluate(() => window.__frogel!.grid!.typeIconBox(1)))!;
   await page.mouse.move(box.x + icon.x + icon.width / 2, box.y + icon.y + icon.height / 2);
   await expect(page.getByRole("grid", { name: "表" })).toHaveAttribute("title", "型：数値（押すと型を変えられます）");
 });
@@ -54,9 +54,9 @@ test("アイコンを押すと型のメニューが出て、選ぶと型が変�
   await expect(page.getByTestId("type-menu")).toHaveCount(0);
 });
 
-test("ヘルプの「INOSHIKA について」に、型のアイコンの一覧を載せる", async ({ page }) => {
+test("ヘルプの「Frogel について」に、型のアイコンの一覧を載せる", async ({ page }) => {
   await page.getByRole("tab", { name: "ヘルプ" }).click();
-  await page.getByRole("button", { name: "INOSHIKA について" }).click();
+  await page.getByRole("button", { name: "Frogel について" }).click();
   await expect(page.getByTestId("type-legend").locator("li > span")).toHaveText([
     "テキスト",
     "数値",

@@ -142,7 +142,7 @@ describe("専用ファイル（.ishk）", () => {
     expect(back.table(tableId).readRows(9_998, 2)).toEqual([["電話9998", "電話9999"]]);
   });
 
-  it("INOSHIKA のファイルでないもの・新しい形式・壊れた値は、理由を返して開かない", async () => {
+  it("Frogel のファイルでないもの・新しい形式・壊れた値は、理由を返して開かない", async () => {
     const open = async (entries: { name: string; data: Uint8Array }[]) =>
       readIshkInto(new Workbook(defaultContext), await writeZip(entries)).then(
         () => "開けた",
@@ -153,10 +153,10 @@ describe("専用ファイル（.ishk）", () => {
     const numberColumn = { id: "c1", name: "金額", type: "number", format: {}, options: [], width: 120, encoding: "f64" };
 
     expect(await readIshkInto(new Workbook(defaultContext), new Blob(["a,b\n1,2\n"])).catch((e: Error) => e.message)).toContain(
-      "INOSHIKA のファイルとして読めません",
+      "Frogel のファイルとして読めません",
     );
-    expect(await open([{ name: "a.txt", data: text("x") }])).toBe("INOSHIKA のファイルではありません（manifest.json がありません）");
-    expect(await open([manifest({ format: "inoshika", version: 3 })])).toContain("新しいバージョンの INOSHIKA で保存されたファイルです");
+    expect(await open([{ name: "a.txt", data: text("x") }])).toBe("Frogel のファイルではありません（manifest.json がありません）");
+    expect(await open([manifest({ format: "inoshika", version: 3 })])).toContain("新しいバージョンの Frogel で保存されたファイルです");
     // 前の形（日時が秒）のファイルは開かない（正式リリースまでは互換性を考えない）
     expect(await open([manifest({ format: "inoshika", version: 1 })])).not.toBe("開けた");
     expect(await open([manifest(table([{ ...numberColumn, type: "money" }]))])).toBe("テーブル「表」の列「金額」の型が正しくありません");

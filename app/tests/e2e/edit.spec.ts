@@ -83,7 +83,7 @@ test("有効数字15桁を超える数は、0 に化けたり丸まったりし�
   await page.keyboard.type("6.674e-11");
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 1, 3)).toBe("6.67400000000000E-11");
-  expect(await cellText(page, 0, 3)).toBe("9.99999999999999E+14");
+  await expect.poll(() => cellText(page, 0, 3)).toBe("9.99999999999999E+14");
   await clickCell(page, 1, 3, W);
   await page.keyboard.press("F2");
   await expect(page.getByTestId("cell-editor")).toHaveValue("6.674e-11");

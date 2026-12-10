@@ -6,7 +6,7 @@ const W = [120, 120, 120];
 const DATA = "支店,担当者,金額\n東京,佐藤,500\n東京,鈴木,100\n大阪,鈴木,300\n大阪,田中,200\n";
 
 const striped = (page: Page, kind: "row" | "column", rows: number[], col: number) =>
-  Promise.all(rows.map((r) => page.evaluate(([r, c, k]) => window.__inoshika!.grid!.isStriped(r as number, c as number, k as "row" | "column"), [r, col, kind] as const)));
+  Promise.all(rows.map((r) => page.evaluate(([r, c, k]) => window.__frogel!.grid!.isStriped(r as number, c as number, k as "row" | "column"), [r, col, kind] as const)));
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);

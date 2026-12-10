@@ -46,7 +46,7 @@ export function VersionDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 「INOSHIKA について」：このアプリの趣旨と目的、考え方 */
+/** 「Frogel について」：このアプリの趣旨と目的、考え方 */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
   const types = COLUMN_TYPES.map((t) => TYPE_LABELS[t]).join(h.typeSeparator);

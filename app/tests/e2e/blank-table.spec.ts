@@ -377,7 +377,7 @@ test("テーブル名を変える入力欄に変わっても、位置と大き�
 
   // 保存の状態は、名前のないブックではアプリの名前のすぐ右
   await expect(page.getByTestId("book-name")).toHaveCount(0);
-  const bookBox = (await page.getByRole("heading", { name: "INOSHIKA" }).boundingBox())!;
+  const bookBox = (await page.getByRole("heading", { name: "Frogel" }).boundingBox())!;
   const statusBox = (await page.getByTestId("save-status").boundingBox())!;
   expect(statusBox.x - (bookBox.x + bookBox.width)).toBeLessThan(16);
 });

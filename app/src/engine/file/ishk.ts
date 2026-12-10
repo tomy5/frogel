@@ -277,7 +277,7 @@ function checkColumn(raw: unknown, tableName: string, index: number): FileColumn
 }
 
 function checkManifest(raw: unknown): FileManifest {
-  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError(msg.ishk.notInoshika);
+  if (!isObject(raw) || raw.format !== FILE_FORMAT) throw new FileFormatError(msg.ishk.notFrogel);
   if (typeof raw.version !== "number") throw new FileFormatError(msg.ishk.noVersion);
   if (raw.version > FILE_VERSION) {
     throw new FileFormatError(msg.ishk.newerVersion);
@@ -448,7 +448,7 @@ export async function readIshkInto(wb: Workbook, file: Blob, onProgress?: ZipPro
   try {
     zip = await ZipReader.open(file);
   } catch (e) {
-    throw new FileFormatError(e instanceof ZipError ? msg.ishk.unreadableAsInoshika(e.message) : msg.ishk.unreadable);
+    throw new FileFormatError(e instanceof ZipError ? msg.ishk.unreadableAsFrogel(e.message) : msg.ishk.unreadable);
   }
   if (!zip.has(MANIFEST_NAME)) throw new FileFormatError(msg.ishk.noManifest);
   try {

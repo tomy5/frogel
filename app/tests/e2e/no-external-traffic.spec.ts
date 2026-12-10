@@ -36,10 +36,10 @@ test("CSV を開く・直す・探す・保存する・書き出す・開き直�
   await expect(page.getByTestId("find-count")).toHaveText(/件/);
   await page.keyboard.press("Escape");
 
-  // ヘルプの「INOSHIKA について」と、ライブラリのライセンスの一覧を開く
+  // ヘルプの「Frogel について」と、ライブラリのライセンスの一覧を開く
   await page.getByRole("tab", { name: "ヘルプ" }).click();
-  await page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name: "INOSHIKA について" }).click();
-  await expect(page.getByRole("dialog", { name: "INOSHIKA について" })).toBeVisible();
+  await page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name: "Frogel について" }).click();
+  await expect(page.getByRole("dialog", { name: "Frogel について" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // 保存（.ishk のダウンロード）・CSV と Excel 形式の書き出し・保存したファイルを開き直す

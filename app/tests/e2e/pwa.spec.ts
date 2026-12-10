@@ -7,7 +7,7 @@ test("アプリとしてインストールできる情報（manifest）とアイ
   // 置く場所のパスによらず動くよう、相対パス
   expect(href).toBe("./manifest.webmanifest");
   const manifest = (await (await request.get(href!)).json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string }[] };
-  expect(manifest).toMatchObject({ name: "INOSHIKA", display: "standalone", start_url: "./" });
+  expect(manifest).toMatchObject({ name: "Frogel", display: "standalone", start_url: "./" });
   expect(manifest.icons.map((i) => i.sizes)).toEqual(["192x192", "512x512", "any"]);
   for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).ok()).toBe(true);
 });
@@ -19,8 +19,8 @@ test("一度開けば、ネットにつながっていなくても開いて使�
   await expect
     .poll(() =>
       page.evaluate(async () => {
-        // 取り置きの名前は「inoshika-（ビルドの版）」
-        const name = (await caches.keys()).find((k) => k.startsWith("inoshika-"));
+        // 取り置きの名前は「frogel-（ビルドの版）」
+        const name = (await caches.keys()).find((k) => k.startsWith("frogel-"));
         const keys = name ? await (await caches.open(name)).keys() : [];
         const names = keys.map((k) => new URL(k.url).pathname);
         return {
@@ -87,7 +87,7 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
 
   // 取り置いたアプリの画面は、アプリのまま（紹介ページで上書きしていない）
   const cached = await page.evaluate(async () => {
-    const name = (await caches.keys()).find((k) => k.startsWith("inoshika-"));
+    const name = (await caches.keys()).find((k) => k.startsWith("frogel-"));
     const cache = await caches.open(name!);
     const keys = (await cache.keys()).map((k) => new URL(k.url).pathname);
     const top = await cache.match("/", { ignoreVary: true });
@@ -95,5 +95,5 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
   });
   expect(cached.keys.some((k) => ["/about/", "/docs/", "/images/", "/videos/", "/samples/"].some((dir) => k.startsWith(dir)))).toBe(false);
   expect(cached.top).not.toContain("どんなデータも");
-  expect(cached.top).toContain("<title>INOSHIKA</title>");
+  expect(cached.top).toContain("<title>Frogel</title>");
 });

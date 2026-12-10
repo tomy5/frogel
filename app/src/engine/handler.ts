@@ -285,7 +285,7 @@ export function createEngine(options: EngineOptions = {}) {
     }
   }
 
-  /** クリップボードの中身をテーブルとして貼る（INOSHIKA のテーブルならそのまま、ほかはタブ区切りの表として読む） */
+  /** クリップボードの中身をテーブルとして貼る（Frogel のテーブルならそのまま、ほかはタブ区切りの表として読む） */
   async function pasteTable(afterTableId: string | null, html: string, text: string, truncateLongText = false): Promise<EngineResult> {
     let notice: string | null = null;
     let source: Table | null;

@@ -371,7 +371,7 @@ export class BookFiles {
   }
 
   /**
-   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：INOSHIKA 形式（.ishk）のファイルをダウンロードする。
+   * 手元のファイルに保存できないブラウザ（Safari・Firefox）の保存：Frogel 形式（.ishk）のファイルをダウンロードする。
    * ダウンロードできたかはページからは分からないので、作って渡せたら保存済みにする
    */
   private async downloadBook(): Promise<boolean> {

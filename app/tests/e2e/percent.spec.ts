@@ -24,7 +24,7 @@ test("列の設定で % にすると 12.5% と見え、「10」と打つと 10%�
   expect(await cellText(page, 1, 1)).toBe("7.0%");
 
   const box = (await grid(page).boundingBox())!;
-  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(1, 1)))!;
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(1, 1)))!;
   await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type("10");
@@ -60,7 +60,7 @@ async function cellPixel(page: Page, row: number, col: number, at: number) {
   return page.evaluate(
     ([r, c, a]) => {
       const canvas = document.querySelector<HTMLCanvasElement>("canvas[role=grid]")!;
-      const box = window.__inoshika!.grid!.cellBox(r!, c!)!;
+      const box = window.__frogel!.grid!.cellBox(r!, c!)!;
       const scale = canvas.width / canvas.getBoundingClientRect().width;
       const x = Math.round((box.x + 3 + (box.width - 6) * a!) * scale);
       const y = Math.round((box.y + 5) * scale);
@@ -85,7 +85,7 @@ test("% の列で「バーを出す」を付けると、0〜100% のバーをセ
 
   // 150% にすると幅いっぱいになり、右の端に濃い印
   const box = (await grid(page).boundingBox())!;
-  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(0, 1)))!;
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 1)))!;
   await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
   await page.keyboard.type("150");
   await page.keyboard.press("Enter");

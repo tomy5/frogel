@@ -20,7 +20,7 @@ const unsavedDialog = (page: Page) => page.getByRole("dialog", { name: "保存�
 test("開くといつも名前のない新しいブック。上の帯に名前を出さず、保存する前に名前を聞いて、その名前でダウンロードする", async ({ page }) => {
   await expect(page.getByTestId("book-name")).toHaveCount(0);
   await expect(page.getByTestId("save-status")).toBeEmpty();
-  await expect(page).toHaveTitle("INOSHIKA");
+  await expect(page).toHaveTitle("Frogel");
 
   await typeValue(page, "100");
   // 名前を聞く。キャンセルするとダウンロードしない
@@ -45,7 +45,7 @@ test("開くといつも名前のない新しいブック。上の帯に名前�
   // 付けた名前を上の帯とタブに出す。ただの表示（押しても変えられない）。次の保存では聞かない
   const bookName = page.getByTestId("book-name");
   await expect(bookName).toHaveText("12月の見積");
-  await expect(page).toHaveTitle("12月の見積 - INOSHIKA");
+  await expect(page).toHaveTitle("12月の見積 - Frogel");
   await expect(bookName).not.toHaveRole("button");
   await bookName.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -66,7 +66,7 @@ async function saveBookWithName(page: Page, name: string) {
 test("開いたファイルの名前がブックの名前になる", async ({ page }) => {
   await chooseFileToOpen(page, { name: "12月の売上.csv", mimeType: "text/csv", buffer: Buffer.from("品名,数量\nりんご,3\n") });
   await expect(page.getByTestId("book-name")).toHaveText("12月の売上");
-  await expect(page).toHaveTitle("12月の売上 - INOSHIKA");
+  await expect(page).toHaveTitle("12月の売上 - Frogel");
   await typeValue(page, "みかん");
   const saved = await saveBook(page);
   expect(saved.name).toBe("12月の売上.ishk");

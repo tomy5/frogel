@@ -38,7 +38,7 @@ describe("テーブルのクリップボードの形", () => {
     expect(text).toBe(
       ["支店\t金額\t日付\t済み\t状態", "東京\t1234.5\t2026-12-07\tTRUE\t未着手", '"大阪\tタブ"\t\t2026-12-08\tFALSE\t完了', '"改行\nあり"\t-4\t\t\t'].join("\n"),
     );
-    expect(html).toMatch(/^<meta charset="utf-8"><table data-inoshika="[A-Za-z0-9+/=]+"><tr><th>支店<\/th>/);
+    expect(html).toMatch(/^<meta charset="utf-8"><table data-frogel="[A-Za-z0-9+/=]+"><tr><th>支店<\/th>/);
     expect(html).toContain("<td>大阪\tタブ</td>");
   });
 
@@ -64,10 +64,10 @@ describe("テーブルのクリップボードの形", () => {
     expect(back!.readRows(0, back!.rowCount)).toEqual(table.readRows(0, table.rowCount));
   });
 
-  it("INOSHIKA のテーブルが入っていない HTML なら null。壊れていれば理由を出して止める", async () => {
+  it("Frogel のテーブルが入っていない HTML なら null。壊れていれば理由を出して止める", async () => {
     expect(await tableFromClipboardHtml("")).toBeNull();
     expect(await tableFromClipboardHtml("<table><tr><td>1</td></tr></table>")).toBeNull();
-    await expect(tableFromClipboardHtml('<table data-inoshika="AAAA">')).rejects.toBeInstanceOf(FileFormatError);
+    await expect(tableFromClipboardHtml('<table data-frogel="AAAA">')).rejects.toBeInstanceOf(FileFormatError);
   });
 });
 

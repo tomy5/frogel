@@ -6,7 +6,7 @@ const SALES = "支店,金額,メモ\n東京,1200,Tokyo\n大阪,300,\n東京,1200
 const W = [120, 120, 160];
 
 /** 選んでいるセル */
-const selected = (page: Page) => page.evaluate(() => window.__inoshika!.grid!.selection.anchor);
+const selected = (page: Page) => page.evaluate(() => window.__frogel!.grid!.selection.anchor);
 
 const column = (page: Page, col: number) => Promise.all([0, 1, 2, 3].map((r) => cellText(page, r, col)));
 

@@ -73,7 +73,7 @@ test("名前を変えると使っている数式も書き換わる。使って�
 
   // 列の設定を開くと、数式が新しい名前に書き換わっている
   const header = (await grid(page).boundingBox())!;
-  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(0, 1)))!;
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 1)))!;
   await page.mouse.click(header.x + cell.x + 12, header.y + 10);
   await expect(formulaInput(page)).toHaveValue("[単価] + {配送料}");
   await formulaInput(page).fill("[単価] + 1");

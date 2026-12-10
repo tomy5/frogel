@@ -1,4 +1,4 @@
-// Excel のシート（.xlsx・.xls）から読んだセルを、INOSHIKA のテーブルにする。
+// Excel のシート（.xlsx・.xls）から読んだセルを、Frogel のテーブルにする。
 // ファイルの形式ごとの読み取り（xlsxReader・xlsReader）は、セルを SheetGrid に入れるだけにし、
 // 表の範囲・列名・型の決め方と、テーブルへの書き込みはここにまとめる（どちらの形式でも同じ決まりにする）。
 //
@@ -26,7 +26,7 @@ export const CELL_BOOL = 3;
 export const CELL_DATE = 4;
 /** 日時の表示形式の付いた数 */
 export const CELL_DATETIME = 5;
-/** 時刻だけの表示形式の付いた数（INOSHIKA に時刻だけの型はないので、文字の 09:30:00 にする） */
+/** 時刻だけの表示形式の付いた数（Frogel に時刻だけの型はないので、文字の 09:30:00 にする） */
 export const CELL_TIME = 6;
 export const CELL_ERROR = 7;
 export const CELL_JPY = 8;

@@ -7,7 +7,7 @@ const W = [120, 120];
 
 const column = (page: Page, col: number, rows: number) => Promise.all(Array.from({ length: rows }, (_, r) => cellText(page, r, col)));
 const rowLabels = (page: Page, rows: number) =>
-  page.evaluate((n) => Array.from({ length: n }, (_, r) => window.__inoshika!.grid!.rowLabel(r)), rows);
+  page.evaluate((n) => Array.from({ length: n }, (_, r) => window.__frogel!.grid!.rowLabel(r)), rows);
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
@@ -29,7 +29,7 @@ test("⇧⌘L の絞り込みで値を選ぶと、合う行だけを見せ、行
   await expect(page.getByTestId("table-size")).toContainText("3 / 5行を表示");
   await expect.poll(() => column(page, 1, 3)).toEqual(["1200", "800", "200"]);
   await expect.poll(() => rowLabels(page, 4)).toEqual(["1", "3", "5", "+"]);
-  expect(await page.evaluate(() => window.__inoshika!.grid!.filterButtonState(0))).toBe("on");
+  expect(await page.evaluate(() => window.__frogel!.grid!.filterButtonState(0))).toBe("on");
   // 見た目だけの操作なので、元に戻す対象にしない
   await expect(await ribbonButton(page, "元に戻す")).toBeDisabled();
   await page.getByTestId("filter-clear-all").click();
@@ -41,10 +41,10 @@ test("見出しのじょうごから数値の範囲で絞り込み、読めな�
   const grid = page.getByRole("grid", { name: "表" });
   const box = (await grid.boundingBox())!;
   // 選んでいるセルの列（とマウスを乗せた列）の見出しに、じょうごが出る
-  expect(await page.evaluate(() => window.__inoshika!.grid!.filterButtonState(1))).toBe("hidden");
+  expect(await page.evaluate(() => window.__frogel!.grid!.filterButtonState(1))).toBe("hidden");
   await clickCell(page, 0, 1, W);
-  expect(await page.evaluate(() => window.__inoshika!.grid!.filterButtonState(1))).toBe("off");
-  const button = (await page.evaluate(() => window.__inoshika!.grid!.headerButtonBox(1, "filter")))!;
+  expect(await page.evaluate(() => window.__frogel!.grid!.filterButtonState(1))).toBe("off");
+  const button = (await page.evaluate(() => window.__frogel!.grid!.headerButtonBox(1, "filter")))!;
   await page.mouse.click(box.x + button.x + button.width / 2, box.y + button.y + button.height / 2);
   await page.getByTestId("filter-min").fill("たくさん");
   await page.getByTestId("filter-min").press("Enter");
@@ -86,7 +86,7 @@ test("絞り込み中の貼り付け・行の削除は見えている行だけ�
   await expect(page.getByTestId("table-size")).toContainText("3 / 5行を表示");
   // 見えている 1〜3 行目の金額に貼る（隠れた 大阪・名古屋 の行には入らない）
   await clickCell(page, 0, 1, W);
-  await page.evaluate(() => window.__inoshika!.grid!.pasteText("1\n2\n3"));
+  await page.evaluate(() => window.__frogel!.grid!.pasteText("1\n2\n3"));
   await expect.poll(() => column(page, 1, 3)).toEqual(["1", "2", "3"]);
   // 見えている 2 行目を消す
   await clickCell(page, 1, 0, W);

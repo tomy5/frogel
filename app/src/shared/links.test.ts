@@ -13,7 +13,7 @@ describe("linkTarget", () => {
     expect(linkTarget("a.b+c@example.com")).toBe("mailto:a.b+c@example.com");
     // h・H で始まるメールアドレスも（Web のアドレスと見分ける道で外さない）
     expect(linkTarget("h.sato@example.com")).toBe("mailto:h.sato@example.com");
-    expect(linkTarget("Help.Desk+inoshika@example.co.jp")).toBe("mailto:Help.Desk+inoshika@example.co.jp");
+    expect(linkTarget("Help.Desk+frogel@example.co.jp")).toBe("mailto:Help.Desk+frogel@example.co.jp");
     expect(linkTarget("http:taro@example.com")).toBeNull();
   });
 

@@ -5,12 +5,12 @@ import { cellText, csv, importCsv, openApp, openSaved, ribbonButton, saveBook, s
 const DATA = "支店,担当者,金額\n東京,佐藤,500\n大阪,鈴木,300\n名古屋,田中,200\n";
 const MESSAGE = "行と列を入れ替えて表示しているあいだは変更できません。表示タブの「行と列を入れ替え」をもう一度押すと元に戻ります";
 
-const transposed = (page: Page) => page.evaluate(() => window.__inoshika!.grid!.isTransposed);
+const transposed = (page: Page) => page.evaluate(() => window.__frogel!.grid!.isTransposed);
 
 /** 入れ替えた表示で、元の row 行・col 列のセルを押す（元の行は横、元の列は縦に並ぶ） */
 async function clickTransposed(page: Page, row: number, col: number, shift = false): Promise<void> {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const cell = await page.evaluate(([r, c]) => window.__inoshika!.grid!.cellBox(r!, c!), [row, col]);
+  const cell = await page.evaluate(([r, c]) => window.__frogel!.grid!.cellBox(r!, c!), [row, col]);
   expect(cell).not.toBeNull();
   if (shift) await page.keyboard.down("Shift");
   await page.mouse.click(box.x + cell!.x + cell!.width / 2, box.y + cell!.y + cell!.height / 2);
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 test("「行と列を入れ替え」で、元の行が横・元の列が縦に並ぶ。データと選択はそのまま", async ({ page }) => {
   const button = await ribbonButton(page, "行と列を入れ替え");
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 1, col: 2 }, focus: { row: 1, col: 2 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 1, col: 2 }, focus: { row: 1, col: 2 } }));
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   expect(await transposed(page)).toBe(true);
@@ -39,7 +39,7 @@ test("「行と列を入れ替え」で、元の行が横・元の列が縦に�
 
   // 元の行は横に並ぶ：元の1行目のセルは元の0行目のセルの右、元の列は縦に並ぶ：元の1列目は0列目の下
   const boxes = await page.evaluate(() => {
-    const g = window.__inoshika!.grid!;
+    const g = window.__frogel!.grid!;
     return { a: g.cellBox(0, 0)!, right: g.cellBox(1, 0)!, below: g.cellBox(0, 1)! };
   });
   expect(boxes.right.x).toBeGreaterThan(boxes.a.x);
@@ -92,7 +92,7 @@ test("入れ替えたあいだは読み取りのみ：入力・消去・貼り�
   expect(await cellText(page, 0, 2)).toBe("500");
   // ダブルクリックでも入力しない
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const cell = (await page.evaluate(() => window.__inoshika!.grid!.cellBox(0, 2)))!;
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 2)))!;
   await page.mouse.dblclick(box.x + cell.x + cell.width / 2, box.y + cell.y + cell.height / 2);
   await expect(page.getByTestId("cell-editor")).toHaveValue("");
   expect(await cellText(page, 0, 2)).toBe("500");

@@ -78,11 +78,11 @@ test("壊れたCSVは、行番号付きの日本語のエラーを出し、今�
   await expect(alert).toBeHidden();
 });
 
-test("CSV・Excel・INOSHIKA 以外のファイルは、ドロップしても開かずにエラーを出す", async ({ page }) => {
+test("CSV・Excel・Frogel 以外のファイルは、ドロップしても開かずにエラーを出す", async ({ page }) => {
   await openApp(page);
   await dropFile(page, { name: "memo.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(page.getByRole("alert")).toContainText(
-    "「memo.pdf」は開けません。INOSHIKA のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
+    "「memo.pdf」は開けません。Frogel のファイル（.ishk）、Excel のファイル（.xlsx・.xls）、CSV ファイル（.csv）・TSV ファイル（.tsv）のどれかを選んでください",
   );
 });
 
@@ -92,7 +92,7 @@ test("ホイールとキーボードでスクロールできる", async ({ page 
   await importCsv(page, csv("many.csv", `番号,名前\n${rows}\n`));
   await expect(page.getByTestId("table-size")).toHaveText("5,000行 × 2列");
   const grid = page.getByRole("grid", { name: "表" });
-  const scrollY = () => page.evaluate(() => window.__inoshika!.grid!.scrollPosition.y);
+  const scrollY = () => page.evaluate(() => window.__frogel!.grid!.scrollPosition.y);
 
   await grid.hover();
   await page.mouse.wheel(0, 600);
@@ -101,7 +101,7 @@ test("ホイールとキーボードでスクロールできる", async ({ page 
   // ⌘/Ctrl+↓ で最後の行へ、⌘/Ctrl+↑ で最初の行へ
   await page.keyboard.press("ControlOrMeta+ArrowDown");
   await expect.poll(scrollY).toBeGreaterThan(5000 * 28 - 1000);
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.selection.anchor.row)).toBe(4999);
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.selection.anchor.row)).toBe(4999);
   await waitForGridDrawn(page);
 
   await page.keyboard.press("ControlOrMeta+ArrowUp");

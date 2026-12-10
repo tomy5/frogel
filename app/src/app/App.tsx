@@ -127,7 +127,7 @@ async function writeClipboard(text: Promise<string>): Promise<void> {
   await navigator.clipboard.writeText(await text);
 }
 
-/** テーブルをまるごとクリップボードに書く（タブ区切りのテキストと、INOSHIKA のテーブルを埋めた HTML） */
+/** テーブルをまるごとクリップボードに書く（タブ区切りのテキストと、Frogel のテーブルを埋めた HTML） */
 async function writeClipboardTable(data: Promise<{ text: string; html: string }>): Promise<void> {
   if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
     await navigator.clipboard.writeText((await data).text);
@@ -144,7 +144,7 @@ async function writeClipboardTable(data: Promise<{ text: string; html: string }>
 declare global {
   interface Window {
     /** ?debug を付けて開いたときだけ置く。性能の計測とテストに使う */
-    __inoshika?: { grid: GridView | null; lastFrame?: FrameInfo; frames?: number };
+    __frogel?: { grid: GridView | null; lastFrame?: FrameInfo; frames?: number };
   }
 }
 
@@ -362,7 +362,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [quickAccess, setQuickAccess] = useState<string[]>(() => loadQuickAccess((id) => RIBBON_ITEM_IDS.has(id)));
   /** クイックアクセスツールバーに足す・外すメニュー */
   const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
-  /** ヘルプの画面（「INOSHIKA について」「ショートカットキー」） */
+  /** ヘルプの画面（「Frogel について」「ショートカットキー」） */
   const [help, setHelp] = useState<"about" | "version" | "shortcuts" | "formula" | null>(null);
   /** 複数の列で並べ替える窓を開いているか */
   const [sortDialog, setSortDialog] = useState(false);
@@ -399,7 +399,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const openFileInput = useRef<HTMLInputElement>(null);
   /**
    * ファイルの出し入れ（ブラウザごとの違いはこの中）。Chrome・Edge は手元のファイルに直接保存し、
-   * Safari・Firefox は、INOSHIKA 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
+   * Safari・Firefox は、Frogel 形式（.ishk）のファイルをダウンロードする（ほかの形式も「ダウンロード」で作る）
    */
   const [access] = useState(() => browserFileAccess(() => openFileInput.current?.click()));
   const FILE_SAVE = access.canWriteInPlace;
@@ -735,7 +735,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   useEffect(() => {
     // 名前のないブック（新しいブック）は、アプリの名前だけ
-    document.title = book.named ? `${book.name} - INOSHIKA` : "INOSHIKA";
+    document.title = book.named ? `${book.name} - Frogel` : "Frogel";
   }, [book.name, book.named]);
 
   // ⌘O / Ctrl+O で「開く」：ファイルを選ぶ画面を出す（ブラウザの「ファイルを開く」は出さない）
@@ -1858,9 +1858,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   // ---- 計測 ----
 
   const onFrame = useCallback((info: FrameInfo, table: TableInfo | null) => {
-    if (debug && window.__inoshika) {
-      window.__inoshika.lastFrame = info;
-      window.__inoshika.frames = (window.__inoshika.frames ?? 0) + 1;
+    if (debug && window.__frogel) {
+      window.__frogel.lastFrame = info;
+      window.__frogel.frames = (window.__frogel.frames ?? 0) + 1;
     }
     const t = timing.current;
     if (!t || !table || table.id !== t.tableId || info.missingCells > 0) return;
@@ -1877,7 +1877,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   const onReady = useCallback((g: GridView | null) => {
     grid.current = g;
-    if (debug) window.__inoshika = { grid: g };
+    if (debug) window.__frogel = { grid: g };
   }, []);
   /** 検索の欄が使う表（いつも同じ関数にして、検索欄の effect を余計に動かさない） */
   const getGrid = useCallback(() => grid.current, []);
@@ -2550,7 +2550,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         <div className="topbar">
           <h1 className="app-title">
             <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
-            INOSHIKA
+            Frogel
           </h1>
           {book.named && (
             <span className="book-title" data-testid="book-name" title={msg.app.bookName}>

@@ -18,7 +18,7 @@ test("ボタンにマウスを当てると、名前で分かるボタンはシ�
   // ショートカットキーのないボタンには何も出さない
   await expect(await ribbonButton(page, "行の縞")).not.toHaveAttribute("title");
   // 名前から分からないこと（保存のしかた）は説明する
-  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "INOSHIKA 形式（.ishk）のファイルをダウンロード（⌘S）" : "INOSHIKA 形式（.ishk）のファイルをダウンロード（Ctrl+S）");
+  await expect(await ribbonButton(page, "保存")).toHaveAttribute("title", isMac ? "Frogel 形式（.ishk）のファイルをダウンロード（⌘S）" : "Frogel 形式（.ishk）のファイルをダウンロード（Ctrl+S）");
   // 使えないときは理由を出す
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /元に戻す操作はありません/);
 });
@@ -106,5 +106,5 @@ test("入力中にショートカットキーを押すと、入力を確定し�
   await expect(activeTable(page)).toHaveText("テーブル1");
   await page.keyboard.press("ControlOrMeta+Alt+ArrowUp");
   await expect(activeTable(page)).toHaveText("sales-small");
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 1))).toBe("確定する値");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.cellText(0, 1))).toBe("確定する値");
 });

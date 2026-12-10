@@ -10,7 +10,7 @@ const formulaInput = (page: Page) => panel(page).getByRole("textbox", { name: "�
 
 async function cellPoint(page: Page, row: number, col: number): Promise<{ x: number; y: number }> {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  const cell = await page.evaluate(([r, c]) => window.__inoshika!.grid!.cellBox(r!, c!), [row, col]);
+  const cell = await page.evaluate(([r, c]) => window.__frogel!.grid!.cellBox(r!, c!), [row, col]);
   expect(cell).not.toBeNull();
   return { x: box.x + cell!.x + 20, y: box.y + cell!.y + cell!.height / 2 };
 }
@@ -43,8 +43,8 @@ test("計算列を追加して数式を書くと、すべての行を計算す�
   await waitForGridDrawn(page);
   expect(await cellText(page, 1, 3)).toBe("0");
   expect(await cellText(page, 2, 3)).toBe("");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.cellError(2, 3))).toBe("[単価] が空のため計算できません");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(3))).toBe("数式（結果は数値）");
+  expect(await page.evaluate(() => window.__frogel!.grid!.cellError(2, 3))).toBe("[単価] が空のため計算できません");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(3))).toBe("数式（結果は数値）");
   await expect(panel(page).getByTestId("formula-error-count")).toContainText("1行は計算できません");
   // 印のセルにマウスを乗せると理由が出る
   const p = await cellPoint(page, 2, 3);
@@ -61,7 +61,7 @@ test("使っている列の値を変えると計算し直す", async ({ page }) 
   await page.keyboard.type("50");
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 2, 3)).toBe("100");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.cellError(2, 3))).toBeNull();
+  expect(await page.evaluate(() => window.__frogel!.grid!.cellError(2, 3))).toBeNull();
 });
 
 test("正しくない数式は、理由を出して付けない", async ({ page }) => {
@@ -70,7 +70,7 @@ test("正しくない数式は、理由を出して付けない", async ({ page 
   await expect(panel(page).getByTestId("formula-error")).toContainText("「ない列」という列はありません");
   await formulaInput(page).press("ControlOrMeta+Enter");
   await expect(page.getByRole("button", { name: "計算列にする" })).toBeVisible();
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(3))).not.toContain("数式");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(3))).not.toContain("数式");
 });
 
 test("計算列のセルに打とうとすると、入力を始めずに理由を出す", async ({ page }) => {
@@ -86,7 +86,7 @@ test("計算列のセルに打とうとすると、入力を始めずに理由�
 
 test("値のある列を計算列にするときは、置き換わる数を出して確かめる。数式をやめると値を残す", async ({ page }) => {
   // 商品の列を選び、列の設定の型で「数式」を選ぶ
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } }));
   await (await ribbonButton(page, "列の設定")).click();
   await panel(page).getByRole("radio", { name: "数式" }).click();
   await formulaInput(page).fill('[数量] & "個"');
@@ -136,5 +136,5 @@ test("計算列のサンプル（samples/15_数式.ishk）を開くと、計算�
   // 小計（7列目）と区分（10列目）。8行目は単価が空なので計算できない
   await expect.poll(() => cellText(page, 0, 6)).toBe("¥9,600");
   expect(await cellText(page, 0, 9)).toBe("大口");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.cellError(7, 6))).toBe("[単価] が空のため計算できません");
+  expect(await page.evaluate(() => window.__frogel!.grid!.cellError(7, 6))).toBe("[単価] が空のため計算できません");
 });

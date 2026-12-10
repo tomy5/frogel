@@ -16,14 +16,14 @@ test.beforeEach(async ({ page }) => {
 /** 範囲を選び、右下のつまみをダブルクリックする */
 async function fillByHandle(page: Page, rowStart: number, rowEnd: number, colStart: number, colEnd: number) {
   await page.evaluate(
-    ([r0, r1, c0, c1]) => window.__inoshika!.grid!.select({ anchor: { row: r0!, col: c0! }, focus: { row: r1!, col: c1! } }),
+    ([r0, r1, c0, c1]) => window.__frogel!.grid!.select({ anchor: { row: r0!, col: c0! }, focus: { row: r1!, col: c1! } }),
     [rowStart, rowEnd, colStart, colEnd],
   );
   // つまみが選んだ範囲の右下の角に描かれるまで待つ
   const handleAtCorner = () =>
     page.evaluate(
       ([r, c]) => {
-        const g = window.__inoshika!.grid!;
+        const g = window.__frogel!.grid!;
         const p = g.fillHandlePoint;
         const cell = g.cellBox(r!, c!);
         return p !== null && cell !== null && Math.abs(p.x - (cell.x + cell.width)) < 3 && Math.abs(p.y - (cell.y + cell.height)) < 3;
@@ -31,8 +31,8 @@ async function fillByHandle(page: Page, rowStart: number, rowEnd: number, colSta
       [rowEnd, colEnd],
     );
   await expect.poll(handleAtCorner).toBe(true);
-  const point = (await page.evaluate(() => window.__inoshika!.grid!.fillHandlePoint))!;
-  const box = (await page.evaluate(() => window.__inoshika!.grid!.canvas.getBoundingClientRect().toJSON())) as { x: number; y: number };
+  const point = (await page.evaluate(() => window.__frogel!.grid!.fillHandlePoint))!;
+  const box = (await page.evaluate(() => window.__frogel!.grid!.canvas.getBoundingClientRect().toJSON())) as { x: number; y: number };
   await page.mouse.dblclick(box.x + point.x, box.y + point.y);
 }
 
@@ -41,7 +41,7 @@ test("2つの数値を選んでつまみをダブルクリックすると、同�
   await expect.poll(() => column(page, 0, 5)).toEqual(["1", "2", "3", "4", "5"]);
   await expect(page.getByTestId("notice")).toHaveText("3行に続きを入れました");
   // 選んだ範囲は変えない
-  expect(await page.evaluate(() => window.__inoshika!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 1, col: 0 } });
+  expect(await page.evaluate(() => window.__frogel!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 1, col: 0 } });
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /続きを入れる/);
   await (await ribbonButton(page, "元に戻す")).click();
   await expect.poll(() => column(page, 0, 5)).toEqual(["1", "2", "", "", ""]);
@@ -60,7 +60,7 @@ test("下に値があるときは上書きしてよいか聞く。やめると�
   await confirm.getByRole("button", { name: "やめる" }).click();
   expect(await column(page, 3, 5)).toEqual(["東京", "大阪", "東京", "大阪", "東京"]);
 
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
   // 画面が1セルの選択に追いついてから押す
   await expect(page.getByTestId("selection-size")).toBeHidden();
   await page.keyboard.press("ControlOrMeta+KeyD");
@@ -84,10 +84,10 @@ test("絞り込み中は、見えている行だけに入れる", async ({ page 
 });
 
 test("一番下の行を選ぶとつまみを出さず、⌘D では理由を出す", async ({ page }) => {
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 4, col: 3 }, focus: { row: 4, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 4, col: 3 }, focus: { row: 4, col: 3 } }));
   // 選んだセルが画面（React）に届いてから押す
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.keyboard.press("ControlOrMeta+KeyD");
   await expect(page.getByRole("alert")).toContainText("選んだセルより下に行がないので");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.fillHandlePoint)).toBeNull();
+  expect(await page.evaluate(() => window.__frogel!.grid!.fillHandlePoint)).toBeNull();
 });

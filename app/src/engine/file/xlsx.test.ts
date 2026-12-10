@@ -133,7 +133,7 @@ describe("Excel 形式の書き出し", () => {
     expect(table).toContain('name="sales_small" displayName="sales_small" ref="A1:F4"');
     expect(table).toContain('<tableColumn id="1" name="店舗"/><tableColumn id="2" name="数量"/>');
     expect(table).toContain("TableStyleMedium2");
-    // 縞模様は INOSHIKA の設定に合わせる（どちらもオフ）
+    // 縞模様は Frogel の設定に合わせる（どちらもオフ）
     expect(table).toContain('showRowStripes="0" showColumnStripes="0"');
 
     const sheet = await read("xl/worksheets/sheet1.xml");
@@ -186,7 +186,7 @@ describe("Excel 形式の書き出し", () => {
     expect(await read("xl/sharedStrings.xml")).toContain('count="1" uniqueCount="1"');
   });
 
-  it("Excel のテーブルの縞模様（行・列）を、INOSHIKA の縞模様の設定に合わせる", async () => {
+  it("Excel のテーブルの縞模様（行・列）を、Frogel の縞模様の設定に合わせる", async () => {
     const wb = new Workbook(defaultContext);
     const id = addTable(wb, "縞", [["名前"], ["x"]]);
     wb.setStripes(id, { rows: true, columns: true });
@@ -231,7 +231,7 @@ describe("Excel 形式の書き出し", () => {
     const error = await writeXlsx(wb.tables).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(XlsxError);
     expect((error as Error).message).toBe(
-      "テーブル「長文」の列「本文」の2行目の値が 32,767 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
+      "テーブル「長文」の列「本文」の2行目の値が 32,767 文字を超えているため、Excel 形式にできません。値を短くするか、CSV 形式か Frogel 形式（.ishk）で保存してください",
     );
   });
 
@@ -246,13 +246,13 @@ describe("Excel 形式の書き出し", () => {
     const error = await writeXlsx(wb.tables).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(XlsxError);
     expect((error as Error).message).toBe(
-      "32,767 文字を超える値が 13 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目・4行目・5行目・6行目・7行目・8行目・9行目・10行目・11行目、ほか 3 セル）。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
+      "32,767 文字を超える値が 13 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目・4行目・5行目・6行目・7行目・8行目・9行目・10行目・11行目、ほか 3 セル）。値を短くするか、CSV 形式か Frogel 形式（.ishk）で保存してください",
     );
     // 10か所に収まれば、同じテーブルの2つ目の列からはテーブル名を書かない
     for (let r = 3; r <= 12; r++) wb.setCell(id, r, body!, "短い");
     const fewer = await writeXlsx(wb.tables).catch((e: unknown) => e);
     expect((fewer as Error).message).toBe(
-      "32,767 文字を超える値が 3 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目、列「メモ」の1行目）。値を短くするか、CSV 形式か INOSHIKA 形式（.ishk）で保存してください",
+      "32,767 文字を超える値が 3 セルあるため、Excel 形式にできません（テーブル「長文」の列「本文」の2行目・3行目、列「メモ」の1行目）。値を短くするか、CSV 形式か Frogel 形式（.ishk）で保存してください",
     );
   });
 

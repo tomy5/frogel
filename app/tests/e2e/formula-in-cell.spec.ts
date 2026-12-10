@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 /** 列 col の1行目を選ぶ */
 async function selectColumn(page: Page, col: number) {
-  await page.evaluate((c) => window.__inoshika!.grid!.select({ anchor: { row: 0, col: c }, focus: { row: 0, col: c } }), col);
+  await page.evaluate((c) => window.__frogel!.grid!.select({ anchor: { row: 0, col: c }, focus: { row: 0, col: c } }), col);
   await expect(editor(page)).toBeFocused();
 }
 
@@ -39,7 +39,7 @@ test("右端の空の列で「=」から打つと、候補で列名を入れら�
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("300");
   expect(await cellText(page, 1, 3)).toBe("0");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(3))).toBe("数式（結果は数値）");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(3))).toBe("数式（結果は数値）");
   await expect(await ribbonButton(page, "元に戻す")).toHaveAttribute("title", /計算列にする/);
   await (await ribbonButton(page, "元に戻す")).click();
   await expect(page.getByTestId("table-size")).toHaveText("3行 × 3列");
@@ -106,15 +106,15 @@ test("CSV で値がひとつもない列は型がまだ決まっていない列�
   await expect(page.getByTestId("book-name")).toHaveText("17_続きを入れる");
   await waitForGridDrawn(page);
   // 金額（8列目）は「自動」、備考（9列目）は値があるのでテキスト
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(7))).toBe("自動（最初の値で決める）");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(8))).toBe("テキスト");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(7))).toBe("自動（最初の値で決める）");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(8))).toBe("テキスト");
   await selectColumn(page, 7);
   await page.keyboard.type("=[単価] * [数量]");
   await expect(assist(page)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 11, 7)).toBe("10400");
   expect(await cellText(page, 0, 7)).toBe("3300");
-  expect(await page.evaluate(() => window.__inoshika!.grid!.typeIconName(7))).toBe("数式（結果は数値）");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(7))).toBe("数式（結果は数値）");
 });
 
 test("終わりの「)」を書かなくても、確定すると足して計算列にする（セルでも列の設定でも）", async ({ page }) => {
@@ -126,7 +126,7 @@ test("終わりの「)」を書かなくても、確定すると足して計算�
   await expect.poll(() => cellText(page, 0, 3)).toBe("150");
 
   // 列の設定の「数式」の欄で直す。確定すると、欄には「)」を足した形が出る
-  await page.evaluate(() => window.__inoshika!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
   await (await ribbonButton(page, "列の設定")).click();
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("IF([数量] > 1, ROUND([単価] * 2, 0), 0");
@@ -150,5 +150,5 @@ test("円周率は PI()、平方根は SQRT で書ける。計算できない行
   await page.keyboard.press("Enter");
   await expect.poll(() => cellText(page, 0, 4)).toBe("1.4142135624");
   // 数量 0 の行はマイナスの数の平方根になるので、計算できない行
-  await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellError(1, 4))).toBe("マイナスの数の平方根は求められません");
+  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.cellError(1, 4))).toBe("マイナスの数の平方根は求められません");
 });

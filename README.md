@@ -1,4 +1,4 @@
-# INOSHIKA（猪鹿）
+# Frogel（フロゲル）
 
 型付きの列を持つテーブルを中心にした、ブラウザで動く表計算ソフト。どんなデータでも、速く・見やすく・壊さずに見られる。Excel に取って代わるのではなく、Excel と行き来しながら、Excel だとつらいところ（100万行の CSV、列の多いデータ、長い文章の混ざったデータ）を受け持つ。
 
@@ -20,7 +20,7 @@
 | [samples/](samples/README.md) | 手で動きを確かめるためのデータ（CSV と、計算列の入った .ishk）と、その開き方・期待される結果 | 人 |
 | [app/](app/README.md) | アプリのコード・テスト・設定と、技術の設計書（`app/docs/design.md`）。開発用 | 主に Claude Code |
 | [LICENSE](LICENSE)・[NOTICE](NOTICE) | ライセンス（Apache License 2.0）の全文と、著作権の表示 | 人 |
-| `INOSHIKA.code-workspace` | VSCode でこのフォルダを開くためのファイル | 人 |
+| `Frogel.code-workspace` | VSCode でこのフォルダを開くためのファイル | 人 |
 
 ## コマンド
 
@@ -40,4 +40,4 @@
 
 ## ライセンス
 
-INOSHIKA はオープンソースとして、無料で公開しています。ライセンスは [Apache License 2.0](LICENSE) です。使う・変える・配ることができます。配るときは、ライセンスの全文と [NOTICE](NOTICE) の著作権の表示を残し、変えたところはその旨を書いてください。
+Frogel はオープンソースとして、無料で公開しています。ライセンスは [Apache License 2.0](LICENSE) です。使う・変える・配ることができます。配るときは、ライセンスの全文と [NOTICE](NOTICE) の著作権の表示を残し、変えたところはその旨を書いてください。
