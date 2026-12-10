@@ -1154,7 +1154,7 @@ export const ja = {
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `${version} のあとの変更を含むビルドです`,
     versionBuild: (date: string, commit: string) => `${date} にビルド${commit ? `・コミット ${commit}` : ""}`,
-    versionRule: "1.0.0 からを正式版とします。それまでは開発版で、機能や専用ファイル（.ishk）の形が変わることがあります。区切りのよいところでバージョンを上げ、機能を足していれば真ん中の数、軽い直しだけなら右の数を上げます。",
+    versionRule: "1.0.0 からを正式版とします。それまでは開発版で、機能や専用ファイル（.ishk）の形が変わることがあります。区切りのよいところでバージョンを上げ、機能を足していればマイナーバージョン（0.4.0 → 0.5.0）、軽い直しだけならパッチ（0.4.0 → 0.4.1）を上げます。",
     changelog: (url: string) => `[変更の履歴](${url})`,
     aboutIntro: (url: string) => `ほかの人に紹介するときは、[紹介ページ](${url})（英語版もあります）をお使いください。`,
     principlesTitle: "大事にしていること",

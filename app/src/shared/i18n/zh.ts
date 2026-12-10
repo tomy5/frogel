@@ -1121,7 +1121,7 @@ export default {
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `此构建包含 ${version} 之后的更改`,
     versionBuild: (date: string, commit: string) => `${date} 构建${commit ? `，提交 ${commit}` : ""}`,
-    versionRule: "从 1.0.0 起为正式版。在此之前是开发版，功能和专用文件（.ishk）的格式可能会变化。在告一段落时提高版本：增加了功能时提高中间的数字，只有小的修正时提高右边的数字。",
+    versionRule: "从 1.0.0 起为正式版。在此之前是开发版，功能和专用文件（.ishk）的格式可能会变化。在告一段落时提高版本：增加了功能时提高次版本号（0.4.0 → 0.5.0），只有小的修正时提高修订号（0.4.0 → 0.4.1）。",
     changelog: (url: string) => `[更新记录](${url})`,
     aboutIntro: (url: string) => `向他人介绍时，请使用[介绍页面](${url})（也有日语版）。`,
     principlesTitle: "我们重视的事",
