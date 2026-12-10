@@ -289,6 +289,8 @@ export type GridTableResult = {
   failures: ImportFailure[];
   rounded: ImportRounded[];
   tooLong: ImportRounded[];
+  /** 年のない日付（12/5）があるため、テキストのまま読んだ列の名前 */
+  yearless?: string[];
 };
 
 /**
@@ -300,14 +302,14 @@ export function regionToTable(
   region: SheetRegion,
   options: { id: string; ctx: ParseContext; truncateLongText?: boolean },
 ): GridTableResult {
-  const specs = decideSpecs(grid, region, options.ctx);
-  let result = fill(grid, region, specs, options);
+  const { specs, yearless } = decideSpecs(grid, region, options.ctx);
+  let result: GridTableResult = { ...fill(grid, region, specs, options), yearless };
   if (result.failures.length > 0) {
     const failed = new Set(result.failures.map((f) => f.columnName));
     const names = columnNames(grid, region);
     const retry = specs.map((spec, i) => (failed.has(names[i]!) ? ({ type: "text" } as ImportColumnSpec) : spec));
     const again = fill(grid, region, retry, options);
-    result = { ...again, failures: result.failures };
+    result = { ...again, failures: result.failures, yearless };
   }
   return result;
 }
@@ -333,9 +335,11 @@ function columnNames(grid: SheetGrid, region: SheetRegion): string[] {
 }
 
 /** 列ごとの型。セルの種類がそろっていればそれに、混ざっていれば値の文字から（CSV と同じ） */
-function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): ImportColumnSpec[] {
+function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): { specs: ImportColumnSpec[]; yearless: string[] } {
   const { start, end } = dataRows(region);
   const specs: ImportColumnSpec[] = [];
+  const yearless: string[] = [];
+  const names = columnNames(grid, region);
   for (let c = region.colStart; c < region.colEnd; c++) {
     const counts = new Uint32Array(16);
     let filled = 0;
@@ -374,10 +378,11 @@ function decideSpecs(grid: SheetGrid, region: SheetRegion, ctx: ParseContext): I
       }
       const inferred = inferType(samples, ctx);
       spec = { type: inferred.type, format: inferred.format, options: inferred.options };
+      if (inferred.yearless) yearless.push(names[c - region.colStart]!);
     }
     specs.push(spec);
   }
-  return specs;
+  return { specs, yearless };
 }
 
 /** 入力規則のリストが、この列の表の行にかかっていればその選択肢 */

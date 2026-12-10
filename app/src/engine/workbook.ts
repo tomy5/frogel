@@ -2,8 +2,8 @@
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
 import { formulaCellMessage, formulaInCellMessage, FORMULA_START } from "../shared/formulaMessages";
-import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantType, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
-import { CONSTANT_TYPES } from "../shared/protocol";
+import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantType, NowText, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
+import { CONSTANT_TYPES, nowFor } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
   DEFAULT_FORMAT,
@@ -783,10 +783,10 @@ export class Workbook {
   /**
    * 範囲のセルすべてに、今日の日付（kind = "date"）か今の日時（"datetime"）を入れる。値は画面側の時計で作って渡す
    * （now.date は 2026-12-06、now.datetime は 2026-12-06 14:30:05）。
-   * 日付の列には日付だけ、日時の列には今日の日付なら 0:00 を入れる。型の決まっていない列は、入れた値で日付か日時の列になる。
+   * 日付の列には日付だけ、日時の列には今日の日付なら 0:00 を入れる。今の日時は、ミリ秒まで見せる列ならミリ秒まで、ほかは秒まで。型の決まっていない列は、入れた値で日付か日時の列になる。
    * ほかの型の列が範囲にあれば、何も入れずに理由を返す（日付を文字や数として入れないように）
    */
-  insertNow(tableId: string, cellRange: CellRange, kind: "date" | "datetime", now: { date: string; datetime: string }): PasteSummary {
+  insertNow(tableId: string, cellRange: CellRange, kind: "date" | "datetime", now: NowText): PasteSummary {
     const table = this.editable(tableId);
     const { rowStart, rowEnd, colStart, colEnd } = cellRange;
     if (rowStart < 0 || colStart < 0 || rowEnd <= rowStart || colEnd <= colStart || rowStart > table.viewCount() || colStart > table.columns.length) {
@@ -800,7 +800,7 @@ export class Workbook {
       if (column?.meta.formula !== undefined) throw new EditError(formulaCellMessage(column!.meta.name));
       if (!column || (column.meta.autoType && table.isEmpty(column.data))) line.push(kind === "date" ? now.date : now.datetime);
       else if (column.meta.type === "date") line.push(now.date);
-      else if (column.meta.type === "datetime") line.push(kind === "date" ? now.date : now.datetime);
+      else if (column.meta.type === "datetime") line.push(kind === "date" ? now.date : nowFor(column.meta.format, now));
       else {
         throw new EditError(
           msg.workbook.cantInsertDate(column.meta.name, TYPE_LABELS[column.meta.type], what),

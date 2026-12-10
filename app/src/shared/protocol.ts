@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 45;
+export const ENGINE_PROTOCOL_VERSION = 46;
 
 // ---- 絞り込み ----
 
@@ -154,6 +154,8 @@ export type PreviewColumn = {
   options: ChoiceOption[];
   /** 見本の値（先頭のいくつか） */
   samples: string[];
+  /** 年のない日付（12/5）があるため、日付にせずテキストにした */
+  yearless?: true;
 };
 
 export type ImportColumnSpec = { type: ColumnType; format?: ColumnFormat; options?: ChoiceOption[] };
@@ -214,6 +216,14 @@ export type TypeChangePreview = {
   /** テキストを数値・通貨にするとき、桁が多いため丸める行の数（小数10桁、合わせて15桁まで） */
   rounded: number;
 };
+
+/** 今日の日付・今の日時の文字。datetimeMs はミリ秒まで（表示の形がミリ秒まで見せる日時の列に入れる） */
+export type NowText = { date: string; datetime: string; datetimeMs: string };
+
+/** 日時の列に入れる今の日時の文字：表示の形がミリ秒まで見せる列ならミリ秒まで、ほかは秒まで（見えない桁を足さないように） */
+export function nowFor(format: ColumnFormat, now: NowText): string {
+  return format.datetimePattern?.endsWith(".SSS") ? now.datetimeMs : now.datetime;
+}
 
 export type CellRange = { rowStart: number; rowEnd: number; colStart: number; colEnd: number }; // 終わりは含まない
 
@@ -278,7 +288,7 @@ export type EngineRequestBody =
   | { type: "setCell"; tableId: string; row: number; columnId: string | null; input: string; addChoice?: boolean }
   | { type: "pasteCells"; tableId: string; row: number; col: number; values: string[][] }
   /** 範囲に今日の日付か今の日時を入れる。値は画面側の時計で作る（date：2026-12-06、datetime：2026-12-06 14:30:05） */
-  | { type: "insertNow"; tableId: string; range: CellRange; kind: "date" | "datetime"; now: { date: string; datetime: string } }
+  | { type: "insertNow"; tableId: string; range: CellRange; kind: "date" | "datetime"; now: NowText }
   | { type: "clearCells"; tableId: string; range: CellRange }
   /** 選んだ範囲の値の続きを、その下から最後の行まで入れる。値のあるセルがあれば、overwrite でなければ数だけ返す */
   | { type: "decodeUrls"; tableId: string; range: CellRange }

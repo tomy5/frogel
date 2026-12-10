@@ -758,6 +758,7 @@ export const ja = {
     cellsIn: (column: string, count: string) => `${column}の${count}件`,
     needTruncate: (list: string, limit: string) => `${list}が、1セルに入る${limit}字を超えています`,
     truncated: (list: string, limit: string) => `${list}は${limit}字を超えていたため、${limit}字に切り詰めて読みました`,
+    yearless: (list: string) => `${list}の列には年のない日付（12/5 など）があるため、テキストのまま読みました（年が分からず、12/5 を月/日と日/月のどちらで読むかも国によって違うため）。日付にするには、列の型を「日付」に変えてください（今年の月/日として読みます）`,
     rounded: (list: string, fraction: number, significant: number) => `${list}は桁が多いため、丸めて読みました（数値は有効数字${significant}桁、通貨は小数${fraction}桁まで持てます）`,
     csvEmpty: "CSVファイルが空です",
     atRecord: (row: string, message: string) => `${row}行目：${message}`,

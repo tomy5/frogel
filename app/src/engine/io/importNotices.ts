@@ -8,7 +8,14 @@ import type { ImportRounded } from "./csvSinks";
 import { msg } from "../../shared/i18n";
 
 /** テーブル1つ分。tableName を渡すと、列を「売上」の「金額」のように書く（テーブルが2つ以上あるとき） */
-export type ImportNoticePart = { failures: ImportFailure[]; rounded: ImportRounded[]; tooLong: ImportRounded[]; tableName?: string };
+/** yearless：年のない日付（12/5）があるため、テキストのまま読んだ列の名前 */
+export type ImportNoticePart = {
+  failures: ImportFailure[];
+  rounded: ImportRounded[];
+  tooLong: ImportRounded[];
+  yearless?: string[];
+  tableName?: string;
+};
 
 /**
  * 読み込みの知らせの文の一覧。10万字を超えたセルがあり、切り詰めてよいと言われていなければ needTruncate
@@ -22,6 +29,8 @@ export function importNotices(parts: readonly ImportNoticePart[], truncateLongTe
   if (failures.length > 0) {
     list.push(msg.io.failuresNotice(failures.join(msg.io.listSeparator)));
   }
+  const yearless = parts.flatMap((p) => (p.yearless ?? []).map((name) => column(p, name)));
+  if (yearless.length > 0) list.push(msg.io.yearless(yearless.join(msg.io.listSeparator)));
   // 1セル10万字まで。超えたセルがあれば、切り詰めてよいかを利用者に聞く（黙って削らない）
   const tooLong = parts.flatMap((p) => p.tooLong.map((r) => msg.io.cellsIn(column(p, r.columnName), count(r.count))));
   if (tooLong.length > 0) {

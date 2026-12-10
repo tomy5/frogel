@@ -638,7 +638,7 @@ describe("テーブルのコピー", () => {
 });
 
 describe("今日の日付・今の日時を入れる", () => {
-  const now = { date: "2026-12-06", datetime: "2026-12-06 14:30:05" };
+  const now = { date: "2026-12-06", datetime: "2026-12-06 14:30:05", datetimeMs: "2026-12-06 14:30:05.250" };
 
   it("型の決まっていない列は、入れた値で日付・日時の列になる。範囲のセルすべてに入れ、まとめて元に戻せる", () => {
     const wb = new Workbook(ctx);
@@ -668,6 +668,21 @@ describe("今日の日付・今の日時を入れる", () => {
     wb.setCell(tableId, 0, null, "2026-01-01 09:00");
     wb.insertNow(tableId, { rowStart: 0, rowEnd: 1, colStart: 1, colEnd: 2 }, "date", now);
     expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-06"], ["2026-12-06 00:00"]]);
+  });
+
+  it("ミリ秒まで見せる日時の列にはミリ秒まで、秒までの列には秒まで入れる", () => {
+    const wb = new Workbook(ctx);
+    const tableId = wb.createTable();
+    const id = () => wb.table(tableId).columns[0]!.meta.id;
+    wb.setCell(tableId, 0, id(), "2026-01-01 09:00:00.100");
+    const format = { ...wb.table(tableId).columns[0]!.meta.format, datetimePattern: "yyyy-MM-dd HH:mm:ss.SSS" as const };
+    wb.updateColumn(tableId, id(), { format });
+    wb.insertNow(tableId, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, "datetime", now);
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-06 14:30:05.250"]]);
+    wb.updateColumn(tableId, id(), { format: { ...format, datetimePattern: "yyyy-MM-dd HH:mm:ss" } });
+    wb.insertNow(tableId, { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }, "datetime", now);
+    wb.updateColumn(tableId, id(), { format });
+    expect(wb.table(tableId).readRows(0, 1)).toEqual([["2026-12-06 14:30:05.000"]]);
   });
 
   it("ほかの型の列が範囲にあれば、何も入れずに理由を返す", () => {

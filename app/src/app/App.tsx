@@ -52,8 +52,8 @@ import {
   FilterIcon,
   FilterOffIcon,
 } from "./icons";
-import type { BookInfo, CellRange, FilterCondition, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
-import { nothingToSave as nothingToSaveMessage, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
+import type { BookInfo, CellRange, FilterCondition, NowText, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
+import { nothingToSave as nothingToSaveMessage, nowFor, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
 import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -1108,9 +1108,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     const d = new Date();
     const p2 = (n: number) => String(n).padStart(2, "0");
     const date = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-    const now = { date, datetime: `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}` };
+    const datetime = `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+    const now: NowText = { date, datetime, datetimeMs: `${datetime}.${String(d.getMilliseconds()).padStart(3, "0")}` };
     if (grid.current?.isEditing) {
-      grid.current.insertText(kind === "date" ? now.date : now.datetime);
+      const column = activeTable.columns[range.colStart];
+      grid.current.insertText(kind === "date" ? now.date : column?.type === "datetime" ? nowFor(column.format, now) : now.datetime);
       return;
     }
     // 1つのセルだけなら、一番下の空の行や右端の空の列でもそこへ入れる。範囲なら値の入る行・列だけ

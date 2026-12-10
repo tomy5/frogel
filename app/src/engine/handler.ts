@@ -33,7 +33,7 @@ import { ZipError } from "./file/zip";
 import type { BookConstant } from "./store/constant";
 import { tableFromClipboardHtml, tableToClipboard } from "./file/tableClipboard";
 import type { Table } from "./store/table";
-import { defaultContext } from "./types/values";
+import { defaultContext, fileContext } from "./types/values";
 import { cellEditText, findInTable, replacementsInTable, SearchTimeoutError, tableStamp, type MatchRunner } from "./search/find";
 import { compileSearch } from "./search/matcher";
 import { LocalRunner } from "./search/runner";
@@ -193,7 +193,7 @@ export function createEngine(options: EngineOptions = {}) {
     onProgress?: (done: number, total: number) => void,
     truncateLongText = false,
   ): Promise<{ table: Table; notice: string | null } | { needTruncate: string }> {
-    const ctx = defaultContext();
+    const ctx = fileContext();
     {
       const preview = await previewCsv(file, ctx, delimiter);
       const specs: ImportColumnSpec[] = preview.columns.map((c) => ({ type: c.type, format: c.format, options: c.options }));
@@ -203,7 +203,8 @@ export function createEngine(options: EngineOptions = {}) {
         const failed = new Set(failures.map((f) => f.columnName));
         ({ table, rounded, tooLong } = await importCsv(file, specs.map((spec, i) => (failed.has(preview.columns[i]!.name) ? { type: "text" } : spec)), options));
       }
-      const notices = importNotices([{ failures, rounded, tooLong }], truncateLongText);
+      const yearless = preview.columns.filter((c) => c.yearless).map((c) => c.name);
+      const notices = importNotices([{ failures, rounded, tooLong, yearless }], truncateLongText);
       if ("needTruncate" in notices) return notices;
       const notice = notices.list.length > 0 ? notices.list.join(msg.handler.sentenceSeparator) : null;
       return { table, notice };
@@ -224,7 +225,7 @@ export function createEngine(options: EngineOptions = {}) {
       if (head[0] === 0x50 && head[1] === 0x4b) read = await readXlsx(file, onProgress);
       else if (isCompoundFile(head)) read = await readXls(file, onProgress);
       else return fail(msg.handler.notExcel);
-      const ctx = defaultContext();
+      const ctx = fileContext();
       const next = new Workbook(defaultContext);
       const parts: ImportNoticePart[] = [];
       const tables: Table[] = [];
@@ -239,11 +240,11 @@ export function createEngine(options: EngineOptions = {}) {
         uncalculated += grid.uncalculated;
       }
       for (const { grid, region } of regions) {
-        const { table, failures, rounded, tooLong } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        const { table, failures, rounded, tooLong, yearless } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
         tables.push(table);
         errors += errorsIn(grid, region);
         merges += mergesIn(grid, region);
-        parts.push({ failures, rounded, tooLong, ...(regions.length > 1 && { tableName: table.name }) });
+        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], ...(regions.length > 1 && { tableName: table.name }) });
       }
       if (tables.length === 0) return fail(msg.handler.noTableValues);
       const notices = importNotices(parts, truncateLongText);

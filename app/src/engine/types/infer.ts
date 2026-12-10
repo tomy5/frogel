@@ -11,7 +11,11 @@ import {
 import { parseNumber } from "../io/parseNumber";
 import { parseBoolean, parseCurrency, parseDate, parseDatetime, type ParseContext } from "./values";
 
-export type Inferred = { type: ColumnType; format: ColumnFormat; options: ChoiceOption[] };
+/** yearless：年のない日付（12/5）があるため、日付にせずテキストにした列（ファイルを開くとき。知らせに使う） */
+export type Inferred = { type: ColumnType; format: ColumnFormat; options: ChoiceOption[]; yearless?: true };
+
+/** 年を補えば日付・日時として読める値か（年はなんでもよい。読めるかを見るだけ） */
+const ANY_YEAR: ParseContext = { currentYear: 2000 };
 
 /** 選択肢とみなす値の種類の上限 */
 export const CHOICE_MAX_DISTINCT = 20;
@@ -74,6 +78,11 @@ export function inferType(values: readonly string[], ctx: ParseContext): Inferre
   if (values.every((v) => parseDate(v, ctx) !== null)) return result("date");
   // 日付だけの値と時刻付きの値が混ざっていれば日時（日付だけの値は 0:00）
   if (values.every((v) => parseDatetime(v, ctx) !== null)) return result("datetime");
+  // 年のない日付（12/5）は、ファイルを開くときは読まない：開いた年でデータが変わり、月/日と日/月の読み方も国で違うため。
+  // テキストのまま残し、知らせて型の変更（今年として読む）を勧める
+  if (ctx.currentYear === null && values.every((v) => parseDatetime(v, ANY_YEAR) !== null)) {
+    return { ...result("text"), yearless: true };
+  }
 
   const distinct = new Set<string>();
   let choiceLike = true;

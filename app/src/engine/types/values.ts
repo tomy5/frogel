@@ -16,10 +16,20 @@ export type ParseResult =
   | { ok: true; value: CellRaw | null }
   | { ok: false; message: string; notInChoices?: boolean; /** テキストが上限の文字数を超えた（そのときの文字数） */ tooLong?: number };
 
-export type ParseContext = { currentYear: number };
+/**
+ * 値を読むときの前提。currentYear は年のない日付（12/5）に補う年。
+ * null なら年のない日付は読まない（ファイルを開くときなど。開いた年でデータが変わらないように）
+ */
+export type ParseContext = { currentYear: number | null };
 
+/** セルへの入力・貼り付け・型の変更：年のない日付は今年とみなす（結果がその場で見えるため） */
 export function defaultContext(): ParseContext {
   return { currentYear: new Date().getFullYear() };
+}
+
+/** CSV・Excel・表の貼り付けで開くとき：年のない日付は読まない（テキストのまま残して知らせる） */
+export function fileContext(): ParseContext {
+  return { currentYear: null };
 }
 
 /** 1日のミリ秒。日時の値は 1970-01-01 00:00 からのミリ秒で持つ */
@@ -88,13 +98,17 @@ export function parseYmdAscii(text: string, start: number, end: number): number 
   return daysFromYmd(year, parts[0]!, parts[1]!);
 }
 
-/** 日付として読む。年がなければ今年とみなす。時刻付きの値は読まない（時刻が失われるため） */
+/**
+ * 日付として読む。年がなければ ctx.currentYear とみなす（null なら読まない）。
+ * 時刻付きの値は読まない（時刻が失われるため）
+ */
 export function parseDate(input: string, ctx: ParseContext): number | null {
   const fast = parseYmdAscii(input, 0, input.length);
   if (fast !== undefined) return fast;
   const s = input.normalize("NFKC").trim();
   let m = DATE_YMD.exec(s) ?? DATE_YMD_JA.exec(s);
   if (m) return daysFromYmd(Number(m[1]), Number(m[2]), Number(m[3]));
+  if (ctx.currentYear === null) return null;
   m = DATE_MD.exec(s) ?? DATE_MD_JA.exec(s);
   if (m) return daysFromYmd(ctx.currentYear, Number(m[1]), Number(m[2]));
   return null;
@@ -188,7 +202,7 @@ export function parseDatetimeAscii(text: string, start: number, end: number): nu
 }
 
 /**
- * 日時として読む。日付だけなら 0:00。年がなければ今年とみなす。値は 1970-01-01 00:00 からのミリ秒。
+ * 日時として読む。日付だけなら 0:00。年がなければ ctx.currentYear とみなす（null なら読まない）。値は 1970-01-01 00:00 からのミリ秒。
  * 秒の小数はミリ秒（3桁）まで。それより細かい値は読まない（黙って切り捨てないため）。
  * 「Z」や「+09:00」のようにタイムゾーンが付いた値は、このパソコンの時刻に直す
  */

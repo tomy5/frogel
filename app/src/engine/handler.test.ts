@@ -92,6 +92,21 @@ describe("createEngine", () => {
     expect(await send({ type: "getEditText", tableId, row: 0, columnId: "c3" })).toEqual({ text: "1.123456789" });
   });
 
+  it("年のない日付（12/5）は、開いた年で値が変わらないよう日付にせずテキストで読み、列と直し方を知らせる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const { result, tableId } = await importSales(send, "品名,納品日,受付\nA,12/5,2026/12/5 9:00\nB,1/10,12/6 10:00\n", "納品.csv");
+    expect(result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "text", "text"]);
+    expect(result.notice).toBe(
+      "「納品日」、「受付」の列には年のない日付（12/5 など）があるため、テキストのまま読みました（年が分からず、12/5 を月/日と日/月のどちらで読むかも国によって違うため）。日付にするには、列の型を「日付」に変えてください（今年の月/日として読みます）",
+    );
+    expect(await send({ type: "getEditText", tableId, row: 0, columnId: "c2" })).toEqual({ text: "12/5" });
+    // 年の付いた日付だけなら、今までどおり日付
+    const dated = await importSales(send, "品名,納品日\nA,2026/12/5\n", "年あり.csv");
+    expect(dated.result.workbook.tables[0]!.columns.map((c) => c.type)).toEqual(["text", "date"]);
+    expect(dated.result.notice).toBeNull();
+  });
+
   it("型に合わない入力は、エラーではなく理由つきの結果で返す", async () => {
     const { send } = setup();
     await importSales(send);

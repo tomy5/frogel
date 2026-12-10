@@ -5,6 +5,15 @@ const ctx = { currentYear: 2026 };
 const typeOf = (values: string[]) => inferType(values, ctx).type;
 
 describe("inferType", () => {
+  it("ファイルを開くとき（年を補わない）は、年のない日付の列を日付にせず、テキストにして印を付ける", () => {
+    const file = { currentYear: null };
+    expect(inferType(["12/5", "1/10"], file)).toMatchObject({ type: "text", yearless: true });
+    expect(inferType(["2026/12/5", "12/6 9:00"], file)).toMatchObject({ type: "text", yearless: true });
+    expect(inferType(["2026/12/5", "2026/12/6"], file)).toMatchObject({ type: "date" });
+    expect(inferType(["2026/12/5", "2026/12/6"], file).yearless).toBeUndefined();
+    expect(inferType(["12/5", "1/10"], ctx).type).toBe("date");
+  });
+
   it("値がなければテキスト", () => {
     expect(typeOf([])).toBe("text");
   });

@@ -49,6 +49,11 @@ describe("設計書の入力例", () => {
   it("日付：2026/12/5 と、年なしの 12/5（今年として解釈）", () => {
     expect(parse("date", "2026/12/5")).toEqual({ ok: true, value: day(2026, 12, 5) });
     expect(parse("date", "12/5")).toEqual({ ok: true, value: day(2026, 12, 5) });
+    // ファイルを開くとき（年を補わない）は、年のない日付を読まない
+    expect(parseDate("12/5", { currentYear: null })).toBeNull();
+    expect(parseDate("12月5日", { currentYear: null })).toBeNull();
+    expect(parseDate("2026/12/5", { currentYear: null })).toBe(day(2026, 12, 5));
+    expect(parseDatetime("12/5 8:00", { currentYear: null })).toBeNull();
   });
 
   it("真偽値：✓、TRUE、はい", () => {

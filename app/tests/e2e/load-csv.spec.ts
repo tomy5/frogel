@@ -29,6 +29,13 @@ test("推測した型に合わない値が後ろの行にあれば、値を消�
   await expect(page.getByTestId("table-size")).toHaveText("1,200行 × 2列");
 });
 
+test("年のない日付（12/5）の列は、日付にせずテキストで開いて知らせる", async ({ page }) => {
+  await openApp(page);
+  await importCsv(page, csv("納品.csv", "品名,納品日\nA,12/5\nB,1/10\n"));
+  await expect(page.getByTestId("notice")).toContainText("「納品日」の列には年のない日付（12/5 など）があるため、テキストのまま読みました");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("12/5");
+});
+
 test("CSV をドラッグ＆ドロップすると、そのファイルを新しいブックとして開く", async ({ page }) => {
   await openApp(page);
   await importCsv(page, SMALL_CSV);
