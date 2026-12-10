@@ -50,8 +50,8 @@ const DATA = {
 
 /** 数式・定数で使う名前 */
 const NAMES = {
-  ja: { cost: "費用", rate: "分単価", minutes: "時間（分）" },
-  en: { cost: "Cost", rate: "PerMinute", minutes: "Minutes" },
+  ja: { cost: "費用", rate: "時給", minutes: "時間（分）" },
+  en: { cost: "Cost", rate: "HourlyRate", minutes: "Minutes" },
 } as const;
 
 const CAPTIONS = {
@@ -66,8 +66,8 @@ const CAPTIONS = {
     formulaHow: "A1 のような番地ではなく、[時間（分）] のように列の名前で。入力中に候補も出ます",
     formulaDone: "すべての行をいっぺんに計算します。行を足しても、数式を写す手間はありません",
     constant: "③ 定数",
-    constantHow: "1分あたりの単価のような決まった値は、左の「定数」に名前を付けて置きます",
-    constantUse: "数式では {分単価} と書きます",
+    constantHow: "時給のような決まった値は、左の「定数」に名前を付けて置きます",
+    constantUse: "数式では {時給} と書きます",
     constantChange: "定数の値を変えると、使っている数式がすべて計算し直されます",
     summary: "④ 集計",
     summaryHow: "表の下の集計行で、列ごとに合計や平均を選びます",
@@ -100,8 +100,8 @@ const CAPTIONS = {
     formulaHow: "No cell addresses like A1 — just write [Minutes]. Names are suggested as you type",
     formulaDone: "Every row is calculated at once. Add rows and there’s nothing to copy down",
     constant: "③ Constants",
-    constantHow: "Keep fixed values such as a per-minute rate under “Constants”, with a name",
-    constantUse: "In a formula, write {PerMinute}",
+    constantHow: "Keep fixed values such as an hourly rate under “Constants”, with a name",
+    constantUse: "In a formula, write {HourlyRate}",
     constantChange: "Change the value and every formula that uses it is recalculated",
     summary: "④ Totals",
     summaryHow: "In the totals row under the table, pick a sum, an average and more for each column",
@@ -288,7 +288,7 @@ test("紹介動画", async ({ page }, info) => {
   const formula = page.getByRole("textbox", { name: t.columnPanel.formula });
   await expect(formula).toBeFocused();
   await formula.fill("");
-  await formula.pressSequentially(`[${n.minutes}] * 50`, { delay: 110 });
+  await formula.pressSequentially(`[${n.minutes}] / 60 * 3000`, { delay: 110 });
   await pause(700);
   await formula.press("ControlOrMeta+Enter");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 4))).toBe("750");
@@ -302,7 +302,7 @@ test("紹介動画", async ({ page }, info) => {
   await caption(page, "");
   await pause(300);
 
-  // ③ 定数：1分あたりの単価を定数にして、数式の 50 を {分単価} に替える。値を変えると計算し直す
+  // ③ 定数：時給を定数にして、数式の 3000 を {時給} に替える。値を変えると計算し直す
   await chapter(c.constant);
   await caption(page, c.constantHow);
   await clickLocator(page.getByRole("button", { name: t.app.newConstant, exact: true }));
@@ -312,9 +312,9 @@ test("紹介動画", async ({ page }, info) => {
   await page.keyboard.type(n.rate, { delay: 120 });
   await page.keyboard.press("Enter");
   await clickLocator(constantField("value"));
-  await constantField("value").pressSequentially("50", { delay: 120 });
+  await constantField("value").pressSequentially("3000", { delay: 120 });
   await constantField("value").press("Enter");
-  await expect(page.locator(".constant-item", { hasText: n.rate })).toContainText("50");
+  await expect(page.locator(".constant-item", { hasText: n.rate })).toContainText("3000");
   await pause(1200);
   await caption(page, c.constantUse);
   // 費用の列の見出しを押して列の設定を開き、数式を書き直す
@@ -324,11 +324,11 @@ test("紹介動画", async ({ page }, info) => {
   await expect(formula).toBeVisible();
   await clickLocator(formula);
   await formula.fill("");
-  await formula.pressSequentially(`[${n.minutes}] * {${n.rate.slice(0, 2)}`, { delay: 110 });
+  await formula.pressSequentially(`[${n.minutes}] / 60 * {${n.rate.slice(0, 2)}`, { delay: 110 });
   await expect(page.locator(".formula-suggestion", { hasText: `{${n.rate}}` })).toBeVisible();
   await pause(700);
   await formula.press("Enter");
-  await expect(formula).toHaveValue(`[${n.minutes}] * {${n.rate}}`);
+  await expect(formula).toHaveValue(`[${n.minutes}] / 60 * {${n.rate}}`);
   await pause(600);
   await formula.press("ControlOrMeta+Enter");
   await pause(1200);
@@ -336,7 +336,7 @@ test("紹介動画", async ({ page }, info) => {
   await clickLocator(page.locator(".constant-item", { hasText: n.rate }));
   await clickLocator(constantField("value"));
   await constantField("value").selectText();
-  await constantField("value").pressSequentially("60", { delay: 140 });
+  await constantField("value").pressSequentially("3600", { delay: 140 });
   await constantField("value").press("Enter");
   await expect.poll(() => page.evaluate(() => window.__inoshika!.grid!.cellText(0, 4))).toBe("900");
   await pause(3000);
