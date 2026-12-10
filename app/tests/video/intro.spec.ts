@@ -57,7 +57,7 @@ const NAMES = {
 
 const CAPTIONS = {
   ja: {
-    title: "Frogel\nデータを壊さない、読みやすい表計算",
+    title: "Frogel\nデータを壊さない、読みやすい表計算アプリ",
     open: "問い合わせの一覧（CSV）を開きます",
     types: "① 列ごとに型があります",
     typeIcons: "列名の左のアイコンが型。押すと型を変えられます",
@@ -88,10 +88,10 @@ const CAPTIONS = {
     transpose: "⑨ 行と列を入れ替えて表示",
     transposeHow: "列の多い表は、1件ずつ縦に並べて読めます",
     transposeNote: "見せ方を変えるだけで、データは変わりません。もう一度押すと元に戻ります",
-    end: `Frogel\n無料・インストール不要。ブラウザで開くだけ\nナレーション：${CREDIT}`,
+    end: "無料・インストール不要。ブラウザで開くだけ",
   },
   en: {
-    title: "Frogel\nA spreadsheet that keeps your data intact and easy to read",
+    title: "Frogel\nA spreadsheet app that keeps your data safe and easy to read",
     open: "Open a list of customer inquiries (CSV)",
     types: "① Every column has a type",
     typeIcons: "The icon left of the name shows the type. Click it to change the type",
@@ -122,7 +122,7 @@ const CAPTIONS = {
     transpose: "⑨ Swap rows and columns",
     transposeHow: "Read a wide table one record at a time, top to bottom",
     transposeNote: "Only the view changes, not the data. Click again to switch back",
-    end: "Frogel\nFree. Nothing to install — just open it in your browser",
+    end: "Free. Nothing to install — just open it in your browser",
   },
 } as const;
 
@@ -142,7 +142,25 @@ async function addOverlay(page: Page) {
         background: "rgba(17, 24, 39, 0.88)", color: "#fff", font: "600 26px/1.45 system-ui, -apple-system, 'Hiragino Sans', sans-serif",
         textAlign: "center", zIndex: "2147483646", pointerEvents: "none", opacity: "0", transition: "opacity 0.3s", whiteSpace: "pre-line",
       });
-      document.body.append(cursor, caption);
+      // 最後の場面：白い地の真ん中にアプリのアイコンと名前、その下に一言。一番下に小さくナレーションのクレジット
+      const ending = document.createElement("div");
+      Object.assign(ending.style, {
+        position: "fixed", inset: "0", background: "#ffffff", zIndex: "2147483647", display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", gap: "18px", opacity: "0", transition: "opacity 0.8s", pointerEvents: "none",
+        font: "600 26px/1.45 system-ui, -apple-system, 'Hiragino Sans', sans-serif", color: "#2b2b2b",
+      });
+      const icon = document.createElement("img");
+      icon.src = new URL("icon.svg", document.baseURI).href;
+      Object.assign(icon.style, { width: "200px", height: "200px" });
+      const name = document.createElement("div");
+      name.textContent = "Frogel";
+      Object.assign(name.style, { fontSize: "72px", fontWeight: "700", color: "#1a1a1a", letterSpacing: "0.01em" });
+      const tagline = document.createElement("div");
+      Object.assign(tagline.style, { fontSize: "28px", fontWeight: "500", color: "#5f6368" });
+      const credit = document.createElement("div");
+      Object.assign(credit.style, { position: "absolute", bottom: "32px", fontSize: "18px", fontWeight: "400", color: "#80868b" });
+      ending.append(icon, name, tagline, credit);
+      document.body.append(cursor, caption, ending);
       addEventListener("mousemove", (e) => {
         cursor.style.display = "block";
         cursor.style.left = `${e.clientX}px`;
@@ -156,6 +174,13 @@ async function addOverlay(page: Page) {
         caption.textContent = text;
         caption.style.fontSize = big ? "38px" : "26px";
         caption.style.bottom = big ? "290px" : high ? "150px" : "40px";
+      };
+      (window as unknown as { __ending: (text: string, creditText: string) => void }).__ending = (text, creditText) => {
+        tagline.textContent = text;
+        credit.textContent = creditText;
+        caption.style.opacity = "0";
+        cursor.style.display = "none";
+        ending.style.opacity = "1";
       };
     };
     if (document.readyState === "loading") addEventListener("DOMContentLoaded", ready);
@@ -536,10 +561,16 @@ test("紹介動画", async ({ page }, info) => {
   await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.isTransposed)).toBe(false);
   await pause(2000);
 
-  // 終わり
-  await show("end", true);
-  await pause(4000);
+  // 終わり：白い地にアイコンと名前で締める（ナレーションのクレジットは日本語版だけ。VOICEVOX の利用規約の条件）
   await waitSpeech();
+  await page.evaluate(([text, credit]) => (window as unknown as { __ending: (text: string, credit: string) => void }).__ending(text!, credit!), [c.end, lang === "ja" ? `ナレーション：${CREDIT}` : ""]);
+  if (voice.end) {
+    cues.push({ key: "end", t: (Date.now() - started) / 1000 });
+    speechEnd = Date.now() + voice.end * 1000;
+  }
+  await pause(4500);
+  await waitSpeech();
+  await pause(500);
 
   const end = (Date.now() - started) / 1000;
   const video = page.video()!;

@@ -10,7 +10,7 @@ export const SPEAKER = 8;
 export const CREDIT = "VOICEVOX:春日部つむぎ";
 
 export const NARRATION = {
-  title: "フロゲル。データを壊さない、読みやすい表計算です。",
+  title: "フロゲル。データを壊さない、読みやすい表計算アプリです。",
   types: "ひとつめ。列ごとに、型があります。",
   typeIcons: "列名の左のアイコンが、型です。押すと、型を変えられます。",
   typeNumber: "時間の列は、数値の列です。ここに、さんじゅっぷん、と入れてみます。",
