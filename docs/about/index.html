@@ -43,7 +43,7 @@
           </a>
           <a class="button" href="#video">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            動画で見る（約1分20秒）
+            動画で見る（約2分）
           </a>
         </div>
         <p class="note">インストールもアカウントも要りません。ブラウザで開けば、すぐに使えます。</p>
@@ -110,9 +110,9 @@
             <p>列ごとに「数値」「日付」「選択肢」などの型を決め、合わない値は理由を示して受け付けません。開いただけで値が変わることもありません（先頭の 0 は消えず、「1-2」は日付にならず、15桁を超える番号も丸めません）。セルを結合しなくても「重複データ非表示」で結合したように見せられ、並べ替え・絞り込み・コピーは行ごとの値で正しく動きます。絞り込み中に貼り付けても、隠れた行には入りません。</p>
           </article>
           <article class="feature">
-            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
-            <h3>100万行でもなめらか</h3>
-            <p>100万行×20列（184MB）の CSV を約1.7秒で開き、スクロールは 60fps。表は自前で描いていて、見えている所だけを描くので重くなりません。</p>
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg></div>
+            <h3>列の名前で計算・集計</h3>
+            <p>数式は <code>[時間（分）] * {分単価}</code> のように、セルの番地ではなく列の名前で書き、すべての行をいっぺんに計算します。行を足しても数式を写す手間はありません。税率や単価のような決まった値は名前を付けた「定数」に置き、値を変えると使っている数式がすべて計算し直されます。表の下の集計行で、列ごとに合計・平均などを選べます（絞り込み中は見えている行だけを集計）。</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
@@ -126,8 +126,8 @@
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
-            <h3>キーボードだけで速く</h3>
-            <p>すべての操作をキーボードで行えます。⌘K の「操作を探す」で、どの機能も名前で呼び出せるので、メニューを探し回る必要がありません。</p>
+            <h3>マウスでもキーボードでも</h3>
+            <p>列の順番は、列を選んで見出しをドラッグするだけで変えられます（⇧⌥⌘← → でも）。すべての操作をキーボードで行え、⌘K の「操作を探す」でどの機能も名前で呼び出せるので、メニューを探し回る必要がありません。</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg></div>
@@ -140,7 +140,7 @@
             <source src="../videos/intro-ja.mp4" type="video/mp4">
           </video>
         </div>
-        <p class="stats-note">約1分20秒の紹介動画（音なし）。問い合わせの一覧を開き、列ごとの型・重複データ非表示・全文のパネル・URL のデコード・行と列の入れ替えを、実際の画面で順に見せます。</p>
+        <p class="stats-note">約2分15秒の紹介動画（音なし）。問い合わせの一覧を開き、列ごとの型・数式・定数・集計・重複データ非表示・全文のパネル・URL のデコード・列の移動・行と列の入れ替えを、実際の画面で順に見せます。</p>
       </div>
     </section>
 
@@ -284,7 +284,7 @@
               <li>表の下の集計行（合計・平均・中央値・件数など。絞り込み中は見えている行だけ）。<code>SUM([金額], [支店] = "東京")</code> のように式でも書け、計算列の中でも <code>[売上] / SUM([売上])</code>（構成比）のように使える</li>
               <li>ほかのテーブルから値を引く（<code>LOOKUP([商品コード], 商品[コード], 商品[単価])</code>）、値があるかを確かめる（<code>EXISTS</code>）。見つからない行・1行に決まらない行は理由を示す</li>
               <li>税率などの定数（<code>{税率}</code>）。値を変えると使っている計算列をすぐ計算し直し、名前を変えると数式も書き換わる</li>
-              <li>並べ替え（複数の列も）・絞り込み・検索と置換</li>
+              <li>並べ替え（複数の列も）・絞り込み・検索と置換・列の移動（見出しをドラッグ）</li>
               <li>長い文章の全文のパネル、重複データ非表示、縞模様、行と列を入れ替えた表示（読み取りのみ）、ダークテーマ、Web のアドレスとメールアドレスを Ctrl+クリックで開く（日本語が %xx の形になった URL はデコードして読める形に戻せる）、よく使うボタンを並べるクイックアクセスツールバー、リボンを隠して表を広く</li>
               <li>セルの右下のつまみをダブルクリックして、最後の行まで続きを入れる（1, 2 → 3, 4…、日付、A-001 → A-002…）</li>
               <li>うっかり書き換えないように、テーブルを読み取り専用にする（いつでも解除できる）</li>

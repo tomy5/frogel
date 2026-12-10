@@ -13,7 +13,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 180_000,
+  timeout: 420_000,
   projects: [
     { name: "ja", use: { ...devices["Desktop Chrome"], viewport: VIEWPORT, deviceScaleFactor: 1, colorScheme: "light", locale: "ja-JP", video } },
     { name: "en", use: { ...devices["Desktop Chrome"], viewport: VIEWPORT, deviceScaleFactor: 1, colorScheme: "light", locale: "en-US", video } },

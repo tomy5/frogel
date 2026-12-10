@@ -43,7 +43,7 @@
           </a>
           <a class="button" href="#video">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            Watch the video (about 1:20)
+            Watch the video (about 2 min)
           </a>
         </div>
         <p class="note">No install, no account. Just open it in your browser. The interface is available in English, Japanese, Simplified Chinese and French. It follows your browser’s language, and you can switch at the top right.</p>
@@ -110,9 +110,9 @@
             <p>Every column has a type — number, date, choice and more. Values that don't fit are refused, with a reason. Opening a file never changes a value: leading zeros stay, “1-2” doesn’t turn into a date, and IDs longer than 15 digits aren’t rounded. Instead of merged cells, “Hide duplicates” makes groups look merged while sorting, filtering and copying still work row by row. Pasting while filtered never lands in hidden rows.</p>
           </article>
           <article class="feature">
-            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
-            <h3>Smooth at a million rows</h3>
-            <p>Opens a 1,000,000-row × 20-column CSV (184 MB) in about 1.7 seconds and scrolls at 60 fps. The grid is drawn by its own renderer, painting only what's on screen.</p>
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg></div>
+            <h3>Formulas and totals by column name</h3>
+            <p>Write formulas with column names instead of cell addresses — <code>[Minutes] * {PerMinute}</code> — and every row is calculated at once. Add rows and there’s nothing to copy down. Keep fixed values such as tax rates or unit prices as named constants; change one and every formula that uses it is recalculated. The totals row under the table gives a sum, an average and more for each column (only the visible rows while filtered).</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
@@ -126,8 +126,8 @@
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
-            <h3>Fast from the keyboard</h3>
-            <p>Everything can be done with the keyboard. Press ⌘K (Ctrl+K) to search for any command by name — no more hunting through menus.</p>
+            <h3>Quick with the mouse or the keyboard</h3>
+            <p>Change the column order by selecting a column and dragging its header (or with ⇧⌥⌘← →). Everything can also be done with the keyboard: press ⌘K (Ctrl+K) to search for any command by name — no more hunting through menus.</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg></div>
@@ -140,7 +140,7 @@
             <source src="../../videos/intro-en.mp4" type="video/mp4">
           </video>
         </div>
-        <p class="stats-note">A video of about 1 min 20 s (no sound): open a list of customer inquiries and see column types, hide duplicates, the side panel for long text, URL decoding and swapping rows and columns — all in the real app.</p>
+        <p class="stats-note">A video of about 2 min 15 s (no sound): open a list of customer inquiries and see column types, formulas, constants, totals, hide duplicates, the side panel for long text, URL decoding, moving columns and swapping rows and columns — all in the real app.</p>
       </div>
     </section>
 
@@ -284,7 +284,7 @@
               <li>A summary row below the table (sum, average, median, count and more; only the visible rows while filtering). Write your own with a formula such as <code>SUM([Amount], [Branch] = "Tokyo")</code>, and use aggregates inside calculated columns too, like <code>[Sales] / SUM([Sales])</code> for a share of the total</li>
               <li>Look up values in another table (<code>LOOKUP([Product code], Products[Code], Products[Price])</code>) and check whether a value exists there (<code>EXISTS</code>). Rows with no match, or more than one, show the reason</li>
               <li>Named constants such as a tax rate (<code>{TaxRate}</code>). Change the value and every column that uses it recalculates; rename it and the formulas follow</li>
-              <li>Sort (by several columns too), filter, find and replace</li>
+              <li>Sort (by several columns too), filter, find and replace, move columns (drag the header)</li>
               <li>Full-text side panel, hide duplicates, stripes, transposed view (rows and columns swapped, read-only), dark theme, Ctrl+click to open web and email addresses (and turn percent-encoded URLs back into readable text), a Quick Access Toolbar for your favorite buttons, and a collapsible ribbon for more room</li>
               <li>Double-click the handle at the bottom-right of a selection to fill down to the last row (1, 2 → 3, 4…, dates, A-001 → A-002…)</li>
               <li>Make a table read-only so it cannot be changed by mistake (turn it off any time)</li>
