@@ -30,13 +30,9 @@
 | --- | --- |
 | `npm run setup` | 初めに一度だけ。必要なライブラリを入れる（`app/` の中では `npm install`） |
 | `npm run dev` | 開発サーバーを起動して、手元のブラウザで開く |
-| `npm test` | 型チェックと単体テスト |
-| `npm run test:e2e` | 画面のテスト（E2E） |
-| `npm run bench` / `npm run bench:browser` | 性能の計測 |
-| `npm run build` | 公開用にビルド |
-| `npm run docs:screenshots` | 説明のページに載せる画面の写真を撮り直す |
 
-くわしくは [app/README.md](app/README.md)。
+テスト・性能の計測・ビルド・説明の写真と動画のコマンドは [app/README.md](app/README.md) にある。
+
 
 ## ライセンス
 

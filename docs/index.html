@@ -347,6 +347,43 @@
           <li><strong>手元から出ない</strong>：データをサーバーに送らないので、会社のデータをクラウドに上げにくい職場でも使えます。</li>
           <li><strong>競わないところ</strong>：大人数での共同編集と、業務アプリ作り（kintone・Airtable の得意分野）。Excel とは対立せず、.xlsx の書き出しで行き来できる関係にします。</li>
         </ul>
+        <p><strong>くわしい比較</strong>（大きさ・置き場所・価格。価格は目安）</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>道具</th><th>1つの表に入る量の上限</th><th>データの置き場所</th><th>価格（目安）</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Frogel</strong></td><td>100万行を1.7秒で表示、スクロール60fps（自分の計測）</td><td>自分のパソコンのファイル（サーバーに送らない）。オフラインでも動く</td><td>無料（OSS、Apache-2.0）</td></tr>
+            <tr><td>Excel</td><td>1シート 1,048,576行 × 16,384列。1セル 32,767文字</td><td>パソコンのファイル、または OneDrive</td><td>Microsoft 365 の契約</td></tr>
+            <tr><td>Google スプレッドシート</td><td>1ファイルで2,000万セル（全シートの合計。2026年9月に1,000万から倍増）。20列なら100万行でちょうど上限</td><td>Google のクラウド</td><td>Google アカウントで無料</td></tr>
+            <tr><td>Airtable</td><td>1ベースの全テーブルの合計で、Free 1,000件、Team 5万件、Business 12.5万件、Enterprise Scale 50万件</td><td>Airtable のクラウド</td><td>Team は年払いで1人月20ドル、Business は45ドル</td></tr>
+            <tr><td>Notion データベース</td><td>1データベース25万行（超えると変更が保存されなくなる）</td><td>Notion のクラウド</td><td>プランによる</td></tr>
+            <tr><td>Smartsheet</td><td>1シート2万行・50万セル・400列。Enterprise の大規模シートは10万行</td><td>Smartsheet のクラウド</td><td>プランによる</td></tr>
+            <tr><td>Grist</td><td>1文書の全テーブルの合計で、Free 5,000件、Pro 10万件、Business 15万件。自分のサーバーにも置ける（オープンソース）</td><td>Grist のクラウド、または自分のサーバー</td><td>Pro は年払いで月8ドル</td></tr>
+            <tr><td>Row Zero</td><td>Free でも1ブック数千万行（5GB まで）。Enterprise で10億行以上</td><td>Row Zero のクラウド（データウェアハウスとつなぐ）</td><td>Free は1ブックだけ。Pro 月15ドル、Business 月25ドル</td></tr>
+            <tr><td>kintone</td><td>レコード数の上限はない（多くなると遅くなることがある）</td><td>サイボウズのクラウド</td><td>1人月1,000円（ライト）〜1,800円（スタンダード）、税抜。最小10人</td></tr>
+          </tbody>
+        </table></div>
+        <p><strong>Frogel の方針に関わる機能</strong>（○＝ある、△＝一部ある・工夫すればできる、×＝ない）</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>道具</th><th>型の付いた列</th><th>列名で書く数式</th><th>データを壊す使い方を止める（結合・方眼紙・隠れた行への貼り付け）</th><th>100万行が軽い</th><th>データが手元から出ない</th><th>共同編集</th><th>帳票・自由なレイアウト</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Frogel</strong></td><td>○</td><td>○</td><td>○（方針の中心）</td><td>○</td><td>○</td><td>×（v1 以降）</td><td>×（将来、右のサイドパネルで）</td></tr>
+            <tr><td>Excel</td><td>×</td><td>△（テーブル機能の構造化参照）</td><td>×</td><td>△（入るが重い）</td><td>○</td><td>△</td><td>○</td></tr>
+            <tr><td>Google スプレッドシート</td><td>×</td><td>△（テーブル機能）</td><td>×</td><td>△（上限ぎりぎり）</td><td>×</td><td>○</td><td>○</td></tr>
+            <tr><td>Airtable</td><td>○</td><td>○</td><td>○</td><td>×（上限50万件）</td><td>×</td><td>○</td><td>×</td></tr>
+            <tr><td>Notion データベース</td><td>○</td><td>○</td><td>○</td><td>×（上限25万行）</td><td>×</td><td>○</td><td>△</td></tr>
+            <tr><td>Smartsheet</td><td>○</td><td>△</td><td>△</td><td>×（上限2万〜10万行）</td><td>×</td><td>○</td><td>×</td></tr>
+            <tr><td>Grist</td><td>○</td><td>○（Python）</td><td>○</td><td>×（上限15万件。自分のサーバーなら別）</td><td>△（自分のサーバーに置けば）</td><td>○</td><td>×</td></tr>
+            <tr><td>Row Zero</td><td>×</td><td>×</td><td>×</td><td>○</td><td>×</td><td>○</td><td>×</td></tr>
+            <tr><td>kintone</td><td>○</td><td>△</td><td>○</td><td>△（上限はないが遅くなることがある）</td><td>×</td><td>○</td><td>△（プラグイン）</td></tr>
+          </tbody>
+        </table></div>
+        <p>「大量のデータを、型付きで壊さずに扱う」道具は、ほとんどありません。いちばん近いのは Row Zero（10億行を扱えるクラウドの表計算）ですが、Excel と同じ「何でも入るセル」の作りで、型の付いた列やデータを壊させない方針はありません。Frogel は「ブラウザだけで動く・データが手元から出ない・正しい使い方しかできない」で違いを出します。</p>
+        <ul>
+          <li><strong>向いている使い方</strong>：数万〜100万行の CSV の整理・確認、マスタの管理、社内の一覧（案件・資産・ライセンスなど）、Airtable や Notion の上限を超えたデータの逃がし先。「Excel の代わり」ではなく、「Excel で壊れがちな大きいデータ作業の、正しい置き場所」です。</li>
+          <li><strong>気を付けていること</strong>：Google スプレッドシートは2026年に上限を倍にし、大きなデータでの速さも上げています。「大きさ」だけの勝負は相手の改善で差が縮まるので、「型」と「壊れない」を合わせて強みにします。Airtable は2026年9月に Bending Spoons に買収されました。値上げや無料プランの縮小があれば、乗り換え先を探す人が出るかもしれません。</li>
+          <li><strong>数字について</strong>：Frogel の数字は自分の計測（MacBook Air M3・Chrome）で、ほかの道具と同じ条件で比べたものではありません。</li>
+        </ul>
+        <p>出典：<a href="https://support.microsoft.com/en-us/office/1672b34d-7043-467e-8e27-269d656771c3">Excel の仕様と制限（Microsoft）</a>、<a href="https://workspaceupdates.googleblog.com/2026/09/doubled-cell-limits-in-google-sheets-now-generally-available.html">Google スプレッドシートのセル数の上限が 2,000 万に（Google Workspace Updates、2026-09-10）</a>、<a href="https://support.airtable.com/docs/airtable-plans">Airtable のプラン</a>、<a href="https://www.softr.io/blog/airtable-pricing">Airtable の価格と買収（Softr）</a>、<a href="https://www.notion.com/ja-jp/help/optimize-database-load-times-and-performance">Notion データベースの上限</a>、<a href="https://developers.smartsheet.com/api/smartsheet/guides/limitations">Smartsheet の上限</a>、<a href="https://www.smartsheet.com/content-center/work-large-scale-sheets-and-reports-table-view">大規模シート（Smartsheet）</a>、<a href="https://www.getgrist.com/pricing/">Grist の価格</a>、<a href="https://rowzero.com/pricing">Row Zero の価格</a>、<a href="https://www.trustradius.com/compare-products/row-zero">Row Zero の価格（TrustRadius）</a>、<a href="https://help.cybozu.cn/k/en/admin/limitation/limit.html">kintone の上限（サイボウズ）</a>、<a href="https://aurant-technologies.com/blog/kintone-minimum-10-users/">kintone の最小契約 10 ユーザー</a></p>
 
         <hr>
 
@@ -854,19 +891,11 @@
         <hr>
 
         <h2 id="decisions">決めたことと理由</h2>
-        <p class="lead">作りながら決めたことを、理由と一緒に残しています。見出しを押すと、くわしい説明が開きます。</p>
+        <p class="lead">作りながら決めたことを、理由と一緒に残しています。</p>
         <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><p>決めたときに理由を記録していなかったものは「理由の記録なし」と書いています。理由を教えてもらえれば書き足します。</p></div></div>
 
         <h3 id="decisions-open">まだ決めていないこと</h3>
-        <div class="table-wrap"><table>
-          <thead><tr><th>こと</th><th>今の状態</th></tr></thead>
-          <tbody>
-            <tr><td>数式の関数名の書き方</td><td>大文字・小文字の扱い、名前のそろえ方、入力中の候補の出し方（案はあります）</td></tr>
-            <tr><td>数式で優先すること</td><td>読みやすさ・途中の計算に名前を付ける・型のチェック・エラーの分かりやすさのうち、どれを先にするか</td></tr>
-            <tr><td>日本語以外の画面での Excel のフォント</td><td>英語・中国語・フランス語の画面で書き出すときは、アプリの表と同じ等幅の Noto Sans Mono にします（2026-12-10。前は Consolas の予定でした）。日本語・中国語の文字は持たないので、その文字はほかのフォントで表示されます。日本語の画面では今までどおり BIZ UDゴシックです</td></tr>
-            <tr><td>表全体の行の高さの切り替え</td><td>1行・2行・4行のように、表全体の行の高さを一度に切り替えるか（右のパネルで足りるなら作らない）</td></tr>
-          </tbody>
-        </table></div>
+        <p>まだ決めていないことと、これからやることは、リポジトリの <a href="https://github.com/tomy5/frogel/blob/main/memo/todo.md">memo/todo.md</a> に1つにまとめています。作らない・保留と決めたものは <a href="https://github.com/tomy5/frogel/blob/main/memo/not-todo.md">memo/not-todo.md</a> にあります。</p>
 
         <h3 id="decisions-policy">全体の方針</h3>
         <div class="decision">
@@ -940,7 +969,7 @@
         <div class="decision">
           <p class="decision-title">名前は Frogel（フロゲル）、アイコンはアマガエル、拡張子は .frogel</p>
           <p class="decision-why">理由：カエルの響きと、Excel の一歩先（E の次の F）という字面のため（2026-12-10）</p>
-          <p>英字の Frogel を正式な表記とし、日本語の文章でも Frogel と書きます（カタカナの「フロゲル」は読み方として添えるだけです）。日本語を読まない人にも読めて発音できるようにするためです。拡張子は名前と同じ <code>.frogel</code> にしました。前の拡張子 <code>.ishk</code> のファイルは開けません（開発版のあいだは互換性を考えないため）。公開の場所の URL とリポジトリの名前も、あとで frogel に変えます。アイコンは、ニホンアマガエルを上から見た紫の影絵です。横に広い形なので、ブラウザのタブに出る 16px でもカエルと分かります。</p>
+          <p>英字の Frogel を正式な表記とし、日本語の文章でも Frogel と書きます（カタカナの「フロゲル」は読み方として添えるだけです）。日本語を読まない人にも読めて発音できるようにするためです。拡張子は名前と同じ <code>.frogel</code> にしました。前の拡張子 <code>.ishk</code> のファイルは開けません（開発版のあいだは互換性を考えないため）。公開の場所の URL とリポジトリの名前も frogel に変えました（2026-12-10。前の URL を開くと、新しい URL へ移ります）。アイコンは、ニホンアマガエルを上から見た紫の影絵です。横に広い形なので、ブラウザのタブに出る 16px でもカエルと分かります。</p>
           <p>前の名前は、花札の役「猪鹿蝶（いのしかちょう）」から取った INOSHIKA でした（2026-12-06 に決めた）。アイコンは花札風の朱の蝶で、名前と合わせて「猪鹿蝶」になるようにし、拡張子は <code>.ishk</code> にしていました。</p>
         </div>
         <div class="decision">
@@ -1153,6 +1182,18 @@
           <p class="decision-title">Frogel 形式の圧縮は、ブラウザ標準の deflate のまま（zstd は試して取りやめた）</p>
           <p class="decision-why">理由：zstd に替えても、開く速さとファイルの大きさがほとんど変わらなかったため</p>
           <p>展開の速い zstd に替えれば開くのが速くなると考えて試しました（2026-12-07）。100万行で、保存は約3.6秒から約1.0秒になりましたが、開く時間（約0.78秒 → 約0.76秒）と大きさ（33.7MB → 33.9MB）は変わりませんでした。開く時間の大半は、展開ではなく値を確かめる処理のようです。保存が速くなるのは100万行の規模だけなのに、ライブラリ（約250KB）が増え、macOS に入っている道具で中身を取り出せなくなるので、割に合わないと判断しました。</p>
+          <p>計算の側だけで測った比べ（100万行×20列。npm run bench。zstd は WebAssembly 版の @hpcc-js/wasm-zstd 1.19.0）：</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>圧縮</th><th>大きさ</th><th>保存</th><th>開く</th></tr></thead>
+            <tbody>
+              <tr><td>deflate（ブラウザ標準。今の方式）</td><td class="num">34.3MB</td><td class="num">5.13秒</td><td class="num">0.84秒</td></tr>
+              <tr><td>zstd レベル1</td><td class="num">34.1MB</td><td class="num">0.65秒</td><td class="num">約0.71秒</td></tr>
+              <tr><td>zstd レベル3</td><td class="num">33.9MB</td><td class="num">0.77秒</td><td class="num">約0.73秒</td></tr>
+              <tr><td>zstd レベル6</td><td class="num">32.9MB</td><td class="num">2.08秒</td><td class="num">約0.72秒</td></tr>
+              <tr><td>zstd レベル9</td><td class="num">32.3MB</td><td class="num">3.96秒</td><td class="num">約0.73秒</td></tr>
+            </tbody>
+          </table></div>
+          <p>中身の多くは型付き配列のままの数値で、どの方式でもあまり縮みません。開く時間が zstd のレベルを変えても変わらないことから、開く時間の大半は展開ではないと見ています（内訳は測っていません）。開くのを速くしたくなったら、まず開く処理の内訳（展開・値の確かめ・列に戻す）を測ります。</p>
           <p>ブラウザの中への保存（今はやめました）も圧縮した場合を測りました。100万行で 126MB が 37MB になりますが、保存が約0.3秒、復元が約0.2秒遅くなるので、圧縮しないままにしていました。</p>
         </div>
 
@@ -1183,6 +1224,7 @@
           <p class="decision-why">理由：等幅は必須にしたため。等幅でないフォントでは、英字と数字の混ざったコードを縦に並べると桁がずれる（2026-12-08）</p>
           <p>Excel 形式で保存するときは、本文のフォント（Excel の「標準」スタイルのフォント）をいつも BIZ UDゴシック 11pt にします。BIZ UDゴシックは英数字が半角、日本語が全角のちょうど2倍の幅でそろう等幅のフォントで、読みやすさのためにも作られています（名前の似た BIZ UDPゴシックは等幅でないので使いません）。Excel のファイルから開いたブックも、元のフォントは残さず BIZ UDゴシックに変えます。元のフォントが BIZ UDゴシックでないファイルに初めて上書きするときは、確認の画面で、フォントを変えることとその理由を知らせます。</p>
           <p>BIZ UDゴシックは Windows 10 以降には入っていますが、Mac には標準では入っていません。入っていないパソコンでは、Excel がほかのフォントで表示します（ファイルは壊れません）。</p>
+          <p>英語・中国語・フランス語の画面で書き出すときは、アプリの表と同じ等幅の Noto Sans Mono にします（2026-12-10。前は Consolas の予定でした）。Noto Sans Mono は日本語・中国語の文字を持たないので、その文字は Excel がほかのフォントで表示します。上書きのときの「フォントを変えます」の確かめも、今の画面の言葉のフォントと比べます。</p>
         </div>
 
         <h3 id="decisions-build">作り方</h3>
@@ -1263,16 +1305,17 @@
             <tr><td>Frogel 形式で保存（ダウンロード）</td><td class="num">—</td><td class="num">3.6〜4.4秒</td><td>ファイルは34MB</td></tr>
             <tr><td>Frogel 形式のファイルを開いて表が出るまで</td><td class="num">1秒</td><td class="num">約0.79秒</td><td>ファイルを選んでから</td></tr>
             <tr><td>CSV でダウンロード</td><td class="num">—</td><td class="num">約1.6秒</td><td>ファイルは185MB</td></tr>
-            <tr><td>集計行の計算し直し</td><td class="num">200ms</td><td class="num">約0.01〜0.07秒</td><td>計算の側だけの時間。100万行で、値を1つ変えたあとの合計・平均 約0.01秒、種類の数 約0.02秒、中央値 約0.05〜0.07秒（1列あたり。中央値は値を並べるので重い）。集計を選んだ列のうち、値が変わった列だけを計算し直します。式で書いた集計（<code>SUM([金額], [支店] = "東京")</code>）は約0.05秒</td></tr>
-            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒、構成比 <code>[金額] / SUM([金額])</code> 約0.05秒。ほかのテーブルから引く <code>LOOKUP</code> は、8行の表から 約0.10秒、100万行の表から 約0.14秒（引く先の値から行への表を取っておくようにして、約0.22秒から縮めました。2026-12-11）。値を1つ変えても全行を計算し直しているので、100万行に計算列があると「セルを1つ直して描き直すまで 50ms」には届きません。これは例外として記録します（変わった行だけ計算する工夫は、計算の漏れで古い値が残る危険があるので入れません。2026-12-10）</td></tr>
+            <tr><td>集計行の計算し直し</td><td class="num">200ms</td><td class="num">約0.01〜0.07秒</td><td>計算の側だけの時間。100万行で、値を1つ変えたあとの合計・平均 約0.01秒、種類の数 約0.02秒、中央値 約0.05〜0.07秒（1列あたり。中央値は値を並べるので重い）。集計を選んだ列のうち、値が変わった列だけを計算し直します。式で書いた集計（<code>SUM([金額], [支店] = "東京")</code>）は約0.05秒。集計の一覧を開いたときにすべての集計をまとめて出すのは、金額の列で約0.06秒。5列に集計を付けて絞り込み中（約89万行）に値を変えても約0.02秒</td></tr>
+            <tr><td>計算列の全行の再計算</td><td class="num">200ms</td><td class="num">約0.04〜0.13秒</td><td>計算の側だけの時間。100万行で <code>[単価] * [数量]</code> 約0.04秒、<code>IF</code> と比べ 約0.08秒、日付の差 約0.05秒、文字をつなぐ式 約0.13秒、構成比 <code>[金額] / SUM([金額])</code> 約0.05秒、<code>COUNT([金額] &gt;= 10000)</code> 約0.06秒。ほかのテーブルから引く <code>LOOKUP</code> は、8行の表から 約0.10秒、100万行の表から 約0.14秒（引く先の値から行への表を取っておくようにして、約0.22秒から縮めました。2026-12-11）。値を1つ変えても全行を計算し直しているので、100万行に計算列があると「セルを1つ直して描き直すまで 50ms」には届きません。これは例外として記録します（変わった行だけ計算する工夫は、計算の漏れで古い値が残る危険があるので入れません。2026-12-10）</td></tr>
             <tr><td>並べ替え（1列）</td><td class="num">500ms</td><td class="num">0.08〜0.22秒</td><td>計算の側だけの時間。数値約0.22秒、日付約0.19秒、選択肢約0.09秒、テキスト約0.08〜0.09秒。<span class="badge done">達成</span> 2026-12-10 に、列の値を先に順位（番号）に置き換えてから並べる作りにし、テキストの列は約0.72秒から約0.09秒になりました</td></tr>
             <tr><td>並べ替え（複数の列）</td><td class="num">500ms</td><td class="num">0.12〜0.35秒</td><td>計算の側だけの時間。担当者→日付→金額 約0.35秒、状態→担当者→メモ 約0.12秒。<span class="badge done">達成</span></td></tr>
             <tr><td>検索：最初の1件を選ぶまで</td><td class="num">200ms</td><td class="num">約0.01秒</td><td>計算の側だけの時間。100件ほど当たる文字のとき。<span class="badge done">達成</span> 当たりが遠いと、そこまで探す分だけ長くなります（1件しかない文字が50万行先にあると約0.56秒）</td></tr>
             <tr><td>検索：表全体を探して数え終えるまで</td><td class="num">—</td><td class="num">約0.03〜1.5秒</td><td>計算の側だけの時間。見つからない文字で約0.32秒（前は約1.7秒）、数字だけのまれな文字で約1.1秒、正規表現で約1.5秒、よくある文字は10万件で打ち切るので約0.03秒。少しずつ進めるので、探しているあいだも画面は止まりません。2026-12-10 に、目標を「表全体を探し終えるまで 200ms」から「最初の1件を選ぶまで 200ms」に変えました（使う人が待つのは最初の1件で、件数はあとから出ればよいため。全部を 200ms に入れるには、列ごとの索引のような余分なメモリが要ります）</td></tr>
             <tr><td>絞り込み</td><td class="num">200ms</td><td class="num">約10〜54ms</td><td>計算の側だけの時間。数値・日付の範囲で約10ms、値を選ぶ（支店）で約18ms、テキストを含むで約15〜54ms、3列の組み合わせで約25ms。目標の内です</td></tr>
-            <tr><td>テーブルのコピー・貼り付け（20列）</td><td class="num">—</td><td class="num">約2.0秒・約0.3秒</td><td>10万行のとき。100万行ではコピー約31秒・貼り付け約22秒かかりますが、止まらずに終わります（10万行を超えると、先に重くなることを知らせます）</td></tr>
-            <tr><td>保存の前に、空のテーブル・行・列を探す</td><td class="num">—</td><td class="num">約4〜7ms</td><td>計算の側だけの時間</td></tr>
+            <tr><td>テーブルのコピー・貼り付け（20列）</td><td class="num">—</td><td class="num">約2.0秒・約0.3秒</td><td>10万行のとき。100万行ではコピー約31秒・貼り付け約22秒かかりますが、止まらずに終わります（10万行を超えると、先に重くなることを知らせます）。100万行のコピーのうち約12.5秒は、計算の側でクリップボードの形（テキスト約1.4億文字、HTML 約3.6億文字）を作る時間です</td></tr>
+            <tr><td>保存の前に、空のテーブル・行・列を探す</td><td class="num">—</td><td class="num">約4〜7ms</td><td>計算の側だけの時間。空のものがないとき約3.6ms、空の行と列が1つずつあるとき約6.5ms。書き出し用に空のものを除いたテーブルを作るのは約14ms</td></tr>
             <tr><td>末尾の空の行・列を数える（操作のたび）</td><td class="num">—</td><td class="num">0.01ms未満</td><td>計算の側だけの時間。最後の行に値があるふつうの表のとき。末尾に空の行が10万行あると約6ms、100万行すべてが空でも約46ms</td></tr>
+            <tr><td>10万字近い値に1文字打つ</td><td class="num">—</td><td class="num">約4ms</td><td>「あ」を打ったとき。家族の絵文字ばかり10万字だと約0.2秒かかりますが、これはブラウザが入力欄の長い1行を並べ直す時間です（Frogel を通さない素の入力欄でも約0.1秒）。長い文章は右の全文のパネルで読み書きします</td></tr>
             <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>
             <tr><td>Excel 形式（.xlsx）を開く</td><td class="num">—</td><td class="num">約10.9秒</td><td>書き出した65MBのファイルを、選んでから開き終えるまで（CSV は約1.6秒）。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
           </tbody>

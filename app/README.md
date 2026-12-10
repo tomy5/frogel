@@ -1,6 +1,6 @@
 # app（開発用）
 
-Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（開発用の設計書。人向けの説明は一番上の [docs/](../docs/index.html) にある HTML）。
+Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（どう作ってあるか。何ができるか・なぜ・性能の数字は、一番上の [docs/](../docs/index.html) の説明書）。
 
 コマンドはこのフォルダの中で打つ（一番上で打っても、`../package.json` がここへ中継する）。
 
@@ -14,6 +14,11 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 | `npm run bench:browser` | ブラウザでの読み込み・スクロールの計測（`tests/perf/`） |
 | `npm run build` | 型チェックして本番ビルド（`dist/` に出す） |
 | `npm run docs:screenshots` | 人向けの説明（`../docs/images/`）に載せる画面の写真を撮る（`tests/docs/`） |
+| `npm run docs:video` | 紹介ページの動画を撮る（`tests/video/` と `scripts/video.ts`。ffmpeg と、日本語版のナレーションに VOICEVOX のアプリが要る） |
+| `npm run docs:video:upload` | 撮った動画を GitHub の Releases の media に上げる（動画は git に入れない。push を指示されたときに） |
+| `npm run icons` | アイコンの PNG を `public/icon.svg`・`public/file-icon.svg` から作る |
+| `npm run package` | 社内のサーバーに置くための zip を作る（`scripts/package.ts`） |
+| `npm run licenses` | 開発だけで使うものも含めた、ライブラリのライセンスの一覧を出す |
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 
@@ -27,7 +32,7 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 | `src/` | アプリのコード（`app/` 画面の外枠、`grid/` 表の描画、`engine/` Worker で動く計算、`shared/` 両方で使う型、`pwa/` オフライン用） |
 | `tests/` | `e2e/` 画面のテスト、`perf/` ブラウザでの計測、`docs/` 説明用の写真の撮影、`unit/` 構成のテスト、`fixtures/` テストで使うデータ |
 | `bench/` | Node での性能計測 |
-| `scripts/` | 計測用の大きな CSV を作るスクリプト |
+| `scripts/` | 計測用の大きな CSV（`gen-csv.ts`）・アイコン・動画・社内向けの zip などを作るスクリプト |
 | `public/` | アイコンなど、そのまま公開するファイル |
 | `index.html`、`*.config.ts`、`tsconfig*.json` | 入口のページと、ビルド・テスト・型チェックの設定 |
 
