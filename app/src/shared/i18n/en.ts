@@ -1133,7 +1133,7 @@ export default {
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `This build includes changes made after ${version}`,
     versionBuild: (date: string, commit: string) => `Built ${date}${commit ? `, commit ${commit}` : ""}`,
-    versionRule: "Version 1.0.0 will be the first official release. Until then this is a development version, and features and the .frogel file format may change. The version goes up at milestones: the minor version when features have been added (0.4.0 → 0.5.0), the patch version for small fixes only (0.4.0 → 0.4.1).",
+    versionRule: "Version 1.0.0 will be the first official release. Until then this is a development version, and features and the .frogel file format may change. The patch version goes up with every update of the app (0.4.0 → 0.4.1), and the minor version at milestones (0.4.1 → 0.5.0).",
     changelog: (url: string) => `[Changelog](${url})`,
     aboutIntro: (url: string) => `To introduce Frogel to others, please use the [introduction page](${url}) (also available in Japanese).`,
     principlesTitle: "What we value",

@@ -1133,7 +1133,7 @@ export default {
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `Cette compilation inclut des modifications postérieures à la version ${version}`,
     versionBuild: (date: string, commit: string) => `Compilée le ${date}${commit ? `, commit ${commit}` : ""}`,
-    versionRule: "La version 1.0.0 sera la première version officielle. D’ici là, il s’agit d’une version de développement : les fonctions et le format des fichiers .frogel peuvent changer. La version augmente à chaque étape : la version mineure si des fonctions ont été ajoutées (0.4.0 → 0.5.0), le correctif pour les petites corrections seulement (0.4.0 → 0.4.1).",
+    versionRule: "La version 1.0.0 sera la première version officielle. D’ici là, il s’agit d’une version de développement : les fonctions et le format des fichiers .frogel peuvent changer. Le correctif augmente à chaque mise à jour de l’application (0.4.0 → 0.4.1), et la version mineure à chaque étape (0.4.1 → 0.5.0).",
     changelog: (url: string) => `[Historique des modifications](${url})`,
     aboutIntro: (url: string) => `Pour présenter Frogel à d’autres personnes, utilisez la [page de présentation](${url}) (en anglais et en japonais).`,
     principlesTitle: "Ce qui compte pour nous",

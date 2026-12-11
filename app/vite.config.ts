@@ -154,14 +154,24 @@ function buildInfo() {
     // git のない所でのビルド（zip を展開してビルドし直したときなど）は、コミットを出さない
   }
   const version = (JSON.parse(readFileSync("package.json", "utf-8")) as { version: string }).version;
-  // 区切りの版そのもののビルドか（今のコミットにタグ v0.4.0 が付いているか）。違えば、そのあとの変更を含むビルド。
-  // git がなければ分からないので、区切りの版とみなす（番号だけを出す）
+  // その版そのもののビルドか（今のコミットにタグ v0.4.0 が付いているか、タグのコミットからアプリのコードが変わっていないか）。
+  // 違えば、そのあとの変更を含むビルド。文書だけを直した push では番号を上げないので、app/ の中（app/docs を除く）だけを比べる。
+  // git がなければ分からないので、その版とみなす（番号だけを出す）
   let released = commit === "";
   try {
     const tags = execFileSync("git", ["tag", "--points-at", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     released ||= tags.split("\n").some((t) => t.trim() === `v${version}`);
   } catch {
-    // タグを読めなければ、区切りのあとのビルドとして出す
+    // タグを読めなければ、そのあとのビルドとして出す
+  }
+  if (!released && commit !== "") {
+    try {
+      // 違いがなければ 0 で終わる。違いがあるか、タグがなければ例外になる
+      execFileSync("git", ["diff", "--quiet", `v${version}`, "HEAD", "--", ".", ":(exclude)docs"], { stdio: "ignore" });
+      released = true;
+    } catch {
+      // 変わっている（またはタグのコミットがない）ので、そのあとのビルドとして出す
+    }
   }
   const now = new Date();
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
