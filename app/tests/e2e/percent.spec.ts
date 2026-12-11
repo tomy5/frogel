@@ -111,6 +111,9 @@ test("「行・列」タブの「パーセント」で、選んだ数値の列�
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => cellText(page, 0, 1)).toBe("0.125");
 
-  await grid(page).press("ArrowLeft");
+  // テキストの列のセルを押して選ぶ（リボンのボタンを押したあとはフォーカスがボタンにあるので、矢印キーではなく押して選ぶ）
+  const box = (await grid(page).boundingBox())!;
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 0)))!;
+  await page.mouse.click(box.x + cell.x + 12, box.y + cell.y + cell.height / 2);
   await expect(await ribbonButton(page, "パーセント")).toBeDisabled();
 });
