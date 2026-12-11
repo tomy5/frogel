@@ -2808,9 +2808,11 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           )}
           {ribbonTab === "view" && (
             <>
-              <RibbonGroup label={msg.ribbon.groups.columnLook}>
+              <RibbonGroup label={msg.ribbon.groups.numberFormat}>
                 {R("thousands")}
                 {R("percent")}
+              </RibbonGroup>
+              <RibbonGroup label={msg.ribbon.groups.grouping}>
                 {R("hideRepeats")}
                 {R("hideRepeatsAll")}
               </RibbonGroup>
