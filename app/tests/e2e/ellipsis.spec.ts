@@ -12,6 +12,8 @@ test("入りきらない文字は「…」で省略して見せる。値はそ�
   await openApp(page);
   await importCsv(page, csv("件名.csv", DATA));
   await waitForGridDrawn(page);
+  // 行の値が届くまでは見える文字がない（undefined）ので、届くのを待つ
+  await expect.poll(() => shown(page, 0, 0)).toBeTruthy();
   const first = await shown(page, 0, 0);
   expect(first!.endsWith("…")).toBe(true);
   expect(LONG.startsWith(first!.slice(0, -1))).toBe(true);
