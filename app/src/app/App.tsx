@@ -2802,18 +2802,18 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {R("addColumnsLeft")}
                 {R("addColumns")}
                 {R("deleteColumns")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.columnLook}>
                 {R("columnSettings")}
-                {R("thousands")}
-                {R("percent")}
-                {R("hideRepeats")}
-                {R("hideRepeatsAll")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "view" && (
             <>
+              <RibbonGroup label={msg.ribbon.groups.columnLook}>
+                {R("thousands")}
+                {R("percent")}
+                {R("hideRepeats")}
+                {R("hideRepeatsAll")}
+              </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.stripes}>
                 {R("rowStripes")}
                 {R("columnStripes")}
