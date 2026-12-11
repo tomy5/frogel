@@ -135,10 +135,8 @@ test("隠しているときにタブを押すと重ねて出し、ボタンを�
   await expect(panel(page)).toBeHidden();
 });
 
-test("タブのダブルクリックと ⌘F1（Windows は Ctrl+F1）で、隠す・表示するを切り替える", async ({ page }) => {
+test("⌘F1（Windows は Ctrl+F1）で、隠す・表示するを切り替える。タブのダブルクリックでは隠れない", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("tab", { name: "挿入" }).dblclick();
-  await expect(panel(page)).toBeHidden();
   await page.getByRole("tab", { name: "挿入" }).dblclick();
   await expect(panel(page)).toBeVisible();
 

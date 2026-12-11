@@ -3381,7 +3381,6 @@ function Ribbon({
               tabIndex={t.id === tab ? 0 : -1}
               className={`ribbon-tab${t.id === tab && shown ? " active" : ""}`}
               onClick={() => choose(t.id)}
-              onDoubleClick={onToggleCollapsed}
               onKeyDown={(e) => {
                 const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TAB_IDS.length - 1 }[e.key];
                 if (to === undefined) return;
