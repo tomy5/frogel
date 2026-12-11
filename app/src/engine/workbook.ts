@@ -37,6 +37,7 @@ import { editText, formatValue, parseInput, type CellRaw, type ParseContext } fr
 import { makeSeries, SeriesError } from "./types/series";
 import { readOnlyUnlock, readOnlyMessage } from "../shared/readOnly";
 import { decodeWebAddress } from "../shared/links";
+import { duplicatePositions } from "./query/duplicates";
 import { copiedTableName, defaultColumnName, defaultConstantName, defaultTableName, isDefaultTableName, msg } from "../shared/i18n";
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
@@ -975,6 +976,42 @@ export class Workbook {
       neutral,
       ...this.removeRowsStep(table, rows),
     }, table);
+  }
+
+  /**
+   * 重複している行（columnIds の列の値がすべて同じ行が上にある行）の、表示順の位置。テーブル全体を見る（絞り込みによらない）。
+   * 比べられるのは入力の列だけ（計算列は入力の列から決まるので比べない）
+   */
+  private duplicateRows(table: Table, columnIds: string[]): number[] {
+    if (columnIds.length === 0) throw new EditError(msg.workbook.chooseDuplicateColumns);
+    const seen = new Set<string>();
+    const columns = columnIds.map((id) => {
+      const { column } = this.column(table, id);
+      if (column.meta.formula !== undefined) throw new EditError(msg.workbook.duplicateFormulaColumn(column.meta.name));
+      if (seen.has(id)) throw new EditError(msg.workbook.sortColumnTwice(column.meta.name));
+      seen.add(id);
+      return { type: column.meta.type, data: column.data };
+    });
+    return duplicatePositions(table.order, table.rowCount, columns);
+  }
+
+  /** 重複している行の数と、消したあとに残る行の数（消す前に見せる） */
+  countDuplicates(tableId: string, columnIds: string[]): { duplicates: number; remaining: number } {
+    const table = this.table(tableId);
+    const duplicates = this.duplicateRows(table, columnIds).length;
+    return { duplicates, remaining: table.rowCount - duplicates };
+  }
+
+  /** 重複している行を消す（今の並びで一番上の行を残す）。消した行の数を返す。元に戻すと元の位置に戻る */
+  removeDuplicates(tableId: string, columnIds: string[]): number {
+    const table = this.editable(tableId);
+    const rows = this.duplicateRows(table, columnIds);
+    if (rows.length === 0) return 0;
+    this.commit({
+      label: msg.history.removeDuplicates(rows.length.toLocaleString("ja-JP")),
+      ...this.removeRowsStep(table, rows),
+    }, table);
+    return rows.length;
   }
 
   /** 表示順の位置 rows（昇順）の行を消す */

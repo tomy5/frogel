@@ -103,6 +103,15 @@ export const DeleteRowIcon = (p: Props) => (
   </Icon>
 );
 
+/** 重複を削除：同じ形の行が2つ並び、下の行に × */
+export const RemoveDuplicatesIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="14" height="5" rx="1" />
+    <rect x="3" y="12" width="10" height="5" rx="1" />
+    <path d="M16 14l5 5M21 14l-5 5" />
+  </Icon>
+);
+
 /** 列を追加：縦の線（列）とプラス */
 export const AddColumnIcon = (p: Props) => (
   <Icon {...p}>

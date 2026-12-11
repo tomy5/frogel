@@ -188,6 +188,7 @@
           <li class="toc-sub"><a href="#screens-sort">並べ替え</a></li>
           <li class="toc-sub"><a href="#screens-find">検索と置換</a></li>
           <li class="toc-sub"><a href="#screens-filter">絞り込み</a></li>
+          <li class="toc-sub"><a href="#screens-duplicates">重複を削除</a></li>
           <li class="toc-sub"><a href="#screens-hide-repeats">グループ化</a></li>
           <li class="toc-sub"><a href="#screens-text-panel">長い文章（全文のパネル）</a></li>
           <li class="toc-sub"><a href="#screens-stripes">縞模様</a></li>
@@ -489,7 +490,7 @@
             <tr><td>絞り込み</td><td>列ごとの条件で、条件に合う行だけを見せる（複数の列の条件は、すべて満たす行）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>絞り込み（どれかを満たす）</td><td>複数の条件の「どれかを満たす」行を見せる</td><td><span class="badge todo">あとで</span></td></tr>
             <tr><td>グループ化・ピボット</td><td>—</td><td><span class="badge todo">あとで</span></td></tr>
-            <tr><td>重複の削除</td><td>同じ値の行を見つけて消す（どの列が同じなら重複か、どの行を残すかは、作る前に決める）</td><td><span class="badge todo">未定</span></td></tr>
+            <tr><td>重複の削除</td><td>選んだ列の値がすべて同じ行を見つけ、今の並びで一番上の行を残して消す。消す前に件数を見せる</td><td><span class="badge done">できた</span></td></tr>
           </tbody>
         </table></div>
 
@@ -720,6 +721,17 @@
           <li><strong>隠れた行は変わりません</strong>：絞り込み中の貼り付け・消去・行の削除・置換は、見えている行にだけ効きます。並べ替えは表全体を並べ替え、絞り込みはそのまま残ります。ダウンロード（CSV・Excel 形式・Frogel 形式）は、いつもすべての行を書き出します。</li>
         </ul>
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>隠れた行を壊さないように</strong><p>Excel では、絞り込んだまま貼り付けると隠れた行にも値が入ってしまい、気づかないうちにデータが壊れることがあります。Frogel では、絞り込み中の操作は見えている行にだけ効くので、この事故は起きません。</p></div></div>
+
+        <h3 id="screens-duplicates">重複を削除</h3>
+        <p>「行・列」タブの「重複を削除」（「操作を探す」でも開けます）で窓を開き、比べる列を選びます。選んだ列の値がすべて同じ行を重複とみなし、今の並びで一番上の行を残して、その下の同じ行を消します。</p>
+        <ul>
+          <li><strong>比べる列</strong>：初めはすべての列にチェックが付いています。計算列は入力の列から決まるので、一覧に出しません。</li>
+          <li><strong>消す前に件数を見せる</strong>：列を選び直すたびに、「重複している 2 行を削除します。残るのは 3 行です」のように数え直して出します。重複がなければ、削除のボタンは押せません。</li>
+          <li><strong>残す行</strong>：今の並びで一番上の行です。残したい行があるときは、先に並べ替えてから使います（たとえば日付の新しい順に並べれば、新しい行が残ります）。</li>
+          <li><strong>比べ方</strong>：見たとおりに比べます。大文字と小文字、前後の空白も区別し、空のセルどうしは同じとみなします。比べる列がすべて空の行は、データのない行なので消しません。</li>
+          <li><strong>絞り込み中</strong>：隠れている行も含めて、テーブル全体を比べます。</li>
+          <li><strong>元に戻す</strong>：元に戻すで、消した行が元の位置に戻ります。読み取り専用のテーブルと、行と列を入れ替えた表示のあいだは使えません。</li>
+        </ul>
 
         <h3 id="screens-hide-repeats">グループ化</h3>
         <p>上の行と同じ値を見えなくして、複数の行をまとめたように見せます。セルの結合の代わりになる機能です。結合と違って見た目だけなので、各行の値はそのまま残り、並べ替え・コピー・書き出しは今までどおり行ごとの値で動きます。</p>

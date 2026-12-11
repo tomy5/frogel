@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 46;
+export const ENGINE_PROTOCOL_VERSION = 47;
 
 // ---- 絞り込み ----
 
@@ -301,6 +301,10 @@ export type EngineRequestBody =
   | { type: "deleteRows"; tableId: string; start: number; end: number }
   /** 1列の値でテーブル全体の行を並べ替える（その時の1回だけ） */
   | { type: "sortRows"; tableId: string; keys: SortKey[] }
+  /** columnIds の列の値がすべて同じ行（重複）の数と、消したあとに残る行の数。テーブル全体を見る（絞り込みによらない） */
+  | { type: "countDuplicates"; tableId: string; columnIds: string[] }
+  /** 重複している行を消す（今の並びで一番上の行を残す） */
+  | { type: "removeDuplicates"; tableId: string; columnIds: string[] }
   /** at 列目の前に空の列を1列だけ足す */
   | { type: "addColumns"; tableId: string; at: number }
   | { type: "deleteColumns"; tableId: string; columnIds: string[] }
@@ -433,6 +437,8 @@ export type EngineResultMap = {
   addRows: { workbook: WorkbookInfo };
   deleteRows: { workbook: WorkbookInfo };
   sortRows: { workbook: WorkbookInfo };
+  countDuplicates: { ok: true; duplicates: number; remaining: number } | { ok: false; message: string };
+  removeDuplicates: { ok: true; workbook: WorkbookInfo; removed: number } | { ok: false; message: string };
   addColumns: { columnIds: string[]; workbook: WorkbookInfo };
   deleteColumns: EditResult;
   moveColumns: { workbook: WorkbookInfo };

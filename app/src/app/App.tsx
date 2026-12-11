@@ -15,6 +15,7 @@ import {
   DeleteColumnIcon,
   ColumnSettingsIcon,
   DeleteRowIcon,
+  RemoveDuplicatesIcon,
   DownloadIcon,
   InfoIcon,
   VersionIcon,
@@ -83,6 +84,7 @@ import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
+import { DuplicateDialog, type DuplicateCount } from "./DuplicateDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
 import { applyLocaleToPage, saveLocale } from "./localeChoice";
 import { LocaleMenu } from "./LocaleMenu";
@@ -188,6 +190,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "addRows",
   "addRowsAbove",
   "deleteRows",
+  "removeDuplicates",
   "addColumns",
   "addColumnsLeft",
   "deleteColumns",
@@ -226,6 +229,7 @@ const READ_ONLY_BLOCKED = new Set([
   "addRows",
   "addRowsAbove",
   "deleteRows",
+  "removeDuplicates",
   "addColumns",
   "addColumnsLeft",
   "deleteColumns",
@@ -364,6 +368,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [help, setHelp] = useState<"about" | "version" | "shortcuts" | "formula" | null>(null);
   /** 複数の列で並べ替える窓を開いているか */
   const [sortDialog, setSortDialog] = useState(false);
+  const [duplicateDialog, setDuplicateDialog] = useState(false);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
   /** 行と列を入れ替えて表示しているか（読み取りのみ）。テーブルごとには覚えず、ブックを開き直すと元の表示に戻る */
@@ -1006,6 +1011,34 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   };
 
   /** 複数の列で並べ替える窓を開く。並べ替えてあればその指定、なければ今の列（右端の空の列なら1列目）の昇順を入れておく */
+  /** 重複している行の数を数える（重複を削除する窓で、消す前に見せる） */
+  const countDuplicates = async (columnIds: string[]): Promise<DuplicateCount> => {
+    if (!engine || !activeTable) return { message: msg.workbook.chooseDuplicateColumns };
+    try {
+      const r = await engine.request({ type: "countDuplicates", tableId: activeTable.id, columnIds });
+      return r.ok ? { duplicates: r.duplicates, remaining: r.remaining } : { message: r.message };
+    } catch (e) {
+      return { message: message(e) };
+    }
+  };
+  /** 重複している行を消す（今の並びで一番上の行を残す）。消した数を下の欄に出す */
+  const removeDuplicates = async (columnIds: string[]) => {
+    if (!engine || !activeTable) return;
+    try {
+      const r = await engine.request({ type: "removeDuplicates", tableId: activeTable.id, columnIds });
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+      apply(r.workbook);
+      setNotice(msg.duplicateDialog.removed(r.removed.toLocaleString("ja-JP")));
+    } catch (e) {
+      fail(e);
+    } finally {
+      grid.current?.focus();
+    }
+  };
+
   const openSortDialog = () => {
     if (!activeTable || activeTable.columns.length === 0) return;
     setSortDialog(true);
@@ -2168,6 +2201,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       disabledReason: noTable ?? (canDeleteRows ? null : WHY.deleteRowsSelect),
       run: deleteRows,
     },
+    {
+      id: "removeDuplicates",
+      group: G.row,
+      label: C.removeDuplicates,
+      keywords: C.removeDuplicatesKeywords,
+      disabledReason: noTable,
+      run: () => setDuplicateDialog(true),
+    },
     { id: "addColumns", group: G.column, label: C.addColumns, keywords: C.addColumnsKeywords, shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
     { id: "addColumnsLeft", group: G.column, label: C.addColumnsLeft, keywords: C.addColumnsKeywords, disabledReason: noTable, run: () => void insertColumns(true) },
     {
@@ -2515,6 +2556,12 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     copy: { command: cmd("copy"), icon: CopyIcon },
     find: { command: cmd("find"), icon: SearchIcon },
     deleteRows: { command: cmd("deleteRows"), icon: DeleteRowIcon },
+    removeDuplicates: {
+      command: cmd("removeDuplicates"),
+      icon: RemoveDuplicatesIcon,
+      label: msg.ribbon.removeDuplicates,
+      title: msg.ribbon.removeDuplicatesTitle,
+    },
     deleteColumns: { command: cmd("deleteColumns"), icon: DeleteColumnIcon },
     sortMulti: {
       command: cmd("sortMulti"),
@@ -2749,6 +2796,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {R("addRowsAbove")}
                 {R("addRows")}
                 {R("deleteRows")}
+                {R("removeDuplicates")}
               </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("addColumnsLeft")}
@@ -3179,6 +3227,15 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         />
       )}
       {nameAsk && <BookNameDialog onDownload={(name) => nameAsk.resolve(name)} onCancel={() => nameAsk.resolve(null)} />}
+      {duplicateDialog && activeTable && (
+        <DuplicateDialog
+          columns={activeTable.columns.filter((c) => c.formula === undefined)}
+          filtered={!!activeTable.filter}
+          count={countDuplicates}
+          onRemove={(ids) => void removeDuplicates(ids)}
+          onClose={() => setDuplicateDialog(false)}
+        />
+      )}
       {sortDialog && activeTable && (
         <SortDialog
           columns={activeTable.columns}
@@ -3296,7 +3353,7 @@ type RibbonTab = "file" | "home" | "rowsColumns" | "view" | "help";
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
-  "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "addRowsAbove", "addRows",
+  "deleteRows", "removeDuplicates", "deleteColumns", "sortMulti", "columnSettings", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "percent", "transpose",
   "textPanel", "rowStripes", "columnStripes", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);

@@ -1055,3 +1055,54 @@ describe("URL のデコード", () => {
     expect(() => wb.decodeUrls("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toThrow("読み取り専用");
   });
 });
+
+describe("重複を削除", () => {
+  /** 支店（文字）・金額（数値）の2列。2行目と4行目は1行目と同じ */
+  function branches(): Table {
+    const t = new Table("d1", "支店");
+    const specs: [ColumnMeta, (number | string | null)[]][] = [
+      [meta("c1", "支店", "text"), ["東京", "東京", "大阪", "東京", "大阪"]],
+      [meta("c2", "金額", "number"), [100, 100, 300, 100, 400]],
+    ];
+    for (const [m, values] of specs) {
+      const data = createColumn(m.type);
+      values.forEach((v) => data.push(v));
+      t.columns.push({ meta: m, data });
+    }
+    t.nextColumnId = 3;
+    t.resetOrder(5);
+    return t;
+  }
+  const rows = () => {
+    const t = wb.table("d1");
+    return t.readRows(0, t.rowCount)[0]!.map((_, r) => t.readRows(0, t.rowCount).map((c) => c[r]));
+  };
+
+  beforeEach(() => {
+    wb.addTable(branches());
+    wb.history.clear();
+  });
+
+  it("消す前に数え、上の行を残して消す。元に戻すと元の位置に戻る", () => {
+    expect(wb.countDuplicates("d1", ["c1", "c2"])).toEqual({ duplicates: 2, remaining: 3 });
+    expect(wb.countDuplicates("d1", ["c1"])).toEqual({ duplicates: 3, remaining: 2 });
+    expect(wb.removeDuplicates("d1", ["c1", "c2"])).toBe(2);
+    expect(rows()).toEqual([["東京", "100"], ["大阪", "300"], ["大阪", "400"]]);
+    expect(wb.info().undoLabel).toBe("重複した2行の削除");
+    wb.undo();
+    expect(rows()).toEqual([["東京", "100"], ["東京", "100"], ["大阪", "300"], ["東京", "100"], ["大阪", "400"]]);
+    wb.redo();
+    expect(wb.table("d1").rowCount).toBe(3);
+    // 重複がなければ何もしない（元に戻すにも積まない）
+    expect(wb.removeDuplicates("d1", ["c1", "c2"])).toBe(0);
+    expect(wb.info().undoLabel).toBe("重複した2行の削除");
+  });
+
+  it("比べる列がなければ理由を返す。計算列は比べられない。読み取り専用なら止める", () => {
+    expect(() => wb.countDuplicates("d1", [])).toThrow("比べる列を選んでください");
+    wb.setFormula("d1", "c2", "1");
+    expect(() => wb.removeDuplicates("d1", ["c1", "c2"])).toThrow("「金額」は計算列なので比べられません");
+    wb.setReadOnly("d1", true);
+    expect(() => wb.removeDuplicates("d1", ["c1"])).toThrow(EditError);
+  });
+});

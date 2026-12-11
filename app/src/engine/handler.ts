@@ -623,6 +623,21 @@ export function createEngine(options: EngineOptions = {}) {
       case "sortRows":
         wb.sortRows(request.tableId, request.keys);
         return { workbook: wb.info() };
+      case "countDuplicates":
+        try {
+          return { ok: true, ...wb.countDuplicates(request.tableId, request.columnIds) };
+        } catch (e) {
+          if (!(e instanceof EditError)) throw e;
+          return { ok: false, message: e.message };
+        }
+      case "removeDuplicates":
+        try {
+          const removed = wb.removeDuplicates(request.tableId, request.columnIds);
+          return { ok: true, workbook: wb.info(), removed };
+        } catch (e) {
+          if (!(e instanceof EditError)) throw e;
+          return { ok: false, message: e.message };
+        }
 
       case "addColumns": {
         const columnIds = wb.addColumns(request.tableId, request.at, 1);

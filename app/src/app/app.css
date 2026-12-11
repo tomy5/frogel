@@ -2652,6 +2652,34 @@ body.resizing-panel {
 
 /* ---- 複数の列で並べ替える窓 ---- */
 
+/* 重複を削除する窓：比べる列のチェックの一覧と、消す行の数 */
+.duplicate-columns {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.duplicate-columns legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.duplicate-column {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.duplicate-count {
+  margin: 0;
+  font-weight: 600;
+}
+
 .sort-keys {
   display: flex;
   flex-direction: column;
