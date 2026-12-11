@@ -4,7 +4,7 @@ import { activeTable, cellText, chooseFileToOpen, downloadAs, dropFile, openApp,
 
 test("Excel 形式（.xlsx）を「開く」とドロップで開ける。シートがテーブルになり、型も戻る", async ({ page }, testInfo) => {
   await openApp(page);
-  await chooseFileToOpen(page, "../samples/01_売上_基本.csv");
+  await chooseFileToOpen(page, "../samples/csv/01_売上_基本.csv");
   await waitForGridDrawn(page);
   const download = await downloadAs(page, "Excel");
   const path = testInfo.outputPath("売上の表.xlsx");

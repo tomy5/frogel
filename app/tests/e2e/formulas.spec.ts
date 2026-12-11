@@ -125,9 +125,9 @@ test("ヘルプの「数式の書き方」に関数の一覧を出す。列の�
   await expect(dialog).toBeVisible();
 });
 
-test("計算列のサンプル（samples/15_数式.frogel）を開くと、計算した値と、わざと入れた計算できない行が出る", async ({ page }) => {
+test("計算列のサンプル（samples/frogel/15_数式.frogel）を開くと、計算した値と、わざと入れた計算できない行が出る", async ({ page }) => {
   await openApp(page);
-  const buffer = readFileSync(new URL("../../../samples/15_数式.frogel", import.meta.url));
+  const buffer = readFileSync(new URL("../../../samples/frogel/15_数式.frogel", import.meta.url));
   await dropFile(page, { name: "15_数式.frogel", mimeType: "application/zip", buffer });
   await expect(page.getByTestId("book-name")).toHaveText("15_数式");
   await expect(activeTable(page)).toHaveText("見積の明細");

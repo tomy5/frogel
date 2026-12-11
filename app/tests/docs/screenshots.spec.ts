@@ -7,7 +7,7 @@ const OUT = "../docs/images";
 
 async function open(page: Page, sample: string) {
   await openApp(page);
-  await chooseFileToOpen(page, `../samples/${sample}`);
+  await chooseFileToOpen(page, `../samples/csv/${sample}`);
   await expect(page.getByTestId("book-name")).toHaveText(sample.replace(/\.csv$/, ""));
   await waitForGridDrawn(page);
 }

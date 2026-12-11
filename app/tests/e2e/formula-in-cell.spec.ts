@@ -102,7 +102,7 @@ test("列の設定の「数式」の欄でも、列名と関数名の候補を�
 });
 
 test("CSV で値がひとつもない列は型がまだ決まっていない列になり、「=」から打てば計算列になる（サンプル 17）", async ({ page }) => {
-  await chooseFileToOpen(page, "../samples/17_続きを入れる.csv");
+  await chooseFileToOpen(page, "../samples/csv/17_続きを入れる.csv");
   await expect(page.getByTestId("book-name")).toHaveText("17_続きを入れる");
   await waitForGridDrawn(page);
   // 金額（8列目）は「自動」、備考（9列目）は値があるのでテキスト

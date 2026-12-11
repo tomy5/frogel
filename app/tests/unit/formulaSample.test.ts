@@ -9,10 +9,10 @@ import { defaultContext } from "../../src/engine/types/values";
 import { Workbook } from "../../src/engine/workbook";
 import { FORMULA_SAMPLE, FORMULA_SAMPLE_FILE } from "../../scripts/formulaSample";
 
-// 計算列のサンプル（samples/15_数式.frogel）が、今の版で開けて、思ったとおりに計算されるかを確かめる
+// 計算列のサンプル（samples/frogel/15_数式.frogel）が、今の版で開けて、思ったとおりに計算されるかを確かめる
 // WRITE_SAMPLES=1 のとき（npm run samples）は、scripts/formulaSample.ts から作り直して書き出す
 
-const path = fileURLToPath(new URL(`../../../samples/${FORMULA_SAMPLE_FILE}`, import.meta.url));
+const path = fileURLToPath(new URL(`../../../samples/frogel/${FORMULA_SAMPLE_FILE}`, import.meta.url));
 
 function build(): Workbook {
   const wb = new Workbook(defaultContext);

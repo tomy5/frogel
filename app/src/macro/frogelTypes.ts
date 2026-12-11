@@ -22,7 +22,11 @@ export function apiVersionOf(dts: string): number | null {
 /** 説明の文（/** … *\/）。行の途中の「*\/」で閉じないようにする */
 const doc = (text: string, indent = "  ") => `${indent}/** ${text.replaceAll("*/", "*\\/")} */\n`;
 
-/** マクロの API の型（frogel.d.ts）。説明は今の言語で書く */
+/**
+ * マクロの API の型（frogel.d.ts）。説明は今の言語で書く。
+ * ColumnFor は [V] extends […] の形にする（V extends … だと、選択肢の列の型 "東京" | "大阪" が1つずつに分かれ、
+ * setValues に選択肢の名前の配列を渡せなくなるため。2026-12-12 にサンプルのマクロで見つけた）
+ */
 export function frogelDts(): string {
   const d = msg.macroTypes;
   return (
@@ -39,7 +43,7 @@ export function frogelDts(): string {
     doc(d.tables) +
     `  interface Tables {}\n` +
     `  type TableName = keyof Tables & string;\n` +
-    `  type ColumnFor<V> = V extends Computed<infer T> ? ComputedColumn<T> : Column<V>;\n\n` +
+    `  type ColumnFor<V> = [V] extends [Computed<infer T>] ? ComputedColumn<T> : Column<V>;\n\n` +
     doc(d.column) +
     `  interface Column<T> {\n` +
     `    readonly name: string;\n` +

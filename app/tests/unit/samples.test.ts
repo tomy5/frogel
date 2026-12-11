@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { previewCsv } from "../../src/engine/io/csvLoader";
 import { defaultContext } from "../../src/engine/types/values";
 
-// 手で試すためのサンプル（samples/）の CSV。Excel でダブルクリックして開いても文字化けしないよう、UTF-8 のものは先頭に BOM を付ける。
+// 手で試すためのサンプル（samples/csv/）の CSV。Excel でダブルクリックして開いても文字化けしないよう、UTF-8 のものは先頭に BOM を付ける。
 // BOM を付けないのは、Shift_JIS（05）・BOM なしを試すもの（06）・空のファイル（11）だけ
 
-const dir = fileURLToPath(new URL("../../../samples/", import.meta.url));
+const dir = fileURLToPath(new URL("../../../samples/csv/", import.meta.url));
 const WITHOUT_BOM = ["05_ShiftJIS_Excel書き出し.csv", "06_UTF8_BOMなし.csv", "11_エラー_空のファイル.csv"];
 const files = readdirSync(dir).filter((f) => f.endsWith(".csv"));
 const hasBom = (bytes: Uint8Array) => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;

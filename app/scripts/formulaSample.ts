@@ -1,4 +1,4 @@
-// 計算列（数式）を試すサンプル（samples/15_数式.frogel）の中身
+// 計算列（数式）を試すサンプル（samples/frogel/15_数式.frogel）の中身
 //
 // .frogel は形式が変わると開けなくなるので、手で作らずここから作る。
 //   作り直す：npm run samples

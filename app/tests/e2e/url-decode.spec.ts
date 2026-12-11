@@ -60,8 +60,8 @@ test("「操作を探す」からも戻せる。戻すものがなければそ�
   await expect(page.getByTestId("notice")).toContainText("デコードできる URL はありません");
 });
 
-test("サンプル（samples/16_リンクとメールアドレス.csv）の10行目のアドレスを戻すと …/wiki/東京都 になる", async ({ page }) => {
-  await chooseFileToOpen(page, "../samples/16_リンクとメールアドレス.csv");
+test("サンプル（samples/csv/16_リンクとメールアドレス.csv）の10行目のアドレスを戻すと …/wiki/東京都 になる", async ({ page }) => {
+  await chooseFileToOpen(page, "../samples/csv/16_リンクとメールアドレス.csv");
   await expect(page.getByTestId("book-name")).toHaveText("16_リンクとメールアドレス");
   await waitForGridDrawn(page);
   await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 14, col: 3 } }));

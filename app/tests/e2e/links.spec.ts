@@ -86,8 +86,8 @@ test("行と列を入れ替えた表示でも Ctrl+クリックで開ける", as
   expect(await opened(page)).toEqual(["https://example.com/frogel"]);
 });
 
-test("サンプル（samples/16_リンクとメールアドレス.csv）：h で始まるメールアドレスも開き、mailto: 付きや https:// のないアドレスは開かない", async ({ page }) => {
-  await chooseFileToOpen(page, "../samples/16_リンクとメールアドレス.csv");
+test("サンプル（samples/csv/16_リンクとメールアドレス.csv）：h で始まるメールアドレスも開き、mailto: 付きや https:// のないアドレスは開かない", async ({ page }) => {
+  await chooseFileToOpen(page, "../samples/csv/16_リンクとメールアドレス.csv");
   await expect(page.getByTestId("book-name")).toHaveText("16_リンクとメールアドレス");
   await expect(page.getByTestId("table-size")).toHaveText("15行 × 5列");
   await waitForGridDrawn(page);

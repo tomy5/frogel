@@ -38,7 +38,14 @@ function serviceWorker(): Plugin {
  * Service Worker の取り置きの一覧には入れない（書き出したあとに写すので、一覧を作るときには見えない）
  */
 /** 紹介ページからダウンロードできるサンプル（../samples/ の中の場所） */
-const INTRO_SAMPLES = ["01_売上_基本.csv", "14_長い文章.csv", "15_数式.frogel", "large/売上_10万行.csv"];
+/** 公開の場所の samples/ に写すサンプル（リポジトリの samples/ からの場所 → 公開の場所の samples/ からの場所）。
+ * リポジトリではフォルダを分けているが、公開の場所では前からのリンクが切れないよう、置き場所を変えない */
+const INTRO_SAMPLES: readonly [string, string][] = [
+  ["csv/01_売上_基本.csv", "01_売上_基本.csv"],
+  ["csv/14_長い文章.csv", "14_長い文章.csv"],
+  ["frogel/15_数式.frogel", "15_数式.frogel"],
+  ["large/売上_10万行.csv", "large/売上_10万行.csv"],
+];
 
 function introSite(): Plugin {
   let outDir = "dist";
@@ -59,7 +66,7 @@ function introSite(): Plugin {
       // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）。
       // 10万行のサンプル（18MB）は git に入れず、なければここで作る（乱数の種を固定しているので毎回同じ中身。2026-12-11）
       execFileSync(process.execPath, ["scripts/gen-csv.ts", "100000", "../samples/large/売上_10万行.csv", "--if-missing"], { stdio: "ignore" });
-      for (const file of INTRO_SAMPLES) cpSync(join("../samples", file), join(outDir, "samples", file));
+      for (const [from, to] of INTRO_SAMPLES) cpSync(join("../samples", from), join(outDir, "samples", to));
     },
   };
 }

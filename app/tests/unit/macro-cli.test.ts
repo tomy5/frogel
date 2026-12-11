@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { build } from "vite";
 import { readFrogelInto, writeFrogel } from "../../src/engine/file/frogel";
 import { Workbook } from "../../src/engine/workbook";
 import { macroBook } from "../../src/macro/api";
+import { MACRO_SAMPLE_BOOK, MACRO_SAMPLE_DIR } from "../../scripts/macroSample";
 
 // マクロのコマンド（src/cli/frogel.ts）を、まとめた dist-cli/frogel.js で通しで動かす。
 // 一時フォルダにブックとマクロを作り、型の確かめ・権限を絞った実行・書き戻しを確かめる
@@ -207,5 +208,69 @@ export default function (book: Book): void {
     expect(out).toContain("型定義が、今のブックや API と合っていません");
     expect(cli("types", "macros", "売上.frogel").code).toBe(0);
     expect(cli("run", "macros/例.ts", "売上.frogel").out).not.toContain("合っていません");
+  }, 30_000);
+});
+
+// samples/macros/ のマクロを、フォルダごと一時フォルダに写して動かす（サンプルのブックは変えない）
+describe("サンプルのマクロ", () => {
+  const sample = () => join(dir, "sample");
+  const book = () => join(sample(), MACRO_SAMPLE_BOOK);
+  beforeEach(() => {
+    cpSync(join(APP, "..", "samples", MACRO_SAMPLE_DIR), sample(), { recursive: true });
+  });
+
+  const runSample = (name: string) => {
+    const r = cli("run", join("sample", name), join("sample", MACRO_SAMPLE_BOOK));
+    expect(r.code, r.out).toBe(0);
+    return r.out;
+  };
+  const opened = async () => {
+    const wb = new Workbook(ctx);
+    await readFrogelInto(wb, new Blob([readFileSync(book())]));
+    wb.recalc();
+    return macroBook(wb);
+  };
+
+  it("01：未入金の行を、督促リストに期日の早い順で写す（2回動かしても同じ）", async () => {
+    expect(runSample("01_督促リスト.ts")).toContain("未入金の 7 件を督促リストに写しました");
+    runSample("01_督促リスト.ts");
+    const list = (await opened()).table("督促リスト");
+    expect(list.column("顧客").values()).toEqual(["上田書房", "小川食品", "木村薬局", "斎藤印刷", "鈴木運輸", "田中工務店", "中村設計"]);
+    expect(list.column("期日").values()[0]).toBe("2025-04-12");
+  }, 30_000);
+
+  it("02：税込の金額を、1円未満を切り捨てて入れる", async () => {
+    runSample("02_税込を計算.ts");
+    expect((await opened()).table("売上").column("税込").values()).toEqual([
+      13200, 63800, 8250, 253000, 20240, 105600, 4730, 451000, 17380, 36300, 79200, 137500, 10780, 59400, 29150,
+    ]);
+  }, 30_000);
+
+  it("03：支店ごとの件数と合計を、合計の大きい順で入れる（2回動かしても同じ）", async () => {
+    runSample("03_支店別の集計.ts");
+    runSample("03_支店別の集計.ts");
+    const out = (await opened()).table("支店別");
+    expect(out.column("支店").values()).toEqual(["大阪", "東京", "福岡"]);
+    expect(out.column("件数").values()).toEqual([5, 6, 4]);
+    expect(out.column("合計").values()).toEqual([637900, 388100, 146300]);
+  }, 30_000);
+
+  it("04：決めた日より前の行を消す", async () => {
+    expect(runSample("04_古い行を消す.ts")).toContain("2025-04-01 より前の 3 行を消しました（残りは 12 行）");
+    const sales = (await opened()).table("売上");
+    expect(sales.rowCount).toBe(12);
+    expect(sales.column("伝票番号").values()[0]).toBe("S-0004");
+  }, 30_000);
+
+  it("05：電話番号の書き方をそろえる（分けられない値はそのまま）", async () => {
+    expect(runSample("05_電話番号をそろえる.ts")).toContain("9 件の電話番号の書き方をそろえました");
+    expect((await opened()).table("売上").column("電話番号").values()).toEqual([
+      "03-1234-5678", "06-6123-4567", "092-711-2345", "03-3210-9876", "090-1234-5678", "092-761-0000", "080-2345-6789", "06-6345-1200",
+      "03-5555-0101", "092-712-3456", "03-6789-0123", "070-1111-2222", "092-711-3333", "03-4444-5555", "不明",
+    ]);
+  }, 30_000);
+
+  it("フォルダの型定義は今のブックと合っている（古いと知らせない）", () => {
+    expect(runSample("01_督促リスト.ts")).not.toContain("合っていません");
   }, 30_000);
 });
