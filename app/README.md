@@ -22,7 +22,7 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 
-計測に使う100万行の CSV は `../samples/large/売上_100万行.csv`（git には入れない。`npm run bench` と `npm run bench:browser` は、なければ `scripts/gen-csv.ts` で作る）。
+計測に使う100万行の CSV は `../samples/large/売上_100万行.csv`（git には入れない。`npm run bench` と `npm run bench:browser` は、なければ `scripts/gen-csv.ts` で作る）。列の多い表を試す10万行×100列の CSV は `npm run gen:wide` で `../samples/large/売上_100000行_100列.csv`（約91MB）に作る（20列の並びを5回くり返し、2回目からは列名に「_2」…を付ける。`--columns=列数` で列の数を変えられる）。
 
 ## 中身
 

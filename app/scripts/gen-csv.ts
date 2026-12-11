@@ -1,7 +1,9 @@
 // 性能計測用の大きな CSV を作る。乱数の種を固定しているので、毎回同じ内容になる。
 //
-//   node scripts/gen-csv.ts [行数] [出力先] [--if-missing]
+//   node scripts/gen-csv.ts [行数] [出力先] [--columns=列数] [--if-missing]
 //   既定：1,000,000行、samples/large/売上_100万行.csv（20列、約184MB。どこで実行してもこの場所に作る）
+//   --columns=列数：列の数（既定 20）。20列の並びをくり返し、2回目からは列名に「_2」「_3」…を付ける。
+//     出力先を指定しなければ samples/large/売上_{行数}行_{列数}列.csv に作る（npm run gen:wide は 10万行×100列）
 //   出力先を指定したときは、実行した場所から見たパス
 //   --if-missing：出力先がすでにあれば何もしない
 //   UTF-8 で、先頭に BOM を付ける（Excel で開いても文字化けしないように）
@@ -15,7 +17,15 @@ const args = process.argv.slice(2);
 const ifMissing = args.includes("--if-missing");
 const positional = args.filter((a) => !a.startsWith("--"));
 const rows = Number(positional[0] ?? 1_000_000);
-const out = positional[1] ?? fileURLToPath(new URL("../../samples/large/売上_100万行.csv", import.meta.url));
+const columnsArg = args.find((a) => a.startsWith("--columns="));
+const columns = columnsArg ? Number(columnsArg.slice("--columns=".length)) : 20;
+if (!Number.isInteger(columns) || columns < 1) {
+  console.error(`列数が正しくありません：${columnsArg}`);
+  process.exit(1);
+}
+// --columns を付けなければ、前と同じ場所（行数によらず 売上_100万行.csv）
+const defaultName = columnsArg ? `売上_${rows}行_${columns}列.csv` : "売上_100万行.csv";
+const out = positional[1] ?? fileURLToPath(new URL(`../../samples/large/${defaultName}`, import.meta.url));
 
 if (!Number.isInteger(rows) || rows < 1) {
   console.error(`行数が正しくありません：${positional[0]}`);
@@ -72,12 +82,27 @@ function date(dayOffset: number): string {
   return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1, 2)}/${pad(d.getUTCDate(), 2)}`;
 }
 
-const header = [
+const BASE_HEADER = [
   "ID", "日付", "支店", "担当者", "顧客コード", "商品", "カテゴリ", "単価", "数量", "金額",
   "割引率", "税額", "状態", "支払方法", "納期", "郵便番号", "電話番号", "評価", "メモ", "更新日時",
 ];
 
+/** 20列の並びをくり返して columns 列にする（2回目からは列名に「_2」「_3」…） */
+const groups = Math.ceil(columns / BASE_HEADER.length);
+const header = Array.from({ length: groups }, (_, g) => BASE_HEADER.map((h) => (g === 0 ? h : `${h}_${g + 1}`)))
+  .flat()
+  .slice(0, columns);
+
 function row(i: number): string {
+  // 20列のときは前と同じ乱数の使い方にする（計測に使う100万行の CSV を、前と同じ中身に保つため）
+  if (columns === BASE_HEADER.length) return group(i).join(",");
+  const cells: (string | number)[] = [];
+  for (let g = 0; g < groups; g++) cells.push(...group(i));
+  return cells.slice(0, columns).join(",");
+}
+
+/** 20列ぶんの値 */
+function group(i: number): (string | number)[] {
   const [name, category, price] = pick(products);
   const qty = int(1, 500);
   const discount = pick([0, 0, 0, 0.05, 0.1]);
@@ -105,7 +130,7 @@ function row(i: number): string {
     rating,
     pick(memos),
     `${date(day)} ${pad(int(8, 19), 2)}:${pad(int(0, 59), 2)}`,
-  ].join(",");
+  ];
 }
 
 mkdirSync(dirname(out), { recursive: true });

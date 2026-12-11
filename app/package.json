@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "bench": "node scripts/gen-csv.ts --if-missing && vitest bench --run --reporter=verbose",
+    "gen:wide": "node scripts/gen-csv.ts 100000 --columns=100",
     "bench:browser": "node scripts/gen-csv.ts --if-missing && playwright test -c playwright.perf.config.ts",
     "samples": "WRITE_SAMPLES=1 vitest run tests/unit/formulaSample.test.ts",
     "docs:screenshots": "playwright test -c playwright.docs.config.ts",

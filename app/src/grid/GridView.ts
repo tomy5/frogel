@@ -28,6 +28,7 @@ import {
 import { linkTarget } from "../shared/links";
 import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
+import { TextFitter } from "./ellipsis";
 import { FONT_FAMILY, choiceColor, theme } from "./theme";
 import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "./typeIcons";
 import { msg } from "../shared/i18n";
@@ -225,6 +226,8 @@ export class GridView {
   /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
   private hoverCol = -1;
   private hoverButton: HeaderButton | null = null;
+  /** 列の幅に入りきらない文字を「…」で省略する（結果を覚えておく） */
+  private fitter = new TextFitter();
   /** 表が広くなったときに残した、右の端より先のスクロール位置（0 ならない）。左へスクロールすると詰まる */
   private slackX = 0;
   /**
@@ -519,6 +522,15 @@ export class GridView {
   cellDrawnText(row: number, col: number): string | undefined {
     const value = this.cache.getCell(row, col);
     return value === undefined ? undefined : oneLine(value);
+  }
+
+  /** セルに見えている文字（列の幅に入りきらなければ「…」で省略したもの。真偽値・選択肢の列は除く）。テスト用 */
+  cellShownText(row: number, col: number): string | undefined {
+    const value = this.cache.getCell(row, col);
+    const w = this.widths[col];
+    if (value === undefined || w === undefined) return undefined;
+    this.ctx.font = theme.font;
+    return this.fitter.fit(this.ctx, oneLine(value), w - theme.cellPaddingX * 2);
   }
 
   /**
@@ -1440,7 +1452,7 @@ export class GridView {
       ctx.font = theme.font;
       ctx.textAlign = "right";
       ctx.fillStyle = table.filter ? c.filteredRowNumber : c.text;
-      ctx.fillText(cell.text, x + w - pad, mid);
+      ctx.fillText(this.fitter.fit(ctx, cell.text, w - pad * 2), x + w - pad, mid);
       // 集計の名前は、結果と重ならないときだけ出す
       ctx.font = `12px ${FONT_FAMILY}`;
       const labelW = ctx.measureText(cell.label).width;
@@ -1583,17 +1595,19 @@ export class GridView {
     const right = isRightAligned(meta.type);
     ctx.textAlign = right ? "right" : "left";
     // テキストの列で、値の全体がアドレスかメールアドレスなら、リンクの色と下線で描く（Ctrl+クリックで開ける）
+    // 入りきらない文字は「…」で省略する（数・通貨・日付の列も同じ。値は変えない）
+    const max = w - pad * 2;
     if (meta.type === "text" && linkTarget(value) !== null) {
       ctx.fillStyle = theme.colors.link;
-      const text = oneLine(value);
+      const text = this.fitter.fit(ctx, oneLine(value), max);
       ctx.fillText(text, x + pad, mid);
-      // 下線は文字の幅まで（セルからはみ出す分は引かない）。13px の文字の下端のすぐ下
-      const underline = Math.min(ctx.measureText(text).width, w - pad * 2);
+      // 下線は文字の幅まで。13px の文字の下端のすぐ下
+      const underline = Math.min(ctx.measureText(text).width, max);
       ctx.fillRect(x + pad, Math.round(mid) + 8, Math.max(0, underline), 1);
       return;
     }
     ctx.fillStyle = theme.colors.text;
-    ctx.fillText(oneLine(value), right ? x + w - pad : x + pad, mid);
+    ctx.fillText(this.fitter.fit(ctx, oneLine(value), max), right ? x + w - pad : x + pad, mid);
   }
 
   /**
@@ -1780,7 +1794,7 @@ export class GridView {
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
       ctx.textAlign = "left";
-      ctx.fillText(table.columns[col]!.name, pad + TYPE_ICON_SPACE, y + rowH / 2);
+      ctx.fillText(this.fitter.fit(ctx, table.columns[col]!.name, left - pad - TYPE_ICON_SPACE - pad), pad + TYPE_ICON_SPACE, y + rowH / 2);
     }
     ctx.strokeStyle = c.headerLine;
     ctx.beginPath();
@@ -1833,6 +1847,8 @@ export class GridView {
     const color = choiceColor(key ?? "gray");
     ctx.font = theme.chipFont;
     const h = theme.chipHeight;
+    // 札に入りきらない名前は「…」で省略する（札の左右の余白 8px ずつを除いた幅に収める）
+    label = this.fitter.fit(ctx, label, maxW - 16);
     const w = Math.min(maxW, ctx.measureText(label).width + 16);
     ctx.fillStyle = color.background;
     ctx.beginPath();
@@ -1898,7 +1914,8 @@ export class GridView {
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
       ctx.textBaseline = "middle";
-      ctx.fillText(meta.name, textX, bandH + (headerH - bandH) / 2);
+      // 入りきらない列名は「…」で省略する（右のボタンの分と、右端の余白 4px を除いた幅）
+      ctx.fillText(this.fitter.fit(ctx, meta.name, x + w - 1 - reserve - 4 - textX), textX, bandH + (headerH - bandH) / 2);
       ctx.restore();
       if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
     }
