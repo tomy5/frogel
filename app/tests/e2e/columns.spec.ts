@@ -60,6 +60,10 @@ test("列の見出しをダブルクリックすると、その場で列名を�
   expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(box.x + 48 + 120 + 160 + 1);
   expect(inputBox.y).toBeGreaterThan(box.y + 20);
   expect(inputBox.y + inputBox.height).toBeLessThan(box.y + 48);
+  // 開いたときは全部を選ばず、カーソルは名前の右端。打った文字は後ろに足される
+  await page.keyboard.type("A");
+  await expect(input).toHaveValue("支店A");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("拠点");
   await page.keyboard.press("Enter");
   await expect(input).toBeHidden();
@@ -75,6 +79,7 @@ test("列の見出しをダブルクリックすると、その場で列名を�
 
   // ほかの列と同じ名前なら、理由を出して元の名前のまま
   await page.mouse.dblclick(headerAt(1).x, headerAt(1).y);
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("日付");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText("同じ名前の列がすでにあります：「日付」");
@@ -85,12 +90,13 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   const input = page.getByRole("textbox", { name: "列名の変更" });
 
-  // 1列目から Tab で右隣へ。名前を全部選んだ入力欄になる
+  // 1列目から Tab で右隣へ。カーソルは名前の右端
   await page.mouse.dblclick(box.x + 48 + 60, box.y + 36);
   await expect(input).toHaveValue("日付");
   await page.keyboard.press("Tab");
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("支店");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("拠点");
   await page.keyboard.press("Tab");
   await expect(input).toHaveValue("商品");
@@ -99,6 +105,7 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
   await expect(input).toHaveValue("拠点");
 
   // 同じ名前の列があれば、移らずに理由を出す（入力欄は開いたまま）
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("日付");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("contentinfo").getByRole("alert")).toContainText("同じ名前の列がすでにあります：「日付」");
@@ -107,7 +114,7 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("拠点");
 
-  // 最後の列（金額）で Tab を押すと、右に列が増え、その列の入力欄へ移る（仮の名前を全選択）
+  // 最後の列（金額）で Tab を押すと、右に列が増え、その列の入力欄へ移る（ほかの列と同じく、カーソルは仮の名前の右端）
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(input).toHaveValue("金額");
@@ -115,6 +122,7 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
   await expect(page.getByText(/行 × 5列/)).toBeVisible();
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("列5");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("メモ");
   // 足した列でまた Tab を押すと、もう1列増える
   await page.keyboard.press("Tab");
@@ -141,6 +149,7 @@ test("エラーは下の欄に出し、表をずらさない。「×」で閉じ
   const before = await gridBox();
   const box = before;
   await page.mouse.dblclick(box.x + 48 + 120 + 80, box.y + 36);
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("日付");
   await page.keyboard.press("Enter");
   const error = page.getByRole("contentinfo").getByRole("alert");
@@ -160,6 +169,7 @@ test("右クリックの「列名を変更」と、「操作を探す」から�
   await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "列名を変更" }).click();
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("商品");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("品名");
   await page.keyboard.press("Enter");
   await expect(input).toBeHidden();
@@ -172,6 +182,7 @@ test("右クリックの「列名を変更」と、「操作を探す」から�
   await page.keyboard.type("列名を変更");
   await page.keyboard.press("Enter");
   await expect(input).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("売上金額");
   await page.keyboard.press("Enter");
   await expect(input).toBeHidden();

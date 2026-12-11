@@ -686,7 +686,7 @@ export default {
     sort: "排序",
     sortTitle: "依次按多列排序（只按一列时，也可以用列标题中的 ▲▼ 排序）",
     filter: "筛选",
-    filterTitle: "只显示符合条件的行（也可以用列标题右侧的漏斗筛选）",
+    filterTitle: "只显示符合条件的行（也可以用列标题左上角的漏斗筛选）",
     columnSettings: "列设置",
     hideRepeats: "分组",
     hideRepeatsTitle: "不显示与上一行相同的值（值不会被删除）",

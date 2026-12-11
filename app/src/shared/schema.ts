@@ -230,13 +230,13 @@ export function defaultWidth(type: ColumnType): number {
 /**
  * 見出しに列名が切れずに収まる列の幅（新しく作る列の幅を、名前に合わせて広げるのに使う。Column1・Colonne1 など）。
  * 計算エンジン（Worker）は文字の幅を測れないので、見出しの文字（600 13px）の幅を、全角の字は 13px、それ以外は 8px と見積もる。
- * 見出しの左の余白と型のアイコン（10 + 24px）と、右の並べ替え・集計のボタン2つ（52px）の分を足す（grid/GridView.ts の
- * cellPaddingX・TYPE_ICON_SPACE・SORT_BUTTON・SORT_MARGIN。変えたらここも直す）
+ * 見出しの左の余白と型のアイコン（10 + 24px）と、右の余白（4px）を足す（grid/GridView.ts の cellPaddingX・TYPE_ICON_SPACE。
+ * 変えたらここも直す。並べ替え・絞り込みのボタンは列番号の帯にあるので、列名の幅は減らさない）
  */
 export function headerFitWidth(name: string, min: number): number {
   let text = 0;
   for (const ch of name) text += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(ch) ? 13 : 8;
-  const width = 10 + 24 + text + 52 + 1;
+  const width = 10 + 24 + text + 4 + 1;
   return Math.min(MAX_COLUMN_WIDTH, Math.max(min, Math.ceil(width / 10) * 10));
 }
 

@@ -15,6 +15,8 @@ async function addConstant(page: Page, name: string, value: string) {
   await page.getByRole("button", { name: "新しい定数" }).click();
   await expect(field(page, "name")).toHaveValue(/^定数\d+$/);
   await expect(field(page, "name")).toBeFocused();
+  // 名前の欄は全部を選ばず、カーソルは仮の名前の右端。選んでから打って置き換える
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type(name);
   await page.keyboard.press("Enter");
   await field(page, "value").fill(value);
@@ -74,7 +76,8 @@ test("名前を変えると使っている数式も書き換わる。使って�
   // 列の設定を開くと、数式が新しい名前に書き換わっている
   const header = (await grid(page).boundingBox())!;
   const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 1)))!;
-  await page.mouse.click(header.x + cell.x + 12, header.y + 10);
+  // 列番号を押す（段の左端は絞り込みのボタン、右端は並べ替えのボタン）
+  await page.mouse.click(header.x + cell.x + cell.width / 2, header.y + 10);
   await expect(formulaInput(page)).toHaveValue("[単価] + {配送料}");
   await formulaInput(page).fill("[単価] + 1");
   await formulaInput(page).press("ControlOrMeta+Enter");

@@ -686,7 +686,7 @@ export default {
     sort: "Trier",
     sortTitle: "Trier sur plusieurs colonnes successives (pour une seule colonne, vous pouvez aussi utiliser ▲▼ dans l’en-tête)",
     filter: "Filtrer",
-    filterTitle: "N’afficher que les lignes qui remplissent une condition (vous pouvez aussi utiliser l’entonnoir de l’en-tête de colonne)",
+    filterTitle: "N’afficher que les lignes qui remplissent une condition (vous pouvez aussi utiliser l’entonnoir en haut à gauche de l’en-tête de colonne)",
     columnSettings: "Paramètres de colonne",
     hideRepeats: "Grouper",
     hideRepeatsTitle: "Ne pas afficher les valeurs identiques à la ligne du dessus (les valeurs restent)",

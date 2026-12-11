@@ -34,7 +34,9 @@ export function ConstantPanel({
     if (focusRequest === 0) return;
     const input = ref.current?.querySelector<HTMLInputElement>("input[data-field=name]");
     input?.focus();
-    input?.select();
+    // カーソルは名前の右端（列名・テーブル名の入力欄と同じ。全部は選ばない）
+    const end = input?.value.length ?? 0;
+    input?.setSelectionRange(end, end);
   }, [focusRequest]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;

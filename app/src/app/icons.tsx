@@ -339,11 +339,12 @@ export const InfoIcon = (p: Props) => (
   </Icon>
 );
 
-/** バージョン：値札 */
+/** バージョン：「v1」と書いた角の丸い札（版の番号そのもの。値札の形は選択肢の型のアイコンと似ていたので 2026-12-12 にやめた） */
 export const VersionIcon = (p: Props) => (
   <Icon {...p}>
-    <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
-    <circle cx="7.5" cy="7.5" r="1.5" />
+    <rect x="2.5" y="5" width="19" height="14" rx="3" />
+    <path d="M6.5 9.5l2 5 2-5" />
+    <path d="M14.5 10.2l1.8-1v6" />
   </Icon>
 );
 

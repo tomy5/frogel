@@ -173,3 +173,17 @@ test("複数の列で並べ替える窓：上の列から順に並べ、同じ�
   await expect(dialog).toHaveCount(0);
   expect(await column(page, 0)).toEqual(["みかん", "りんご", "品10", "品2", "ぶどう"]);
 });
+
+test("並べ替えと絞り込みのボタンは列番号の段に置く（絞り込みは左端、並べ替えは右端）。列名の段には置かない", async ({ page }) => {
+  await clickCell(page, 0, 1, W);
+  const sort = (await page.evaluate(() => window.__frogel!.grid!.headerButtonBox(1, "sort")))!;
+  const filter = (await page.evaluate(() => window.__frogel!.grid!.headerButtonBox(1, "filter")))!;
+  // 列番号の段は上から 20px
+  expect(sort.y + sort.height).toBeLessThanOrEqual(20);
+  expect(filter.y + filter.height).toBeLessThanOrEqual(20);
+  // 絞り込みは列の左端から 4px、並べ替えは右端から 4px
+  const cell = (await page.evaluate(() => window.__frogel!.grid!.cellBox(0, 1)))!;
+  expect(filter.x).toBeCloseTo(cell.x + 4, 0);
+  expect(sort.x + sort.width).toBeCloseTo(cell.x + cell.width - 4, 0);
+  expect(filter.x + filter.width).toBeLessThan(sort.x);
+});

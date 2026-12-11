@@ -686,7 +686,7 @@ export default {
     sort: "Sort",
     sortTitle: "Sort by several columns in turn (for a single column, you can also use ▲▼ in the column header)",
     filter: "Filter",
-    filterTitle: "Show only the rows that match a condition (you can also use the funnel in the column header)",
+    filterTitle: "Show only the rows that match a condition (you can also use the funnel at the top left of the column header)",
     columnSettings: "Column settings",
     hideRepeats: "Group",
     hideRepeatsTitle: "Don’t show values that repeat the row above (the values stay)",

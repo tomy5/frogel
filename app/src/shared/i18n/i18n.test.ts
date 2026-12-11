@@ -92,9 +92,9 @@ describe("新しく作る列の幅", () => {
       const tableId = wb.createTable();
       const column = wb.table(tableId).columns[0]!.meta;
       expect(column.name).toBe(name);
-      // 見出し：左の余白と型のアイコン 34px ＋ 列名 ＋ 右のボタン 53px
+      // 見出し：左の余白と型のアイコン 34px ＋ 列名 ＋ 右の余白と線 5px（並べ替えのボタンは列番号の帯にあるので足さない）
       if (id === "zh") expect(column.width).toBe(120);
-      else expect(column.width).toBeGreaterThanOrEqual(34 + name.length * 8 + 53);
+      else expect(column.width).toBeGreaterThanOrEqual(34 + name.length * 8 + 5);
     }
   });
 });

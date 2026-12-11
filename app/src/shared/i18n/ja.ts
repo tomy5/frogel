@@ -709,7 +709,7 @@ export const ja = {
     sort: "並べ替え",
     sortTitle: "複数の列を順に使って並べ替える（1列だけなら、列の見出しの ▲▼ でも並べ替えられます）",
     filter: "絞り込み",
-    filterTitle: "条件に合う行だけを表示する（列の見出しの右のじょうごでも絞り込めます）",
+    filterTitle: "条件に合う行だけを表示する（列の見出しの左上のじょうごでも絞り込めます）",
     columnSettings: "列の設定",
     hideRepeats: "グループ化",
     hideRepeatsTitle: "上の行と同じ値を表示しない（値は消えません）",

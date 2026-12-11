@@ -20,7 +20,8 @@ async function openTable(page: Page, name: string) {
 async function openColumn(page: Page, col: number) {
   const box = (await grid(page).boundingBox())!;
   const cell = (await page.evaluate((c) => window.__frogel!.grid!.cellBox(0, c), col))!;
-  await page.mouse.click(box.x + cell.x + 12, box.y + 10);
+  // 列番号を押す（段の左端は絞り込みのボタン、右端は並べ替えのボタン）
+  await page.mouse.click(box.x + cell.x + cell.width / 2, box.y + 10);
   await expect(panel(page)).toBeVisible();
 }
 

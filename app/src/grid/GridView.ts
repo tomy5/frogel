@@ -179,11 +179,11 @@ function pickableColumn(hit: Hit): number | null {
   }
 }
 
-/** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
-const SORT_BUTTON = 20;
+/** 見出しの並べ替えのボタンの大きさと、列の端からの余白 */
+const SORT_BUTTON = 16;
 const SORT_MARGIN = 4;
 
-/** 見出しのボタンの種類（filter は列番号の帯の右端に置き、列名の幅を減らさない） */
+/** 見出しのボタンの種類（filter は列番号の帯の左端、sort は右端に置き、列名の幅を減らさない） */
 type HeaderButton = "sort" | "filter" | "type";
 /** 型のアイコンの枠の大きさと、列名をアイコンの右へずらす幅 */
 const TYPE_ICON = 22;
@@ -192,6 +192,10 @@ const TYPE_ICON_SPACE = 24;
 const FILTER_BUTTON = 16;
 /** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
 const SORT_MIN_WIDTH = 72;
+/** 列の右端のダブルクリックで中身に合わせるときの、幅の上限（長い文章の列が広がりすぎないように。入りきらない値は「…」） */
+const AUTO_FIT_MAX_WIDTH = 400;
+/** 中身に合わせるときに測る、見えている行の前後の行数（読み込み済みの行だけを測る。全部の行は測らない） */
+const AUTO_FIT_ROW_MARGIN = 200;
 
 const noRows: FetchRows = async () => ({ columns: [] });
 
@@ -534,8 +538,8 @@ export class GridView {
   }
 
   /**
-   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端。
-   * 見せるかどうかは headerButtonShown で決める（見せないときも、列名はこの分をあけて描く）
+   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。どちらも列番号の帯に置き、
+   * 絞り込みは左端、並べ替えは右端（列番号は真ん中のまま動かさない）。見せるかどうかは headerButtonShown で決める
    */
   private headerButtonRect(col: number, button: HeaderButton): { x: number; y: number; size: number } | null {
     const table = this.table;
@@ -544,16 +548,15 @@ export class GridView {
     if (button === "filter") {
       if (w < SORT_MIN_WIDTH) return null;
       return {
-        x: this.columnX(col) + w - SORT_MARGIN - (SORT_BUTTON + FILTER_BUTTON) / 2,
+        x: this.columnX(col) + SORT_MARGIN,
         y: (theme.columnNumberHeight - FILTER_BUTTON) / 2,
         size: FILTER_BUTTON,
       };
     }
     if (w < SORT_MIN_WIDTH) return null;
-    const bandH = theme.columnNumberHeight;
     return {
       x: this.columnX(col) + w - (SORT_MARGIN + SORT_BUTTON),
-      y: bandH + (theme.headerHeight - bandH - SORT_BUTTON) / 2,
+      y: (theme.columnNumberHeight - SORT_BUTTON) / 2,
       size: SORT_BUTTON,
     };
   }
@@ -1898,26 +1901,23 @@ export class GridView {
       const filterButton = this.headerButtonRect(col, "filter");
       if (filterButton && this.headerButtonShown(col, "filter")) this.drawFilterButton(col, filterButton);
       const sortButton = this.headerButtonRect(col, "sort");
-      // 列名は左揃えなので、ボタンが出ても位置は動かない。今見えているボタンの分だけ列名を短く切る
-      // （見えていないときは列名を長く見せる。型のアイコンの分だけ列名の幅が減ったので）
-      const sortShown = !!sortButton && this.headerButtonShown(col, "sort");
-      const reserve = sortShown ? SORT_BUTTON + SORT_MARGIN * 2 : 0;
+      if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
+      // ボタンはどちらも列番号の帯にあるので、列名は右端まで使える（ボタンが出ても列名の見え方は変わらない。2026-12-12）
       // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
       // 列名の左に型のアイコン（Power Query と同じ。言葉を使わず型を見せる）
       ctx.textAlign = "left";
       const textX = x + theme.cellPaddingX + TYPE_ICON_SPACE;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x, 0, w - 1 - reserve, headerH);
+      ctx.rect(x, 0, w - 1, headerH);
       ctx.clip();
       this.drawTypeIcon(col, this.typeIconRect(col)!);
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
       ctx.textBaseline = "middle";
-      // 入りきらない列名は「…」で省略する（右のボタンの分と、右端の余白 4px を除いた幅）
-      ctx.fillText(this.fitter.fit(ctx, meta.name, x + w - 1 - reserve - 4 - textX), textX, bandH + (headerH - bandH) / 2);
+      // 入りきらない列名は「…」で省略する（右端の余白 4px を除いた幅）
+      ctx.fillText(this.fitter.fit(ctx, meta.name, x + w - 1 - 4 - textX), textX, bandH + (headerH - bandH) / 2);
       ctx.restore();
-      if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
     }
     ctx.strokeStyle = c.headerLine;
     ctx.beginPath();
@@ -1957,13 +1957,14 @@ export class GridView {
     const numbered = key !== null && sorted!.length > 1;
     const cx = rect.x + rect.size / 2 - (numbered ? 3 : 0);
     const cy = rect.y + rect.size / 2;
+    // 三角は 16px の枠に合わせた大きさ（列番号の帯に置くので、前の 20px より少し小さい）
     const triangle = (up: boolean, color: string) => {
-      const tip = up ? cy - 6.5 : cy + 6.5;
-      const base = up ? cy - 1.5 : cy + 1.5;
+      const tip = up ? cy - 5.5 : cy + 5.5;
+      const base = up ? cy - 1.2 : cy + 1.2;
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(cx - 4, base);
-      ctx.lineTo(cx + 4, base);
+      ctx.moveTo(cx - 3.5, base);
+      ctx.lineTo(cx + 3.5, base);
       ctx.lineTo(cx, tip);
       ctx.closePath();
       ctx.fill();
@@ -1976,7 +1977,7 @@ export class GridView {
       ctx.font = theme.sortNumberFont;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(key.position), cx + 7.5, cy + 1);
+      ctx.fillText(String(key.position), cx + 6.5, cy + 1);
       ctx.restore();
     }
   }
@@ -2771,9 +2772,58 @@ export class GridView {
       this.actions.fillDown?.(this.table.id, range);
       return;
     }
+    if (hit.kind === "resize") {
+      this.autoFitColumns(hit.col);
+      return;
+    }
     if (hit.kind === "cell" && !this.onCheckbox(hit, x)) void this.editor.begin();
     else if (hit.kind === "header" && this.table && hit.col < this.table.columns.length) this.actions.headerDoubleClicked?.(hit.col);
   };
+
+  /**
+   * 列の右端のダブルクリック：列の幅を、列名と値がちょうど入る幅にする（上限 AUTO_FIT_MAX_WIDTH）。
+   * 列を丸ごと選んでいて、その中の列の右端なら、選んだ列をそれぞれ合わせる。
+   * 値は、見えている行とその前後の読み込み済みの行だけを測る（100万行でも止まらないように。2026-12-12 に開発者が決めた）
+   */
+  private autoFitColumns(col: number): void {
+    const table = this.table;
+    if (!table || col >= table.columns.length) return;
+    const range = rangeOf(this.sel);
+    const wholeColumns = range.rowStart === 0 && range.rowEnd >= table.rowCount;
+    const cols = wholeColumns && col >= range.colStart && col < range.colEnd ? range.colEnd - range.colStart : 1;
+    const start = cols > 1 ? range.colStart : col;
+    for (let c = start; c < start + cols && c < table.columns.length; c++) {
+      const meta = table.columns[c]!;
+      const w = this.fitWidth(c);
+      if (w === this.widths[c]) continue;
+      this.widths[c] = w;
+      this.actions.resizeColumn(table.id, meta.id, w);
+    }
+    this.invalidate();
+  }
+
+  /** 列名と、読み込み済みの行の値がちょうど入る列の幅（倍率 1 のときの px） */
+  private fitWidth(col: number): number {
+    const table = this.table!;
+    const meta = table.columns[col]!;
+    const { ctx } = this;
+    ctx.font = theme.headerFont;
+    // 列名：左の余白・型のアイコン・列名・右の余白 4px と線
+    let need = theme.cellPaddingX + TYPE_ICON_SPACE + ctx.measureText(meta.name).width + 4 + 1;
+    const rows = visibleRows(this.scrollY, this.bodyHeight(), theme.rowHeight, this.rows);
+    const first = Math.max(0, rows.first - AUTO_FIT_ROW_MARGIN);
+    const last = Math.min(table.rowCount, rows.last + AUTO_FIT_ROW_MARGIN);
+    // 選択肢は札の中に描くので、札の左右の余白（16px）を足す
+    const extra = meta.type === "choice" ? 16 : 0;
+    ctx.font = meta.type === "choice" ? theme.chipFont : theme.font;
+    for (let row = first; row < last; row++) {
+      const value = this.cache.getCell(row, col);
+      if (value === undefined || value === "") continue;
+      need = Math.max(need, ctx.measureText(oneLine(value)).width + extra + theme.cellPaddingX * 2 + 1);
+      if (need >= AUTO_FIT_MAX_WIDTH) break;
+    }
+    return clamp(Math.ceil(need), MIN_COLUMN_WIDTH, AUTO_FIT_MAX_WIDTH);
+  }
 
   /** 入力していないときのキー操作。処理したら true */
   private idleKey(e: KeyboardEvent): boolean {

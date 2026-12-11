@@ -1606,7 +1606,8 @@ body.resizing-panel {
   border-radius: 6px;
   font: inherit;
   color: var(--text);
-  outline: 2px solid var(--focus-ring);
+  /* 枠は 1px の線だけ（外側の輪を重ねると太く見えるため） */
+  outline: none;
 }
 
 /* 列の見出しの上に重ねる、列名の入力欄。位置・大きさ・文字の大きさは表示倍率に合わせて App が決める */
@@ -1617,7 +1618,8 @@ body.resizing-panel {
   margin: 0;
   border: 1px solid var(--accent);
   border-radius: 4px;
-  outline: 2px solid var(--focus-ring);
+  /* 枠は 1px の線だけ（外側の輪を重ねると太く見えるため） */
+  outline: none;
   background: var(--surface);
   color: var(--text);
   font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;

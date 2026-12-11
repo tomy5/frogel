@@ -3506,7 +3506,9 @@ function ColumnNameEditor({
     if (!rect || focused.current) return;
     focused.current = true;
     input.current?.focus();
-    input.current?.select();
+    // カーソルは名前の右端（全部は選ばない。打った文字が名前の後ろに足される）。足したばかりの列の仮の名前も同じ
+    const end = input.current?.value.length ?? 0;
+    input.current?.setSelectionRange(end, end);
   }, [rect]);
   useEffect(() => {
     let frame = 0;
@@ -3591,7 +3593,11 @@ function TableNameEditor({ name, active, onDone }: { name: string; active: boole
       aria-label={msg.app.renameTable}
       value={value}
       autoFocus
-      onFocus={(e) => e.currentTarget.select()}
+      onFocus={(e) => {
+        // カーソルは名前の右端（列名の入力欄と同じ。全部は選ばない）
+        const end = e.currentTarget.value.length;
+        e.currentTarget.setSelectionRange(end, end);
+      }}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(value)}
       onKeyDown={(e) => {
