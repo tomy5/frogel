@@ -37,6 +37,18 @@ const find = (t: Table, ids: string[]) =>
   );
 
 describe("重複している行を探す", () => {
+  it("値の重ならない列があれば、ほかの列が同じでも重複はない。列を渡す順によらず同じ結果になる", () => {
+    const t = table([
+      ["東京", 1, 1],
+      ["東京", 2, 1],
+      ["東京", 3, 1],
+    ]);
+    expect(find(t, ["c1", "c2", "c3"])).toEqual([]);
+    expect(find(t, ["c3", "c1", "c2"])).toEqual([]);
+    expect(find(t, ["c1", "c3"])).toEqual([1, 2]);
+    expect(find(t, ["c3", "c1"])).toEqual([1, 2]);
+  });
+
   it("比べる列の値がすべて同じ行のうち、上の行を残し、下の行を重複とする", () => {
     const t = table([
       ["東京", 100, 1],

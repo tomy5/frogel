@@ -7,16 +7,20 @@ import type { Column, TextColumn, TypedColumn } from "../store/column";
  *
  * 1列ずつ「値の番号」（0 から。同じ値は同じ番号）を作り、前の列までの組の番号と重ねて、組の番号を作り直す。
  * 行ごとに文字をつないだ鍵を作らないので、100万行でも文字を作らずに済む。
+ * 組の数が行の数に達したら（どの行もほかと違うと分かったら）、残りの列は見ずに止める（ID の列があればすぐ終わる）。
+ * 番号の振りやすい文字でない列から先に重ねる（文字の列は1つの値ごとに文字を読むので遅い）。
+ * 結果は重ねる順によらない（すべての列が同じ行どうしが同じ組になる）。
  * 返すのは、重複している行の表示順の位置（昇順）。
  */
 export function duplicatePositions(order: Uint32Array, n: number, columns: { type: string; data: Column }[]): number[] {
   if (n === 0 || columns.length === 0) return [];
-  // 行ごとの、比べる列の値の組の番号（前の列まで）
-  let group = new Float64Array(n);
   // 比べる列がすべて空の行（データのない行）
   const blank = new Uint8Array(n).fill(1);
+  const ordered = [...columns.filter((c) => c.type !== "text"), ...columns.filter((c) => c.type === "text")];
+  // 行ごとの、比べる列の値の組の番号（前の列まで）
+  let group = new Float64Array(n);
   let groups = 1;
-  for (const column of columns) {
+  for (const column of ordered) {
     const ids = valueIds(order, n, column.type, column.data, blank);
     const next = new Float64Array(n);
     const seen = new Map<number, number>();
@@ -32,6 +36,8 @@ export function duplicatePositions(order: Uint32Array, n: number, columns: { typ
     }
     group = next;
     groups = seen.size;
+    // どの行もほかの行と違う：重複はない（残りの列を見ないので blank は途中までだが、重複がなければ要らない）
+    if (groups === n) return [];
   }
   const first = new Uint8Array(groups);
   const out: number[] = [];
