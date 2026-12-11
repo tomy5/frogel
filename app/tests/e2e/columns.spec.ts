@@ -81,7 +81,7 @@ test("列の見出しをダブルクリックすると、その場で列名を�
   await expect(panelName).toHaveValue("拠点");
 });
 
-test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を決めて隣の列の入力欄へ移る。右端の次の空の列で名前を入れると列が増える", async ({ page }) => {
+test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を決めて隣の列の入力欄へ移る。最後の列で Tab を押すと列が増える", async ({ page }) => {
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   const input = page.getByRole("textbox", { name: "列名の変更" });
 
@@ -107,27 +107,26 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("拠点");
 
-  // 右端の列（金額）の次は、右端の空の列。名前を入れて Tab を押すと列が増え、また次の空の列へ
+  // 最後の列（金額）で Tab を押すと、右に列が増え、その列の入力欄へ移る（仮の名前を全選択）
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(input).toHaveValue("金額");
   await page.keyboard.press("Tab");
-  await expect(input).toBeFocused();
-  await expect(input).toHaveValue("");
-  await page.keyboard.type("メモ");
-  await page.keyboard.press("Tab");
   await expect(page.getByText(/行 × 5列/)).toBeVisible();
   await expect(input).toBeFocused();
-  await expect(input).toHaveValue("");
+  await expect(input).toHaveValue("列5");
+  await page.keyboard.type("メモ");
+  // 足した列でまた Tab を押すと、もう1列増える
+  await page.keyboard.press("Tab");
+  await expect(page.getByText(/行 × 6列/)).toBeVisible();
+  await expect(input).toHaveValue("列6");
   await page.keyboard.press("Shift+Tab");
   await expect(input).toHaveValue("メモ");
 
-  // 空の列で何も入れずに Tab を押すと、列は増えずに閉じる
-  await page.keyboard.press("Tab");
-  await expect(input).toHaveValue("");
-  await page.keyboard.press("Tab");
+  // Esc でやめても、足した列は残る
+  await page.keyboard.press("Escape");
   await expect(input).toBeHidden();
-  await expect(page.getByText(/行 × 5列/)).toBeVisible();
+  await expect(page.getByText(/行 × 6列/)).toBeVisible();
 
   // 左端で Shift+Tab を押すと閉じる（足した列へ移ったときに右へスクロールしているので、左端へ戻してから）
   await page.getByRole("grid", { name: "表" }).press("Home");

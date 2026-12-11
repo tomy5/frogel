@@ -1705,8 +1705,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   /**
    * 見出しの入力欄で Tab（back なら Shift+Tab）を押したとき：名前を決めて、隣の列の見出しに入力欄を移す（2026-12-11 に開発者が決めた）。
-   * 名前が通らなければ移らずに理由を出し、false を返す（入力欄は開いたまま）。右端の列の次は右端の空の列で、
-   * そこで名前を入れて Tab を押すと列を足して、また次の空の列へ移る。空のまま Tab を押すか、左端で Shift+Tab を押すと閉じて表へ戻る
+   * 名前が通らなければ移らずに理由を出し、false を返す（入力欄は開いたまま）。最後の列で Tab を押すと、右に列を足してその列へ移る。
+   * 右端の空の列の入力欄で名前を入れて Tab を押したときも、その列を足したうえでもう1列足して移る。空のまま Tab を押すか、左端で Shift+Tab を押すと閉じて表へ戻る
    */
   const tabColumnRename = async (columnId: string, name: string, back: boolean): Promise<boolean> => {
     if (!activeTable) return true;
@@ -1730,11 +1730,24 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return true;
     }
     if (columnId === NEW_COLUMN && !created) return close();
-    const target = created ? columns.length + 1 : col + 1;
-    const nextId = target < columns.length ? columns[target]!.id : NEW_COLUMN;
-    // 足した列は、表に届いてから見えるところまでスクロールする
+    if (created || col + 1 >= columns.length) {
+      // 最後の列で Tab を押したら、右に列を足して、その列名の入力欄へ移る（仮の名前を全選択した状態。2026-12-11 に開発者が決めた）。
+      // Esc でやめても、足した列は残す（元に戻すで消せる）
+      const at = created ? columns.length + 1 : columns.length;
+      try {
+        const r = await engine!.request({ type: "addColumns", tableId: activeTable.id, at });
+        apply(r.workbook);
+        setTimeout(() => grid.current?.revealColumn(at));
+        setRenamingColumn(r.columnIds[0]!);
+        return true;
+      } catch (e) {
+        setError(message(e));
+        return false;
+      }
+    }
+    const target = col + 1;
     setTimeout(() => grid.current?.revealColumn(target));
-    setRenamingColumn(nextId);
+    setRenamingColumn(columns[target]!.id);
     return true;
   };
 
