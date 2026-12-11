@@ -1,0 +1,41 @@
+Order ID,SKU,Product,Customer,Email,City,Country,Order Date,Shipped At,Qty,Unit Price,Paid,Status,Tracking No.,Notes
+ORD-20260001,BLT-M8x30,Hex Bolt M8x30,Olivia Brown,olivia.brown@example.com,Seattle,USA,2026-11-08,2026-11-10 10:00:43,5,$0.35,TRUE,Shipped,1ZY5R215DEW1ZCYQES,Fix typo in name -> Ava
+ORD-20260002,CBL-1l1-I,Cable Il1 (10 ft),Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-11-09,2026-11-11 11:30:06,1,$8.99,TRUE,Shipped,1Z5O6MMG2TY7O5ZINC,
+ORD-20260003,KBD-RN-M,Keyboard rn/m Edition,Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-09-28,2026-09-28 09:45:17,3,$49.00,FALSE,Shipped,1ZTNANMDH4AYFATOHZ,Ref #A1B2-C3D4 / O0O0-1l1I
+ORD-20260004,WDG-0O1-IL,"Widget, Oval 0/O",Noah Williams,noah.w@example.com,Austin,USA,2026-09-26,2026-09-28 14:30:04,3,$12.50,TRUE,Delivered,1ZDKDVPT9G8FZYGRPN,"{""priority"": true, ""tier"": 3}"
+ORD-20260005,PEN-0x7F,Gel Pen 0x7F (12 pk),Liam O'Connor,liam.oconnor@example.ie,Dublin,Ireland,2026-09-28,,2,$5.20,FALSE,Pending,,Call before delivery: +1 (206) 555-0142
+ORD-20260006,MUG-B8-S5,Mug B8 S5 Z2,James Il-Lee,james.il@example.com,Boston,USA,2026-09-13,2026-09-15 17:45:33,1200,$9.75,TRUE,Returned,1ZGZ07YHL7IRAT0GWB,Refund $12.50 via card ending 4242
+ORD-20260007,SSD-512G,SSD 512 GB NVMe,Mia Rossi,mia.rossi@example.it,Milano,Italy,2026-10-05,2026-10-07 10:00:38,100,$64.95,FALSE,Delivered,1ZKV17NJF3F55V4Y88,Call before delivery: +1 (206) 555-0142
+ORD-20260008,SSD-512G,SSD 512 GB NVMe,Mia Rossi,mia.rossi@example.it,Milano,Italy,2026-12-07,,3,$64.95,FALSE,Cancelled,,Use code SPRING-2026 (10% off)
+ORD-20260009,MUG-B8-S5,Mug B8 S5 Z2,Lucas Müller,lucas.mueller@example.de,München,Germany,2026-12-17,2026-12-19 09:15:14,5,$9.75,FALSE,Returned,1Z4L1ZEE043E42L4WF,path: C:\orders\2026\Q4
+ORD-20260010,KBD-RN-M,Keyboard rn/m Edition,Mia Rossi,mia.rossi@example.it,Milano,Italy,2026-10-24,,100,$49.00,TRUE,Cancelled,,Fix typo in name -> Ava
+ORD-20260011,PEN-0x7F,Gel Pen 0x7F (12 pk),Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-10-04,,25,$5.20,TRUE,Pending,,Backorder until 2027-01-15
+ORD-20260012,MUG-B8-S5,Mug B8 S5 Z2,Ethan Clarke,ethan.clarke@example.ca,Toronto,Canada,2026-09-22,,1,$9.75,TRUE,Pending,,"Customer asked: ""Is it 0 (zero) or O?"""
+ORD-20260013,LMP-QG9-6,Desk Lamp Q/G 9/6,Liam O'Connor,liam.oconnor@example.ie,Dublin,Ireland,2026-10-07,2026-10-09 16:45:08,100,$27.40,TRUE,Shipped,1ZRBHTF4SZ63Y05FAQ,Fragile! Handle with care
+ORD-20260014,MUG-B8-S5,Mug B8 S5 Z2,Olivia Brown,olivia.brown@example.com,Seattle,USA,2026-10-13,,25,$9.75,TRUE,Pending,,See https://example.com/track?id=1Z999AA10123456784
+ORD-20260015,PEN-0x7F,Gel Pen 0x7F (12 pk),Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-12-23,,100,$5.20,TRUE,Cancelled,,Fragile! Handle with care
+ORD-20260016,SSD-512G,SSD 512 GB NVMe,Noah Williams,noah.w@example.com,Austin,USA,2026-09-19,,1,$64.95,FALSE,Cancelled,,Ref #A1B2-C3D4 / O0O0-1l1I
+ORD-20260017,WDG-0O1-IL,"Widget, Oval 0/O",Olivia Brown,olivia.brown@example.com,Seattle,USA,2026-12-17,,2,$12.50,TRUE,Cancelled,,"{""priority"": true, ""tier"": 3}"
+ORD-20260018,BLT-M8x30,Hex Bolt M8x30,Isla McLeod,isla.mcleod@example.co.uk,Glasgow,UK,2026-09-20,,3,$0.35,TRUE,Pending,,"Gift wrap, no invoice"
+ORD-20260019,KBD-RN-M,Keyboard rn/m Edition,James Il-Lee,james.il@example.com,Boston,USA,2026-09-20,,25,$49.00,FALSE,Pending,,Deliver Mon-Fri 9:00-17:30
+ORD-20260020,LMP-QG9-6,Desk Lamp Q/G 9/6,Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-10-22,2026-10-24 11:30:25,3,$27.40,TRUE,Delivered,1Z8JTK40T64YDWG8M4,Use code SPRING-2026 (10% off)
+ORD-20260021,CBL-1l1-I,Cable Il1 (10 ft),Ethan Clarke,ethan.clarke@example.ca,Toronto,Canada,2026-11-20,,1,$8.99,FALSE,Cancelled,,Refund $12.50 via card ending 4242
+ORD-20260022,SSD-512G,SSD 512 GB NVMe,Liam O'Connor,liam.oconnor@example.ie,Dublin,Ireland,2026-10-09,,1,$64.95,FALSE,Pending,,"{""priority"": true, ""tier"": 3}"
+ORD-20260023,CBL-1l1-I,Cable Il1 (10 ft),Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-11-20,2026-11-22 13:15:43,25,$8.99,FALSE,Shipped,1ZGWVG35RH20L8GASZ,Leave at front door
+ORD-20260024,BLT-M8x30,Hex Bolt M8x30,Liam O'Connor,liam.oconnor@example.ie,Dublin,Ireland,2026-10-18,,10,$0.35,FALSE,Pending,,"{""priority"": true, ""tier"": 3}"
+ORD-20260025,CBL-1l1-I,Cable Il1 (10 ft),Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-10-02,2026-10-04 13:00:57,3,$8.99,TRUE,Delivered,1ZMDF6MZQ9FABQ1BLQ,Call before delivery: +1 (206) 555-0142
+ORD-20260026,BLT-M8x30,Hex Bolt M8x30,Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-09-28,2026-09-28 11:15:52,10,$0.35,TRUE,Returned,1ZTMJEE1CPLH4HMWPY,"Gift wrap, no invoice"
+ORD-20260027,SSD-512G,SSD 512 GB NVMe,Isla McLeod,isla.mcleod@example.co.uk,Glasgow,UK,2026-11-02,,25,$64.95,TRUE,Pending,,"Customer asked: ""Is it 0 (zero) or O?"""
+ORD-20260028,LMP-QG9-6,Desk Lamp Q/G 9/6,Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-09-13,,3,$27.40,TRUE,Cancelled,,Leave at front door
+ORD-20260029,MUG-B8-S5,Mug B8 S5 Z2,Olivia Brown,olivia.brown@example.com,Seattle,USA,2026-10-12,2026-10-14 09:30:39,25,$9.75,FALSE,Returned,1ZK7JWJQKPIZ8CQOBJ,Refund $12.50 via card ending 4242
+ORD-20260030,WDG-0O1-IL,"Widget, Oval 0/O",Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-11-07,2026-11-09 17:30:29,1,$12.50,TRUE,Returned,1ZSSDWUA5IWL5FJEC9,Fragile! Handle with care
+ORD-20260031,PEN-0x7F,Gel Pen 0x7F (12 pk),James Il-Lee,james.il@example.com,Boston,USA,2026-09-15,2026-09-17 18:15:45,100,$5.20,TRUE,Returned,1ZOVPF906REBXT3ZF7,Fix typo in name -> Ava
+ORD-20260032,PEN-0x7F,Gel Pen 0x7F (12 pk),Mia Rossi,mia.rossi@example.it,Milano,Italy,2026-11-25,2026-11-27 17:45:53,5,$5.20,TRUE,Returned,1ZZSAUSGFHXVFHS4IF,Ref #A1B2-C3D4 / O0O0-1l1I
+ORD-20260033,BLT-M8x30,Hex Bolt M8x30,Isla McLeod,isla.mcleod@example.co.uk,Glasgow,UK,2026-10-08,2026-10-10 10:15:04,25,$0.35,TRUE,Returned,1ZQQLYTQ3DQO1OU0MJ,"{""priority"": true, ""tier"": 3}"
+ORD-20260034,KBD-RN-M,Keyboard rn/m Edition,Ethan Clarke,ethan.clarke@example.ca,Toronto,Canada,2026-10-09,2026-10-11 15:00:24,25,$49.00,TRUE,Returned,1ZLPAT8Y1P15R8TB3G,Fragile! Handle with care
+ORD-20260035,PEN-0x7F,Gel Pen 0x7F (12 pk),Lucas Müller,lucas.mueller@example.de,München,Germany,2026-11-25,2026-11-27 12:45:16,100,$5.20,FALSE,Returned,1Z5U1Y3ME421FC19F8,"Gift wrap, no invoice"
+ORD-20260036,KBD-RN-M,Keyboard rn/m Edition,Ethan Clarke,ethan.clarke@example.ca,Toronto,Canada,2026-11-25,2026-11-27 10:00:49,25,$49.00,FALSE,Delivered,1ZAJ61JOPC4F6J72MY,Ref #A1B2-C3D4 / O0O0-1l1I
+ORD-20260037,BLT-M8x30,Hex Bolt M8x30,Mia Rossi,mia.rossi@example.it,Milano,Italy,2026-11-01,2026-11-03 15:00:27,100,$0.35,TRUE,Returned,1ZNT9RBXHYUTRHKF5H,Fix typo in name -> Ava
+ORD-20260038,PEN-0x7F,Gel Pen 0x7F (12 pk),James Il-Lee,james.il@example.com,Boston,USA,2026-12-11,,100,$5.20,TRUE,Pending,,Call before delivery: +1 (206) 555-0142
+ORD-20260039,PEN-0x7F,Gel Pen 0x7F (12 pk),Noah Williams,noah.w@example.com,Austin,USA,2026-11-26,2026-11-28 13:30:56,5,$5.20,TRUE,Delivered,1ZHZ0XC5FQVZFUVS15,Backorder until 2027-01-15
+ORD-20260040,KBD-RN-M,Keyboard rn/m Edition,Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-11-16,,1200,$49.00,TRUE,Cancelled,,Backorder until 2027-01-15
