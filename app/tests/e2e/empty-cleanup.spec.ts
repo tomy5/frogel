@@ -22,7 +22,7 @@ test("空の行・テーブルを足すだけなら「保存していない変�
   await importCsv(page, SMALL_CSV);
   await expect(status(page)).toBeEmpty();
   await (await ribbonButton(page, "下に行を追加")).click();
-  await (await ribbonButton(page, "新しいテーブル")).click();
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
   await expect(activeTable(page)).toHaveText("テーブル1");
   await expect(status(page)).toBeEmpty();
 });
@@ -32,7 +32,7 @@ test("保存するとき、空のテーブル・行はファイルに入れな�
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
   await (await ribbonButton(page, "下に行を追加")).click();
   await expect(page.getByTestId("table-size")).toHaveText("6行 × 4列");
-  await (await ribbonButton(page, "新しいテーブル")).click();
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
   await expect(tableList(page)).toHaveText([/sales-small/, /テーブル1/]);
 
   // 聞かずに保存する。画面の表はそのまま

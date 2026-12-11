@@ -86,7 +86,7 @@ test("12個までしか入らない。超えて足そうとすると理由を出
   await page.addInitScript(() => {
     localStorage.setItem(
       "frogel.quickAccess",
-      JSON.stringify(["save", "undo", "redo", "copy", "cut", "paste", "find", "zoomIn", "zoomOut", "zoomReset", "newTable", "addRows"]),
+      JSON.stringify(["save", "undo", "redo", "copy", "cut", "paste", "find", "zoomIn", "zoomOut", "zoomReset", "addRowsAbove", "addRows"]),
     );
   });
   await openApp(page);

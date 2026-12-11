@@ -19,7 +19,7 @@ async function drag(page: Page, from: string, onto: string, half: "top" | "botto
 
 test.beforeEach(async ({ page }) => {
   await openApp(page);
-  const add = await ribbonButton(page, "新しいテーブル");
+  const add = page.getByRole("button", { name: "新しいテーブル" });
   await add.click();
   await add.click();
   await expect.poll(() => names(page)).toHaveLength(3);

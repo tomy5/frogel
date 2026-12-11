@@ -181,7 +181,7 @@ test("開いた CSV には、初めの1回だけ確かめてから上書きす�
 
 test("CSV にテーブルが2つ以上あれば上書きせず、名前を付けて保存で形式を変えられる", async ({ page }) => {
   await openLocalFile(page, "売上.csv", "支店,金額\n東京,1200\n");
-  await (await ribbonButton(page, "新しいテーブル")).click();
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
   await expect(activeTable(page)).toHaveText("テーブル1");
   await waitForGridDrawn(page);
   await typeFirstCell(page, "1");

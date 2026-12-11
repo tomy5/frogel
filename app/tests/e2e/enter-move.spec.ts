@@ -27,7 +27,7 @@ test("Enter で下へ、Shift+Enter で上へ移る。編集は始めない（F2
 
 test("今日の日付などを入れたあとの Enter も下へ移る", async ({ page }) => {
   // 新しいテーブル（型が決まっていない列）で日付を入れてから Enter
-  await (await ribbonButton(page, "新しいテーブル")).click();
+  await page.getByRole("button", { name: "新しいテーブル" }).click();
   await waitForGridDrawn(page);
   await expect(page.getByTestId("table-size")).toHaveText("1行 × 1列");
   await clickCell(page, 0, 0, [120]);
