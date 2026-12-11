@@ -91,6 +91,24 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
   await expect(settings).toHaveAttribute("aria-pressed", "false");
 });
 
+test("ヘルプの読むだけの窓は、外を押しても閉じる。中を押しても閉じない", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
+  await page.getByRole("tab", { name: "ヘルプ" }).click();
+  const ribbon = page.getByRole("banner").getByRole("toolbar", { name: "メニュー" });
+  for (const name of ["Frogel について", "数式の書き方", "ショートカットキー", "バージョン"]) {
+    await ribbon.getByRole("button", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toBeVisible();
+    // 中（見出し）を押しても閉じない
+    await dialog.getByRole("heading", { name }).click();
+    await expect(dialog).toBeVisible();
+    // 外（左上の隅）を押すと閉じる
+    await page.mouse.click(5, 5);
+    await expect(dialog).toBeHidden();
+  }
+});
+
 test("ヘルプのタブから、このアプリの趣旨とショートカットキーの一覧を開ける", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();

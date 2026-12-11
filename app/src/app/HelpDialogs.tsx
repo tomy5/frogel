@@ -30,7 +30,7 @@ export function VersionDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
   const { version, date, commit, released } = __APP_BUILD__;
   return (
-    <Modal title={h.versionTitle} onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+    <Modal title={h.versionTitle} closeOnOutside onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="app-version">
         <p className="help-lead">
           <RichText text={h.versionLine(version)} />
@@ -57,7 +57,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     [h.correctTitle, h.correctText],
   ];
   return (
-    <Modal title={msg.commands.about} wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+    <Modal title={msg.commands.about} wide closeOnOutside onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help">
         <p className="help-lead">
           <RichText text={h.aboutLead} />
@@ -158,7 +158,7 @@ function KeyTable({ caption, rows }: { caption: string; rows: readonly (readonly
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const h = msg.help;
   return (
-    <Modal title={msg.ribbon.shortcutList} wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+    <Modal title={msg.ribbon.shortcutList} wide closeOnOutside onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help">
         <p className="help-lead">
           <RichText text={h.shortcutsLead(formatShortcut(SHORTCUTS.commandPalette))} />
@@ -222,7 +222,7 @@ export function FormulaGuideDialog({ onClose }: { onClose: () => void }) {
   const sample = guideSampleRow();
   const lookup = guideLookupTable();
   return (
-    <Modal title={msg.commands.formulaGuide} wide onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
+    <Modal title={msg.commands.formulaGuide} wide closeOnOutside onClose={onClose} footer={<CloseFooter onClose={onClose} />}>
       <div className="help" data-testid="formula-guide">
         <p className="help-lead">{h.formulaLead}</p>
         <h3>{h.formulaRulesTitle}</h3>

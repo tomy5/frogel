@@ -186,6 +186,9 @@ test("型を変えると、空値になる行の数を確かめてから変え�
   await panel.getByRole("radio", { name: "数値" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("5行の値が数値として読めないため、空値になります");
+  // 確かめる窓は、外を押しても閉じない（押し損ねて取りやめにならないように）
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "やめる" }).click();
   await expect(panel.getByRole("radio", { name: "テキスト" })).toBeChecked();
 

@@ -7,10 +7,15 @@ type ModalProps = {
   footer: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /**
+   * 枠の外（暗くした所）を押しても閉じる。読むだけの枠（ヘルプ）で使う。確かめる枠・入力する枠では使わない
+   * （押し損ねて取りやめになったり、選んだ条件や打った名前が消えたりしないように）
+   */
+  closeOnOutside?: boolean;
 };
 
 /** 画面の前面に出す確認の枠。Esc で閉じる */
-export function Modal({ title, children, footer, onClose, wide = false }: ModalProps) {
+export function Modal({ title, children, footer, onClose, wide = false, closeOnOutside = false }: ModalProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -34,7 +39,11 @@ export function Modal({ title, children, footer, onClose, wide = false }: ModalP
   }, []);
 
   return (
-    <div className="modal-backdrop">
+    <div
+      className="modal-backdrop"
+      // 押したときに外かで決める（枠の中で文字を選び、外で離したときに閉じないように）
+      onMouseDown={closeOnOutside ? (e) => e.target === e.currentTarget && onClose() : undefined}
+    >
       <div ref={ref} className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId} className="modal-title">
           {title}
