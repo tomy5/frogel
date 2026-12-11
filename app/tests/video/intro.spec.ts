@@ -74,7 +74,7 @@ const CAPTIONS = {
     summaryHow: "表の下の集計行で、列ごとに合計や平均を選びます",
     summaryFilter: "絞り込むと、見えている行だけを集計し直します",
     repeats: "⑤ グループ化",
-    repeatsHow: "見出しのボタンで、上の行と同じ値を表示しないようにします",
+    repeatsHow: "列の右クリックで、上の行と同じ値を表示しないようにします",
     repeatsMore: "担当ごとのまとまりが見やすくなります。セルの結合と違い、値は1行ずつ残ります",
     repeatsSelect: "選んだセルでは値が見えます。並べ替えや計算も今までどおり",
     panel: "⑥ 長い文章は右の「全文」のパネルで",
@@ -107,8 +107,8 @@ const CAPTIONS = {
     summary: "④ Totals",
     summaryHow: "In the totals row under the table, pick a sum, an average and more for each column",
     summaryFilter: "Filter the table and the totals cover only the visible rows",
-    repeats: "⑤ Hide duplicates",
-    repeatsHow: "The header button hides values that repeat the row above",
+    repeats: "⑤ Group",
+    repeatsHow: "Right-click a column to hide values that repeat the row above",
     repeatsMore: "Groups are easy to see. Unlike merged cells, every row keeps its value",
     repeatsSelect: "The selected cell shows its value. Sorting and formulas work as before",
     panel: "⑥ Long text in the side panel",
@@ -437,7 +437,7 @@ test("紹介動画", async ({ page }, info) => {
   await hide();
   await pause(300);
 
-  // ⑤ グループ化：担当と日付の列を、見出しのボタンで切り替える
+  // ⑤ グループ化：担当と日付の列を、見出しの右クリックで切り替える
   await chapter("repeats");
   await show("repeatsHow");
   for (const col of [1, 0]) {
@@ -447,12 +447,11 @@ test("紹介動画", async ({ page }, info) => {
     const head = (await cellBox(0, col))!;
     await moveTo(page, box.x + head.x + head.width / 3, box.y + 20);
     await pause(500);
-    await expect.poll(() => page.evaluate((c) => window.__frogel!.grid!.headerButtonBox(c, "hide"), col)).not.toBeNull();
-    const hide = (await page.evaluate((c) => window.__frogel!.grid!.headerButtonBox(c, "hide"), col))!;
-    await moveTo(page, box.x + hide.x + hide.width / 2, box.y + hide.y + hide.height / 2, 12);
-    await pause(400);
-    await click(page);
-    await expect.poll(() => page.evaluate((c) => window.__frogel!.grid!.hideButtonState(c), col)).toBe("on");
+    await page.mouse.click(box.x + head.x + head.width / 3, box.y + 20, { button: "right" });
+    const item = page.getByRole("menu", { name: t.app.columnMenu }).getByRole("menuitem", { name: t.commands.hideRepeats });
+    await expect(item).toBeVisible();
+    await pause(600);
+    await clickLocator(item);
     await pause(1400);
     if (col === 1) await show("repeatsMore");
   }

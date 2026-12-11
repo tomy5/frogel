@@ -110,8 +110,6 @@ export interface GridActions {
   headerDoubleClicked?(col: number): void;
   /** 見出しの並べ替えのボタン */
   sortClicked?(col: number): void;
-  /** 見出しの「グループ化」のボタン */
-  hideRepeatsClicked?(col: number): void;
   /** 見出しの絞り込みのボタン */
   filterClicked?(col: number): void;
   /**
@@ -156,7 +154,6 @@ type Hit =
   | { kind: "rowHeader"; row: number }
   | { kind: "header"; col: number }
   | { kind: "sortButton"; col: number }
-  | { kind: "hideButton"; col: number }
   | { kind: "filterButton"; col: number }
   | { kind: "typeIcon"; col: number }
   | { kind: "resize"; col: number }
@@ -171,7 +168,6 @@ function pickableColumn(hit: Hit): number | null {
     case "cell":
     case "header":
     case "sortButton":
-    case "hideButton":
     case "filterButton":
     case "typeIcon":
       return hit.col;
@@ -185,11 +181,9 @@ function pickableColumn(hit: Hit): number | null {
 /** 見出しの並べ替えのボタンの大きさと、列の右端からの余白 */
 const SORT_BUTTON = 20;
 const SORT_MARGIN = 4;
-/** これより狭い列には「グループ化」のボタンを置かない（並べ替えのボタンだけにする） */
-const HIDE_MIN_WIDTH = 96;
 
 /** 見出しのボタンの種類（filter は列番号の帯の右端に置き、列名の幅を減らさない） */
-type HeaderButton = "sort" | "hide" | "filter" | "type";
+type HeaderButton = "sort" | "filter" | "type";
 /** 型のアイコンの枠の大きさと、列名をアイコンの右へずらす幅 */
 const TYPE_ICON = 22;
 const TYPE_ICON_SPACE = 24;
@@ -528,7 +522,7 @@ export class GridView {
   }
 
   /**
-   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端、グループ化はその左。
+   * 見出しのボタンの位置（倍率 1 のときの座標）。値のある列で、幅が足りるときだけ。並べ替えは右端。
    * 見せるかどうかは headerButtonShown で決める（見せないときも、列名はこの分をあけて描く）
    */
   private headerButtonRect(col: number, button: HeaderButton): { x: number; y: number; size: number } | null {
@@ -543,19 +537,17 @@ export class GridView {
         size: FILTER_BUTTON,
       };
     }
-    if (w < (button === "sort" ? SORT_MIN_WIDTH : HIDE_MIN_WIDTH)) return null;
+    if (w < SORT_MIN_WIDTH) return null;
     const bandH = theme.columnNumberHeight;
-    const fromRight = button === "sort" ? 1 : 2;
     return {
-      x: this.columnX(col) + w - (SORT_MARGIN + SORT_BUTTON) * fromRight,
+      x: this.columnX(col) + w - (SORT_MARGIN + SORT_BUTTON),
       y: bandH + (theme.headerHeight - bandH - SORT_BUTTON) / 2,
       size: SORT_BUTTON,
     };
   }
 
   /**
-   * 見出しのボタンを見せるか：マウスを乗せた列と選んでいるセルの列はどちらも。ほかに、並べ替えは最後に並べ替えた列、
-   * グループ化はオンにしている列（押した見た目で、どの列がオンかが分かるように）
+   * 見出しのボタンを見せるか：マウスを乗せた列と選んでいるセルの列はどちらも。ほかに、並べ替えは最後に並べ替えた列。
    */
   private headerButtonShown(col: number, button: HeaderButton): boolean {
     const meta = this.table?.columns[col];
@@ -616,11 +608,6 @@ export class GridView {
     return sortKeyOf(this.table!.sorted, this.table!.columns[col]!.id)?.direction ?? "idle";
   }
 
-  /** グループ化のボタンの表示：hidden（見せない）・off・on。テスト用 */
-  hideButtonState(col: number): "hidden" | "off" | "on" {
-    if (!this.headerButtonBox(col, "hide")) return "hidden";
-    return this.table!.columns[col]!.hideRepeats ? "on" : "off";
-  }
 
   /**
    * 「グループ化」列で、このセルの値をその行に描かないか（上の行と同じ値で、選んでいるセルでもない）。
@@ -1895,13 +1882,10 @@ export class GridView {
       const filterButton = this.headerButtonRect(col, "filter");
       if (filterButton && this.headerButtonShown(col, "filter")) this.drawFilterButton(col, filterButton);
       const sortButton = this.headerButtonRect(col, "sort");
-      const hideButton = this.headerButtonRect(col, "hide");
       // 列名は左揃えなので、ボタンが出ても位置は動かない。今見えているボタンの分だけ列名を短く切る
       // （見えていないときは列名を長く見せる。型のアイコンの分だけ列名の幅が減ったので）
       const sortShown = !!sortButton && this.headerButtonShown(col, "sort");
-      const hideShown = !!hideButton && this.headerButtonShown(col, "hide");
-      const buttons = hideShown ? 2 : sortShown ? 1 : 0;
-      const reserve = buttons > 0 ? (SORT_BUTTON + SORT_MARGIN) * buttons + SORT_MARGIN : 0;
+      const reserve = sortShown ? SORT_BUTTON + SORT_MARGIN * 2 : 0;
       // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
       // 列名の左に型のアイコン（Power Query と同じ。言葉を使わず型を見せる）
       ctx.textAlign = "left";
@@ -1917,7 +1901,6 @@ export class GridView {
       ctx.fillText(meta.name, textX, bandH + (headerH - bandH) / 2);
       ctx.restore();
       if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
-      if (hideButton && this.headerButtonShown(col, "hide")) this.drawHideButton(col, hideButton);
     }
     ctx.strokeStyle = c.headerLine;
     ctx.beginPath();
@@ -2085,48 +2068,6 @@ export class GridView {
     ctx.fill();
   }
 
-  /**
-   * グループ化のボタン：リボンと同じ絵（横線で区切った枠の中に、点線）。オンの列は押した見た目（青い背景と青い線）
-   */
-  private drawHideButton(col: number, rect: { x: number; y: number; size: number }): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    const on = !!this.table!.columns[col]!.hideRepeats;
-    const hover = this.hoverButton === "hide" && this.hoverCol === col;
-    if (on || hover) {
-      ctx.fillStyle = on ? c.toggleOnBackground : c.sortButtonHover;
-      ctx.beginPath();
-      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
-      ctx.fill();
-    }
-    // 24 の枠で描いた絵を、16 の大きさにして真ん中に置く
-    const scale = 16 / 24;
-    ctx.save();
-    ctx.translate(rect.x + (rect.size - 16) / 2, rect.y + (rect.size - 16) / 2);
-    ctx.scale(scale, scale);
-    ctx.strokeStyle = on ? c.selectionLine : c.muted;
-    ctx.lineWidth = 1.8;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.roundRect(5, 3, 14, 18, 2);
-    ctx.moveTo(5, 9);
-    ctx.lineTo(19, 9);
-    ctx.moveTo(5, 15);
-    ctx.lineTo(19, 15);
-    ctx.moveTo(9, 6);
-    ctx.lineTo(15, 6);
-    ctx.stroke();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (const [px, py] of [[11, 11], [13, 11], [11, 17], [13, 17]] as const) {
-      ctx.moveTo(px, py);
-      ctx.lineTo(px, py + 1.5);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
   private drawScrollbars(): void {
     const { ctx } = this;
     const c = theme.colors;
@@ -2177,11 +2118,11 @@ export class GridView {
       const icon = this.typeIconRect(col);
       if (icon && x >= icon.x && x < icon.x + icon.size && y >= icon.y && y < icon.y + icon.size) return { kind: "typeIcon", col };
       // マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、見えているボタンだけ）
-      for (const button of ["sort", "hide", "filter"] as const) {
+      for (const button of ["sort", "filter"] as const) {
         const rect = this.headerButtonRect(col, button);
         if (!rect || !(col === this.hoverCol || this.headerButtonShown(col, button))) continue;
         if (x >= rect.x && x < rect.x + rect.size && y >= rect.y && y < rect.y + rect.size)
-          return { kind: button === "sort" ? "sortButton" : button === "hide" ? "hideButton" : "filterButton", col };
+          return { kind: button === "sort" ? "sortButton" : "filterButton", col };
       }
       return { kind: "header", col };
     }
@@ -2423,10 +2364,6 @@ export class GridView {
       this.actions.sortClicked?.(hit.col);
       return;
     }
-    if (hit.kind === "hideButton") {
-      this.actions.hideRepeatsClicked?.(hit.col);
-      return;
-    }
     if (hit.kind === "filterButton") {
       this.actions.filterClicked?.(hit.col);
       return;
@@ -2617,7 +2554,7 @@ export class GridView {
       this.canvas.style.cursor =
         hit.kind === "resize"
           ? "col-resize"
-          : hit.kind === "sortButton" || hit.kind === "hideButton" || hit.kind === "filterButton" || hit.kind === "typeIcon"
+          : hit.kind === "sortButton" || hit.kind === "filterButton" || hit.kind === "typeIcon"
             ? "pointer"
             : hit.kind === "header" && this.movableSelection(hit.col)
               ? "grab"
@@ -2759,7 +2696,6 @@ export class GridView {
     const col =
       hit.kind === "header" ||
       hit.kind === "sortButton" ||
-      hit.kind === "hideButton" ||
       hit.kind === "filterButton" ||
       hit.kind === "typeIcon" ||
       hit.kind === "resize"
@@ -2768,13 +2704,11 @@ export class GridView {
     const button: HeaderButton | null =
       hit.kind === "sortButton"
         ? "sort"
-        : hit.kind === "hideButton"
-          ? "hide"
-          : hit.kind === "filterButton"
-            ? "filter"
-            : hit.kind === "typeIcon"
-              ? "type"
-              : null;
+        : hit.kind === "filterButton"
+          ? "filter"
+          : hit.kind === "typeIcon"
+            ? "type"
+            : null;
     if (col === this.hoverCol && button === this.hoverButton) return;
     this.hoverCol = col;
     this.hoverButton = button;
@@ -2785,8 +2719,6 @@ export class GridView {
       this.canvas.title = msg.grid.typeButton(this.typeIconTitle(col));
     } else if (meta && button === "filter") {
       this.canvas.title = this.isFiltered(col) ? msg.grid.filterChange(meta.name) : msg.grid.filterBy(meta.name);
-    } else if (meta && button === "hide") {
-      this.canvas.title = meta.hideRepeats ? msg.grid.showRepeats(meta.name) : msg.grid.hideRepeats(meta.name);
     } else this.canvas.removeAttribute("title");
     this.invalidate();
   }

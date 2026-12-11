@@ -157,8 +157,6 @@ export const ja = {
     typeButton: (type: string) => `型：${type}（押すと型を変えられます）`,
     filterChange: (column: string) => `「${column}」の絞り込みの条件を変える`,
     filterBy: (column: string) => `「${column}」で絞り込む`,
-    showRepeats: (column: string) => `「${column}」のグループ化を解除`,
-    hideRepeats: (column: string) => `「${column}」をグループ化`,
   },
   /** ダウンロードのメニュー（app/DownloadMenu.tsx） */
   download: {

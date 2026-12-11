@@ -13,6 +13,10 @@
 
 順番：自作関数 → 操作の自動化（テーブル間参照の LOOKUP・EXISTS は 2026-12-10 に作った。設計書の「テーブル間参照：LOOKUP・EXISTS」）
 
+### 紹介ページの動画を撮り直す
+
+- 列の見出しのグループ化のボタンを外した（2026-12-11）ので、⑤ グループ化の場面を右クリックで切り替える台本に直した（tests/video/intro.spec.ts・narration.ts）。次に動画を撮るときにまとめて撮り直す（npm run docs:video。日本語版は VOICEVOX を起動しておく）。撮ったら、push のときに docs:video:upload で上げる
+
 ### 自作関数
 
 - TypeScript で書く

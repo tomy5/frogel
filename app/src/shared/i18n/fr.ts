@@ -144,8 +144,6 @@ export default {
     typeButton: (type: string) => `Type : ${type} (cliquez pour le changer)`,
     filterChange: (column: string) => `Modifier le filtre de « ${column} »`,
     filterBy: (column: string) => `Filtrer par « ${column} »`,
-    showRepeats: (column: string) => `Dissocier « ${column} »`,
-    hideRepeats: (column: string) => `Grouper « ${column} »`,
   },
   download: {
     noTable: "Aucun tableau n’est ouvert. Choisissez un tableau dans la liste de gauche",

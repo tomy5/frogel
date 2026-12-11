@@ -124,41 +124,6 @@ test("スクロールすると、まとまりの値は上の端に貼り付き�
   expect(await cellHidden(page, 150, 0)).toBe(false);
 });
 
-test("列の見出しのボタンで、その列だけを切り替える。オンの列はボタンが出たままになる", async ({ page }) => {
-  await importCsv(page, csv("支店別.csv", BRANCHES));
-  await waitForGridDrawn(page);
-  const state = (col: number) => page.evaluate((c) => window.__frogel!.grid!.hideButtonState(c), col);
-  await clickCell(page, 0, 2, W);
-  // ボタンが見えるのは、選んでいるセルの列と、マウスを乗せた列
-  expect(await state(2)).toBe("off");
-  expect(await state(0)).toBe("hidden");
-  const grid = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
-  await page.mouse.move(grid.x + 48 + 30, grid.y + 36);
-  await expect.poll(() => state(0)).toBe("off");
-
-  const box = (await page.evaluate(() => window.__frogel!.grid!.headerButtonBox(0, "hide")))!;
-  const canvas = (await page.locator("canvas").first().boundingBox())!;
-  const at = { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
-  await page.mouse.move(at.x, at.y);
-  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」をグループ化");
-  await page.mouse.click(at.x, at.y);
-  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
-  // どの列を切り替えたかが分かるよう、その列全体を選ぶ。列の設定は開かない
-  await expect.poll(() => page.evaluate(() => window.__frogel!.grid!.selection)).toEqual({ anchor: { row: 0, col: 0 }, focus: { row: 4, col: 0 } });
-  await expect(page.getByRole("complementary", { name: "列の設定" })).toHaveCount(0);
-
-  // マウスを離しても、オンの列のボタンは押した見た目で残る
-  await page.mouse.move(grid.x + 10, grid.y + 200);
-  await expect.poll(() => state(0)).toBe("on");
-  expect(await state(1)).toBe("hidden");
-
-  // もう一度押すとやめる
-  await page.mouse.move(at.x, at.y);
-  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」のグループ化を解除");
-  await page.mouse.click(at.x, at.y);
-  await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
-});
-
 test("「グループ化」は見た目だけの設定なので、保存していない変更にしない。次に保存するときにいっしょに保存する", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);

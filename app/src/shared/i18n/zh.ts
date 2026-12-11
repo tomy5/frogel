@@ -144,8 +144,6 @@ export default {
     typeButton: (type: string) => `类型：${type}（单击可更改类型）`,
     filterChange: (column: string) => `更改“${column}”的筛选条件`,
     filterBy: (column: string) => `按“${column}”筛选`,
-    showRepeats: (column: string) => `取消“${column}”的分组`,
-    hideRepeats: (column: string) => `将“${column}”分组`,
   },
   download: {
     noTable: "没有打开的表。请在左侧列表中选择一个表",

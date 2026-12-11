@@ -344,7 +344,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const formulaTablesRef = useRef<TableHint[]>([]);
   formulaTablesRef.current = formulaTables;
   /** 見出しの「グループ化」のボタン（その列だけを切り替える） */
-  const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
   const typeIconClicked = useRef<(col: number) => void>(() => {});
   /** 見出しのドラッグで列を移す */
@@ -888,7 +887,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       },
       headerDoubleClicked: (col) => startColumnRename.current(col),
       sortClicked: (col) => sortClicked.current(col),
-      hideRepeatsClicked: (col) => hideRepeatsClicked.current(col),
       filterClicked: (col) => filterClicked.current(col),
       typeIconClicked: (col) => typeIconClicked.current(col),
       summaryClicked: (col) => summaryClicked.current(col),
@@ -1481,15 +1479,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
     setNotice(next ? msg.app.hidRepeatsAll : msg.app.shownRepeatsAll);
     grid.current?.focus();
-  };
-
-  hideRepeatsClicked.current = (col: number) => {
-    const meta = activeTable?.columns[col];
-    if (!panelOps || !meta || busy !== null) return;
-    void panelOps.update(meta.id, { hideRepeats: !meta.hideRepeats }).then((problem) => {
-      if (problem) setError(problem);
-      else setTimeout(() => grid.current?.selectColumns(col));
-    });
   };
 
   // ---- 集計行 ----

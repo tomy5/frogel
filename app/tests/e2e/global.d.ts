@@ -20,8 +20,7 @@ declare global {
         sortButtonBox(col: number): { x: number; y: number; width: number; height: number } | null;
         sortButtonState(col: number): "hidden" | "idle" | "asc" | "desc";
         sortButtonPosition(col: number): number | null;
-        headerButtonBox(col: number, button: "sort" | "hide" | "filter"): { x: number; y: number; width: number; height: number } | null;
-        hideButtonState(col: number): "hidden" | "off" | "on";
+        headerButtonBox(col: number, button: "sort" | "filter"): { x: number; y: number; width: number; height: number } | null;
         filterButtonState(col: number): "hidden" | "off" | "on";
         rowLabel(row: number): string;
         typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null;

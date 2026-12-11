@@ -144,8 +144,6 @@ export default {
     typeButton: (type: string) => `Type: ${type} (click to change)`,
     filterChange: (column: string) => `Change the filter on “${column}”`,
     filterBy: (column: string) => `Filter by “${column}”`,
-    showRepeats: (column: string) => `Ungroup “${column}”`,
-    hideRepeats: (column: string) => `Group “${column}”`,
   },
   download: {
     noTable: "No table is open. Choose a table in the list on the left",
