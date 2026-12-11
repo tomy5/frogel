@@ -1,13 +1,13 @@
 ﻿説明,URL
-日本語のページ（戻る）,https://ja.wikipedia.org/wiki/%E7%8C%AA%E9%B9%BF%E8%9D%B6
-検索の言葉（日本語は戻り、空白の %20 と & は残る）,https://www.google.com/search?q=%E8%8A%B1%E6%9C%AD%20%E5%BD%B9&hl=ja
+日本語のページ（戻る）,https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC%E9%83%BD
+検索の言葉（日本語は戻り、空白の %20 と & は残る）,https://www.google.com/search?q=%E8%A1%A8%E8%A8%88%E7%AE%97%20%E9%96%A2%E6%95%B0&hl=ja
 小文字の %xx（戻る）,https://ja.wikipedia.org/wiki/%e8%8a%b1%e6%9c%ad
 区切りの記号 %2F（/）は残る,https://example.com/files/2026%2F12/%E8%A6%8B%E7%A9%8D.pdf
 二重にエンコード（1回分だけ戻るので、ここでは変わらない）,https://example.com/%25E7%258C%25AA
-全角の空白 %E3%80%80 は残る,https://example.com/%E7%8C%AA%E3%80%80%E9%B9%BF
+全角の空白 %E3%80%80 は残る,https://example.com/%E6%9D%B1%E3%80%80%E4%BA%AC
 Shift_JIS で作ったアドレス（戻せないと知らせる）,https://example.com/search?q=%82%A0%82%A2
 途中で切れたアドレス（戻せないと知らせる）,https://example.com/%E7%8C
-もう読める形（変わらない）,https://ja.wikipedia.org/wiki/猪鹿蝶
-アドレスでない文字（変わらない）,%E7%8C%AA%E9%B9%BF%E8%9D%B6
-文の一部だけがアドレス（変わらない）,詳しくは https://ja.wikipedia.org/wiki/%E7%8C%AA を参照
-メールアドレス（変わらない）,%E7%8C%AA@example.com
+もう読める形（変わらない）,https://ja.wikipedia.org/wiki/東京都
+アドレスでない文字（変わらない）,%E6%9D%B1%E4%BA%AC%E9%83%BD
+文の一部だけがアドレス（変わらない）,詳しくは https://ja.wikipedia.org/wiki/%E6%9D%B1 を参照
+メールアドレス（変わらない）,%E6%9D%B1@example.com

@@ -81,6 +81,62 @@ test("列の見出しをダブルクリックすると、その場で列名を�
   await expect(panelName).toHaveValue("拠点");
 });
 
+test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を決めて隣の列の入力欄へ移る。右端の次の空の列で名前を入れると列が増える", async ({ page }) => {
+  const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
+  const input = page.getByRole("textbox", { name: "列名の変更" });
+
+  // 1列目から Tab で右隣へ。名前を全部選んだ入力欄になる
+  await page.mouse.dblclick(box.x + 48 + 60, box.y + 36);
+  await expect(input).toHaveValue("日付");
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("支店");
+  await page.keyboard.type("拠点");
+  await page.keyboard.press("Tab");
+  await expect(input).toHaveValue("商品");
+  // Shift+Tab で左隣へ戻ると、決めた名前になっている
+  await page.keyboard.press("Shift+Tab");
+  await expect(input).toHaveValue("拠点");
+
+  // 同じ名前の列があれば、移らずに理由を出す（入力欄は開いたまま）
+  await page.keyboard.type("日付");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("contentinfo").getByRole("alert")).toContainText("同じ名前の列がすでにあります：「日付」");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("日付");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("拠点");
+
+  // 右端の列（金額）の次は、右端の空の列。名前を入れて Tab を押すと列が増え、また次の空の列へ
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(input).toHaveValue("金額");
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await page.keyboard.type("メモ");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText(/行 × 5列/)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await page.keyboard.press("Shift+Tab");
+  await expect(input).toHaveValue("メモ");
+
+  // 空の列で何も入れずに Tab を押すと、列は増えずに閉じる
+  await page.keyboard.press("Tab");
+  await expect(input).toHaveValue("");
+  await page.keyboard.press("Tab");
+  await expect(input).toBeHidden();
+  await expect(page.getByText(/行 × 5列/)).toBeVisible();
+
+  // 左端で Shift+Tab を押すと閉じる（足した列へ移ったときに右へスクロールしているので、左端へ戻してから）
+  await page.getByRole("grid", { name: "表" }).press("Home");
+  await page.mouse.dblclick(box.x + 48 + 60, box.y + 36);
+  await expect(input).toHaveValue("日付");
+  await page.keyboard.press("Shift+Tab");
+  await expect(input).toBeHidden();
+});
+
 test("エラーは下の欄に出し、表をずらさない。「×」で閉じる", async ({ page }) => {
   const gridBox = async () => (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   const before = await gridBox();

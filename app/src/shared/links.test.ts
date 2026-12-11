@@ -50,18 +50,18 @@ describe("linkTarget", () => {
 
 describe("decodeWebAddress", () => {
   it("日本語など ASCII 以外の文字だけを戻す", () => {
-    expect(decodeWebAddress("https://ja.wikipedia.org/wiki/%E7%8C%AA%E9%B9%BF")).toBe("https://ja.wikipedia.org/wiki/猪鹿");
+    expect(decodeWebAddress("https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC")).toBe("https://ja.wikipedia.org/wiki/東京");
     expect(decodeWebAddress("https://example.com/search?q=%e3%81%82&page=2")).toBe("https://example.com/search?q=あ&page=2");
   });
 
   it("記号・空白・% は %xx のまま残す（二重のエンコードは1回分だけ戻る）", () => {
-    expect(decodeWebAddress("https://example.com/a%2Fb%20%E7%8C%AA%3Fx%26y%23z")).toBe("https://example.com/a%2Fb%20猪%3Fx%26y%23z");
+    expect(decodeWebAddress("https://example.com/a%2Fb%20%E6%9D%B1%3Fx%26y%23z")).toBe("https://example.com/a%2Fb%20東%3Fx%26y%23z");
     expect(decodeWebAddress("https://example.com/%25E7%258C%25AA")).toBe("unchanged");
     expect(decodeWebAddress("https://example.com/a%20b")).toBe("unchanged");
   });
 
   it("戻すと空白や見えない文字になるもの（全角の空白など）は残す", () => {
-    expect(decodeWebAddress("https://example.com/%E3%80%80%E7%8C%AA")).toBe("https://example.com/%E3%80%80猪");
+    expect(decodeWebAddress("https://example.com/%E3%80%80%E6%9D%B1")).toBe("https://example.com/%E3%80%80東");
     expect(decodeWebAddress("https://example.com/%E3%80%80")).toBe("unchanged");
   });
 
@@ -71,9 +71,9 @@ describe("decodeWebAddress", () => {
   });
 
   it("Web のアドレスでない値・% のない値は変えない", () => {
-    expect(decodeWebAddress("%E7%8C%AA")).toBe("unchanged");
-    expect(decodeWebAddress("詳しくは https://example.com/%E7%8C%AA")).toBe("unchanged");
-    expect(decodeWebAddress("https://example.com/猪")).toBe("unchanged");
-    expect(decodeWebAddress("a%E7%8C%AA@example.com")).toBe("unchanged");
+    expect(decodeWebAddress("%E6%9D%B1")).toBe("unchanged");
+    expect(decodeWebAddress("詳しくは https://example.com/%E6%9D%B1")).toBe("unchanged");
+    expect(decodeWebAddress("https://example.com/東")).toBe("unchanged");
+    expect(decodeWebAddress("a%E6%9D%B1@example.com")).toBe("unchanged");
   });
 });

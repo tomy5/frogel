@@ -1025,16 +1025,16 @@ describe("URL のデコード", () => {
   const texts = () => wb.table("t1").readRows(0, wb.table("t1").rowCount)[0];
 
   it("範囲の中の Web のアドレスだけを戻し、1回の「元に戻す」で戻る。読めないものは数える", () => {
-    wb.setCell("t1", 0, "c1", "https://ja.wikipedia.org/wiki/%E7%8C%AA");
+    wb.setCell("t1", 0, "c1", "https://ja.wikipedia.org/wiki/%E6%9D%B1");
     wb.setCell("t1", 1, "c1", "https://example.com/%82%A0");
-    wb.setCell("t1", 2, "c1", "%E7%8C%AA");
+    wb.setCell("t1", 2, "c1", "%E6%9D%B1");
     wb.history.clear();
     const all = { rowStart: 0, rowEnd: 3, colStart: 0, colEnd: 3 };
     expect(wb.decodeUrls("t1", all)).toEqual({ decoded: 1, failed: 1, firstFailed: "2行目の「商品」" });
-    expect(texts()).toEqual(["https://ja.wikipedia.org/wiki/猪", "https://example.com/%82%A0", "%E7%8C%AA"]);
+    expect(texts()).toEqual(["https://ja.wikipedia.org/wiki/東", "https://example.com/%82%A0", "%E6%9D%B1"]);
     expect(wb.info().undoLabel).toBe("デコード");
     wb.undo();
-    expect(texts()![0]).toBe("https://ja.wikipedia.org/wiki/%E7%8C%AA");
+    expect(texts()![0]).toBe("https://ja.wikipedia.org/wiki/%E6%9D%B1");
   });
 
   it("戻すものがなければ、元に戻す記録に残さない。読み取り専用なら止める", () => {

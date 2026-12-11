@@ -684,7 +684,8 @@ export class GridView {
    * 列が見えていなければ（横にスクロールして外れた、固定した列の下に隠れたなど）null
    */
   columnNameRect(col: number): { left: number; top: number; width: number; height: number; zoom: number } | null {
-    if (!this.table || col >= this.table.columns.length || this.transposed) return null;
+    // col が列の数と同じなら、右端の空の列（見出しの Tab で移ってきて、名前を入れたら列を足す）
+    if (!this.table || col > this.table.columns.length || this.transposed) return null;
     const x = this.columnX(col);
     const w = this.widths[col]!;
     const left = this.rowNumberWidth + (col < this.frozen ? 0 : this.frozenWidth);

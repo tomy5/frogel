@@ -14,7 +14,7 @@ describe("package", () => {
   });
 
   it("作った ZIP を読み戻すと、名前（日本語も）と中身が同じ", async () => {
-    const big = new TextEncoder().encode("猪鹿".repeat(1000));
+    const big = new TextEncoder().encode("東京".repeat(1000));
     const small = new Uint8Array([1, 2, 3]);
     const data = zip([
       { name: "frogel/index.html", data: big },

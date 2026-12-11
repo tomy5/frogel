@@ -1,4 +1,4 @@
-Order ID,SKU,Product,Customer,Email,City,Country,Order Date,Shipped At,Qty,Unit Price,Paid,Status,Tracking No.,Notes
+﻿Order ID,SKU,Product,Customer,Email,City,Country,Order Date,Shipped At,Qty,Unit Price,Paid,Status,Tracking No.,Notes
 ORD-20260001,BLT-M8x30,Hex Bolt M8x30,Olivia Brown,olivia.brown@example.com,Seattle,USA,2026-11-08,2026-11-10 10:00:43,5,$0.35,TRUE,Shipped,1ZY5R215DEW1ZCYQES,Fix typo in name -> Ava
 ORD-20260002,CBL-1l1-I,Cable Il1 (10 ft),Chloé Dubois,chloe.dubois@example.fr,Lyon,France,2026-11-09,2026-11-11 11:30:06,1,$8.99,TRUE,Shipped,1Z5O6MMG2TY7O5ZINC,
 ORD-20260003,KBD-RN-M,Keyboard rn/m Edition,Ava Lindqvist,ava.l@example.se,Malmö,Sweden,2026-09-28,2026-09-28 09:45:17,3,$49.00,FALSE,Shipped,1ZTNANMDH4AYFATOHZ,Ref #A1B2-C3D4 / O0O0-1l1I

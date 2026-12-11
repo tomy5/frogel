@@ -1670,16 +1670,72 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     setRenamingColumn(meta.id);
   };
 
+  /**
+   * 列名を変える。columnId が NEW_COLUMN（右端の空の列）なら、名前があるときだけ右端に列を足して名前を付ける。
+   * 変えられなければ理由を返す（空の名前・前と同じ名前は何もしない）
+   */
+  const applyColumnName = async (columnId: string, name: string): Promise<string | null> => {
+    if (!engine || !activeTable || !panelOps) return null;
+    const next = name.trim();
+    if (columnId === NEW_COLUMN) {
+      if (next === "") return null;
+      // 列を足す前に確かめる（足してから名前で断られると、名前のない列が残るため）
+      if (activeTable.columns.some((c) => c.name === next)) return msg.workbook.duplicateColumnName(next);
+      try {
+        const r = await engine.request({ type: "addColumns", tableId: activeTable.id, at: activeTable.columns.length });
+        apply(r.workbook);
+        return await panelOps.update(r.columnIds[0]!, { name: next });
+      } catch (e) {
+        return message(e);
+      }
+    }
+    const meta = activeTable.columns.find((c) => c.id === columnId);
+    if (!meta || next === "" || next === meta.name) return null;
+    return panelOps.update(columnId, { name: next });
+  };
+
   /** 見出しの上の入力欄で決めた列名にする。name が null ならやめる。backToGrid なら表へフォーカスを戻す（Enter・Esc のとき） */
   const finishColumnRename = async (columnId: string, name: string | null, backToGrid: boolean) => {
     setRenamingColumn(null);
     if (backToGrid) grid.current?.focus();
-    const meta = activeTable?.columns.find((c) => c.id === columnId);
-    if (!panelOps || !meta || name === null) return;
-    const next = name.trim();
-    if (next === "" || next === meta.name) return;
-    const problem = await panelOps.update(columnId, { name: next });
+    if (name === null) return;
+    const problem = await applyColumnName(columnId, name);
     if (problem) setError(problem);
+  };
+
+  /**
+   * 見出しの入力欄で Tab（back なら Shift+Tab）を押したとき：名前を決めて、隣の列の見出しに入力欄を移す（2026-12-11 に開発者が決めた）。
+   * 名前が通らなければ移らずに理由を出し、false を返す（入力欄は開いたまま）。右端の列の次は右端の空の列で、
+   * そこで名前を入れて Tab を押すと列を足して、また次の空の列へ移る。空のまま Tab を押すか、左端で Shift+Tab を押すと閉じて表へ戻る
+   */
+  const tabColumnRename = async (columnId: string, name: string, back: boolean): Promise<boolean> => {
+    if (!activeTable) return true;
+    const columns = activeTable.columns;
+    const col = columnId === NEW_COLUMN ? columns.length : columns.findIndex((c) => c.id === columnId);
+    const problem = await applyColumnName(columnId, name);
+    if (problem) {
+      setError(problem);
+      return false;
+    }
+    const created = columnId === NEW_COLUMN && name.trim() !== "";
+    const close = () => {
+      setRenamingColumn(null);
+      grid.current?.focus();
+      return true;
+    };
+    if (back) {
+      if (col <= 0) return close();
+      grid.current?.revealColumn(col - 1);
+      setRenamingColumn(columns[col - 1]!.id);
+      return true;
+    }
+    if (columnId === NEW_COLUMN && !created) return close();
+    const target = created ? columns.length + 1 : col + 1;
+    const nextId = target < columns.length ? columns[target]!.id : NEW_COLUMN;
+    // 足した列は、表に届いてから見えるところまでスクロールする
+    setTimeout(() => grid.current?.revealColumn(target));
+    setRenamingColumn(nextId);
+    return true;
   };
 
   /** 変えられなければ false（入力欄を元の名前に戻す） */
@@ -3115,15 +3171,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           }}
         />
       )}
-      {renamingColumn && activeTable?.columns.some((c) => c.id === renamingColumn) && (
+      {renamingColumn && activeTable && (renamingColumn === NEW_COLUMN || activeTable.columns.some((c) => c.id === renamingColumn)) && (
         <ColumnNameEditor
-          key={renamingColumn}
-          name={activeTable.columns.find((c) => c.id === renamingColumn)!.name}
+          // 右端の空の列は、列を足すたびに別の入力欄にする（空の名前から始める）
+          key={renamingColumn === NEW_COLUMN ? `${NEW_COLUMN}${activeTable.columns.length}` : renamingColumn}
+          name={renamingColumn === NEW_COLUMN ? "" : activeTable.columns.find((c) => c.id === renamingColumn)!.name}
           locate={() => {
-            const col = activeTable.columns.findIndex((c) => c.id === renamingColumn);
+            const col = renamingColumn === NEW_COLUMN ? activeTable.columns.length : activeTable.columns.findIndex((c) => c.id === renamingColumn);
             return col < 0 ? null : (grid.current?.columnNameRect(col) ?? null);
           }}
           onDone={(name, backToGrid) => void finishColumnRename(renamingColumn, name, backToGrid)}
+          onTab={(name, back) => tabColumnRename(renamingColumn, name, back)}
         />
       )}
       {menu && activeTable && (
@@ -3377,15 +3435,32 @@ function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number
 
 type NameRect = { left: number; top: number; width: number; height: number; zoom: number };
 
+/** 見出しの入力欄を、右端の空の列に開いているときの印（列の id の代わり） */
+const NEW_COLUMN = "\u0000new-column";
+
 /**
  * 列の見出しの上に重ねて出す、列名の入力欄。Enter で決め、Esc でやめる。ほかを押すと（フォーカスが外れると）決める。
  * 表をスクロールしても列名の上にあるよう、描くたびに位置を取り直す。列が見えなくなったら決めて閉じる
  */
-function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () => NameRect | null; onDone: (name: string | null, backToGrid: boolean) => void }) {
+function ColumnNameEditor({
+  name,
+  locate,
+  onDone,
+  onTab,
+}: {
+  name: string;
+  locate: () => NameRect | null;
+  onDone: (name: string | null, backToGrid: boolean) => void;
+  /** Tab・Shift+Tab で隣の列へ移る。移れなかったら false（入力欄を開いたままにする） */
+  onTab: (name: string, back: boolean) => Promise<boolean>;
+}) {
   const [value, setValue] = useState(name);
   const [rect, setRect] = useState<NameRect | null>(() => locate());
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
+  /** Tab で隣へ移っているあいだ（フォーカスが外れても決めない） */
+  const moving = useRef(false);
+  const focused = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
   const finish = (result: string | null, backToGrid: boolean) => {
@@ -3398,16 +3473,29 @@ function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () =
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => {
-    // メニューやパレットを閉じたあとに表へフォーカスが戻るので、そのあとで入力欄へ移す
+    // メニューやパレットを閉じたあとに表へフォーカスが戻るので、そのあとで入力欄へ移す。
+    // 足したばかりの列は表に届くまで位置が分からないので、出せたときに移す
+    if (!rect || focused.current) return;
+    focused.current = true;
     input.current?.focus();
     input.current?.select();
+  }, [rect]);
+  useEffect(() => {
     let frame = 0;
+    // 一度も見えないまま 60 回（約1秒）続いたら、出せないので決めて閉じる。見えていた列が見えなくなったら、すぐ決めて閉じる
+    let seen = false;
+    let misses = 0;
     const follow = () => {
       const next = locateRef.current();
       if (!next) {
-        finishRef.current(valueRef.current, false);
+        if (seen || ++misses > 60) {
+          finishRef.current(valueRef.current, false);
+          return;
+        }
+        frame = requestAnimationFrame(follow);
         return;
       }
+      seen = true;
       setRect((prev) =>
         prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.zoom === next.zoom ? prev : next,
       );
@@ -3434,10 +3522,21 @@ function ColumnNameEditor({ name, locate, onDone }: { name: string; locate: () =
         textAlign: "left",
       }}
       onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(value, false)}
+      onBlur={() => {
+        if (!moving.current) finish(value, false);
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          if (moving.current || done.current) return;
+          moving.current = true;
+          void onTab(value, e.shiftKey).then((moved) => {
+            if (moved) done.current = true;
+            else input.current?.focus();
+            moving.current = false;
+          });
+        } else if (e.key === "Enter") {
           e.preventDefault();
           finish(value, true);
         } else if (e.key === "Escape") {

@@ -33,7 +33,7 @@ const KEEP_ENCODED = /[\s\p{Cc}\p{Cf}]/u;
 
 /**
  * Web のアドレスの %xx（パーセントエンコード）のうち、日本語など ASCII 以外の文字だけを読める形に戻す
- * （https://ja.wikipedia.org/wiki/%E7%8C%AA → https://ja.wikipedia.org/wiki/猪）。
+ * （https://ja.wikipedia.org/wiki/%E6%9D%B1 → https://ja.wikipedia.org/wiki/東）。
  * / ? & # などの記号と空白（%2F・%3F・%26・%23・%20）は、戻すとアドレスの意味が変わるので %xx のまま残す。
  * %25（%）も戻さないので、二重にエンコードされたものは1回分だけ戻る。
  * 戻すものがなければ "unchanged"、UTF-8 として読めない（Shift_JIS で作ったアドレス・途中で切れたもの）なら "failed"
