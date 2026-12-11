@@ -960,7 +960,7 @@ describe("読み取り専用のテーブル", () => {
   it("値・行・列を変える操作を止め、理由と解除の仕方を返す", () => {
     wb.setReadOnly("t1", true);
     expect(wb.info().tables[0]!.readOnly).toBe(true);
-    const message = "「売上」は読み取り専用なので変更できません。表示タブの「読み取り専用」を押すと解除できます";
+    const message = "「売上」は読み取り専用なので変更できません。サイドバーでテーブルを右クリックし、「読み取り専用を解除」を押すと解除できます";
     expect(() => wb.setCell("t1", 0, "c2", "1")).toThrow(message);
     expect(() => wb.pasteCells("t1", 0, 0, [["x"]])).toThrow(message);
     expect(() => wb.clearCells("t1", { rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 })).toThrow(message);
@@ -997,7 +997,7 @@ describe("読み取り専用のテーブル", () => {
   it("読み取り専用にする前のテーブルの名前の変更も、元に戻すことを止める", () => {
     wb.renameTable("t1", "売上2");
     wb.setReadOnly("t1", true);
-    expect(() => wb.undo()).toThrow("「売上2」は読み取り専用なので、「テーブル名の変更」を元に戻せません。表示タブの「読み取り専用」を押すと解除できます");
+    expect(() => wb.undo()).toThrow("「売上2」は読み取り専用なので、「テーブル名の変更」を元に戻せません。サイドバーでテーブルを右クリックし、「読み取り専用を解除」を押すと解除できます");
     expect(wb.table("t1").name).toBe("売上2");
     wb.setReadOnly("t1", false);
     wb.undo();
@@ -1007,7 +1007,7 @@ describe("読み取り専用のテーブル", () => {
   it("読み取り専用にする前の変更は、元に戻す・やり直すことも止める。解除すれば戻せる", () => {
     wb.setCell("t1", 0, "c2", "1");
     wb.setReadOnly("t1", true);
-    expect(() => wb.undo()).toThrow("「売上」は読み取り専用なので、「セルの編集」を元に戻せません。表示タブの「読み取り専用」を押すと解除できます");
+    expect(() => wb.undo()).toThrow("「売上」は読み取り専用なので、「セルの編集」を元に戻せません。サイドバーでテーブルを右クリックし、「読み取り専用を解除」を押すと解除できます");
     expect(cells(wb)[1]![0]).toBe("¥1");
     wb.setReadOnly("t1", false);
     wb.undo();

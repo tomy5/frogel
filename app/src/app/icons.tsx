@@ -371,6 +371,15 @@ export const ThousandsIcon = (p: Props) => (
   </Icon>
 );
 
+/** パーセント：大きな「%」（桁区切りのカンマと並べて、16px でも見えるように、丸を塗りつぶす） */
+export const PercentIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="7" cy="7" r="2.8" fill="currentColor" stroke="none" />
+    <circle cx="17" cy="17" r="2.8" fill="currentColor" stroke="none" />
+    <path d="M18.5 4.5 5.5 19.5" strokeWidth={2.4} />
+  </Icon>
+);
+
 /** 置換：虫めがねと、右下へ回る矢印 */
 export const ReplaceIcon = (p: Props) => (
   <Icon {...p}>

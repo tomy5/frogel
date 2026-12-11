@@ -97,3 +97,20 @@ test("% の列で「バーを出す」を付けると、0〜100% のバーをセ
   const end = await cellPixel(page, 0, 1, 0.999);
   expect(end).not.toBe(left);
 });
+
+test("「行・列」タブの「パーセント」で、選んだ数値の列を % で見せる。もう一度押すと戻る。テキストの列では押せない", async ({ page }) => {
+  await grid(page).press("ArrowRight");
+  const button = await ribbonButton(page, "パーセント");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("12.5%");
+  expect(await cellText(page, 1, 1)).toBe("7.0%");
+
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => cellText(page, 0, 1)).toBe("0.125");
+
+  await grid(page).press("ArrowLeft");
+  await expect(await ribbonButton(page, "パーセント")).toBeDisabled();
+});

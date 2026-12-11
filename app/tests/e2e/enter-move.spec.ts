@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, selection, waitForGridDrawn } from "./helpers";
 
 // 入力していないときの Enter は、編集を始めずに下へ移る（Shift+Enter は上へ）。最後の行では空の行を1行足してそこへ移る
 const W = [120, 120];
@@ -88,7 +88,8 @@ test("Tab で右へ動いたあとの Enter は、次の行の始めの列へ戻
 });
 
 test("読み取り専用のテーブルでも Enter で移れる。最後の行では行を足さない", async ({ page }) => {
-  await (await ribbonButton(page, "読み取り専用")).click();
+  await page.getByRole("navigation", { name: "テーブル" }).getByRole("button", { name: /数/ }).first().click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "読み取り専用にする" }).click();
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 1, col: 0 });

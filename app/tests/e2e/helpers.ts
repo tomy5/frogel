@@ -168,36 +168,36 @@ const RIBBON_TAB: Record<string, string> = {
   貼り付け: "ホーム",
   切り取り: "ホーム",
   コピー: "ホーム",
-  列の設定: "ホーム",
+  列の設定: "行・列",
   検索: "ホーム",
   置換: "ホーム",
-  上に行を追加: "挿入",
-  下に行を追加: "挿入",
-  左に列を追加: "挿入",
-  右に列を追加: "挿入",
+  上に行を追加: "行・列",
+  下に行を追加: "行・列",
+  左に列を追加: "行・列",
+  右に列を追加: "行・列",
   数式の書き方: "ヘルプ",
   拡大: "表示",
   縮小: "表示",
   "100%": "表示",
-  グループ化: "表示",
-  すべての列をグループ化: "表示",
-  桁区切り: "ホーム",
+  グループ化: "行・列",
+  すべての列をグループ化: "行・列",
+  桁区切り: "行・列",
+  パーセント: "行・列",
   行の縞: "表示",
   列の縞: "表示",
   集計行: "表示",
   全文: "表示",
   行と列を入れ替え: "表示",
-  読み取り専用: "表示",
   GitHub: "ヘルプ",
 };
 
-/** リボンのボタン。そのボタンのあるタブを開いてから返す（「2行を削除」などの削除はホーム） */
+/** リボンのボタン。そのボタンのあるタブを開いてから返す（「2行を削除」などの削除は行と列） */
 export async function ribbonButton(page: Page, name: string) {
-  await page.getByRole("tab", { name: RIBBON_TAB[name] ?? (name.endsWith("を削除") ? "ホーム" : "") }).click();
+  await page.getByRole("tab", { name: RIBBON_TAB[name] ?? (name.endsWith("を削除") ? "行・列" : "") }).click();
   return page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name, exact: true });
 }
 
-/** 選んだ列の右に列を足し（挿入タブの「右に列を追加」）、列の設定の型で「数式」を選んで、数式の欄へ移る */
+/** 選んだ列の右に列を足し（「行・列」タブの「右に列を追加」）、列の設定の型で「数式」を選んで、数式の欄へ移る */
 export async function startFormulaColumn(page: Page) {
   await (await ribbonButton(page, "右に列を追加")).click();
   const panel = page.getByRole("complementary", { name: "列の設定" });

@@ -333,7 +333,7 @@ test("紹介動画", async ({ page }, info) => {
   await chapter("formula");
   await show("formulaHow");
   await clickCell(0, 3);
-  await clickLocator(page.getByRole("tab", { name: t.ribbon.tabs.insert }));
+  await clickLocator(page.getByRole("tab", { name: t.ribbon.tabs.rowsColumns }));
   await pause(300);
   await clickLocator(page.getByRole("banner").getByRole("button", { name: t.commands.addColumns, exact: true }).first());
   await pause(300);

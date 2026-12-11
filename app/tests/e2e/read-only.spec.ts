@@ -4,7 +4,7 @@ import { activeTable, cellText, clickCell, csv, importCsv, openApp, openSaved, r
 // テーブルを読み取り専用にすると、値・行・列を変える操作を止める（意図しない変更や削除を防ぐ）。いつでも解除できる
 const DATA = "支店,金額\n東京,1200\n大阪,300\n東京,800\n";
 const W = [120, 120];
-const MESSAGE = "「売上」は読み取り専用なので変更できません。表示タブの「読み取り専用」を押すと解除できます";
+const MESSAGE = "「売上」は読み取り専用なので変更できません。サイドバーでテーブルを右クリックし、「読み取り専用を解除」を押すと解除できます";
 
 const column = (page: Page, col: number, rows: number) => Promise.all(Array.from({ length: rows }, (_, r) => cellText(page, r, col)));
 const notice = (page: Page) => page.getByTestId("notice");
@@ -16,15 +16,15 @@ test.beforeEach(async ({ page }) => {
   await waitForGridDrawn(page);
 });
 
-/** 表示タブの「読み取り専用」を押す */
+/** 左の一覧でテーブルを右クリックし、「読み取り専用にする」か「読み取り専用を解除」を押す（リボンにはボタンを置かない） */
 async function toggleReadOnly(page: Page) {
-  await (await ribbonButton(page, "読み取り専用")).click();
+  await list(page).getByRole("button", { name: /売上/ }).click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: /^読み取り専用(にする|を解除)$/ }).click();
 }
 
-test("表示タブで読み取り専用にすると、入力・Delete・貼り付け・並べ替えを止めて理由を出す。下の欄の「解除」で戻る", async ({ page }) => {
+test("一覧の右クリックで読み取り専用にすると、入力・Delete・貼り付け・並べ替えを止めて理由を出す。下の欄の「解除」で戻る", async ({ page }) => {
   await toggleReadOnly(page);
   await expect(notice(page)).toHaveText("「売上」を読み取り専用にしました");
-  await expect(await ribbonButton(page, "読み取り専用")).toHaveAttribute("aria-pressed", "true");
   await expect(list(page).getByTestId("table-lock")).toHaveCount(1);
   await expect(page.getByTestId("read-only")).toContainText("読み取り専用");
 

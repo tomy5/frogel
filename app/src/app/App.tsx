@@ -38,6 +38,7 @@ import {
   HideRepeatsAllIcon,
   RowStripesIcon,
   LockIcon,
+  PercentIcon,
   ColumnStripesIcon,
   TransposeIcon,
   TextPanelIcon,
@@ -196,6 +197,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "hideRepeats",
   "hideRepeatsAll",
   "thousands",
+  "percent",
   "sortAscending",
   "sortDescending",
   "sortMulti",
@@ -231,6 +233,7 @@ const READ_ONLY_BLOCKED = new Set([
   "moveColumnsRight",
   "renameColumn",
   "thousands",
+  "percent",
   "sortAscending",
   "sortDescending",
   "sortMulti",
@@ -1447,16 +1450,17 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   };
 
   /** 選んだ列（なければ今の列）のうち、数値の列の桁区切りを切り替える。今の列に合わせて、全部オンか全部オフにする */
-  const toggleThousands = async () => {
+  /** 数値の列の書式（桁区切り・% で表示）を切り替える。今の列に合わせ、選んだ数値の列をまとめてそろえる */
+  const toggleNumberFormat = async (key: "thousands" | "percent") => {
     const meta = activeTable?.columns[activeCol];
     if (!panelOps || !meta || meta.type !== "number") return;
-    const next = !meta.format.thousands;
+    const next = !meta.format[key];
     const ids = selectedColumnIds();
     const many = ids.includes(meta.id) && dataRange !== null;
     const targets = (many ? activeTable!.columns.filter((c) => ids.includes(c.id)) : [meta]).filter((c) => c.type === "number");
     for (const column of targets) {
-      if (column.format.thousands === next) continue;
-      const problem = await panelOps.update(column.id, { format: { ...column.format, thousands: next } });
+      if (!!column.format[key] === next) continue;
+      const problem = await panelOps.update(column.id, { format: { ...column.format, [key]: next } });
       if (problem) {
         setError(problem);
         return;
@@ -2220,7 +2224,19 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         (activeTable?.columns[activeCol]?.type !== "number"
           ? WHY.thousandsNumberOnly
           : null),
-      run: () => void toggleThousands(),
+      run: () => void toggleNumberFormat("thousands"),
+    },
+    {
+      id: "percent",
+      group: G.column,
+      label: activeTable?.columns[activeCol]?.format.percent && activeTable?.columns[activeCol]?.type === "number" ? C.percentOff : C.percentOn,
+      keywords: C.percentKeywords,
+      disabledReason:
+        noTable ??
+        (activeTable?.columns[activeCol]?.type !== "number"
+          ? WHY.percentNumberOnly
+          : null),
+      run: () => void toggleNumberFormat("percent"),
     },
     {
       id: "hideRepeatsAll",
@@ -2535,6 +2551,13 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       title: msg.ribbon.thousandsTitle,
       pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.thousands,
     },
+    percent: {
+      command: cmd("percent"),
+      icon: PercentIcon,
+      label: msg.ribbon.percent,
+      title: msg.ribbon.percentTitle,
+      pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.percent,
+    },
     hideRepeatsAll: {
       command: cmd("hideRepeatsAll"),
       icon: HideRepeatsAllIcon,
@@ -2556,7 +2579,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       title: msg.ribbon.textPanelTitle,
       pressed: textPanelOpen,
     },
-    readOnly: { command: cmd("readOnly"), icon: LockIcon, label: msg.ribbon.readOnly, title: msg.ribbon.readOnlyTitle, pressed: !!activeTable?.readOnly },
     rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: msg.ribbon.rowStripes, pressed: !!activeTable?.rowStripes },
     columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: msg.ribbon.columnStripes, pressed: !!activeTable?.columnStripes },
     about: { command: cmd("about"), icon: InfoIcon },
@@ -2712,14 +2734,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {R("cut")}
                 {R("copy")}
               </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.column}>
-                {R("columnSettings")}
-                {R("thousands")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.delete}>
-                {R("deleteRows")}
-                {R("deleteColumns")}
-              </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.sortFilter}>
                 {R("sortMulti")}
                 {R("filter")}
@@ -2729,24 +2743,29 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               </RibbonGroup>
             </>
           )}
-          {ribbonTab === "insert" && (
+          {ribbonTab === "rowsColumns" && (
             <>
               <RibbonGroup label={msg.ribbon.groups.row}>
                 {R("addRowsAbove")}
                 {R("addRows")}
+                {R("deleteRows")}
               </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("addColumnsLeft")}
                 {R("addColumns")}
+                {R("deleteColumns")}
+              </RibbonGroup>
+              <RibbonGroup label={msg.ribbon.groups.columnLook}>
+                {R("columnSettings")}
+                {R("thousands")}
+                {R("percent")}
+                {R("hideRepeats")}
+                {R("hideRepeatsAll")}
               </RibbonGroup>
             </>
           )}
           {ribbonTab === "view" && (
             <>
-              <RibbonGroup label={msg.ribbon.groups.column}>
-                {R("hideRepeats")}
-                {R("hideRepeatsAll")}
-              </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.stripes}>
                 {R("rowStripes")}
                 {R("columnStripes")}
@@ -2761,9 +2780,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                 {R("zoomIn")}
                 {R("zoomOut")}
                 {R("zoomReset")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.protect}>
-                {R("readOnly")}
               </RibbonGroup>
             </>
           )}
@@ -3275,25 +3291,25 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-type RibbonTab = "file" | "home" | "insert" | "view" | "help";
+type RibbonTab = "file" | "home" | "rowsColumns" | "view" | "help";
 
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "addRowsAbove", "addRows",
-  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
+  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "percent", "transpose",
+  "textPanel", "rowStripes", "columnStripes", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
-const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "insert", "view", "help"];
+const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "rowsColumns", "view", "help"];
 /** リボンのタブ（名前は今の言語で） */
 const ribbonTabs = () => RIBBON_TAB_IDS.map((id) => ({ id, label: msg.ribbon.tabs[id] }));
 
 /**
- * リボン。上にタブ（ファイル・ホーム・挿入・表示）を並べ、選んだタブのボタンだけを下に出す。
+ * リボン。上にタブ（ファイル／ホーム／行・列／表示／ヘルプ）を並べ、選んだタブのボタンだけを下に出す。
  * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）。
  * 隠しているとき（collapsed）はタブの行だけを出し、タブを押すとそのタブのボタンを表の上に重ねて一時的に出す
- * （ボタンを押す・外を押す・Esc で、また隠れる。表は動かない）。タブのダブルクリックと右端の ∧∨ のボタンで、隠す・戻すを切り替える
+ * （ボタンを押す・外を押す・Esc で、また隠れる。表は動かない）。右端の ∧∨ のボタンで、隠す・戻すを切り替える
  */
 function Ribbon({
   tab,
