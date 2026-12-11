@@ -30,11 +30,11 @@ test("タブのアイコン（アマガエルの影絵）が読める", async ({
   expect(touch.ok()).toBe(true);
 });
 
-test("リボンはタブ（ファイル／ホーム／行・列／表示／ヘルプ）に分かれ、ボタンはまとまりごとに並ぶ", async ({ page }) => {
+test("リボンはタブ（ファイル／ホーム／操作／表示／ヘルプ）に分かれ、ボタンはまとまりごとに並ぶ", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   const tabs = page.getByRole("tablist", { name: "リボンのタブ" }).getByRole("tab");
-  await expect(tabs).toHaveText(["ファイル", "ホーム", "行・列", "表示", "ヘルプ"]);
+  await expect(tabs).toHaveText(["ファイル", "ホーム", "操作", "表示", "ヘルプ"]);
   // 初めはホーム
   await expect(page.getByRole("tab", { name: "ホーム" })).toHaveAttribute("aria-selected", "true");
 
@@ -48,7 +48,7 @@ test("リボンはタブ（ファイル／ホーム／行・列／表示／ヘ�
       並べ替えと絞り込み: ["並べ替え", "絞り込み"],
       検索: ["検索"],
     },
-    "行・列": {
+    "操作": {
       行: ["上に行を追加", "下に行を追加", "行を削除", "重複を削除"],
       列: ["左に列を追加", "右に列を追加", "列を削除"],
       見せ方: ["列の設定", "桁区切り", "パーセント", "グループ化", "すべての列をグループ化"],

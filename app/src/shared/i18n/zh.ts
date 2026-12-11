@@ -673,7 +673,7 @@ export default {
     theme: "主题",
   },
   ribbon: {
-    tabs: { file: "文件", home: "开始", rowsColumns: "行和列", view: "视图", help: "帮助" },
+    tabs: { file: "文件", home: "开始", actions: "操作", view: "视图", help: "帮助" },
     groups: {
       book: "工作簿",
       save: "保存",

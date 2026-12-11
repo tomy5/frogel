@@ -116,6 +116,7 @@ test("見出しの列名の入力欄で Tab・Shift+Tab を押すと、名前を
 
   // 最後の列（金額）で Tab を押すと、右に列が増え、その列の入力欄へ移る（ほかの列と同じく、カーソルは仮の名前の右端）
   await page.keyboard.press("Tab");
+  await expect(input).toHaveValue("商品");
   await page.keyboard.press("Tab");
   await expect(input).toHaveValue("金額");
   await page.keyboard.press("Tab");

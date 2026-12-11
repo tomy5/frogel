@@ -696,7 +696,7 @@ export const ja = {
   },
   /** リボンのまとまりとボタン（App.tsx） */
   ribbon: {
-    tabs: { file: "ファイル", home: "ホーム", rowsColumns: "行・列", view: "表示", help: "ヘルプ" },
+    tabs: { file: "ファイル", home: "ホーム", actions: "操作", view: "表示", help: "ヘルプ" },
     groups: {
       book: "ブック",
       save: "保存",

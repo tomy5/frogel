@@ -2790,7 +2790,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               </RibbonGroup>
             </>
           )}
-          {ribbonTab === "rowsColumns" && (
+          {ribbonTab === "actions" && (
             <>
               <RibbonGroup label={msg.ribbon.groups.row}>
                 {R("addRowsAbove")}
@@ -3348,7 +3348,7 @@ function RibbonGroup({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-type RibbonTab = "file" | "home" | "rowsColumns" | "view" | "help";
+type RibbonTab = "file" | "home" | "actions" | "view" | "help";
 
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
@@ -3358,12 +3358,12 @@ const RIBBON_ITEM_IDS = new Set([
   "textPanel", "rowStripes", "columnStripes", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 
-const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "rowsColumns", "view", "help"];
+const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "actions", "view", "help"];
 /** リボンのタブ（名前は今の言語で） */
 const ribbonTabs = () => RIBBON_TAB_IDS.map((id) => ({ id, label: msg.ribbon.tabs[id] }));
 
 /**
- * リボン。上にタブ（ファイル／ホーム／行・列／表示／ヘルプ）を並べ、選んだタブのボタンだけを下に出す。
+ * リボン。上にタブ（ファイル／ホーム／操作／表示／ヘルプ）を並べ、選んだタブのボタンだけを下に出す。
  * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）。
  * 隠しているとき（collapsed）はタブの行だけを出し、タブを押すとそのタブのボタンを表の上に重ねて一時的に出す
  * （ボタンを押す・外を押す・Esc で、また隠れる。表は動かない）。右端の ∧∨ のボタンで、隠す・戻すを切り替える

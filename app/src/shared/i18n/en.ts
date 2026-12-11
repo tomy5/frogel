@@ -673,7 +673,7 @@ export default {
     theme: "Theme",
   },
   ribbon: {
-    tabs: { file: "File", home: "Home", rowsColumns: "Rows & Columns", view: "View", help: "Help" },
+    tabs: { file: "File", home: "Home", actions: "Actions", view: "View", help: "Help" },
     groups: {
       book: "Workbook",
       save: "Save",

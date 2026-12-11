@@ -98,7 +98,7 @@ test("% の列で「バーを出す」を付けると、0〜100% のバーをセ
   expect(end).not.toBe(left);
 });
 
-test("「行・列」タブの「パーセント」で、選んだ数値の列を % で見せる。もう一度押すと戻る。テキストの列では押せない", async ({ page }) => {
+test("「操作」タブの「パーセント」で、選んだ数値の列を % で見せる。もう一度押すと戻る。テキストの列では押せない", async ({ page }) => {
   await grid(page).press("ArrowRight");
   const button = await ribbonButton(page, "パーセント");
   await expect(button).toHaveAttribute("aria-pressed", "false");

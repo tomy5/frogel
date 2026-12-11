@@ -673,7 +673,7 @@ export default {
     theme: "Thème",
   },
   ribbon: {
-    tabs: { file: "Fichier", home: "Accueil", rowsColumns: "Lignes et colonnes", view: "Affichage", help: "Aide" },
+    tabs: { file: "Fichier", home: "Accueil", actions: "Actions", view: "Affichage", help: "Aide" },
     groups: {
       book: "Classeur",
       save: "Enregistrer",
