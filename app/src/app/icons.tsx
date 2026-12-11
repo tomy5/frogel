@@ -373,11 +373,10 @@ export const FormulaGuideIcon = (p: Props) => (
   </Icon>
 );
 
-/** 桁区切り：大きなカンマ（16px でも見えるよう、点を大きく真ん中に描く） */
+/** 桁区切り：大きなカンマ（丸い頭から左下へ細くなる、しずく形の塗り。16px でも見えるよう大きめに描く） */
 export const ThousandsIcon = (p: Props) => (
   <Icon {...p}>
-    <circle cx="12" cy="9.5" r="3.5" fill="currentColor" stroke="none" />
-    <path d="M15.2 10.5c0 4-1.8 7.5-5.7 9.5" strokeWidth={2.6} />
+    <path d="M15.8 9.5C15.8 14.5 13.5 18.5 9 20.2C11.2 17.8 12.3 15.6 12.3 13.3A3.8 3.8 0 1 1 15.8 9.5Z" fill="currentColor" stroke="none" />
   </Icon>
 );
 
