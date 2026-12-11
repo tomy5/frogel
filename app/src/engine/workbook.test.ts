@@ -302,7 +302,7 @@ describe("並べ替え", () => {
 });
 
 describe("列", () => {
-  it("列の幅・重複データ非表示・列の固定は見た目だけなので、保存していない変更に数えない（保存するときはいっしょに書く）", () => {
+  it("列の幅・グループ化・列の固定は見た目だけなので、保存していない変更に数えない（保存するときはいっしょに書く）", () => {
     const before = changes;
     wb.updateColumn("t1", "c1", { width: 200 });
     wb.updateColumn("t1", "c1", { hideRepeats: true });
@@ -408,7 +408,7 @@ describe("列", () => {
     expect(wb.info().undoLabel).toBeNull();
   });
 
-  it("「重複データ非表示」は見た目の設定なので、切り替えても元に戻す記録には残さない", () => {
+  it("「グループ化」は見た目の設定なので、切り替えても元に戻す記録には残さない", () => {
     wb.updateColumn("t1", "c1", { hideRepeats: true });
     expect(wb.tableInfo("t1").columns[0]!.hideRepeats).toBe(true);
     wb.updateColumn("t1", "c1", { hideRepeats: false });
@@ -979,7 +979,7 @@ describe("読み取り専用のテーブル", () => {
     expect(wb.info().undoLabel).toBeNull();
   });
 
-  it("見た目の設定（幅・重複データ非表示・集計・縞）とテーブルの名前・移動・削除はできる", () => {
+  it("見た目の設定（幅・グループ化・集計・縞）とテーブルの名前・移動・削除はできる", () => {
     wb.setReadOnly("t1", true);
     wb.updateColumn("t1", "c1", { width: 200, hideRepeats: true });
     wb.updateColumn("t1", "c2", { summary: "sum" });

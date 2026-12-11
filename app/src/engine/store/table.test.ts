@@ -132,7 +132,7 @@ describe("Table の行の追加・削除", () => {
   });
 });
 
-describe("Table.repeatFlags（重複データ非表示）", () => {
+describe("Table.repeatFlags（グループ化）", () => {
   /** 隠す列ごとの 0・1 を、ふつうの配列にして比べる */
   const flags = (t: Table, start: number, count: number) => t.repeatFlags(start, count)?.map((a) => [...a]);
 

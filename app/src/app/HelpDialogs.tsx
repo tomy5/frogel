@@ -37,7 +37,6 @@ export function VersionDialog({ onClose }: { onClose: () => void }) {
         </p>
         {!released && <p data-testid="version-after">{h.versionAfter(version)}</p>}
         <p className="help-version">{h.versionBuild(date, commit)}</p>
-        <p>{h.versionRule}</p>
         <p>
           <RichText text={h.changelog(CHANGELOG_URL)} />
         </p>

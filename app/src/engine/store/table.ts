@@ -372,7 +372,7 @@ export class Table {
   }
 
   /**
-   * start 行から count 行について、「重複データ非表示」列（hideRepeats）ごとに、上の行と同じ値なら 1（元の値で比べる。
+   * start 行から count 行について、「グループ化」列（hideRepeats）ごとに、上の行と同じ値なら 1（元の値で比べる。
    * 空値どうしも同じとみなす）。列ごとに別々に比べ、左右の列は見ない。返す配列は隠す列の左からの順。そういう列がなければ undefined
    */
   repeatFlags(start: number, count: number): Uint8Array[] | undefined {

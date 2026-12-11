@@ -55,7 +55,7 @@ describe("専用ファイル（.frogel）", () => {
     expect((await roundTrip(back)).table(tableId).readOnly).toBe(false);
   });
 
-  it("「重複データ非表示」の設定も書いて読み戻す。true / false 以外なら開かない", async () => {
+  it("「グループ化」の設定も書いて読み戻す。true / false 以外なら開かない", async () => {
     const { wb, tableId } = sample();
     const columnId = wb.table(tableId).columns[0]!.meta.id;
     wb.updateColumn(tableId, columnId, { hideRepeats: true });

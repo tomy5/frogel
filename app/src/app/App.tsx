@@ -212,7 +212,7 @@ const TRANSPOSED_BLOCKED = new Set([
   "chooseSummary",
 ]);
 /**
- * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・重複データ非表示・縞模様・集計行）と、
+ * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・グループ化・縞模様・集計行）と、
  * 元に戻す・やり直す（エンジンが、読み取り専用のテーブルを変える操作だけを止める）は止めない
  */
 const READ_ONLY_BLOCKED = new Set([
@@ -344,7 +344,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const formulaTables = useMemo<TableHint[]>(() => workbook.tables.map((t) => ({ name: t.name, columns: t.columns.map((c) => c.name) })), [workbook.tables]);
   const formulaTablesRef = useRef<TableHint[]>([]);
   formulaTablesRef.current = formulaTables;
-  /** 見出しの「重複データ非表示」のボタン（その列だけを切り替える） */
+  /** 見出しの「グループ化」のボタン（その列だけを切り替える） */
   const hideRepeatsClicked = useRef<(col: number) => void>(() => {});
   const filterClicked = useRef<(col: number) => void>(() => {});
   const typeIconClicked = useRef<(col: number) => void>(() => {});
@@ -1431,7 +1431,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (sidePanel === "constant" && !openedConstant) setSidePanel(null);
   }, [sidePanel, openedConstant]);
 
-  /** 選んだ列（なければ今の列）の「重複データ非表示」を切り替える。今の列に合わせて、全部オンか全部オフにする */
+  /** 選んだ列（なければ今の列）の「グループ化」を切り替える。今の列に合わせて、全部オンか全部オフにする */
   const toggleHideRepeats = async () => {
     const meta = activeTable?.columns[activeCol];
     if (!panelOps || !meta) return;
@@ -1467,7 +1467,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
   };
 
-  /** テーブルのすべての列の「重複データ非表示」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
+  /** テーブルのすべての列の「グループ化」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
   const allHideRepeats = !!activeTable && activeTable.columns.length > 0 && activeTable.columns.every((c) => c.hideRepeats);
   const toggleHideRepeatsAll = async () => {
     if (!panelOps || !activeTable || busy !== null) return;

@@ -13,13 +13,13 @@ test.beforeEach(async ({ page }) => {
   await openApp(page);
 });
 
-test("「重複データ非表示」で上の行と同じ値を見えなくする。値は残り、選んだセルは見せる。列ごとに別々に決め、左の列には左右されない", async ({ page }) => {
+test("「グループ化」で上の行と同じ値を見えなくする。値は残り、選んだセルは見せる。列ごとに別々に決め、左の列には左右されない", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
 
   // リボンの「表示」から、支店の列を隠す
   await clickCell(page, 0, 0, W);
-  const button = await ribbonButton(page, "重複データ非表示");
+  const button = await ribbonButton(page, "グループ化");
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
@@ -35,7 +35,7 @@ test("「重複データ非表示」で上の行と同じ値を見えなくす�
   // 右クリックのメニューから、担当者の列も隠す。4行目の「鈴木」は支店が変わっても、担当者が上と同じなので隠す
   const box = (await page.getByRole("grid", { name: "表" }).boundingBox())!;
   await page.mouse.click(box.x + 48 + 120 + 60, box.y + 36, { button: "right" });
-  await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "重複データ非表示にする" }).click();
+  await page.getByRole("menu", { name: "列のメニュー" }).getByRole("menuitem", { name: "グループ化" }).click();
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
 
   // 選んだセルは、上書きする前に値が分かるように見せる
@@ -46,17 +46,17 @@ test("「重複データ非表示」で上の行と同じ値を見えなくす�
   // 「操作を探す」で、支店の列をやめる。担当者はそのまま
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("重複データ非表示をやめる");
+  await page.keyboard.type("グループ化を解除");
   await page.keyboard.press("Enter");
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
-  await expect(await ribbonButton(page, "重複データ非表示")).toHaveAttribute("aria-pressed", "false");
+  await expect(await ribbonButton(page, "グループ化")).toHaveAttribute("aria-pressed", "false");
   // 見た目の設定なので、元に戻す記録には残さない
   await expect(await ribbonButton(page, "元に戻す")).toBeDisabled();
 
   // 列の設定のチェックボックスでも切り替えられ、保存して開き直しても残る
   await page.mouse.click(box.x + 48 + 60, box.y + 22);
-  const check = page.getByRole("complementary", { name: "列の設定" }).getByRole("checkbox", { name: "重複データ非表示（上の行と同じ値を表示しない）" });
+  const check = page.getByRole("complementary", { name: "列の設定" }).getByRole("checkbox", { name: "グループ化（上の行と同じ値を表示しない）" });
   await expect(check).not.toBeChecked();
   await check.click();
   await expect(check).toBeChecked();
@@ -70,19 +70,19 @@ test("「重複データ非表示」で上の行と同じ値を見えなくす�
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
 });
 
-test("「すべての列で重複データ非表示」で、すべての列を一度に切り替える。一部の列だけオンなら、まずすべてをオンにする", async ({ page }) => {
+test("「すべての列をグループ化」で、すべての列を一度に切り替える。一部の列だけオンなら、まずすべてをオンにする", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
   await clickCell(page, 0, 0, W);
   // 支店の列だけオンにしておく
-  await (await ribbonButton(page, "重複データ非表示")).click();
+  await (await ribbonButton(page, "グループ化")).click();
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
 
-  const all = await ribbonButton(page, "すべての列で重複データ非表示");
+  const all = await ribbonButton(page, "すべての列をグループ化");
   await expect(all).toHaveAttribute("aria-pressed", "false");
   await all.click();
   await expect(all).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("notice")).toHaveText("すべての列で重複データ非表示にしました");
+  await expect(page.getByTestId("notice")).toHaveText("すべての列をグループ化しました");
   // 金額は値がすべて違うので、何も隠さない
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, true, false, true, true]);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
@@ -91,11 +91,11 @@ test("「すべての列で重複データ非表示」で、すべての列を�
   await expect(page.getByTestId("cell-editor")).toBeFocused();
 
   // もう一度押すと、すべての列でやめる
-  await (await ribbonButton(page, "すべての列で重複データ非表示")).click();
+  await (await ribbonButton(page, "すべての列をグループ化")).click();
   await expect(all).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
   await expect.poll(() => hiddenRows(page, 1)).toEqual([false, false, false, false, false]);
-  await expect(await ribbonButton(page, "重複データ非表示")).toHaveAttribute("aria-pressed", "false");
+  await expect(await ribbonButton(page, "グループ化")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("スクロールすると、まとまりの値は上の端に貼り付き、まとまりの終わりで次のまとまりに押し上げられる", async ({ page }) => {
@@ -104,7 +104,7 @@ test("スクロールすると、まとまりの値は上の端に貼り付き�
   await importCsv(page, csv("支店別.csv", `支店,番号\n${rows}\n`));
   await waitForGridDrawn(page);
   await clickCell(page, 0, 0, W);
-  await (await ribbonButton(page, "重複データ非表示")).click();
+  await (await ribbonButton(page, "グループ化")).click();
   await expect.poll(() => cellHidden(page, 1, 0)).toBe(true);
   await clickCell(page, 0, 1, W);
   const sticky = () => page.evaluate(() => window.__frogel!.grid!.stickyRepeat(0));
@@ -140,7 +140,7 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
   const canvas = (await page.locator("canvas").first().boundingBox())!;
   const at = { x: canvas.x + box.x + box.width / 2, y: canvas.y + box.y + box.height / 2 };
   await page.mouse.move(at.x, at.y);
-  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」を重複データ非表示にする");
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」をグループ化");
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   // どの列を切り替えたかが分かるよう、その列全体を選ぶ。列の設定は開かない
@@ -154,12 +154,12 @@ test("列の見出しのボタンで、その列だけを切り替える。オ�
 
   // もう一度押すとやめる
   await page.mouse.move(at.x, at.y);
-  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」の重複データ非表示をやめる");
+  await expect(page.locator("canvas").first()).toHaveAttribute("title", "「支店」のグループ化を解除");
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, false, false, false, false]);
 });
 
-test("「重複データ非表示」は見た目だけの設定なので、保存していない変更にしない。次に保存するときにいっしょに保存する", async ({ page }) => {
+test("「グループ化」は見た目だけの設定なので、保存していない変更にしない。次に保存するときにいっしょに保存する", async ({ page }) => {
   await importCsv(page, csv("支店別.csv", BRANCHES));
   await waitForGridDrawn(page);
   await saveBook(page);
@@ -167,7 +167,7 @@ test("「重複データ非表示」は見た目だけの設定なので、保�
   await expect(status).toHaveAttribute("data-status", "saved");
 
   await clickCell(page, 0, 0, W);
-  await (await ribbonButton(page, "重複データ非表示")).click();
+  await (await ribbonButton(page, "グループ化")).click();
   await expect.poll(() => hiddenRows(page, 0)).toEqual([false, true, true, false, true]);
   await expect(status).toHaveAttribute("data-status", "saved");
 

@@ -197,10 +197,10 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   await expect(page.getByTestId("zoom-value")).toHaveText("100%");
   const jumps = await measureJumps(page, 20);
 
-  // 「重複データ非表示」を支店・担当者の2列でオンにして、速く回す・飛ぶ（Worker で上の行と比べ、描くときに隠すかを判定する分が増える）
+  // 「グループ化」を支店・担当者の2列でオンにして、速く回す・飛ぶ（Worker で上の行と比べ、描くときに隠すかを判定する分が増える）
   const selectColumns = (from: number, to: number) =>
     page.evaluate(([a, b]) => window.__frogel!.grid!.select({ anchor: { row: 0, col: a! }, focus: { row: 0, col: b! } }), [from, to]);
-  const hideButton = await ribbonButton(page, "重複データ非表示");
+  const hideButton = await ribbonButton(page, "グループ化");
   await selectColumns(2, 3);
   await hideButton.click();
   await expect(hideButton).toHaveAttribute("aria-pressed", "true");
@@ -300,7 +300,7 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
     /** 50% に縮小して速く回す */
     scrollZoomedOut: zoomedOut,
     jumps,
-    /** 「重複データ非表示」を2列でオンにして、速く回す・飛ぶ */
+    /** 「グループ化」を2列でオンにして、速く回す・飛ぶ */
     scrollFastHidingRepeats: hiddenFast,
     jumpsHidingRepeats: hiddenJumps,
     /** 行と列の縞模様をオンにし、50% に縮小して速く回す */

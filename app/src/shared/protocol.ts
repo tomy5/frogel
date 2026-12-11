@@ -405,7 +405,7 @@ export type EngineResultMap = {
     | { ok: false; message: string; needTruncate?: boolean };
   /**
    * columns[列][行]。表示用の文字列で、空値は空文字。
-   * repeats[隠す列][行]は、「重複データ非表示」列ごと（左からの順）に、上の行と同じ値なら 1（そういう列がなければ付けない）。
+   * repeats[隠す列][行]は、「グループ化」列ごと（左からの順）に、上の行と同じ値なら 1（そういう列がなければ付けない）。
    * rowNumbers[行]は、絞り込み中だけ、絞り込む前の行番号（1 から）
    */
   /** errors：計算列で計算できない行の理由（その範囲にエラーのある列だけ。col は左からの列の番号、messages は行ごとの理由か null） */

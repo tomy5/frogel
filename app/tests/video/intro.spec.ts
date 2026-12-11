@@ -1,6 +1,6 @@
 // 紹介ページに載せる紹介動画（日本語の画面と英語の画面。3分ほど）。npm run docs:video で撮り直す。
 // 問い合わせの一覧（小さな CSV）を開き、Frogel ならではの機能を順に見せる：
-// ① 列ごとの型 ② 数式 ③ 定数 ④ 集計 ⑤ 重複データ非表示 ⑥ 全文のパネル ⑦ URL のデコード ⑧ 列の移動 ⑨ 行と列の入れ替え。字幕を重ねる。
+// ① 列ごとの型 ② 数式 ③ 定数 ④ 集計 ⑤ グループ化 ⑥ 全文のパネル ⑦ URL のデコード ⑧ 列の移動 ⑨ 行と列の入れ替え。字幕を重ねる。
 // 録画は Playwright の動画で、マウスの指先は映らないので、ページの上に丸い印を重ねて動きを見せる。
 // 撮れた動画は test-results/video/ に置き、scripts/video.ts が頭の待ち時間を切って ../docs/images/intro-ja.mp4・intro-en.mp4 にする
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -73,7 +73,7 @@ const CAPTIONS = {
     summary: "④ 集計",
     summaryHow: "表の下の集計行で、列ごとに合計や平均を選びます",
     summaryFilter: "絞り込むと、見えている行だけを集計し直します",
-    repeats: "⑤ 重複データ非表示",
+    repeats: "⑤ グループ化",
     repeatsHow: "見出しのボタンで、上の行と同じ値を表示しないようにします",
     repeatsMore: "担当ごとのまとまりが見やすくなります。セルの結合と違い、値は1行ずつ残ります",
     repeatsSelect: "選んだセルでは値が見えます。並べ替えや計算も今までどおり",
@@ -437,7 +437,7 @@ test("紹介動画", async ({ page }, info) => {
   await hide();
   await pause(300);
 
-  // ⑤ 重複データ非表示：担当と日付の列を、見出しのボタンで切り替える
+  // ⑤ グループ化：担当と日付の列を、見出しのボタンで切り替える
   await chapter("repeats");
   await show("repeatsHow");
   for (const col of [1, 0]) {

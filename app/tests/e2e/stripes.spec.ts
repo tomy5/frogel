@@ -58,9 +58,9 @@ test("「行の縞」「列の縞」で1行おき・1列おきに色を付ける
   await expect(await ribbonButton(page, "行の縞")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("「重複データ非表示」の列には行の縞を付けない（まとまりの見た目を保つ）", async ({ page }) => {
+test("「グループ化」の列には行の縞を付けない（まとまりの見た目を保つ）", async ({ page }) => {
   await clickCell(page, 0, 0, W);
-  await (await ribbonButton(page, "重複データ非表示")).click();
+  await (await ribbonButton(page, "グループ化")).click();
   await (await ribbonButton(page, "行の縞")).click();
   await expect.poll(() => striped(page, "row", [1, 3], 1)).toEqual([true, true]);
   expect(await striped(page, "row", [1, 3], 0)).toEqual([false, false]);

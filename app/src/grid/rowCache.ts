@@ -3,7 +3,7 @@
 // 編集のあとは invalidate で「古い」印を付け、新しい値が届くまでは古い値を見せる（ちらつかせない）。
 
 /**
- * columns[列][行] は表示用の文字列。repeats[隠す列][行] は「重複データ非表示」列ごとに、上の行と同じ値なら 1。
+ * columns[列][行] は表示用の文字列。repeats[隠す列][行] は「グループ化」列ごとに、上の行と同じ値なら 1。
  * rowNumbers[行] は絞り込み中だけ、絞り込む前の行番号（protocol の getRows と同じ）
  */
 export type RowBlock = {
@@ -45,7 +45,7 @@ export class RowCache {
     return block?.data?.[col]?.[row % this.blockSize];
   }
 
-  /** 行 row で、rank 番目の「重複データ非表示」列が上の行と同じ値か。まだ届いていなければ false（隠さない） */
+  /** 行 row で、rank 番目の「グループ化」列が上の行と同じ値か。まだ届いていなければ false（隠さない） */
   isRepeat(row: number, rank: number): boolean {
     const block = this.blocks.get(Math.floor(row / this.blockSize));
     return block?.repeats?.[rank]?.[row % this.blockSize] === 1;

@@ -202,9 +202,6 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
           />
           {msg.columnPanel.hideRepeats}
         </label>
-        <p className="panel-note">
-          {msg.columnPanel.repeatsNote}
-        </p>
       </section>
       <section className="panel-section">
         <h3>{msg.columnPanel.freeze}</h3>
