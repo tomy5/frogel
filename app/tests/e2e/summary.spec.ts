@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 表の下の集計行。列ごとに集計を選び、いつも表示範囲の一番下に出す
 const SALES = "支店,金額,日付\n東京,1200,2026-12-01\n大阪,300,2026-12-03\n東京,800,2026-12-02\n名古屋,500,\n";
@@ -101,7 +101,7 @@ test("絞り込み中は見えている行だけを集計し、マウスを乗�
 test("計算列の計算できない行は除き、印と理由を出す", async ({ page }) => {
   // 右端の列を選んでから足すと、4列目にできる
   await clickCell(page, 0, 2, W);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("[金額] / ([金額] - 500)");
   await input.press("ControlOrMeta+Enter");
@@ -170,7 +170,7 @@ test("集計を「式で書く…」を選ぶと、列の設定の「集計の�
 
 test("計算列の中で集計の関数を使うと、括弧の中は列全体（構成比）", async ({ page }) => {
   await clickCell(page, 0, 2, W);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await input.fill("ROUND([金額] / SUM([金額]) * 100, 1)");
   await input.press("ControlOrMeta+Enter");

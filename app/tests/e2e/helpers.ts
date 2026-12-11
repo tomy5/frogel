@@ -176,7 +176,6 @@ const RIBBON_TAB: Record<string, string> = {
   下に行を追加: "挿入",
   左に列を追加: "挿入",
   右に列を追加: "挿入",
-  計算列を追加: "挿入",
   数式の書き方: "ヘルプ",
   拡大: "表示",
   縮小: "表示",
@@ -197,6 +196,14 @@ const RIBBON_TAB: Record<string, string> = {
 export async function ribbonButton(page: Page, name: string) {
   await page.getByRole("tab", { name: RIBBON_TAB[name] ?? (name.endsWith("を削除") ? "ホーム" : "") }).click();
   return page.getByRole("banner").getByRole("toolbar", { name: "メニュー" }).getByRole("button", { name, exact: true });
+}
+
+/** 選んだ列の右に列を足し（挿入タブの「右に列を追加」）、列の設定の型で「数式」を選んで、数式の欄へ移る */
+export async function startFormulaColumn(page: Page) {
+  await (await ribbonButton(page, "右に列を追加")).click();
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("radiogroup", { name: "型" }).getByRole("radio", { name: "数式" }).click();
+  await panel.getByRole("textbox", { name: "数式" }).waitFor();
 }
 
 /** 「ダウンロード」にマウスを当てて出るメニューから形式を選ぶ。ダウンロードが始まるのを待つ */

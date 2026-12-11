@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, csv, importCsv, openApp, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 計算列の数式は、セルの上（ダブルクリック・F2・「=」から打つ）でも直せる。
 // 列の設定の数式の欄は、Enter で改行（字下げを引き継ぐ）、Tab・Shift+Tab で字下げ、⌘Enter で確定
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   await waitForGridDrawn(page);
   await grid(page).press("ArrowRight");
   await grid(page).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("[単価] * [数量]");
   await formulaInput(page).press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 3)).toBe("300");

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
+import { cellText, csv, importCsv, openApp, selection, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 数式を打っている途中に表の列を押すと、その列名が入る（Excel でセルを押すと A1 が入るのと同じ）
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\n";
@@ -30,7 +30,7 @@ test.beforeEach(async ({ page }) => {
 test("列の設定の数式の欄：表の列を押すと列名が入り、選んだセルは動かない", async ({ page }) => {
   await grid(page).press("ArrowRight");
   await grid(page).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await expect(formulaInput(page)).toBeFocused();
   const before = await selection(page);
 
@@ -61,7 +61,7 @@ test("列の設定の数式の欄：表の列を押すと列名が入り、選�
 test("列の設定の数式の欄：値を置けない位置で押すと、欄から抜けて押したセルを選ぶ", async ({ page }) => {
   await grid(page).press("ArrowRight");
   await grid(page).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("[単価]");
   await press(page, 1, 2);
   await expect.poll(async () => (await selection(page)).anchor).toEqual({ row: 1, col: 2 });

@@ -111,15 +111,6 @@ export const AddColumnIcon = (p: Props) => (
   </Icon>
 );
 
-/** 計算列を追加：列と fx */
-export const AddFormulaColumnIcon = (p: Props) => (
-  <Icon {...p}>
-    <rect x="3" y="3" width="5" height="18" rx="1" />
-    <path d="M17 4h-.5A2.5 2.5 0 0 0 14 6.5V20M11.5 10h5" />
-    <path d="M17 14l4 5M21 14l-4 5" />
-  </Icon>
-);
-
 /** 列の設定：つまみの付いた調整バー */
 export const ColumnSettingsIcon = (p: Props) => (
   <Icon {...p}>

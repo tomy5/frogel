@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, csv, importCsv, openApp, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // REPLACE は文字で探して置き換える。数式の文字の中では、改行を \n（¥n でも）と書ける
 // メモの列：Windows の改行（CR+LF）と、LF だけの改行が混ざっている
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("REPLACE と \\n で、どの形の改行も消せる。¥n と書いても同じ", async ({ page }) => {
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill('REPLACE([メモ], "¥n", " / ")');
   await expect(panel(page).getByTestId("formula-type")).toHaveText("結果の型：テキスト");
@@ -26,7 +26,7 @@ test("REPLACE と \\n で、どの形の改行も消せる。¥n と書いても
 });
 
 test("前の書き方（位置で置き換える REPLACE・SUBSTITUTE）は、理由と正しい書き方を出す", async ({ page }) => {
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill('REPLACE([メモ], 1, 2, "x")');
   await expect(panel(page)).toContainText("LEFT・MID・RIGHT と & を使ってください");
   await formulaInput(page).fill('SUBSTITUTE([メモ], "a", "b")');

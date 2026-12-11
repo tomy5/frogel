@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { activeTable, cellText, csv, dropFile, importCsv, openApp, ribbonButton, selection, waitForGridDrawn } from "./helpers";
+import { activeTable, cellText, csv, dropFile, importCsv, openApp, ribbonButton, selection, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 計算列：列の設定で数式を書くと、その列のすべての行に同じ式がかかる
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\nぶどう,,2\n";
@@ -15,9 +15,9 @@ async function cellPoint(page: Page, row: number, col: number): Promise<{ x: num
   return { x: box.x + cell!.x + 20, y: box.y + cell!.y + cell!.height / 2 };
 }
 
-/** 挿入タブの「計算列を追加」で右に列を足し、数式を書いて確定する */
+/** 右に列を足して型で「数式」を選び、数式を書いて確定する */
 async function addFormulaColumn(page: Page, formula: string): Promise<void> {
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill(formula);
   await expect(panel(page).getByTestId("formula-type")).toBeVisible();
@@ -33,8 +33,8 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("grid", { name: "表" }).press("ArrowRight");
 });
 
-test("計算列を追加して数式を書くと、すべての行を計算する。計算できない行は赤い印と理由を出す", async ({ page }) => {
-  await (await ribbonButton(page, "計算列を追加")).click();
+test("右に列を足して型で数式を選び、数式を書くと、すべての行を計算する。計算できない行は赤い印と理由を出す", async ({ page }) => {
+  await startFormulaColumn(page);
   await expect(formulaInput(page)).toBeFocused();
   await formulaInput(page).fill("[単価] * [数量]");
   await expect(panel(page).getByTestId("formula-type")).toHaveText("結果の型：数値");
@@ -65,7 +65,7 @@ test("使っている列の値を変えると計算し直す", async ({ page }) 
 });
 
 test("正しくない数式は、理由を出して付けない", async ({ page }) => {
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("[単価] + [ない列]");
   await expect(panel(page).getByTestId("formula-error")).toContainText("「ない列」という列はありません");
   await formulaInput(page).press("ControlOrMeta+Enter");
@@ -120,7 +120,7 @@ test("ヘルプの「数式の書き方」に関数の一覧を出す。列の�
   await expect(dialog).not.toContainText("準備中");
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(dialog).toHaveCount(0);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await panel(page).getByRole("button", { name: "数式の書き方と関数の一覧" }).click();
   await expect(dialog).toBeVisible();
 });

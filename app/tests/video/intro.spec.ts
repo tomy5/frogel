@@ -335,7 +335,9 @@ test("紹介動画", async ({ page }, info) => {
   await clickCell(0, 3);
   await clickLocator(page.getByRole("tab", { name: t.ribbon.tabs.insert }));
   await pause(300);
-  await clickLocator(page.getByRole("banner").getByRole("button", { name: t.commands.addFormulaColumn, exact: true }).first());
+  await clickLocator(page.getByRole("banner").getByRole("button", { name: t.commands.addColumns, exact: true }).first());
+  await pause(300);
+  await clickLocator(page.getByRole("radiogroup", { name: t.typeChange.group }).getByRole("radio", { name: t.types.formula }));
   const formula = page.getByRole("textbox", { name: t.columnPanel.formula });
   await expect(formula).toBeFocused();
   await formula.fill("");

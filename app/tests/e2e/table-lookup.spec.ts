@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { activeTable, cellText, dropFile, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { activeTable, cellText, dropFile, openApp, ribbonButton, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // ほかのテーブルから値を引く（LOOKUP・EXISTS）。サンプルの samples/15_数式.frogel の「受注」は、在庫と社員名簿から引く
 // 受注の列：受注番号・受注日・商品コード・数量・担当・商品名・在庫で足りるか・担当者・担当を確認
@@ -77,7 +77,7 @@ test("引いているテーブルの名前を変えると数式も書き換わ�
 test("数式の欄でテーブル名を打つと候補に出て、選ぶとそのテーブルの列名の候補が出る", async ({ page }) => {
   // 一番左の列を選んでいるので、計算列はそのすぐ右（2列目）に入る
   await grid(page).focus();
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("");
   await formulaInput(page).pressSequentially("LOOKUP([担当], 社員");
   const table = page.locator(".formula-suggestion", { hasText: "社員名簿[" });

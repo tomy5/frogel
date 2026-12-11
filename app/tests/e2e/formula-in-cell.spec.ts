@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, chooseFileToOpen, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, chooseFileToOpen, csv, importCsv, openApp, ribbonButton, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // セルで「=」から打つと計算列になる（型がまだ決まっていない空の列だけ）。打っているあいだは列名・関数名の候補を出す
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\nぶどう,,2\n";
@@ -87,7 +87,7 @@ test("数値の列で「=」から打つと、候補を出さず、確定する�
 
 test("列の設定の「数式」の欄でも、列名と関数名の候補を出す", async ({ page }) => {
   await selectColumn(page, 2);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = page.getByRole("complementary", { name: "列の設定" }).getByRole("textbox", { name: "数式" });
   await expect(input).toBeFocused();
   await page.keyboard.type("[単");

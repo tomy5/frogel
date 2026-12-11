@@ -4,7 +4,6 @@ import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
 import {
   AddColumnIcon,
-  AddFormulaColumnIcon,
   AddColumnLeftIcon,
   AddRowAboveIcon,
   ChevronDownIcon,
@@ -191,7 +190,6 @@ const TRANSPOSED_BLOCKED = new Set([
   "deleteRows",
   "addColumns",
   "addColumnsLeft",
-  "addFormulaColumn",
   "deleteColumns",
   "moveColumnsLeft",
   "moveColumnsRight",
@@ -229,7 +227,6 @@ const READ_ONLY_BLOCKED = new Set([
   "deleteRows",
   "addColumns",
   "addColumnsLeft",
-  "addFormulaColumn",
   "deleteColumns",
   "moveColumnsLeft",
   "moveColumnsRight",
@@ -1033,18 +1030,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   };
 
   /** 選んだ範囲の左（left）か右に1列だけ足し、足した列を選ぶ（何列選んでいても1列）。型は最初に入力した値で決まる */
-  const insertColumns = async (left: boolean, openPanel: boolean | "formula" = false) => {
+  const insertColumns = async (left: boolean, openPanel = false) => {
     if (!engine || !activeTable || !range || !dataRange || switching.current) return;
     const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
     const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at }));
     if (!r) return;
     if (openPanel) setPanelOpen(true);
     const row = selection.anchor.row;
-    setTimeout(() => {
-      grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } });
-      // 計算列を追加：足した列の数式の欄へ（選び直しが画面に届いてから）
-      if (openPanel === "formula") setTimeout(() => setFormulaRequest((n) => n + 1));
-    });
+    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } }));
   };
 
   /** col 列目の数式を、列の設定で書く（計算列でなければ、確定したときに計算列になる） */
@@ -2101,14 +2094,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     { id: "addColumns", group: G.column, label: C.addColumns, keywords: C.addColumnsKeywords, shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
     { id: "addColumnsLeft", group: G.column, label: C.addColumnsLeft, keywords: C.addColumnsKeywords, disabledReason: noTable, run: () => void insertColumns(true) },
     {
-      id: "addFormulaColumn",
-      group: G.column,
-      label: C.addFormulaColumn,
-      keywords: C.addFormulaColumnKeywords,
-      disabledReason: noTable,
-      run: () => void insertColumns(false, "formula"),
-    },
-    {
       id: "deleteColumns",
       group: G.column,
       label: msg.commands.deleteColumns(many(selectedCols)),
@@ -2461,7 +2446,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     addRows: { command: cmd("addRows"), icon: AddRowIcon },
     addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
     addColumns: { command: cmd("addColumns"), icon: AddColumnIcon, onClick: () => void insertColumns(false, true) },
-    addFormulaColumn: { command: cmd("addFormulaColumn"), icon: AddFormulaColumnIcon, title: msg.ribbon.addFormulaColumnTitle(msg.columnPanel.formulaExample) },
     zoomIn: { command: cmd("zoomIn"), icon: ZoomInIcon },
     zoomOut: { command: cmd("zoomOut"), icon: ZoomOutIcon },
     zoomReset: { command: cmd("zoomReset"), icon: ZoomResetIcon, label: "100%" },
@@ -2685,7 +2669,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               <RibbonGroup label={msg.ribbon.groups.column}>
                 {R("addColumnsLeft")}
                 {R("addColumns")}
-                {R("addFormulaColumn")}
               </RibbonGroup>
             </>
           )}
@@ -3227,7 +3210,7 @@ type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
   "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "newTable", "addRowsAbove", "addRows",
-  "addColumnsLeft", "addColumns", "addFormulaColumn", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
+  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
   "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);
 

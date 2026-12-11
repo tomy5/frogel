@@ -1,7 +1,7 @@
 // 人向けの説明（../docs/）に載せる画面の写真を撮る。画面を変えたら npm run docs:screenshots で撮り直す。
 // 写真は ../docs/images/ に置く。説明に要る場面だけを撮る。
 import { expect, test, type Page } from "@playwright/test";
-import { chooseFileToOpen, openApp, ribbonButton, waitForGridDrawn } from "../e2e/helpers";
+import { chooseFileToOpen, openApp, ribbonButton, startFormulaColumn, waitForGridDrawn } from "../e2e/helpers";
 
 const OUT = "../docs/images";
 
@@ -36,7 +36,7 @@ test("計算列", async ({ page }) => {
   await open(page, "01_売上_基本.csv");
   // 一番右の列（状態）を選び、その右に計算列を足す
   await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = page.getByRole("textbox", { name: "数式" });
   await input.fill('IF([金額] >= 100000, "大口", "小口")');
   await expect(page.getByTestId("formula-type")).toBeVisible();
@@ -62,7 +62,7 @@ test("定数", async ({ page }) => {
   await panel.locator("[data-field=memo]").fill("消費税の標準税率。変わったらここだけ直す");
   await panel.locator("[data-field=memo]").blur();
   await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 8 }, focus: { row: 0, col: 8 } }));
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = page.getByRole("textbox", { name: "数式" });
   await input.fill("ROUND([金額] * (1 + {税率}), 0)");
   await input.press("ControlOrMeta+Enter");

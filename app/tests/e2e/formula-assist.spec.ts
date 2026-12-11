@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, clickCell, csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { cellText, clickCell, csv, importCsv, openApp, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // フェーズ3の仕上げ：関数の括弧の中で引数の説明を出す。計算できない行だけに絞り込む
 const DATA = "支店,金額\n東京,1200\n大阪,300\n東京,\n名古屋,500\n";
@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 test("関数の括弧の中では、書き方と説明を出し、今打っている引数を太字にする（列の設定の欄とセルの両方）", async ({ page }) => {
   await clickCell(page, 0, 1, W);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = panel(page).getByRole("textbox", { name: "数式" });
   await input.pressSequentially("ROUND([金額] / 3");
   await expect(hint(page).locator("code")).toHaveText("ROUND(数, 小数の桁数)");
@@ -43,7 +43,7 @@ test("関数の括弧の中では、書き方と説明を出し、今打って�
 
 test("計算列の「N行は計算できません」から、計算できない行だけに絞り込める。絞り込みの欄にも「計算できない行」がある", async ({ page }) => {
   await clickCell(page, 0, 1, W);
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   const input = panel(page).getByRole("textbox", { name: "数式" });
   await input.fill("[金額] * 2");
   await input.press("ControlOrMeta+Enter");

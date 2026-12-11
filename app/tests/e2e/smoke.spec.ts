@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activeTable, ribbonButton } from "./helpers";
+import { activeTable, ribbonButton, startFormulaColumn } from "./helpers";
 
 test("空の表（1行1列）が開き、計算エンジンが起動する", async ({ page }) => {
   const errors: string[] = [];
@@ -50,7 +50,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       並べ替えと絞り込み: ["並べ替え", "絞り込み"],
       検索: ["検索"],
     },
-    挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加", "計算列を追加"] },
+    挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
     表示: {
       列: ["重複データ非表示", "すべての列で重複データ非表示"],
       縞模様: ["行の縞", "列の縞"],

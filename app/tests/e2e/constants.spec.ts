@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cellText, csv, importCsv, newBookTab, openApp, openSaved, ribbonButton, saveBook, waitForGridDrawn } from "./helpers";
+import { cellText, csv, importCsv, newBookTab, openApp, openSaved, saveBook, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 定数：左の一覧の下に並べ、押すと右に「定数の設定」を開く。数式では {名前} で使う。
 // 名前を変えると使っている数式も書き換わり、値を変えると計算し直す。使っている定数は削除できない
@@ -32,7 +32,7 @@ test("定数を足して数式で {名前} と使う。{ で候補が出て、�
   await addConstant(page, "税率", "0.1");
   await grid(page).focus();
   await grid(page).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("");
   await formulaInput(page).pressSequentially("[単価] * (1 + {税");
   const suggestion = page.locator(".formula-suggestion", { hasText: "{税率}" });
@@ -58,7 +58,7 @@ test("名前を変えると使っている数式も書き換わる。使って�
   await addConstant(page, "送料", "500");
   await grid(page).focus();
   await grid(page).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill("[単価] + {送料}");
   await formulaInput(page).press("ControlOrMeta+Enter");
   await expect.poll(() => cellText(page, 0, 1)).toBe("600");

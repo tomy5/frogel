@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
+import { csv, importCsv, openApp, startFormulaColumn, waitForGridDrawn } from "./helpers";
 
 // 数式の入力欄では、列名・関数名・文字・数を色分けする（色を付けた文字を欄の上に重ね、欄の文字は透明にする）
 const DATA = "商品,単価,数量\nりんご,100,3\nみかん,200,0\n";
@@ -39,7 +39,7 @@ test.beforeEach(async ({ page }) => {
 test("列の設定の数式の欄：打っているあいだも、欄から離れても色分けする", async ({ page }) => {
   await page.getByRole("grid", { name: "表" }).press("ArrowRight");
   await page.getByRole("grid", { name: "表" }).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill(FORMULA);
   const expected = ["function:IF", "column:[単価]", "column:[数量]", "number:300", 'string:"大口"', "function:ROUND", "column:[単価]", "number:0"];
   expect(await parts(page, "panel")).toEqual(expected);
@@ -66,7 +66,7 @@ test("セルで「=」から打つ数式は色分けし、ふつうの値を打�
 test("数式の中の空白・タブ・全角の空白には印を重ねる（文字はそのまま）", async ({ page }) => {
   await page.getByRole("grid", { name: "表" }).press("ArrowRight");
   await page.getByRole("grid", { name: "表" }).press("ArrowRight");
-  await (await ribbonButton(page, "計算列を追加")).click();
+  await startFormulaColumn(page);
   await formulaInput(page).fill('[単価] *\t[数量] & "大　口 "');
   const marks = await page.evaluate(() =>
     [...document.querySelectorAll("aside .formula-highlight .ws")].map((e) => `${e.className.replace("ws ws-", "")}=${getComputedStyle(e, "::before").content}`),
