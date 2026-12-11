@@ -5,5 +5,5 @@
     "lib": ["ES2022", "WebWorker"],
     "types": []
   },
-  "include": ["src/engine", "src/shared"]
+  "include": ["src/engine", "src/shared", "src/macro"]
 }

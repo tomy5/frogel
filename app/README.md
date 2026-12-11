@@ -19,6 +19,7 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 | `npm run icons` | アイコンの PNG を `public/icon.svg`・`public/file-icon.svg` から作る |
 | `npm run package` | 社内のサーバーに置くための zip を作る（`scripts/package.ts`） |
 | `npm run licenses` | 開発だけで使うものも含めた、ライブラリのライセンスの一覧を出す |
+| `npm run macro -- init\|types\|run …` | マクロのコマンド（`src/cli/frogel.ts` を `dist-cli/` にまとめてから動かす）。`init <フォルダ> <ブック.frogel>` でマクロを書くフォルダを作り、`types` で型定義を作り直し、`run <マクロ.ts> <ブック.frogel>` で型を確かめてから動かす。Node 25 以上が要る |
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 
@@ -29,14 +30,14 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 | 場所 | 内容 |
 | --- | --- |
 | `docs/` | 設計書（Markdown） |
-| `src/` | アプリのコード（`app/` 画面の外枠、`grid/` 表の描画、`engine/` Worker で動く計算、`shared/` 両方で使う型、`pwa/` オフライン用） |
+| `src/` | アプリのコード（`app/` 画面の外枠、`grid/` 表の描画、`engine/` Worker で動く計算、`macro/` マクロの API と型定義、`cli/` マクロのコマンド、`shared/` 両方で使う型、`pwa/` オフライン用） |
 | `tests/` | `e2e/` 画面のテスト、`perf/` ブラウザでの計測、`docs/` 説明用の写真の撮影、`unit/` 構成のテスト、`fixtures/` テストで使うデータ |
 | `bench/` | Node での性能計測 |
 | `scripts/` | 計測用の大きな CSV（`gen-csv.ts`）・アイコン・動画・社内向けの zip などを作るスクリプト |
 | `public/` | アイコンなど、そのまま公開するファイル |
 | `index.html`、`*.config.ts`、`tsconfig*.json` | 入口のページと、ビルド・テスト・型チェックの設定 |
 
-`node_modules/`・`dist/`・`test-results/` は自動でできるもの（git には入れない）。
+`node_modules/`・`dist/`・`dist-cli/`・`test-results/` は自動でできるもの（git には入れない）。
 
 ## 構成の要点
 

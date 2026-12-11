@@ -65,6 +65,8 @@
     strong { font-weight: 650; }
     hr { border: 0; border-top: 1px solid var(--line); margin: 64px 0 48px; }
     code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
+    pre { background: var(--code-bg); padding: 12px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.5; }
+    pre code { background: none; padding: 0; }
     kbd { font-family: var(--sans); font-size: 12.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: #fff; white-space: nowrap; }
 
     /* 表 */
@@ -198,6 +200,7 @@
           <li class="toc-sub"><a href="#screens-language">画面の言葉</a></li>
           <li class="toc-sub"><a href="#screens-keyboard">操作を探す・ショートカットキー</a></li>
           <li class="toc-sub"><a href="#screens-files">保存とファイル</a></li>
+          <li class="toc-sub"><a href="#screens-macro">マクロ</a></li>
           <li class="toc-sub"><a href="#screens-errors">エラーが出る場所</a></li>
           <li class="toc-sub"><a href="#screens-intranet">社内のサーバーに置く</a></li>
           <li class="toc-top"><a href="#decisions">決めたことと理由</a></li>
@@ -504,9 +507,20 @@
           </tbody>
         </table></div>
 
+        <h4 id="features-list-macro">マクロ（操作の自動化）</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
+          <tbody>
+            <tr><td>VS Code で書く</td><td>マクロは TypeScript で、VS Code で書く。ブックから作った型定義があるので、テーブル名・列名・値の型が候補に出て、間違いは書いているそばで赤線になる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>ターミナルから動かす</td><td><code>npm run macro -- run 督促.ts 売上.frogel</code> で、型を確かめてから .frogel のブックに対して動かし、書き戻す。通信やほかのファイルへの書き込みはできない環境で動く。途中で止まったらブックは変えない（このリポジトリを手元に置き、Node 25 以上を入れた人向け）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>アプリから動かす</td><td>開いているブックに対して、アプリの中からマクロを動かし、1回の「元に戻す」で戻せるようにする</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>自作の関数</td><td>TypeScript で書いた関数を、計算列の数式の中で使う</td><td><span class="badge todo">まだ</span></td></tr>
+          </tbody>
+        </table></div>
+
         <h3 id="features-future">v0.1 のあとに考えていること</h3>
         <div class="cards">
-          <div class="card"><p class="card-title">自作の関数と、操作の自動化</p><p>Excel の LAMBDA・VBA にあたるもの。TypeScript だけで書き、型を確かめてから動かします。</p></div>
+          <div class="card"><p class="card-title">自作の関数と、操作の自動化</p><p>Excel の LAMBDA・VBA にあたるもの。TypeScript だけで書き、型を確かめてから動かします。操作の自動化（マクロ）は、VS Code で書いてターミナルから動かす版ができました（<a href="#screens-macro">マクロ</a>）。次はアプリの中から動かせるようにし、そのあと自作の関数を作ります。</p></div>
           <div class="card"><p class="card-title">帳票とグラフ</p><p>画面の右のサイドパネルで、見積書のような帳票のレイアウトや、棒・折れ線・円グラフを作る。表のデータはそのまま、見た目はパネルの側で作ります。</p></div>
           <div class="card"><p class="card-title">AI</p><p>ふつうの言葉で、数式や絞り込みの条件を作る。</p></div>
         </div>
@@ -865,6 +879,36 @@
             <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます（% で見せる列だけは「12.5%」の形）</td></tr>
           </tbody>
         </table></div>
+
+        <h3 id="screens-macro">マクロ</h3>
+        <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、ターミナルから .frogel のブックに対して動かします。アプリから動かすのは、これから作ります。使うには、このリポジトリを手元に置き、Node 25 以上を入れておきます。コマンドは <code>app/</code> の中で打ち、ファイルの場所は打った場所から数えます。</p>
+        <ol>
+          <li><strong>マクロを書くフォルダを作る</strong>：<code>npm run macro -- init ~/macros 売上.frogel</code>。フォルダに、API の型定義（<code>frogel.d.ts</code>）、ブックの表と列の型（<code>book.d.ts</code>）、VS Code 用の <code>tsconfig.json</code>・<code>package.json</code>、例のマクロ（<code>例.ts</code>）を書きます。</li>
+          <li><strong>VS Code で書く</strong>：フォルダを VS Code で開き、<code>.ts</code> のファイルにマクロを書きます。テーブル名・列名・値の型が候補に出て、存在しない列や型の合わない値は、書いているそばで赤線になります。
+<pre><code>import type { Book } from "frogel";
+
+export default function (book: Book): void {
+  const sales = book.table("売上");
+  const state = sales.column("状態").values();
+  const unpaid = sales.rowsWhere((i) =&gt; state[i] === "未入金");
+  book.table("督促リスト").replaceRows(sales, unpaid, ["顧客", "金額"]);
+  console.log(`${unpaid.length} 件`);
+}</code></pre></li>
+          <li><strong>動かす</strong>：<code>npm run macro -- run ~/macros/督促.ts 売上.frogel</code>。型を確かめ、誤りがあれば「ファイル:行:列」と理由を並べて動かしません。最後まで動いたら、ブックに書き戻し、書き換えたセル・足した行・消した行の数を出します。途中で止まったときは、どのファイルの何行目で何が起きたかを出し、ブックは変えません。アプリで同じブックを開いているときは、開き直してください（Chrome・Edge では、そのまま保存しようとすると、ほかで書き換えられたことを知らせます）。</li>
+          <li><strong>表や列を変えたら</strong>：<code>npm run macro -- types ~/macros 売上.frogel</code> で <code>book.d.ts</code> を作り直します。古いままなら、動かすときに知らせます（型を確かめるときは、いつも今のブックの型を使います）。</li>
+        </ol>
+        <div class="table-wrap"><table>
+          <thead><tr><th>マクロでできること</th><th>書き方</th></tr></thead>
+          <tbody>
+            <tr><td>テーブル・列を取り出す</td><td><code>book.table("売上")</code>・<code>table.column("金額")</code>・<code>book.tableNames</code>・<code>table.columnNames</code>・<code>table.rowCount</code></td></tr>
+            <tr><td>列の値をまとめて読む・書く</td><td><code>column.values()</code>・<code>column.setValues([...])</code>。行の順の配列で、空のセルは <code>null</code>。数値・通貨は数、テキストは文字、選択肢は選択肢の名前、真偽値は <code>true</code>・<code>false</code>、日付は <code>"2026-12-06"</code>、日時は <code>"2026-12-06 09:30:15"</code>。絞り込みによらず、すべての行</td></tr>
+            <tr><td>行を選ぶ・足す・消す・並べ替える</td><td><code>table.rowsWhere((i) =&gt; …)</code>・<code>table.addRows(3)</code>・<code>table.deleteRows([0, 2])</code>・<code>table.sort([{ column: "金額", direction: "desc" }])</code></td></tr>
+            <tr><td>ほかの表の行で置き換える</td><td><code>table.replaceRows(元の表, 行, ["顧客", "金額"])</code></td></tr>
+            <tr><td>テーブルを足す</td><td><code>book.addTable("集計", [{ name: "支店", type: "choice", choices: ["東京", "大阪"] }])</code></td></tr>
+            <tr><td>ターミナルに出す</td><td><code>console.log(…)</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>型に合わない値（数値の列に <code>"100"</code> の文字など）、計算列への書き込み、読み取り専用のテーブルの書き換えは、マクロを止めて理由と直し方を出します。JavaScript（<code>.js</code>）のファイルと、型の確かめを外す書き方（<code>@ts-ignore</code>・<code>@ts-nocheck</code>・<code>@ts-expect-error</code>）は断ります。</p>
 
         <h3 id="screens-errors">エラーが出る場所</h3>
         <ul>
@@ -1262,7 +1306,17 @@
         <div class="decision">
           <p class="decision-title">プログラムを書く機能は TypeScript だけにする</p>
           <p class="decision-why">理由：JavaScript は型がなく、数字と文字の取り違えを実行するまで見つけられないため</p>
-          <p>v0.1 のあとに作る機能です。型を確かめてからでないと動かさず、エラーは画面の言葉で出します。</p>
+          <p>型を確かめてからでないと動かさず、エラーは画面の言葉で出します。型の確かめを外す書き方（<code>@ts-ignore</code> など）も断ります。ブックの表と列から型定義を作るので、存在しない列や、数値の列への文字の書き込みは、動かす前に見つかります。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">マクロは専用のエディタを作らず、VS Code で書く</p>
+          <p class="decision-why">理由：候補・型の誤りの赤線・検索・Git など、プログラムを書くための道具は VS Code にそろっていて、アプリの中に同じものを作るより使いやすいため</p>
+          <p>Frogel は、ブックから型定義（<code>book.d.ts</code>）を作って VS Code に渡すだけにしました。動かすのは、ターミナルからとアプリからの両方にし、API と型定義は1つにします。最初の版はターミナルからにしました（アプリの中で動かすための仕組みより作るものが少なく、先に API と型定義を固められるため）。2026-12-12 に開発者が決めました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">マクロは、通信のできない環境で動かす</p>
+          <p class="decision-why">理由：もらったマクロを動かしても、データが外へ送られたり、ほかのファイルが書き換えられたりしないようにするため</p>
+          <p>ターミナルから動かすときは、Node の権限の仕組み（<code>--permission</code>）で、通信・ほかのプログラムの起動を止め、読めるのはマクロのフォルダとブックだけ、書けるのは一時フォルダだけにしています。通信を止められるのは Node 25 からなので、それより古い Node では動かしません。マクロで書き換えられるのは .frogel だけです（CSV・Excel に書き戻すと型などが消えるため）。</p>
         </div>
         <div class="decision">
           <p class="decision-title">デスクトップ版は作らず、ブラウザ版と「インストール」（PWA）だけで提供する</p>
@@ -1327,6 +1381,8 @@
             <tr><td>末尾の空の行・列を数える（操作のたび）</td><td class="num">—</td><td class="num">0.01ms未満</td><td>計算の側だけの時間。最後の行に値があるふつうの表のとき。末尾に空の行が10万行あると約6ms、100万行すべてが空でも約46ms</td></tr>
             <tr><td>10万字近い値に1文字打つ</td><td class="num">—</td><td class="num">約4ms</td><td>「あ」を打ったとき。家族の絵文字ばかり10万字だと約0.2秒かかりますが、これはブラウザが入力欄の長い1行を並べ直す時間です（Frogel を通さない素の入力欄でも約0.1秒）。長い文章は右の全文のパネルで読み書きします</td></tr>
             <tr><td>Excel 形式でダウンロード</td><td class="num">—</td><td class="num">約7.8秒</td><td>ファイルは65MB。Excel で開くと約10秒</td></tr>
+            <tr><td>マクロ：列の値をまとめて読む・書く</td><td class="num">—</td><td class="num">約8〜180ms</td><td>計算の側だけの時間（<code>bench/macro.bench.ts</code>）。100万行で、列の値を読む（<code>values()</code>）約28ms（数値・テキストとも）、<code>rowsWhere</code> で行を選ぶ約8ms、数値の列を全部書き換える（<code>setValues</code>。元に戻す分も含む）約180ms（2026-12-12）</td></tr>
+            <tr><td>マクロをターミナルから通しで動かす</td><td class="num">—</td><td class="num">約2.5〜8.9秒</td><td>100万行×20列の .frogel（37MB）に <code>npm run macro -- run</code> をかけ、終わるまで。何も変えないマクロで約2.5秒（ブックを開く約1.1秒を、型を確かめる親と動かす子で1回ずつ）。税額の列を書き換え、未入金の約25万行を新しいテーブルに写して書き戻すマクロで約8.9秒（ほとんどは .frogel の圧縮と書き込み）、メモリは最大で約0.7GB。まずは動くものを優先し、速くする工夫はまだ入れていません（2026-12-12）</td></tr>
             <tr><td>Excel 形式（.xlsx）を開く</td><td class="num">—</td><td class="num">約10.9秒</td><td>書き出した65MBのファイルを、選んでから開き終えるまで（CSV は約1.6秒）。まずは動くものを優先し、速くする工夫はまだ入れていません</td></tr>
           </tbody>
         </table></div>

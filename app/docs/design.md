@@ -81,6 +81,8 @@ app/          開発用
       query/    ソート、フィルタ、検索
       io/       CSV・TSV の読み込み・書き出し
       file/     ファイルの形式（.frogel・Excel）の読み書きと ZIP
+    macro/      マクロの API（Workbook の上に Book・Table・Column を作る）と型定義（DOM を参照しない）
+    cli/        マクロのコマンド（npm run macro。Node で動く。vite.cli.config.ts で dist-cli/frogel.js にまとめる）
     shared/     画面側とWorkerで共有する型定義
   tests/e2e/    Playwrightのテスト（tests/fixtures/ にテストで使うデータ）
   bench/        性能計測（npm run bench：Node での計測、npm run bench:browser：ブラウザでの読み込みとスクロール）
@@ -571,6 +573,17 @@ AVERAGE([売上], [支店] = "東京")
 - 議事録では「deflate は展開が遅いので、展開の速い zstd に替える」と決めていた。試した結果、保存は約3.6倍速くなったが、開く速さとサイズはほとんど変わらなかったので、開発者と相談して deflate のままにした。数字と理由は説明書の「決めたことと理由」にある
 - ブラウザの中への保存（IndexedDB。のちにやめた）の圧縮も測ったうえで、圧縮しないままにした
 
+### マクロ：VS Code で書き、ターミナルから動かす（2026-12-12 に作った）
+
+Excel の VBA にあたる「操作の自動化」。専用のエディタは作らず VS Code で書き、ターミナルから .frogel に対して動かす（理由は説明書の「決めたことと理由」。アプリから動かす版は「まだ作っていない機能の設計」）。
+
+- **API**（src/macro/api.ts）：Workbook の上に、マクロに渡す Book・Table・Column を作る。中身（Workbook・テーブルの id）は閉じ込める。列をまとめて読み書きする形（values・setValues）で、行は表示順の位置（0 から）で数え、絞り込みによらずすべての行を見る。書き込みは Workbook に足したマクロ用の操作（setColumnValues・appendRows・deleteRowsAt・addTableWithColumns。行は表示順の位置）と、今ある sortRows を使う。エンジンの EditError（読み取り専用など）は MacroError にして出す。マクロが変えたものの数（MacroStats）を数え、終わったあとに知らせる
+- **値**（src/macro/values.ts）：数値・通貨は number、テキストは string（空の文字は空値にする）、選択肢は選択肢の名前、真偽値は boolean、日付は "2026-12-06"、日時は "2026-12-06 09:30:15"（ミリ秒があれば .250 まで）、空は null。書くときは型を確かめ、合わなければ「列・行・直し方」の MacroError で止める。日付・日時は ISO の形だけを受け付ける（セルの入力のような書き方の揺れは受けない）
+- **型定義**（src/macro/frogelTypes.ts）：API の型（frogel.d.ts。`declare module "frogel"`）と、ブックから作る表と列の型（book.d.ts。`interface Tables` を declaration merging で書き足す。選択肢は名前の和、計算列は `Computed<T>` で読むだけの列にする）。1行目に API の番号（`// frogel-macro-api: 1`。MACRO_API_VERSION）を書く。説明の文は今の言語で書く（i18n の macroTypes）。lib は ES2022 だけにし、DOM・Node の型を出さない（fetch・fs などは型の誤りになる）。console だけ宣言する
+- **コマンド**（src/cli/frogel.ts。`npm run macro -- init|types|run`）：Vite（vite.cli.config.ts）で dist-cli/frogel.js にまとめてから動かす（エンジンは拡張子なしで import しているので、Node でそのままは動かせないため。文言も1つのファイルに入れる）。パスは INIT_CWD（打った場所）から数える。言葉は LC_ALL・LC_MESSAGES・LANG・OS の言語の順で決める（FROGEL_LANG で決められる。テストで使う）
+- **run の流れ**：.ts 以外（.js・.d.ts など）を断る → マクロのフォルダの .ts に `@ts-ignore`・`@ts-nocheck`・`@ts-expect-error` があれば断る → ブックを開き、フォルダの型定義が古ければ知らせる → 一時フォルダに frogel.d.ts・book.d.ts（今のブックから作る）と、マクロを `Macro` 型に入れる check.ts を書き、手元の tsc（app/node_modules の typescript 7）を COMPILER_OPTIONS（strict・noUncheckedIndexedAccess・erasableSyntaxOnly・verbatimModuleSyntax など。フォルダの tsconfig.json は使わない）と `--locale` で流す。誤りは「ファイル:行:列」に直して並べ、check.ts の誤りは「マクロの形が違う」と出す → 子のプロセスを `node --permission` で起こす（読めるのは dist-cli・マクロのフォルダ・ブック、書けるのは一時フォルダだけ。通信・子のプロセス・ワーカーは使えない。Node 25 から）。子は .ts を Node の型を外す機能で import し、既定の書き出しを呼ぶ（async でもよい）。誤りはスタックからマクロのフォルダのファイルの行と列を探して出す → 変えたものがあれば、子が一時フォルダに .frogel を書き、親がブックと同じフォルダに写してから rename で置き換える。何も変わらなければ書き戻さない
+- **テスト**：src/macro/api.test.ts（読み書き・型の止め方・行・テーブル）、src/macro/frogelTypes.test.ts（型定義）、tests/unit/macro-cli.test.ts（まとめたコマンドを通しで動かす。書き戻し・型の誤り・形の誤り・.js・@ts-ignore・途中の誤り・通信とファイルへの書き込みが止まること・.frogel でないブック・古い型定義の知らせ）。速さは bench/macro.bench.ts（100万行×20列の列の読み書き）
+
 ### 通信する先（2026-12-10 に洗い出した）
 
 企業で使ってもらうときに「データが手元から出ない」ことを説明できるよう、アプリが通信する先をすべて洗い出した。3つに分けて書く。
@@ -664,7 +677,7 @@ AVERAGE([売上], [支店] = "東京")
 ```text
 売上管理.frogel（ZIP）
   manifest.json                        形式（"frogel"）とバージョン、バイトの並び、テーブル、列の名前・型・書式・選択肢・幅・計算列の数式、定数（名前・型・書式・値・メモ）
-  scripts/*.ts                         （今後）プログラム（自作関数と操作の自動化）
+  scripts/*.ts                         （今後）プログラム（自作関数）。マクロは今はブックに入れず、VS Code で書くフォルダに置く
   columns/<テーブルID>/<列ID>.bin      列の値。型付き配列をそのまま（リトルエンディアン）。辞書化したテキスト列は辞書の番号（Uint32）
   columns/<テーブルID>/<列ID>.null     空値のビット配列（1 = 空値。行 r は r/8 バイト目の r%8 ビット目）
   columns/<テーブルID>/<列ID>.dict     辞書化したテキスト列の値の一覧（JSON の文字列の配列）
@@ -738,43 +751,18 @@ ChatGPT と Muse にコードを読んでもらった点検で「不具合では
 
 考え方：表（データ）と見た目（レイアウト）を分ける。表はこれまでどおり型付きの列で正しく持ち、自由なレイアウトや見た目はサイドパネルの帳票・グラフの側で作る。表の中でセルを結合したり、セルごとに書式を付けたりする使い方はこれまでどおり作らない（説明書の「作らないもの」と両立する）。右のサイドパネルは、今ある「列の設定」や、これから作る長文の表示・編集と同じ場所になるので、いくつもの役割を切り替えて使える作り（タブなど）にしておく。
 
-### プログラミング
+### 自作関数
 
-Excelの LAMBDA・VBA のように、自分で関数を作る機能と、操作を自動化する機能の両方を用意する。言語は TypeScript だけにする（VBA にあたる位置づけ）。JavaScript では書けないようにする。
-
-- **型がある**：JavaScript は型がなく、数字と文字列の取り違え（"100" + 1 が "1001" になるなど）を実行するまで見つけられない。これはデータを壊す使い方を最初からさせないという方針に反する。TypeScript なら、テーブルの列の型（数値・日付など）をプログラムの型に写せるので、間違いを実行する前に止められる
-- **型を確かめてから動かす**：プログラムは実行の前に必ず型を確かめ（strict モード）、型のエラーが1つでもあれば実行しない。エラーは日本語で、何行目のどこが何の型と合わないかと、直し方を出す
-- **JavaScript は受け付けない**：.js のファイルや、型を確かめていないプログラムは実行しない。断るときは「JavaScript では書けません。TypeScript（.ts）で書いてください」と理由と代わりの方法を出す
-- ブラウザだけで動き、速い（型を確かめたあとは JavaScript に変換して動かす）
-- APIの型定義を用意すれば、入力中に候補と説明を出せる
-
-**① 自作関数**
-
-関数を書いておくと、計算列の数式の中で組み込み関数と同じように使える。数式エンジンには「関数を1つ追加する」形で組み込むので、型チェックとエラーの出し方は組み込み関数と揃える。
+Excel の LAMBDA にあたるもの。マクロと同じく TypeScript で VS Code で書き、型を確かめてから動かす（説明書の「決めたことと理由」）。関数を書いておくと、計算列の数式の中で組み込み関数と同じように使える。数式エンジンには「関数を1つ追加する」形で組み込むので、型チェックとエラーの出し方は組み込み関数と揃える。
 
 ```ts
-// scripts/functions.ts：数式の中で TAX([金額]) と書ける
+// functions.ts：数式の中で TAX([金額]) と書ける
 export function TAX(amount: number): number {
   return Math.floor(amount * 0.1);
 }
 ```
 
-**② 操作の自動化**
-
-テーブルを読み書きする手順を書き、ツールバーのボタンやメニューから実行する。1回の実行は、1回の「元に戻す」でまとめて取り消せるようにする。
-
-```ts
-// scripts/督促リストの作成.ts
-const sales = workbook.table("売上");
-const unpaid = sales.filter((row) => row["状態"] === "未入金");
-await workbook.table("督促リスト").replaceRows(unpaid.select(["顧客", "金額", "期日"]));
-```
-
-**共通の決まり**
-
-- **安全**：プログラムは通信のできない専用の実行環境で動かす。プログラムを含むファイルを開いたときは、実行前に「このファイルにはプログラムが含まれています。実行しますか？」と確認する
-- **速さ**：APIは行を1つずつではなく、列をまとめて扱う形にする。行ごとにWorkerとやり取りすると100万行では遅いので、列の配列をまとめて渡す（SharedArrayBuffer など）
-- **エラー**：プログラムのエラーも日本語で、どのプログラムの何行目で何が起きたかを出す
+**アプリからマクロを動かす（次の依頼）**：同じ API（src/macro/api.ts）と型定義を使う。ブラウザの中では Node の権限の仕組みが使えないので、通信のできない環境として QuickJS（WebAssembly）で動かし、CSP に 'wasm-unsafe-eval' を足す。型の確かめには、JavaScript で動く最後の版の TypeScript（6）を、マクロを動かすときだけ読み込む（手元の typescript は 7 で、ブラウザでは動かない）。1回の実行は1回の「元に戻す」でまとめて取り消せるようにし（History に操作をまとめる仕組みを足す）、途中で止まったら、それまでの変更を戻す。マクロのファイルは、VS Code で書いたフォルダを File System Access API で読む（Chrome・Edge だけ）。API は行ごとではなく列をまとめて扱う形なので、Worker とのやり取りも列の配列をまとめて渡す
 
 ## 紹介動画
 

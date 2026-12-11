@@ -6,17 +6,21 @@ import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantT
 import { CONSTANT_TYPES, nowFor } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
+  COLUMN_TYPES,
+  CURRENCIES,
   DEFAULT_FORMAT,
   MAX_CHOICES,
   MAX_COLUMNS,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
   TYPE_LABELS,
+  defaultWidth,
   headerFitWidth,
   summaryKindsFor,
   type ColumnFormat,
   type ColumnMeta,
   type ColumnType,
+  type CurrencyCode,
   type SummaryKind,
 } from "../shared/schema";
 import { MAX_CELLS_PER_CLIPBOARD } from "../shared/protocol";
@@ -1687,6 +1691,104 @@ export class Workbook {
     const table = this.table(tableId);
     if (stripes.rows !== undefined) table.rowStripes = stripes.rows;
     if (stripes.columns !== undefined) table.columnStripes = stripes.columns;
+  }
+
+  // ---- マクロから使う操作 ----
+  // 行は表示順の位置（0 から）で、絞り込みによらず、すべての行を数える。値の型の確かめは src/macro/values.ts で済ませてから呼ぶ
+
+  /** 表示順の位置 position の行の、列の値（空値は null） */
+  valueAt(table: Table, column: TableColumn, position: number): CellRaw | null {
+    return column.data.value(table.slot(position));
+  }
+
+  /**
+   * 列の値を、すべての行についてまとめて入れ替える（values は表示順の位置ごと。長さは行数と同じ）。
+   * 変わったセルだけを記録する。入れ替えたセルの数を返す
+   */
+  setColumnValues(tableId: string, columnId: string, values: readonly (CellRaw | null)[], label = msg.history.macro): number {
+    const table = this.editable(tableId);
+    const { column } = this.column(table, columnId);
+    if (column.meta.formula !== undefined) throw new EditError(formulaCellMessage(column.meta.name));
+    if (values.length !== table.rowCount) throw new EditError(msg.macro.lengthMismatch(column.meta.name, values.length, table.rowCount));
+    const changes = new CellChanges(table);
+    for (let r = 0; r < values.length; r++) {
+      const slot = table.slot(r);
+      const next = values[r]!;
+      if (column.data.value(slot) !== next) changes.record(column.data, slot, next);
+    }
+    if (changes.size === 0) return 0;
+    // 値の入った列は、型を値から決め直さない（マクロが型を決めて書いたので）
+    if (column.meta.autoType) {
+      const before = column.meta;
+      const after = { ...column.meta };
+      delete after.autoType;
+      column.meta = after;
+      this.commit({ label, undo: () => { changes.undo(); column.meta = before; }, redo: () => { changes.redo(); column.meta = after; } }, table);
+    } else {
+      this.commit({ label, undo: () => changes.undo(), redo: () => changes.redo() }, table);
+    }
+    return changes.size;
+  }
+
+  /** 表の最後に空の行を count 行足す */
+  appendRows(tableId: string, count: number, label = msg.history.macro): void {
+    const table = this.editable(tableId);
+    if (!Number.isInteger(count) || count < 0) throw new EditError(msg.workbook.badRowPosition);
+    if (count === 0) return;
+    this.commit({ label, ...this.insertRowsStep(table, table.rowCount, count) }, table);
+  }
+
+  /** 表示順の位置 positions の行を消す（重なりは1つにまとめ、昇順に並べてから消す） */
+  deleteRowsAt(tableId: string, positions: readonly number[], label = msg.history.macro): number {
+    const table = this.editable(tableId);
+    for (const p of positions) {
+      if (!Number.isInteger(p) || p < 0 || p >= table.rowCount) throw new EditError(msg.macro.rowOutside(p, table.rowCount));
+    }
+    const rows = [...new Set(positions)].sort((a, b) => a - b);
+    if (rows.length === 0) return 0;
+    this.commit({ label, ...this.removeRowsStep(table, rows) }, table);
+    return rows.length;
+  }
+
+  /**
+   * 列の名前と型を決めた、行のないテーブルを最後に足す。名前が重なれば止める（マクロはこの名前で表を探すので、勝手に変えない）。
+   * 足したテーブルの id を返す
+   */
+  addTableWithColumns(name: string, specs: readonly { name: string; type: ColumnType; currency?: CurrencyCode; choices?: readonly string[] }[], label = msg.history.macro): string {
+    const tableName = name.trim();
+    if (tableName === "") throw new EditError(msg.workbook.enterTableName);
+    if (this.tables.some((t) => t.name === tableName)) throw new EditError(msg.workbook.duplicateTableName(tableName));
+    if (specs.length === 0) throw new EditError(msg.macro.noColumns(tableName));
+    if (specs.length > MAX_COLUMNS) throw new EditError(msg.workbook.tooManyColumns(MAX_COLUMNS.toLocaleString("ja-JP")));
+    const table = new Table(this.newTableId(), tableName);
+    const names = new Set<string>();
+    for (const spec of specs) {
+      const columnName = spec.name.trim();
+      if (columnName === "") throw new EditError(msg.macro.emptyColumnName(tableName));
+      if (names.has(columnName)) throw new EditError(msg.macro.duplicateColumnName(tableName, columnName));
+      names.add(columnName);
+      if (!COLUMN_TYPES.includes(spec.type)) throw new EditError(msg.macro.unknownType(columnName, String(spec.type)));
+      const labels = spec.type === "choice" ? [...new Set(spec.choices ?? [])] : [];
+      if (labels.length > MAX_CHOICES) throw new EditError(msg.workbook.tooManyChoices(MAX_CHOICES.toLocaleString("ja-JP")));
+      if (spec.currency !== undefined && !(spec.currency in CURRENCIES)) throw new EditError(msg.macro.unknownCurrency(columnName, String(spec.currency)));
+      const meta: ColumnMeta = {
+        id: table.newColumnId(),
+        name: columnName,
+        type: spec.type,
+        format: { ...DEFAULT_FORMAT, ...(spec.currency && { currency: spec.currency }) },
+        options: labels.map((l, i) => ({ id: i + 1, label: l, color: CHOICE_COLOR_ORDER[i % CHOICE_COLOR_ORDER.length]! })),
+        width: Math.max(defaultWidth(spec.type), headerFitWidth(columnName, MIN_COLUMN_WIDTH)),
+      };
+      table.columns.push({ meta, data: createColumn(spec.type) });
+    }
+    table.resetOrder(0);
+    const add = () => this.tables.push(table);
+    const remove = () => {
+      this.tables = this.tables.filter((t) => t !== table);
+    };
+    add();
+    this.commit({ label, undo: remove, redo: add });
+    return table.id;
   }
 
   // ---- 元に戻す／やり直し ----
