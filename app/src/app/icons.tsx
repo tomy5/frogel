@@ -181,15 +181,6 @@ export const DeleteColumnIcon = (p: Props) => (
   </Icon>
 );
 
-/** 新しいテーブル：表とプラス */
-export const NewTableIcon = (p: Props) => (
-  <Icon {...p}>
-    <path d="M12 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6" />
-    <path d="M3 9h18M9 4v16" />
-    <path d="M18 15v6M15 18h6" />
-  </Icon>
-);
-
 /** 切り取り：はさみ */
 export const CutIcon = (p: Props) => (
   <Icon {...p}>

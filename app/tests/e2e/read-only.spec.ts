@@ -85,6 +85,23 @@ test("左の一覧の右クリックで切り替えられる。読み取り専�
   await expect(activeTable(page)).toHaveText("売上");
 });
 
+test("読み取り専用のテーブルは、名前を変えられない（入力欄を開かずに理由を出す）", async ({ page }) => {
+  const item = list(page).getByRole("button", { name: /売上/ });
+  const nameInput = page.getByRole("textbox", { name: "テーブル名の変更" });
+  await toggleReadOnly(page);
+  await item.dblclick();
+  await expect(nameInput).toHaveCount(0);
+  await expect(notice(page)).toHaveText(MESSAGE);
+  await item.click({ button: "right" });
+  await page.getByRole("menu", { name: "テーブルのメニュー" }).getByRole("menuitem", { name: "名前を変更" }).click();
+  await expect(nameInput).toHaveCount(0);
+  await expect(activeTable(page)).toHaveText("売上");
+  // 解除すれば変えられる
+  await toggleReadOnly(page);
+  await item.dblclick();
+  await expect(nameInput).toBeVisible();
+});
+
 test("読み取り専用の設定は .frogel に残り、開き直しても読み取り専用のまま", async ({ page }) => {
   await toggleReadOnly(page);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-status", "unsaved");

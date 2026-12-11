@@ -492,7 +492,8 @@ export class Workbook {
   }
 
   renameTable(tableId: string, name: string): void {
-    const table = this.table(tableId);
+    // 読み取り専用のテーブルは名前も変えない（2026-12-11 に開発者が決めた。元に戻す・やり直すも commit の2つ目の引数で止める）
+    const table = this.editable(tableId);
     const next = name.trim();
     if (next === "") throw new EditError(msg.workbook.enterTableName);
     if (next === table.name) return;
@@ -517,7 +518,7 @@ export class Workbook {
       label: msg.history.renameTable,
       undo: () => apply(false),
       redo: () => apply(true),
-    });
+    }, table);
   }
 
   deleteTable(tableId: string): void {

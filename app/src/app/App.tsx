@@ -23,7 +23,6 @@ import {
   FormulaGuideIcon,
   MinusIcon,
   NewBookIcon,
-  NewTableIcon,
   OpenIcon,
   PasteIcon,
   PlusIcon,
@@ -1751,6 +1750,22 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     return true;
   };
 
+  /** テーブルの名前の入力欄を開く。読み取り専用のテーブルなら、開かずに理由を出す */
+  const startTableRename = (tableId: string | null) => {
+    const table = tables.find((t) => t.id === tableId);
+    if (!table) return;
+    if (table.readOnly) {
+      setNotice(readOnlyMessage(table.name));
+      return;
+    }
+    setRenamingId(table.id);
+  };
+
+  // 名前の入力中に読み取り専用にしたら、変えずに閉じる
+  useEffect(() => {
+    if (renamingId !== null && tables.find((t) => t.id === renamingId)?.readOnly) setRenamingId(null);
+  }, [renamingId, tables]);
+
   /** 変えられなければ false（入力欄を元の名前に戻す） */
   const renameTable = async (tableId: string, name: string): Promise<boolean> => {
     if (!engine || name === tables.find((t) => t.id === tableId)?.name) return true;
@@ -2368,7 +2383,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         if (activeId) void moveTable(activeId, tableIndex + 1);
       },
     },
-    { id: "renameTable", group: G.table, label: C.renameTable, keywords: C.renameTableKeywords, disabledReason: noTable, run: () => setRenamingId(activeId) },
+    { id: "renameTable", group: G.table, label: C.renameTable, keywords: C.renameTableKeywords, disabledReason: noTable, run: () => startTableRename(activeId) },
     { id: "duplicateTable", group: G.table, label: C.duplicateTable, keywords: C.duplicateTableKeywords, disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
     {
       id: "readOnly",
@@ -2510,7 +2525,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       pressed: panelOpen,
       onClick: () => toggleColumnSettings(false),
     },
-    newTable: { command: cmd("newTable"), icon: NewTableIcon },
     addRowsAbove: { command: cmd("addRowsAbove"), icon: AddRowAboveIcon },
     addRows: { command: cmd("addRows"), icon: AddRowIcon },
     addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
@@ -2728,9 +2742,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           )}
           {ribbonTab === "insert" && (
             <>
-              <RibbonGroup label={msg.ribbon.groups.table}>
-                {R("newTable")}
-              </RibbonGroup>
               <RibbonGroup label={msg.ribbon.groups.row}>
                 {R("addRowsAbove")}
                 {R("addRows")}
@@ -2866,7 +2877,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
                       setActiveId(t.id);
                       setSelection(single(0, 0));
                     }}
-                    onDoubleClick={() => setRenamingId(t.id)}
+                    onDoubleClick={() => startTableRename(t.id)}
                     title={msg.app.tableItemHint}
                     onContextMenu={(e) => {
                       e.preventDefault();
@@ -3233,7 +3244,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           y={tableMenu.y}
           label={msg.app.tableMenu}
           items={[
-            { kind: "item", label: msg.app.rename, onSelect: () => setRenamingId(tableMenu.tableId) },
+            { kind: "item", label: msg.app.rename, onSelect: () => startTableRename(tableMenu.tableId) },
             { kind: "item", label: msg.commands.duplicateTable, onSelect: () => void duplicateTable(tableMenu.tableId) },
             {
               kind: "item",
@@ -3280,7 +3291,7 @@ type RibbonTab = "file" | "home" | "insert" | "view" | "help";
 /** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
 const RIBBON_ITEM_IDS = new Set([
   "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
-  "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "newTable", "addRowsAbove", "addRows",
+  "deleteRows", "deleteColumns", "sortMulti", "columnSettings", "addRowsAbove", "addRows",
   "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "transpose",
   "textPanel", "rowStripes", "columnStripes", "readOnly", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
 ]);

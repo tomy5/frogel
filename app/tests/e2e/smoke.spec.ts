@@ -50,7 +50,7 @@ test("リボンはタブ（ファイル・ホーム・挿入・表示・ヘル�
       並べ替えと絞り込み: ["並べ替え", "絞り込み"],
       検索: ["検索"],
     },
-    挿入: { テーブル: ["新しいテーブル"], 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
+    挿入: { 行: ["上に行を追加", "下に行を追加"], 列: ["左に列を追加", "右に列を追加"] },
     表示: {
       列: ["グループ化", "すべての列をグループ化"],
       縞模様: ["行の縞", "列の縞"],
@@ -117,7 +117,7 @@ test("ヘルプのタブから、このアプリの趣旨とショートカッ�
   // 「バージョン」を押すと、バージョンの番号・ビルドした日とコミット・付け方・変更の履歴へのリンクが見える
   await ribbon.getByRole("button", { name: "バージョン", exact: true }).click();
   const version = page.getByRole("dialog", { name: "バージョン" });
-  await expect(version.getByTestId("app-version")).toContainText(/^(\d+\.\d+\.\d+)(\1 のあとの変更を含むビルドです)?\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?1\.0\.0 からを正式版とします/);
+  await expect(version.getByTestId("app-version")).toContainText(/^(\d+\.\d+\.\d+)(\1 のあとの変更を含むビルドです)?\d{4}-\d{2}-\d{2} にビルド(・コミット [0-9a-f]{7,})?変更の履歴$/);
   await expect(version.getByRole("link", { name: "変更の履歴" })).toHaveAttribute("href", "https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md");
   await version.getByRole("button", { name: "閉じる" }).click();
   await expect(version).toBeHidden();

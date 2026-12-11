@@ -975,22 +975,33 @@ describe("読み取り専用のテーブル", () => {
     expect(() => wb.changeType("t1", "c2", "number")).toThrow(message);
     expect(() => wb.setFormula("t1", "c2", "1")).toThrow(message);
     expect(() => wb.applyReplacements("t1", [{ col: 0, row: 0, text: "x" }], "置換")).toThrow(message);
+    expect(() => wb.renameTable("t1", "売上2")).toThrow(message);
+    expect(wb.table("t1").name).toBe("売上");
     expect(cells(wb)[0]).toEqual(["りんご", "みかん", "ぶどう"]);
     expect(wb.info().undoLabel).toBeNull();
   });
 
-  it("見た目の設定（幅・グループ化・集計・縞）とテーブルの名前・移動・削除はできる", () => {
+  it("見た目の設定（幅・グループ化・集計・縞）とテーブルの移動・削除はできる", () => {
     wb.setReadOnly("t1", true);
     wb.updateColumn("t1", "c1", { width: 200, hideRepeats: true });
     wb.updateColumn("t1", "c2", { summary: "sum" });
     wb.setStripes("t1", { rows: true });
     expect(wb.info().undoLabel).toBe("集計の変更");
     wb.undo();
-    wb.renameTable("t1", "売上2");
     wb.deleteTable("t1");
     expect(wb.tables).toHaveLength(0);
     wb.undo();
     expect(wb.table("t1").readOnly).toBe(true);
+  });
+
+  it("読み取り専用にする前のテーブルの名前の変更も、元に戻すことを止める", () => {
+    wb.renameTable("t1", "売上2");
+    wb.setReadOnly("t1", true);
+    expect(() => wb.undo()).toThrow("「売上2」は読み取り専用なので、「テーブル名の変更」を元に戻せません。表示タブの「読み取り専用」を押すと解除できます");
+    expect(wb.table("t1").name).toBe("売上2");
+    wb.setReadOnly("t1", false);
+    wb.undo();
+    expect(wb.table("t1").name).toBe("売上");
   });
 
   it("読み取り専用にする前の変更は、元に戻す・やり直すことも止める。解除すれば戻せる", () => {
