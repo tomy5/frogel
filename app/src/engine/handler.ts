@@ -236,6 +236,7 @@ export function createEngine(options: EngineOptions = {}) {
       let formulas = 0;
       let uncalculated = 0;
       let errors = 0;
+      let skippedErrorRows = 0;
       let merges = 0;
       const regions = read.sheets.flatMap((grid) => grid.regions().map((region) => ({ grid, region })));
       for (const grid of read.sheets) {
@@ -244,9 +245,10 @@ export function createEngine(options: EngineOptions = {}) {
         uncalculated += grid.uncalculated;
       }
       for (const { grid, region } of regions) {
-        const { table, failures, rounded, tooLong, yearless, assumedCurrency, droppedCurrency } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        const { table, failures, rounded, tooLong, yearless, assumedCurrency, droppedCurrency, errorRows } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
         tables.push(table);
         errors += errorsIn(grid, region);
+        skippedErrorRows += errorRows;
         merges += mergesIn(grid, region);
         parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], droppedCurrency: droppedCurrency ?? [], ...(regions.length > 1 && { tableName: table.name }) });
       }
@@ -263,7 +265,9 @@ export function createEngine(options: EngineOptions = {}) {
           msg.handler.formulaCells(count(formulas)) + (uncalculated > 0 ? msg.handler.uncalculated(count(uncalculated)) : ""),
         );
       }
-      if (errors > 0) list.push(msg.handler.errorCells(count(errors)));
+      if (errors > 0) {
+        list.push(msg.handler.errorCells(count(errors)) + (skippedErrorRows > 0 ? msg.handler.errorRows(count(skippedErrorRows)) : ""));
+      }
       if (merges > 0) list.push(msg.handler.mergedCells(count(merges)));
       if (read.hiddenSheets > 0) list.push(msg.handler.hiddenSheets(count(read.hiddenSheets)));
       const opened = msg.handler.opened(fileName, tables.map((t) => msg.handler.quotedTable(t.name)).join(msg.handler.tableSeparator));

@@ -950,6 +950,7 @@ export default {
     formulaCells: (count: string) => `已按计算结果读取 ${count} 个公式单元格`,
     uncalculated: (count: string) => `（其中 ${count} 个在文件中没有计算结果，已设为空）`,
     errorCells: (count: string) => `已将 ${count} 个错误值（如 #DIV/0!）单元格设为空`,
+    errorRows: (count: string) => `（已跳过仅含错误值的 ${count} 行）`,
     mergedCells: (count: string) => `${count} 处合并单元格只保留了左上角的值`,
     hiddenSheets: (count: string) => `未读取 ${count} 个隐藏的工作表`,
     opened: (file: string, tables: string) => `已打开“${file}”（${tables}）`,

@@ -950,6 +950,7 @@ export default {
     formulaCells: (count: string) => `Read ${count} formula cells as their calculated values`,
     uncalculated: (count: string) => ` (${count} of them had no calculated value in the file and were left empty)`,
     errorCells: (count: string) => `Left ${count} error cells (such as #DIV/0!) empty`,
+    errorRows: (count: string) => ` (skipped ${count} rows containing only error values)`,
     mergedCells: (count: string) => `Kept only the top-left value of ${count} merged cell ranges`,
     hiddenSheets: (count: string) => `Skipped ${count} hidden sheets`,
     opened: (file: string, tables: string) => `Opened “${file}” (${tables})`,

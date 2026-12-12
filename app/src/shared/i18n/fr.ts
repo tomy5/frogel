@@ -950,6 +950,7 @@ export default {
     formulaCells: (count: string) => `${count} cellules de formule lues comme leurs valeurs calculées`,
     uncalculated: (count: string) => ` (dont ${count} sans valeur calculée dans le fichier, laissées vides)`,
     errorCells: (count: string) => `${count} cellules d’erreur (comme #DIV/0!) laissées vides`,
+    errorRows: (count: string) => ` (${count} lignes ne contenant que des erreurs ignorées)`,
     mergedCells: (count: string) => `Seule la valeur en haut à gauche a été gardée pour ${count} plages fusionnées`,
     hiddenSheets: (count: string) => `${count} feuilles masquées ignorées`,
     opened: (file: string, tables: string) => `« ${file} » ouvert (${tables})`,

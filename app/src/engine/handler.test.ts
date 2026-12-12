@@ -3,6 +3,7 @@ import { createEngine, type EngineOptions } from "./handler";
 import { importCsv, previewCsv } from "./io/csvLoader";
 import { writeXlsx } from "./file/xlsx";
 import { readXlsx } from "./file/xlsxReader";
+import { writeZip } from "./file/zip";
 import { defaultContext } from "./types/values";
 import {
   ENGINE_PROTOCOL_VERSION,
@@ -587,6 +588,32 @@ describe("Excel 形式を開く", () => {
     const downloaded = await send({ type: "exportXlsx" });
     if (!downloaded.ok) throw new Error(downloaded.message);
     expect((await fontOf(downloaded.file))?.name).toBe("BIZ UDゴシック");
+  });
+
+  it("エラー値だけの行を読み飛ばしたら、空にしたセルの数に添えて行数を知らせる", async () => {
+    const { send } = setup();
+    await send({ type: "open" });
+    const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const open = async (rows: string) => {
+      const files: Record<string, string> = {
+        "_rels/.rels": `<Relationships><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+        "xl/workbook.xml": `<workbook xmlns:r="${REL}"><sheets><sheet name="表" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+        "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+        "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row><c t="str"><v>a</v></c><c t="str"><v>b</v></c></row>${rows}</sheetData></worksheet>`,
+      };
+      const enc = new TextEncoder();
+      const file = await writeZip(Object.entries(files).map(([name, xml]) => ({ name, data: enc.encode(xml) })));
+      const opened = await send({ type: "openExcel", file, fileName: "表.xlsx" });
+      if (!opened.ok) throw new Error(opened.message);
+      return opened;
+    };
+    const error = '<c t="e"><v>#N/A</v></c>';
+    const skipped = await open(`<row><c><v>1</v></c>${error}</row><row>${error}${error}</row><row><c><v>3</v></c><c><v>4</v></c></row>`);
+    expect(skipped.workbook.tables[0]!.rowCount).toBe(2);
+    expect(skipped.notice).toContain("エラー値（#DIV/0! など）のセル3件は、空にしました（エラー値だけの行1行は、読み飛ばしました）");
+    const kept = await open(`<row><c><v>1</v></c>${error}</row>`);
+    expect(kept.notice).toContain("エラー値（#DIV/0! など）のセル1件は、空にしました");
+    expect(kept.notice).not.toContain("読み飛ばしました");
   });
 
   it("Excel のファイルでなければ、理由を出して今のブックのまま", async () => {

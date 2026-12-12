@@ -298,6 +298,8 @@ export type GridTableResult = {
   assumedCurrency?: AssumedCurrency[];
   /** 通貨の違うセル（円とドル）や、通貨のない数が混ざっていたため、通貨を外して数値の列にした列 */
   droppedCurrency?: string[];
+  /** エラー値（#N/A など）のほかに値がなく、空の行として読み飛ばした行の数 */
+  errorRows: number;
 };
 
 /**
@@ -432,6 +434,7 @@ function fill(
   names.forEach((name, i) => sink.field(i, name, 0, name.length));
   sink.endRow(width, false);
   const { start, end } = dataRows(region);
+  let errorRows = 0;
   for (let r = start; r < end; r++) {
     let blank = true;
     for (let i = 0; i < width; i++) {
@@ -440,8 +443,14 @@ function fill(
       sink.field(i, text, 0, text.length);
     }
     sink.endRow(width, blank);
+    if (blank && hasError(grid, region, r)) errorRows++;
   }
-  return sink.finish(options.id, region.name);
+  return { ...sink.finish(options.id, region.name), errorRows };
+}
+
+function hasError(grid: SheetGrid, region: SheetRegion, row: number): boolean {
+  for (let c = region.colStart; c < region.colEnd; c++) if (grid.kind(row, c) === CELL_ERROR) return true;
+  return false;
 }
 
 /** 範囲の中にかかる、結合したセルの数 */

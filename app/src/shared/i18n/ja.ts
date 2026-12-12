@@ -979,6 +979,7 @@ export const ja = {
     formulaCells: (count: string) => `数式のセル${count}件は、計算された値で読みました`,
     uncalculated: (count: string) => `（うち${count}件は計算された値がファイルになかったため、空にしました）`,
     errorCells: (count: string) => `エラー値（#DIV/0! など）のセル${count}件は、空にしました`,
+    errorRows: (count: string) => `（エラー値だけの行${count}行は、読み飛ばしました）`,
     mergedCells: (count: string) => `結合したセル${count}か所は、左上の値だけを残しました`,
     hiddenSheets: (count: string) => `隠したシート${count}枚は読みませんでした`,
     opened: (file: string, tables: string) => `「${file}」を開きました（${tables}）`,

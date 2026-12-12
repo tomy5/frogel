@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
-import { importCsv, previewCsv } from "../io/csvLoader";
+import { PREVIEW_ROWS, importCsv, previewCsv } from "../io/csvLoader";
 import { importNotices } from "../io/importNotices";
 import type { Table } from "../store/table";
 import {
   CELL_DATE,
   CELL_DATETIME,
+  CELL_ERROR,
   CELL_EUR,
   CELL_JPY,
   CELL_NUMBER,
@@ -217,6 +218,46 @@ describe("本文のフォント", () => {
     expect(readStyles(`<styleSheet>${fonts}</styleSheet>`).font).toEqual({ name: "Arial", size: 9 });
     expect(readStyles(`<styleSheet><fonts><font><name val="Arial"/></font></fonts></styleSheet>`).font).toBeNull();
     expect(readStyles(STYLES).font).toBeNull();
+  });
+});
+
+describe("エラー値だけの行", () => {
+  /** 2列の表。行ごとのセル：数・"error"・文字・null（セルなし） */
+  function gridOf(rows: (number | string | null)[][]): SheetGrid {
+    const grid = new SheetGrid("表", [], false);
+    grid.setText(0, 0, "数");
+    grid.setText(0, 1, "値");
+    rows.forEach((cells, r) =>
+      cells.forEach((cell, c) => {
+        if (cell === "error") grid.set(r + 1, c, CELL_ERROR, 0);
+        else if (typeof cell === "number") grid.set(r + 1, c, CELL_NUMBER, cell);
+        else if (cell !== null) grid.setText(r + 1, c, cell);
+      }),
+    );
+    return grid;
+  }
+  const read = (grid: SheetGrid) => regionToTable(grid, grid.regions()[0]!, { id: "t1", ctx });
+
+  it("読み飛ばして、行の数を返す。ほかに値のある行は残し、ただの空の行は数えない", () => {
+    const { table, errorRows } = read(gridOf([[1, 2], ["error", "error"], [null, "error"], [3, "error"], [null, null], [5, 6]]));
+    expect(shape(table).rows).toEqual([
+      ["1", "3", "5"],
+      ["2", "", "6"],
+    ]);
+    expect(errorRows).toBe(2);
+  });
+
+  it("エラー値だけの行がなければ 0", () => {
+    expect(read(gridOf([[1, "error"], [null, null], [2, 3]])).errorRows).toBe(0);
+  });
+
+  it("型に合わない値があってテキストの列で読み直しても、二重に数えない", () => {
+    // 型は先頭の値から決めるので、そのあとの文字は数値に合わず、読み直しになる
+    const rows: (number | string | null)[][] = Array.from({ length: PREVIEW_ROWS }, (_, i) => [String(i), i]);
+    const result = read(gridOf([...rows, ["error", "error"], ["文字", 1]]));
+    expect(result.failures).toHaveLength(1);
+    expect(result.errorRows).toBe(1);
+    expect(result.table.rowCount).toBe(PREVIEW_ROWS + 1);
   });
 });
 
