@@ -14,7 +14,7 @@
 | いつ何を変えたか | [docs/CHANGELOG.md](../../docs/CHANGELOG.md) |
 | 進め方の決まり | CLAUDE.md |
 | 入口とコマンド | README.md。開発のコマンドは app/README.md |
-| 作り方の教訓 | docs/vibe-coding-knowledge.md |
+| ほかの開発でも使える教訓 | docs/vibe-coding-knowledge.md |
 
 - 「なぜ」を書くのは、作りを読むのに要るときだけ。くわしい理由は、説明書の「決めたことと理由」に書く
 - 性能は、測り方と測る場所を書く。測った結果は、説明書の「性能の記録」に書く。ただし、どこに時間がかかるかの内訳は、速くするときの手がかりとして「時間の内訳」に残す
