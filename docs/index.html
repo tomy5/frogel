@@ -169,6 +169,7 @@
       <p class="toc-title">目次</p>
       <ol>
           <li class="toc-top"><a href="#about">Frogel とは</a></li>
+          <li class="toc-sub"><a href="#about-quickstart">5分でわかる Frogel</a></li>
           <li class="toc-sub"><a href="#about-pillars">大事にしていること</a></li>
           <li class="toc-sub"><a href="#about-alternatives">できないようにしていることと、代わりの方法</a></li>
           <li class="toc-sub"><a href="#about-non-goals">作らないもの</a></li>
@@ -226,6 +227,19 @@
         <p>オープンソースとして、無料で公開しています。ライセンスは <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a> です（全文は一番上のフォルダの <code>LICENSE</code>）。</p>
 
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>まず触ってみる</strong><p>アプリは <a href="https://tomy5.github.io/frogel/" target="_blank" rel="noopener">https://tomy5.github.io/frogel/</a> で開けます。人に紹介するときは、<a href="https://tomy5.github.io/frogel/about/" target="_blank" rel="noopener">紹介ページ</a>（英語版もあります）が使えます。試すためのデータは、一番上のフォルダの <code>samples/</code> にあります（CSV は <code>samples/csv/</code>、計算列のブックは <code>samples/frogel/</code>。ファイルを表の上にドラッグ＆ドロップすると開きます）。マクロの例は <code>samples/macros/</code> にあります。</p></div></div>
+
+        <h3 id="about-quickstart">5分でわかる Frogel</h3>
+        <p>サンプルの売上データで、ファイルを開くところから、計算列を作って保存し、開き直すところまでを試せます。要るものはブラウザだけです。</p>
+        <ol>
+          <li><strong>サンプルを開く</strong>：<a href="https://tomy5.github.io/frogel/samples/01_%E5%A3%B2%E4%B8%8A_%E5%9F%BA%E6%9C%AC.csv" download>売上の表（01_売上_基本.csv）</a>をダウンロードし、<a href="https://tomy5.github.io/frogel/" target="_blank" rel="noopener">アプリ</a>の表の上にドラッグ＆ドロップします。30行 × 9列の表が開きます。</li>
+          <li><strong>型を見る</strong>：列の見出しのアイコンが、値から決まった型です。日付は「日付」、単価・数量・金額は「数値」、支店や状態は「選択肢」になっています。</li>
+          <li><strong>計算列を作る</strong>：「状態」の右にある空の列の1行目を選び、<code>=[単価]*[数量]</code> と打って <kbd>Enter</kbd> を押します。30行すべてに同じ式がかかり、1行目は 1980 × 105 で <strong>207900</strong> になります。もとからある「金額」の列と、どの行も同じ値です。</li>
+          <li><strong>合計を出す</strong>：表の下の「集計」の行で、作った列のところを押し、「合計」を選びます。<strong>1375905</strong> と出ます。</li>
+          <li><strong>並べ替える</strong>：「数量」の見出しの右上にある並べ替えのボタンを2回押して、多い順にします。一番上は、11月9日の東京のホッチキス（数量 194、計算列は 151320）です。行ごと動くので、ほかの列の値も付いていき、合計は変わりません。</li>
+          <li><strong>保存する</strong>：Chrome・Edge では「ファイル」タブの「名前を付けて保存」で、Frogel 形式（.frogel）を選びます（「保存」を押すと、開いた CSV に値だけを上書きしようとします）。Safari・Firefox では「保存」を押すと、.frogel のファイルをダウンロードします。</li>
+          <li><strong>開き直す</strong>：保存した .frogel を表の上にドロップします。並び順も、計算列の数式も、合計も、そのまま戻ります。計算列のセルをダブルクリックすると、式が出ます。</li>
+        </ol>
+        <p>続きは<a href="#screens">画面と操作</a>へ。形式ごとに何が残るかは<a href="#screens-files-formats">形式ごとに残るもの</a>にあります。</p>
 
         <h3 id="about-pillars">大事にしていること</h3>
         <div class="cards">
@@ -463,7 +477,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
-            <tr><td>手元のファイルに保存</td><td>Chrome・Edge では、このパソコンのファイルに保存し、開いたファイルには同じ形式で上書きする。「名前を付けて保存」で Frogel 形式・Excel 形式（.xlsx）・CSV・TSV を選べる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>手元のファイルに保存</td><td>Chrome・Edge では、このパソコンのファイルに保存し、開いたファイルには同じ形式で上書きする（.xls・.xlsm は上書きせず、.xlsx で保存する）。「名前を付けて保存」で Frogel 形式・Excel 形式（.xlsx）・CSV・TSV を選べる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ブックの保存・開く</td><td>Safari・Firefox では、「保存」で Frogel 形式（.frogel）のファイルをダウンロードする。「開く」はすぐにファイルを選ぶ画面を出す。保存していない変更があれば、閉じる前に聞く。空のテーブル・行・列は、聞かずにファイルに入れない</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ファイルを開く</td><td>CSV・TSV（文字コードは自動で判別。先頭が英数字だけで、あとに日本語のある Shift_JIS のファイルは、先頭から読み直します）、Excel 形式（.xlsx・.xls。値だけ）、Frogel 形式（.frogel）</td><td><span class="badge done">できた</span></td></tr>
                         <tr><td>ダウンロード</td><td>Frogel 形式・Excel 形式（.xlsx）・CSV・TSV（Safari・Firefox だけ。Chrome・Edge では「名前を付けて保存」で形式を選ぶ）</td><td><span class="badge done">できた</span></td></tr>
@@ -883,6 +897,32 @@
           </tbody>
         </table></div>
 
+        <h4 id="screens-files-formats">形式ごとに残るもの</h4>
+        <p>保存したファイルを Frogel で開き直したときに、何が残るかの一覧です。続きの作業をするなら Frogel 形式、Excel を使う人に渡すなら Excel 形式、値だけをほかのソフトに渡すなら CSV・TSV を選びます。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th></th><th>Frogel 形式（.frogel）</th><th>Excel 形式（.xlsx）</th><th>CSV・TSV</th></tr></thead>
+          <tbody>
+            <tr><td>テーブル</td><td>すべて</td><td>すべて（1つを1シートに）</td><td>1つだけ</td></tr>
+            <tr><td>値</td><td>そのまま</td><td>そのまま（32,767字を超える文字があると、理由を出して止めます）</td><td>そのまま</td></tr>
+            <tr><td>列の型</td><td>残る</td><td>残る</td><td>開くときに値から決め直す（通貨は「数値」に、選択肢は「テキスト」になることがあります）</td></tr>
+            <tr><td>選択肢</td><td>一覧・順番・色が残る</td><td>一覧と順番が残る（Excel でもリストから選べます）。色は残らない</td><td>値だけ</td></tr>
+            <tr><td>計算列</td><td>数式が残る</td><td>計算した値だけ</td><td>計算した値だけ</td></tr>
+            <tr><td>定数</td><td>残る</td><td>残らない</td><td>残らない</td></tr>
+            <tr><td>見せ方（桁区切り・小数の桁数・日付の形）</td><td>残る</td><td>Excel では同じ形で見える。Frogel で開き直すと初めの形に戻る</td><td>残らない（% の列は「12.5%」と書くので、% のまま）</td></tr>
+            <tr><td>列の幅・列の固定・縞模様</td><td>残る</td><td>Excel では同じように見える。Frogel で開き直すと初めの形に戻る</td><td>残らない</td></tr>
+            <tr><td>グループ化・集計行・読み取り専用</td><td>残る</td><td>残らない</td><td>残らない</td></tr>
+            <tr><td>並び順</td><td>残る</td><td>残る</td><td>残る</td></tr>
+            <tr><td>絞り込みの条件</td><td>残らない（隠れた行も書く）</td><td>残らない（隠れた行も書く）</td><td>残らない（隠れた行も書く）</td></tr>
+            <tr><td>空のテーブル・行・列</td><td>入らない</td><td>入らない</td><td>入らない</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>CSV・TSV は、テーブルが2つ以上あるブックの「保存」「名前を付けて保存」には使えません。「ダウンロード」（Safari・Firefox）の CSV・TSV は、開いているテーブル1つを書き出します。</li>
+          <li>.xls と、マクロ付きの .xlsm は開けますが、上書きはしません。「保存」を押すと「名前を付けて保存」を開き、Excel 形式（.xlsx）を勧めます。Excel のマクロ・数式・色などは読まないので、.xlsx にも入りません。</li>
+          <li>Frogel のマクロはブックとは別のファイルなので、どの形式にも入りません（<a href="#screens-macro">マクロ</a>）。</li>
+          <li>こうしている理由は、<a href="#decisions-data">データと保存</a>と<a href="#decisions-export">書き出し</a>にあります。</li>
+        </ul>
+
         <h3 id="screens-macro">マクロ</h3>
         <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、.frogel のブックに対して動かします。アプリから動かすのは、これから作ります。どちらのやり方でも、Node 25 以上が要ります。</p>
         <p><strong>VS Code の拡張で動かす（おすすめ）</strong>：Frogel の拡張（<code>frogel-macro-（版）.vsix</code>）を入れておくと、マクロの .ts を開いて F5 を押すだけで動きます。</p>
@@ -1279,7 +1319,7 @@ export default function (book: Book): void {
         <div class="decision">
           <p class="decision-title">CSV には、見た目ではなく元の値を書く</p>
           <p class="decision-why">理由：「¥1,200」のように書くと、ほかのソフトで数字が文字として扱われるため</p>
-          <p>数値は 1200、日付は 2026-12-06 のように書きます。文字コードは UTF-8（BOM 付き）なので、Excel で開いても日本語が化けません。書き出した CSV を開き直すと、同じ型と値に戻ります。</p>
+          <p>数値は 1200、日付は 2026-12-06 のように書きます。文字コードは UTF-8（BOM 付き）なので、Excel で開いても日本語が化けません。書き出した CSV を開き直すと、同じ値に戻ります（列の型は値から決め直すので、通貨は「数値」に、選択肢は「テキスト」になることがあります）。</p>
           <p>= や + で始まる値も、そのまま書きます（Excel で数式として動くのを防ぐために先頭に ' を付ける方法がありますが、値そのものが変わってしまうため行いません）。</p>
         </div>
         <div class="decision">

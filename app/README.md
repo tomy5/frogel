@@ -2,11 +2,11 @@
 
 Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/design.md](docs/design.md)（どう作ってあるか。何ができるか・なぜ・性能の数字は、一番上の [docs/](../docs/index.html) の説明書）。
 
-コマンドはこのフォルダの中で打つ（一番上で打っても、`../package.json` がここへ中継する）。
+コマンドはこのフォルダの中で打つ。一番上の場所で使えるのは、`../package.json` に書いてあるもの（起動・テスト・計測など、よく使うもの）だけで、マクロ・動画・配布のコマンドなどは使えない。
 
 | コマンド | 内容 |
 | --- | --- |
-| `npm install` | 必要なライブラリを入れる（一番上では `npm run setup`） |
+| `npm install` | 必要なライブラリを入れる（一番上の場所から入れるときは `npm run setup`。どちらか一方でよい） |
 | `npm run dev` | 開発サーバーを起動 |
 | `npm test` | 型チェック（画面側・Worker側・設定ファイル）と単体テスト |
 | `npm run test:e2e` | 本番ビルドに対して Playwright の E2E テスト |

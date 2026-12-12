@@ -122,7 +122,7 @@
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M3 13h9M9 10l3 3-3 3"/></svg></div>
             <h3>Excel・CSV とそのままやり取り</h3>
-            <p>Excel のファイル（.xlsx・古い .xls も）は、シートごとにテーブルにして開けます。Excel で保存した Shift_JIS の CSV も文字化けしません。開いたファイルにはそのまま上書き保存でき、保存の形式は Excel 形式・CSV・TSV・専用形式から選べます。いつもの道具と組み合わせて使えます。</p>
+            <p>Excel のファイル（.xlsx・古い .xls も）は、シートごとにテーブルにして開けます。Excel で保存した Shift_JIS の CSV も文字化けしません。開いたファイルにはそのまま上書き保存でき（.xls と、マクロ付きの .xlsm は上書きせず、.xlsx の新しいファイルに保存します）、保存の形式は Excel 形式・CSV・TSV・専用形式から選べます。いつもの道具と組み合わせて使えます。</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
@@ -253,7 +253,7 @@
         <ol class="steps">
           <li><strong>アプリを開く</strong><p>ブラウザで開くだけ。Chrome・Edge などでは「インストール」でアプリとして入れられ、オフラインでも使えます。インストールすると、.frogel・CSV・Excel のファイルをダブルクリックして開けます。</p></li>
           <li><strong>ファイルをドロップ</strong><p>手元の Excel のファイルや CSV・TSV を、表の上にドラッグ＆ドロップ。型は値から自動で決まります。</p></li>
-          <li><strong>整えて、保存する</strong><p>並べ替え・絞り込み・置換で整えたら、⌘S で開いたファイルに上書き保存。「名前を付けて保存」で Excel 形式や CSV にもできます（Safari・Firefox ではダウンロード）。</p></li>
+          <li><strong>整えて、保存する</strong><p>並べ替え・絞り込み・置換で整えたら、⌘S で開いたファイルに上書き保存（.xls・.xlsm は .xlsx の新しいファイルに）。「名前を付けて保存」で Excel 形式や CSV にもできます（Safari・Firefox ではダウンロード）。</p></li>
         </ol>
         <div class="section-head" style="margin: 56px auto 0">
           <p>試すためのデータもあります（ダウンロードして、アプリにドロップしてください）。</p>
@@ -279,7 +279,7 @@
             <h3>いまできること</h3>
             <ul>
               <li>型の決まった列（テキスト・数値・通貨・日付・日時・真偽値・選択肢）</li>
-              <li>Excel 形式（.xlsx・.xls）・CSV・TSV・専用形式を開く、手元のファイルに上書き保存する、Excel 形式・CSV などで保存する</li>
+              <li>Excel 形式（.xlsx・.xls）・CSV・TSV・専用形式を開く、手元のファイルに上書き保存する（.xls・.xlsm は除く）、Excel 形式・CSV などで保存する</li>
               <li>列の名前で書く計算列（<code>[単価] * [数量]</code>）。空の列で「=」から打っても作れ、列名と関数名の候補と、関数の引数の説明が出る。計算できない行は理由を示し、その行だけに絞り込める</li>
               <li>表の下の集計行（合計・平均・中央値・件数など。絞り込み中は見えている行だけ）。<code>SUM([金額], [支店] = "東京")</code> のように式でも書け、計算列の中でも <code>[売上] / SUM([売上])</code>（構成比）のように使える</li>
               <li>ほかのテーブルから値を引く（<code>LOOKUP([商品コード], 商品[コード], 商品[単価])</code>）、値があるかを確かめる（<code>EXISTS</code>）。見つからない行・1行に決まらない行は理由を示す</li>

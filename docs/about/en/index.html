@@ -122,7 +122,7 @@
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M3 13h9M9 10l3 3-3 3"/></svg></div>
             <h3>Works with Excel and CSV</h3>
-            <p>Opens Excel workbooks (.xlsx and legacy .xls) with each sheet as a table, and CSV or TSV files, including Japanese Shift_JIS files saved from Excel, without garbled text. Save straight back to the file you opened, or save as Excel, CSV, TSV or Frogel's own format, and keep using the tools you already have.</p>
+            <p>Opens Excel workbooks (.xlsx and legacy .xls) with each sheet as a table, and CSV or TSV files, including Japanese Shift_JIS files saved from Excel, without garbled text. Save straight back to the file you opened (.xls and macro-enabled .xlsm files are never overwritten; they are saved as a new .xlsx file), or save as Excel, CSV, TSV or Frogel's own format, and keep using the tools you already have.</p>
           </article>
           <article class="feature">
             <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg></div>
@@ -253,7 +253,7 @@
         <ol class="steps">
           <li><strong>Open the app</strong><p>Just open it in your browser. In Chrome or Edge you can “Install” it as an app that also works offline. Once installed, you can open .frogel, CSV and Excel files by double-clicking them.</p></li>
           <li><strong>Drop in a file</strong><p>Drag an Excel workbook, CSV or TSV onto the table. Column types are set from the values automatically.</p></li>
-          <li><strong>Tidy up and save</strong><p>Sort, filter and replace, then press ⌘S to save back to the file you opened. Use “Save As” to save as Excel or CSV instead (in Safari and Firefox, download it).</p></li>
+          <li><strong>Tidy up and save</strong><p>Sort, filter and replace, then press ⌘S to save back to the file you opened (.xls and .xlsm are saved as a new .xlsx file). Use “Save As” to save as Excel or CSV instead (in Safari and Firefox, download it).</p></li>
         </ol>
         <div class="section-head" style="margin: 56px auto 0">
           <p>Sample data to try (the contents are in Japanese). Download a file and drop it onto the app.</p>
@@ -279,7 +279,7 @@
             <h3>Available now</h3>
             <ul>
               <li>Typed columns: text, number, currency, date, date &amp; time, true/false, choice</li>
-              <li>Open Excel (.xlsx, .xls), CSV, TSV and Frogel files; save back to the file you opened, or as Excel, CSV and more</li>
+              <li>Open Excel (.xlsx, .xls), CSV, TSV and Frogel files; save back to the file you opened (except .xls and .xlsm), or as Excel, CSV and more</li>
               <li>Calculated columns written with column names (<code>[Price] * [Quantity]</code>). Start typing “=” in an empty column to make one, with suggestions for column and function names and hints for function arguments. A plain reason for every row that cannot be calculated, and a filter to show just those rows</li>
               <li>A summary row below the table (sum, average, median, count and more; only the visible rows while filtering). Write your own with a formula such as <code>SUM([Amount], [Branch] = "Tokyo")</code>, and use aggregates inside calculated columns too, like <code>[Sales] / SUM([Sales])</code> for a share of the total</li>
               <li>Look up values in another table (<code>LOOKUP([Product code], Products[Code], Products[Price])</code>) and check whether a value exists there (<code>EXISTS</code>). Rows with no match, or more than one, show the reason</li>
