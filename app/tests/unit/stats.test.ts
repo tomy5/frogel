@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, countLines, languageOf, lastCommitPerDay, toCsv, CATEGORIES, LANGUAGES, type DayCounts } from "../../scripts/stats";
+import { classify, countLines, languageOf, parseCommits, toCsv, CATEGORIES, LANGUAGES, type CommitCounts } from "../../scripts/stats";
 
 // コードの量の推移（npm run stats）の数え方
 describe("stats", () => {
@@ -10,6 +10,10 @@ describe("stats", () => {
     expect(classify("app/src/app/App.tsx")).toBe("app");
     expect(classify("app/src/grid/theme.ts")).toBe("grid");
     expect(classify("app/src/shared/i18n/ja.ts")).toBe("shared");
+    expect(classify("app/src/cli/frogel.ts")).toBe("cli");
+    expect(classify("app/src/vscode/extension.ts")).toBe("vscode");
+    expect(classify("app/src/macro/x.ts")).toBe("macro");
+    expect(classify("app/src/macro/x.test.ts")).toBe("unit");
     expect(classify("app/tests/unit/fonts.test.ts")).toBe("unit");
     expect(classify("app/tests/e2e/helpers.ts")).toBe("e2e");
     expect(classify("docs/index.html")).toBe("docs");
@@ -40,29 +44,30 @@ describe("stats", () => {
     expect(countLines(new Uint8Array([0x89, 0x50, 0x00, 0x47]))).toBeNull();
   });
 
-  it("日ごとに、その日の最後（git log で一番上）のコミットを選び、古い順に並べる", () => {
-    const log = "2026-12-10 ccc\n2026-12-10 bbb\n2026-12-09 aaa\n2026-12-05 zzz\n";
-    expect(lastCommitPerDay(log)).toEqual([
-      { date: "2026-12-05", commit: "zzz" },
-      { date: "2026-12-09", commit: "aaa" },
-      { date: "2026-12-10", commit: "ccc" },
+  it("コミットごとに1行。古い順に並べ、同じ秒のコミットも git の順のままにする", () => {
+    const log = "2026-12-10 18:05:09 ddd\n2026-12-10 09:30:15 ccc\n2026-12-10 09:30:15 bbb\n2026-12-09 23:59:59 aaa\n";
+    expect(parseCommits(log)).toEqual([
+      { time: "2026-12-09 23:59:59", commit: "aaa" },
+      { time: "2026-12-10 09:30:15", commit: "bbb" },
+      { time: "2026-12-10 09:30:15", commit: "ccc" },
+      { time: "2026-12-10 18:05:09", commit: "ddd" },
     ]);
   });
 
-  it("CSV は BOM 付きで、日付・コミット・分類ごとのファイル数と行数のあとに、言語ごとのファイル数と行数", () => {
-    const row: DayCounts = {
-      date: "2026-12-10",
+  it("CSV は BOM 付きで、日時・コミット・分類ごとのファイル数と行数のあとに、言語ごとのファイル数と行数", () => {
+    const row: CommitCounts = {
+      time: "2026-12-10 09:30:15",
       commit: "abc1234",
-      categories: Object.fromEntries(CATEGORIES.map((c, i) => [c.id, { files: i, lines: i * 10 }])) as DayCounts["categories"],
-      languages: Object.fromEntries(LANGUAGES.map((l, i) => [l.id, { files: i + 1, lines: (i + 1) * 100 }])) as DayCounts["languages"],
+      categories: Object.fromEntries(CATEGORIES.map((c, i) => [c.id, { files: i, lines: i * 10 }])) as CommitCounts["categories"],
+      languages: Object.fromEntries(LANGUAGES.map((l, i) => [l.id, { files: i + 1, lines: (i + 1) * 100 }])) as CommitCounts["languages"],
     };
     const csv = toCsv([row]);
     expect(csv.startsWith("\uFEFF")).toBe(true);
     const [header, line] = csv.slice(1).split("\r\n");
     expect(header).toBe(
-      "日付,コミット,engine ファイル数,engine 行数,grid ファイル数,grid 行数,app ファイル数,app 行数,shared ファイル数,shared 行数,単体テスト ファイル数,単体テスト 行数,E2E ファイル数,E2E 行数,docs ファイル数,docs 行数," +
+      "日時,コミット,engine ファイル数,engine 行数,grid ファイル数,grid 行数,app ファイル数,app 行数,shared ファイル数,shared 行数,cli ファイル数,cli 行数,vscode ファイル数,vscode 行数,macro ファイル数,macro 行数,単体テスト ファイル数,単体テスト 行数,E2E ファイル数,E2E 行数,docs ファイル数,docs 行数," +
         "TypeScript ファイル数,TypeScript 行数,JavaScript ファイル数,JavaScript 行数,CSS ファイル数,CSS 行数,HTML ファイル数,HTML 行数,Markdown ファイル数,Markdown 行数,その他 ファイル数,その他 行数",
     );
-    expect(line).toBe("2026-12-10,abc1234,0,0,1,10,2,20,3,30,4,40,5,50,6,60,1,100,2,200,3,300,4,400,5,500,6,600");
+    expect(line).toBe("2026-12-10 09:30:15,abc1234,0,0,1,10,2,20,3,30,4,40,5,50,6,60,7,70,8,80,9,90,1,100,2,200,3,300,4,400,5,500,6,600");
   });
 });
