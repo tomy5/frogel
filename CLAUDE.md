@@ -88,7 +88,7 @@ Frogel の開発で守る決まりと、進め方をまとめたもの。Frogel 
 | 書くこと | 場所 |
 |---|---|
 | 何ができるか・なぜそう決めたか・性能の数字 | 説明書 docs/index.html |
-| どう作ってあるか | 設計書 app/docs/design.md |
+| どう作ってあるか | 設計書 app/docs/DESIGN.md |
 | まだやること・やらないこと | memo/ |
 | いつ何を変えたか | docs/CHANGELOG.md |
 | 進め方 | この CLAUDE.md |

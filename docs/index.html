@@ -162,7 +162,7 @@
   </style>
 </head>
 <body>
-  <!-- 人向けの説明（1枚の文書）。開発用の設計書は app/docs/design.md。機能や方針を変えたら両方を直す。
+  <!-- 人向けの説明（1枚の文書）。開発用の設計書は app/docs/DESIGN.md。機能や方針を変えたら両方を直す。
        写真は images/ にあり、npm run docs:screenshots で撮り直せる -->
   <div class="layout">
     <nav class="toc" aria-label="目次">
@@ -1404,7 +1404,7 @@ export default function (book: Book): void {
         <div class="decision">
           <p class="decision-title">フォルダは、人が見るものと開発用に分ける</p>
           <p class="decision-why">理由：フォルダを開いたときに、人が見るものがすぐ見つかるように</p>
-          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示、VSCode で開くためのファイル（<code>Frogel.code-workspace</code>）、ライセンス（<code>LICENSE</code>・<code>NOTICE</code>。GitHub は一番上のファイルしかライセンスと見なさないため）、Claude Code への次の指示などを書いておくメモの置き場（<code>memo/</code>。git には入れず、実装し終えたら消す）だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/design.md</code>（Markdown）に分けています。</p>
+          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示、VSCode で開くためのファイル（<code>Frogel.code-workspace</code>）、ライセンス（<code>LICENSE</code>・<code>NOTICE</code>。GitHub は一番上のファイルしかライセンスと見なさないため）、Claude Code への次の指示などを書いておくメモの置き場（<code>memo/</code>。git には入れず、実装し終えたら消す）だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/DESIGN.md</code>（Markdown）に分けています。</p>
         </div>
 
         <hr>

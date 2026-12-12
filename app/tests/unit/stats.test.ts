@@ -17,7 +17,7 @@ describe("stats", () => {
     expect(classify("app/tests/unit/fonts.test.ts")).toBe("unit");
     expect(classify("app/tests/e2e/helpers.ts")).toBe("e2e");
     expect(classify("docs/index.html")).toBe("docs");
-    expect(classify("app/docs/design.md")).toBe("docs");
+    expect(classify("app/docs/DESIGN.md")).toBe("docs");
     expect(classify("app/src/main.tsx")).toBeNull();
     expect(classify("app/src/pwa/sw.js")).toBeNull();
     expect(classify("app/tests/perf/scroll.spec.ts")).toBeNull();
@@ -32,7 +32,7 @@ describe("stats", () => {
     expect(languageOf("app/src/pwa/sw.js")).toBe("javascript");
     expect(languageOf("app/src/app/app.css")).toBe("css");
     expect(languageOf("docs/index.html")).toBe("html");
-    expect(languageOf("app/docs/design.md")).toBe("markdown");
+    expect(languageOf("app/docs/DESIGN.md")).toBe("markdown");
     expect(languageOf("app/tests/e2e/data.json")).toBe("other");
     expect(languageOf("app/tests/e2e/Makefile")).toBe("other");
   });

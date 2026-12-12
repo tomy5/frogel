@@ -89,7 +89,7 @@ describe("文書のリンクと画像の行き先がある", () => {
     "CLAUDE.md",
     "AGENTS.md",
     "app/README.md",
-    "app/docs/design.md",
+    "app/docs/DESIGN.md",
     "samples/README.md",
     "samples/macros/README.md",
     "docs/CHANGELOG.md",
