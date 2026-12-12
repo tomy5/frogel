@@ -33,20 +33,83 @@ export function detectEncoding(head: Uint8Array): CsvEncoding {
 const PROGRESS_INTERVAL_MS = 100;
 
 /**
+ * 読むときの1かたまりの大きさ。文字コードと区切り文字は、最初のかたまり（ファイルの先頭 64KB。短いファイルは全体）だけを見て決める。
+ * 見出しの行がこれより長いときは、入っている分だけで区切り文字を決める
+ */
+export const READ_BLOCK_BYTES = 65_536;
+
+/**
+ * ファイルを先頭から READ_BLOCK_BYTES ずつに区切り直して渡す（最後だけ短い）。stream() がどこで分けて渡してくるかは
+ * ブラウザしだいなので、そのまま読むと、同じファイルでも分かれ方で文字コードや区切り文字の判定が変わりうるため。
+ * ためるのは1かたまり分だけ。渡した配列は次のかたまりで使い回すので、受け取った側は覚えておかない
+ */
+async function* readBlocks(blob: Blob): AsyncGenerator<Uint8Array> {
+  const reader = blob.stream().getReader();
+  const block = new Uint8Array(READ_BLOCK_BYTES);
+  let filled = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      let at = 0;
+      while (at < value.length) {
+        // たまっているものがなく、1かたまり分そろっていれば、写さずに渡す
+        if (filled === 0 && value.length - at >= READ_BLOCK_BYTES) {
+          yield value.subarray(at, at + READ_BLOCK_BYTES);
+          at += READ_BLOCK_BYTES;
+          continue;
+        }
+        const n = Math.min(READ_BLOCK_BYTES - filled, value.length - at);
+        block.set(value.subarray(at, at + n), filled);
+        filled += n;
+        at += n;
+        if (filled === READ_BLOCK_BYTES) {
+          filled = 0;
+          yield block;
+        }
+      }
+    }
+    if (filled > 0) yield block.subarray(0, filled);
+  } finally {
+    // 途中でやめたとき（最後まで読んでいれば何も起きない）
+    await reader.cancel().catch(() => {});
+  }
+}
+
+/**
  * BOM がなく UTF-8 として読み始めたファイルが、ASCII だけの部分のあとで UTF-8 として読めなくなった（先頭が英数字だけの Shift_JIS）。
  * 呼ぶ側が、作り直した sink で先頭から Shift_JIS として読み直す
  */
 class RetryAsShiftJis extends Error {}
 
-/** ASCII でない最初のバイトから始まる1文字が、UTF-8 として正しいか（正しければ、そのファイルは本当に UTF-8 で、あとで壊れている） */
-function startsWithUtf8(bytes: Uint8Array): boolean {
-  let i = 0;
-  while (i < bytes.length && bytes[i]! < 0x80) i++;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(i, i + 4), { stream: true });
-    return true;
-  } catch {
-    return false;
+/**
+ * UTF-8 として読めなくなったときに、本当は Shift_JIS だったのか、壊れた UTF-8 なのかを見分ける。
+ * ファイルの中で最初の ASCII でないバイトから4バイト（UTF-8 の1文字の最大）が、UTF-8 として正しければ壊れた UTF-8、
+ * 正しくなければ Shift_JIS とみなす。かたまりの境目で分かれた文字も、続きのバイトを次のかたまりから足して見る
+ */
+class FirstNonAscii {
+  private readonly bytes: number[] = [];
+
+  /** textLength：このかたまりを読んだ文字の数（読めなかったら -1） */
+  add(block: Uint8Array, textLength: number): void {
+    if (this.bytes.length >= 4) return;
+    let i = 0;
+    if (this.bytes.length === 0) {
+      // UTF-8 では、ASCII でないバイトは2〜4バイトで1文字（UTF-16 で1〜2単位）になり、途中で切れた文字はまだ出てこないので、
+      // 文字の数とバイトの数が同じなら ASCII だけ。バイトを1つずつ見ないので、大きなファイルでも遅くならない
+      if (textLength === block.length) return;
+      while (i < block.length && block[i]! < 0x80) i++;
+    }
+    while (i < block.length && this.bytes.length < 4) this.bytes.push(block[i++]!);
+  }
+
+  isUtf8(): boolean {
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(this.bytes), { stream: true });
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -106,40 +169,33 @@ async function readCsv(
 ): Promise<CsvEncoding | null> {
   const choice = options.delimiter ?? ",";
   let tokenizer: CsvTokenizer | null = choice === "auto" ? null : new CsvTokenizer(sink, choice);
-  const reader = blob.stream().getReader();
   let encoding: CsvEncoding | null = null;
   let decoder: TextDecoder | undefined;
   let loaded = 0;
   let lastReport = 0;
   let stopped = false;
-  // BOM なしで UTF-8 と決めたファイルの、ここまでが ASCII だけか（途中で UTF-8 として読めなくなったら Shift_JIS で読み直すため）
-  let asciiSoFar = false;
+  // BOM なしで UTF-8 と決めたファイルだけ、途中で読めなくなったら Shift_JIS で読み直すかを見る
+  let firstNonAscii: FirstNonAscii | null = null;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    for await (const block of readBlocks(blob)) {
       if (!decoder) {
-        encoding = options.encoding ?? detectEncoding(value);
+        encoding = options.encoding ?? detectEncoding(block);
         decoder = new TextDecoder(encoding, { fatal: true });
-        asciiSoFar = options.encoding === undefined && encoding === "utf-8" && !(value[0] === 0xef && value[1] === 0xbb && value[2] === 0xbf);
+        const bom = block[0] === 0xef && block[1] === 0xbb && block[2] === 0xbf;
+        if (options.encoding === undefined && encoding === "utf-8" && !bom) firstNonAscii = new FirstNonAscii();
       }
       let text: string;
       try {
-        text = decoder.decode(value, { stream: true });
+        text = decoder.decode(block, { stream: true });
       } catch (error) {
-        // ASCII だけの部分のあとで読めなくなり、その先が UTF-8 の文字でもなければ、Shift_JIS のファイル
-        if (asciiSoFar && !startsWithUtf8(value)) {
-          stopped = true;
-          throw new RetryAsShiftJis();
-        }
+        firstNonAscii?.add(block, -1);
+        if (firstNonAscii && !firstNonAscii.isUtf8()) throw new RetryAsShiftJis();
         throw error;
       }
-      // UTF-8 では、ASCII でないバイトは2〜4バイトで1文字（UTF-16 で1〜2単位）になるので、文字の数がバイトの数より少なければ ASCII でないものがあった。
-      // バイトを1つずつ見ないので、大きなファイルでも遅くならない
-      if (asciiSoFar && text.length !== value.byteLength) asciiSoFar = false;
+      firstNonAscii?.add(block, text.length);
       tokenizer ??= new CsvTokenizer(sink, detectDelimiter(text));
       tokenizer.push(text);
-      loaded += value.byteLength;
+      loaded += block.byteLength;
       const now = performance.now();
       if (options.onProgress && now - lastReport >= PROGRESS_INTERVAL_MS) {
         lastReport = now;
@@ -152,24 +208,13 @@ async function readCsv(
     }
     if (!stopped) {
       tokenizer ??= new CsvTokenizer(sink, ",");
-      if (decoder) {
-        let rest: string;
-        try {
-          rest = decoder.decode();
-        } catch (error) {
-          // 最後が途中で切れた文字（ASCII だけの部分のあと）でも、Shift_JIS で読み直す
-          if (asciiSoFar) throw new RetryAsShiftJis();
-          throw error;
-        }
-        tokenizer.push(rest);
-      }
+      // 最後の文字が途中で切れていれば、ここでエラーになる（Shift_JIS としては読み直さない。切れた UTF-8 を別の文字として読まないため）
+      if (decoder) tokenizer.push(decoder.decode());
       tokenizer.end();
     }
   } catch (error) {
     if (error instanceof RetryAsShiftJis) throw error;
     throw toLoadError(error);
-  } finally {
-    if (stopped) await reader.cancel().catch(() => {});
   }
   options.onProgress?.(blob.size, blob.size);
   return encoding;

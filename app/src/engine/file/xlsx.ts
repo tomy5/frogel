@@ -101,22 +101,41 @@ export function columnLetters(index: number): string {
 // ---- XML の文字 ----
 
 /**
- * セルの文字（要素の中身）にする。& < > を実体参照に、XML に書けない制御文字は Excel の _xHHHH_ にする。
- * 元の文字に _xHHHH_ の形があれば、そのまま読まれるよう _x005F_ を前に付ける
+ * 元の文字にある _ のうち、_xHHHH_ の始まりに見えるもの（読むときに別の文字になってしまう）。_ だけに一致させ、後ろは先読みで見る。
+ * - 後ろの _ まで取ると、次の _xHHHH_ と _ を共有する形（_x0041_x0042_）の2つ目を見落とす
+ * - 制御文字は _xHHHH_ と書くので、_x0041 のすぐ後に制御文字がある形も、書いたあとで _x0041_ に見える
  */
-export function xmlText(s: string): string {
-  return s.replace(/_(x[0-9A-Fa-f]{4}_)|[&<>]|[\u0000-\u0008\u000b-\u001f]/g, (m, escaped: string | undefined) => {
-    if (escaped !== undefined) return `_x005F_${escaped}`;
-    if (m === "&") return "&amp;";
-    if (m === "<") return "&lt;";
-    if (m === ">") return "&gt;";
-    return `_x${m.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}_`;
-  });
+const TEXT_ESCAPES = /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u0008\u000b-\u001f])|[&<>]|[\u0000-\u0008\u000b-\u001f]/g;
+/** 属性の値では、" と、空白に変わってしまうタブ・改行も書き換える */
+const ATTR_ESCAPES = /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u001f])|[&<>"]|[\u0000-\u001f]/g;
+
+function escapeXml(m: string): string {
+  switch (m) {
+    case "_":
+      return "_x005F_";
+    case "&":
+      return "&amp;";
+    case "<":
+      return "&lt;";
+    case ">":
+      return "&gt;";
+    case '"':
+      return "&quot;";
+  }
+  return `_x${m.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}_`;
 }
 
-/** 属性の値にする。改行・タブも _xHHHH_ にする（属性の中では空白に変わってしまうので） */
+/**
+ * セルの文字（要素の中身）にする。& < > を実体参照に、XML に書けない制御文字は Excel の _xHHHH_ にする。
+ * 元の文字に _xHHHH_ の形があれば、そのまま読まれるよう、始まりの _ を _x005F_ にする（戻すのは xml.ts の decodeExcelEscapes）
+ */
+export function xmlText(s: string): string {
+  return s.replace(TEXT_ESCAPES, escapeXml);
+}
+
+/** 属性の値にする */
 export function xmlAttr(s: string): string {
-  return xmlText(s).replace(/["\t\n]/g, (m) => (m === '"' ? "&quot;" : `_x000${m === "\t" ? "9" : "A"}_`));
+  return s.replace(ATTR_ESCAPES, escapeXml);
 }
 
 /** 前後の空白や改行を残すには xml:space="preserve" が要る */

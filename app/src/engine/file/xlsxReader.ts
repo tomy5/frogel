@@ -66,7 +66,7 @@ export async function readXlsx(blob: Blob, onProgress?: SheetProgress): Promise<
         // グラフだけのシート（chartsheet）などは読まない
         if (!rel || !REL_WORKSHEET.test(rel.type)) return;
         const state = attr(attrs, "state");
-        entries.push({ name: attr(attrs, "name") ?? "", path: rel.target, hidden: state === "hidden" || state === "veryHidden" });
+        entries.push({ name: decodeExcelEscapes(attr(attrs, "name") ?? ""), path: rel.target, hidden: state === "hidden" || state === "veryHidden" });
       }
     },
     close() {},
@@ -363,7 +363,7 @@ class SheetHandler implements XmlHandler {
         if (this.validationIsList) {
           for (const part of this.validationSqref.split(/\s+/)) {
             const box = parseRange(part);
-            if (box) this.listRefs.push({ box, formula: this.validationFormula.trim() });
+            if (box) this.listRefs.push({ box, formula: decodeExcelEscapes(this.validationFormula.trim()) });
           }
         }
         this.inValidation = false;
@@ -430,7 +430,7 @@ function readTable(grid: SheetGrid, xml: string): void {
       const box = parseRange(attr(attrs, "ref") ?? "");
       if (!box) return;
       grid.tables.push({
-        name: attr(attrs, "displayName") ?? attr(attrs, "name") ?? grid.name,
+        name: decodeExcelEscapes(attr(attrs, "displayName") ?? attr(attrs, "name") ?? grid.name),
         ...box,
         headerRows: Number(attr(attrs, "headerRowCount") ?? 1),
         totalsRows: Number(attr(attrs, "totalsRowCount") ?? 0),

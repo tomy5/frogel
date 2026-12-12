@@ -5,6 +5,7 @@
 //     数値・通貨：1200、-12.5（桁区切り・通貨記号なし。指数表記にはしない）
 //     日付：2026-12-06 / 日時：2026-12-06 14:30:00 / 真偽値：TRUE・FALSE / 選択肢：選択肢の名前 / 空値：空の項目
 // - 区切り文字（, かタブ）・引用符（"）・改行を含む値は "…" で囲み、" は "" にする（TSV も同じ。Excel・Google スプレッドシートで読める）
+// - 1列だけの表の空値は "" と書く（何も書かないと空行になり、読むときに読み飛ばされて行が減るため）
 // - 100万行でも1つの巨大な文字列を作らないよう、行のまとまりごとにバイト列にして Blob にまとめる
 
 import type { ColumnMeta } from "../../shared/schema";
@@ -110,13 +111,15 @@ export async function writeCsv(table: Table, onProgress?: CsvProgress, delimiter
   const parts: Uint8Array[] = [encoder.encode(`${CSV_BOM}${columns.map((c) => quoteCsv(c.meta.name, delimiter)).join(delimiter)}\r\n`)];
   const total = table.rowCount;
   const lastCol = columns.length - 1;
+  // 1列だけの表では、空の項目の行は空行と見分けられないので、引用符だけを書く
+  const empty = columns.length === 1 ? '""' : "";
   for (let start = 0; start < total; start += ROWS_PER_PART) {
     const end = Math.min(total, start + ROWS_PER_PART);
     let chunk = "";
     for (let r = start; r < end; r++) {
       const slot = table.order[r]!;
       for (let c = 0; c <= lastCol; c++) {
-        if (!datas[c]!.isNull(slot)) chunk += writers[c]!(slot);
+        chunk += datas[c]!.isNull(slot) ? empty : writers[c]!(slot) || empty;
         chunk += c === lastCol ? "\r\n" : delimiter;
       }
     }
