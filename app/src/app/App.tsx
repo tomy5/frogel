@@ -46,13 +46,12 @@ import {
   SortMultiIcon,
   FilterIcon,
 } from "./icons";
-import type { BookInfo, CellRange, FilterCondition, NowText, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
-import { nothingToSave as nothingToSaveMessage, nowFor, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
-import { summaryKindsFor, summaryLabel, type SummaryKind } from "../shared/schema";
+import type { BookInfo, CellRange, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
+import { nothingToSave as nothingToSaveMessage } from "../shared/protocol";
 import { ZOOM_MAX, ZOOM_MIN, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
-import { ConstantPanel, type ConstantOps } from "./ConstantPanel";
-import { ColumnPanel, type PanelOps } from "./ColumnPanel";
+import { ConstantPanel } from "./ConstantPanel";
+import { ColumnPanel } from "./ColumnPanel";
 import { formulaCellMessage } from "../shared/formulaMessages";
 import { readOnlyMessage } from "../shared/readOnly";
 import { colorSchemeLabel, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
@@ -62,7 +61,7 @@ import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { CommandPalette, type Command } from "./CommandPalette";
-import { IS_MAC, SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
+import { SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
 import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener, type RibbonItem } from "./RibbonButtons";
 import {
   quickAccessFull,
@@ -78,26 +77,31 @@ import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
-import { DuplicateDialog, type DuplicateCount } from "./DuplicateDialog";
+import { DuplicateDialog } from "./DuplicateDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
 import { applyLocaleToPage, saveLocale } from "./localeChoice";
 import { LocaleMenu } from "./LocaleMenu";
-import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
 import { browserFileAccess } from "./files/fileAccess";
 import { BookFiles, type UnsavedChoice } from "./files/bookFiles";
-import { many, message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
-import { writeClipboard, writeClipboardTable } from "./clipboard";
+import { MOD, many, message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
+import { writeClipboard } from "./clipboard";
+import { columnActions } from "./actions/columns";
+import { constantActions, type SidePanel } from "./actions/constants";
+import { actionContext, type Busy } from "./actions/context";
+import { filterActions, type ColumnPopover } from "./actions/filter";
+import { rowColumnActions } from "./actions/rowsColumns";
+import { sortDuplicateActions } from "./actions/sortDuplicates";
+import { summaryActions, type SummaryPreview } from "./actions/summary";
+import { tableActions, type PickedTables } from "./actions/tables";
 import { FIND_COMMANDS, READ_ONLY_BLOCKED, TRANSPOSED_BLOCKED } from "./commandRules";
 import { ColumnNameEditor, NEW_COLUMN, TableNameEditor } from "./NameEditors";
 import { RIBBON_ITEM_IDS, Ribbon, RibbonGroup, type RibbonTab } from "./Ribbon";
 import { ZoomControl, stepZoom } from "./ZoomControl";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
-
-type Busy = { label: string; loaded: number; total: number };
 
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
@@ -113,8 +117,6 @@ declare global {
 
 const debug = new URLSearchParams(location.search).has("debug");
 
-const MOD = IS_MAC ? "⌘" : "Ctrl+";
-
 /** 表の入力欄のほかの入力欄（検索の欄・列の設定など）にフォーカスがある */
 const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
 
@@ -128,7 +130,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>(single(0, 0));
   /** 右に出すパネル（一度に1つ）：列の設定か、選んだセルの全文か、定数の設定 */
-  const [sidePanel, setSidePanel] = useState<"column" | "text" | "constant" | null>(null);
+  const [sidePanel, setSidePanel] = useState<SidePanel>(null);
   /** 定数の設定で開いている定数の id */
   const [constantId, setConstantId] = useState<string | null>(null);
   const [constantFocus, setConstantFocus] = useState(0);
@@ -144,7 +146,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [tableDrop, setTableDrop] = useState<{ tableId: string; gap: number | null } | null>(null);
   const suppressTableClick = useRef(false);
   /** 左の一覧で複数選んだテーブル（Shift・⌘＋クリック、Shift+↑↓）。null なら開いているテーブルだけ。anchor は Shift で広げる起点 */
-  const [pickedTables, setPickedTables] = useState<{ ids: string[]; anchor: string } | null>(null);
+  const [pickedTables, setPickedTables] = useState<PickedTables | null>(null);
   /** 全文のパネルの幅。左の境界線を引っ張ると変わる（ページを開いているあいだだけ覚える） */
   const [textPanelWidth, setTextPanelWidth] = useState(TEXT_PANEL_DEFAULT_WIDTH);
   /** 列の見出しを押して列ごと選んだところか（そのときは選んだセルが変わっても、開いた列の設定を全文のパネルに入れ替えない） */
@@ -199,7 +201,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 集計行の集計を選ぶメニュー（列の id と、出す位置） */
   const [summaryMenu, setSummaryMenu] = useState<{ columnId: string; x: number; y: number } | null>(null);
   /** 集計の一覧に並べる、それぞれを選んだら出る値（一覧はすぐ出し、値は計算でき次第入れる） */
-  const [summaryPreview, setSummaryPreview] = useState<{ columnId: string; results: Partial<Record<SummaryKind, SummaryResult>> } | null>(null);
+  const [summaryPreview, setSummaryPreview] = useState<SummaryPreview | null>(null);
   /** 左の一覧で右クリックしたテーブルのメニュー */
   const [tableMenu, setTableMenu] = useState<{ tableId: string; x: number; y: number } | null>(null);
   /** 左の一覧で名前を変えているテーブル */
@@ -258,9 +260,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 検索の欄（開いていなければ null）。replace は開いたときに置換の欄も開くか */
   const [findBar, setFindBar] = useState<{ replace: boolean } | null>(null);
   /** 開いている絞り込みの欄（どの列か、どこに出すか） */
-  const [filterOpen, setFilterOpen] = useState<{ columnId: string; anchor: { left: number; top: number } } | null>(null);
+  const [filterOpen, setFilterOpen] = useState<ColumnPopover | null>(null);
   /** 開いている型のメニュー（列の見出しの型のアイコンを押したとき） */
-  const [typeMenu, setTypeMenu] = useState<{ columnId: string; anchor: { left: number; top: number } } | null>(null);
+  const [typeMenu, setTypeMenu] = useState<ColumnPopover | null>(null);
   const findRef = useRef<FindBarHandle>(null);
   /** 列の設定を開いたときに、パネルへフォーカスを移す（キーボードで開いたとき）。数が変わるたびに移す */
   const [panelFocus, setPanelFocus] = useState(0);
@@ -389,7 +391,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       ),
     [],
   );
-
 
   /** はい・いいえを聞く */
   const askConfirm = useCallback(
@@ -833,289 +834,59 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     [],
   );
 
-  const range: CellRange | null = activeTable
-    ? {
-        rowStart: Math.min(selection.anchor.row, selection.focus.row),
-        rowEnd: Math.max(selection.anchor.row, selection.focus.row) + 1,
-        colStart: Math.min(selection.anchor.col, selection.focus.col),
-        colEnd: Math.max(selection.anchor.col, selection.focus.col) + 1,
-      }
-    : null;
-  // 右端の空の列を選んでいるときは columns.length（列の設定にはその旨を出す）
-  const activeCol = activeTable ? Math.min(selection.anchor.col, activeTable.columns.length) : 0;
-  /** 選んだ範囲のうち、値の入る行・列（一番下の空の行と右端の空の列を除く） */
-  const dataRange: CellRange | null =
-    activeTable && range
-      ? {
-          rowStart: Math.min(range.rowStart, activeTable.rowCount),
-          rowEnd: Math.min(range.rowEnd, activeTable.rowCount),
-          colStart: Math.min(range.colStart, activeTable.columns.length),
-          colEnd: Math.min(range.colEnd, activeTable.columns.length),
-        }
-      : null;
-  const selectedRows = dataRange ? dataRange.rowEnd - dataRange.rowStart : 0;
-  const selectedCols = dataRange ? dataRange.colEnd - dataRange.colStart : 0;
-  /**
-   * 選んだ範囲のうち、消せる行・列があるか。値の入っている最後の行（列）より下（右）の空の行・列は、
-   * 表の下の空の行（右端の空の列）と同じに見え、消しても何も変わらないので消せない
-   */
-  const canDeleteRows = !!activeTable && !!dataRange && selectedRows > 0 && dataRange.rowStart < activeTable.dataRows;
-  const canDeleteColumns = !!activeTable && !!dataRange && selectedCols > 0 && dataRange.colStart < activeTable.dataColumns;
+  /** 操作（actions/）に渡す材料。描き直すたびに作り直す */
+  const ctx = actionContext({ engine, grid, switching, busy, tables, activeTable, lockMessage, selection, apply, fail, setError, setNotice, setConfirm, setPanelOpen });
+  const { range, activeCol, dataRange, selectedRows, selectedCols, canDeleteRows, canDeleteColumns, tableOp, selectedColumnIds } = ctx;
 
-  const tableOp = async <T extends { workbook: WorkbookInfo }>(request: Promise<T>): Promise<T | null> => {
-    try {
-      const r = await request;
-      apply(r.workbook);
-      return r;
-    } catch (e) {
-      fail(e);
-      return null;
-    } finally {
-      grid.current?.focus();
-    }
+  /** 値を変えるパネル（列の設定・全文）とメニュー（型・列名の入力）を閉じる */
+  const closeEditingPanels = () => {
+    setSidePanel((s) => (s === "column" || s === "text" ? null : s));
+    setMenu(null);
+    setTypeMenu(null);
+    setRenamingColumn(null);
   };
 
-  /** 選んだ範囲の上（above）か下に1行だけ足し、足した行を選ぶ（何行選んでいても1行） */
-  const insertRows = async (above: boolean) => {
-    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
-    const at = above ? dataRange.rowStart : Math.min(range.rowEnd, activeTable.rowCount);
-    const r = await tableOp(engine.request({ type: "addRows", tableId: activeTable.id, at }));
-    // 新しい表の情報がグリッドに届いてから選ぶ
-    const col = selection.anchor.col;
-    if (r) setTimeout(() => grid.current?.select({ anchor: { row: at, col }, focus: { row: at, col } }));
-  };
+  const { sortRows, sortByKeys, countDuplicates, removeDuplicates, openSortDialog, sortDialogInitial, clickSort } = sortDuplicateActions(ctx, { setSortDialog });
+  const rowColumns = rowColumnActions(ctx, { askConfirm, setFormulaRequest });
+  const { insertRows, deleteRows, insertColumns, openFormulaEditor, moveSelectedColumns, moveLeftReason, moveRightReason, deleteColumns } = rowColumns;
+  const { insertNow, decodeUrls, pasteFromClipboard } = rowColumns;
+  const { nothingToFilter, openFilter, clickFilter, closeFilter, setFilter, filterByCell, clearFilter, reapplyFilter } = filterActions(ctx, { filterOpen, setFilterOpen });
+  const columnOps = columnActions(ctx, { deleteColumns, setFilter, typeMenu, setTypeMenu, setRenamingColumn });
+  const { panelOps, toggleHideRepeats, toggleNumberFormat, allHideRepeats, toggleHideRepeatsAll, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
+  const { openSummaryMenu, summaryMenuItems } = summaryActions(ctx, {
+    panelOps,
+    headerPicked,
+    summaryPreview,
+    setSummaryMenu,
+    setSummaryPreview,
+    setSummaryFormulaRequest,
+  });
+  const { addConstant, openConstant, constantOps } = constantActions(ctx, { setSidePanel, setConstantId, setConstantFocus });
+  const tableListOps = tableActions(ctx, {
+    activeId,
+    pickedTables,
+    suppressTableClick,
+    askTruncate,
+    closeEditingPanels,
+    setBusy,
+    setFocusTableItem,
+    setPickedTables,
+    setRenamingId,
+    setSelection,
+    setTableDrop,
+  });
+  const { createTable, moveTable, startTableDrag, startTableRename, renameTable, duplicateTable, copyTableToClipboard, pasteTableFromClipboard } = tableListOps;
+  const { toggleReadOnly, deleteTable, deleteTables, pickedTableList, pickTableRange } = tableListOps;
 
-  const deleteRows = () => {
-    if (!engine || !activeTable || !dataRange || !canDeleteRows || switching.current) return;
-    void tableOp(engine.request({ type: "deleteRows", tableId: activeTable.id, start: dataRange.rowStart, end: dataRange.rowEnd }));
-  };
-
-  /** 今の列の値で、テーブル全体の行を並べ替える（その時の1回だけ）。選んでいたセルの位置はそのまま */
-  const sortRows = async (direction: "asc" | "desc", col = activeCol) => {
-    const meta = activeTable?.columns[col];
-    if (meta) await sortByKeys([{ columnId: meta.id, direction }]);
-  };
-
-  /**
-   * keys の列で、テーブル全体の行を並べ替える（1つ目の列で並べ、同じ値の行は2つ目の列で、…）。
-   * 終わったら、1つ目の列全体を選ぶ（どの列で並べ替えたかが分かるように。スクロールは動かさない）
-   */
-  const sortByKeys = async (keys: SortKey[]) => {
-    const table = activeTable;
-    if (!engine || !table || keys.length === 0 || switching.current) return;
-    const r = await tableOp(engine.request({ type: "sortRows", tableId: table.id, keys }));
-    if (!r) return;
-    const named = keys.map((k) => ({ name: table.columns.find((c) => c.id === k.columnId)?.name ?? "", direction: k.direction }));
-    setNotice(msg.app.sorted(sortLabel(named)));
-    const col = table.columns.findIndex((c) => c.id === keys[0]!.columnId);
-    // 新しい表の情報がグリッドに届いてから選ぶ
-    if (col >= 0) setTimeout(() => grid.current?.selectColumns(col));
-  };
-
-  /** 複数の列で並べ替える窓を開く。並べ替えてあればその指定、なければ今の列（右端の空の列なら1列目）の昇順を入れておく */
-  /** 重複している行の数を数える（重複を削除する窓で、消す前に見せる） */
-  const countDuplicates = async (columnIds: string[]): Promise<DuplicateCount> => {
-    if (!engine || !activeTable) return { message: msg.workbook.chooseDuplicateColumns };
-    try {
-      const r = await engine.request({ type: "countDuplicates", tableId: activeTable.id, columnIds });
-      return r.ok ? { duplicates: r.duplicates, remaining: r.remaining } : { message: r.message };
-    } catch (e) {
-      return { message: message(e) };
-    }
-  };
-  /** 重複している行を消す（今の並びで一番上の行を残す）。消した数を下の欄に出す */
-  const removeDuplicates = async (columnIds: string[]) => {
-    if (!engine || !activeTable) return;
-    try {
-      const r = await engine.request({ type: "removeDuplicates", tableId: activeTable.id, columnIds });
-      if (!r.ok) {
-        setError(r.message);
-        return;
-      }
-      apply(r.workbook);
-      setNotice(msg.duplicateDialog.removed(r.removed.toLocaleString("ja-JP")));
-    } catch (e) {
-      fail(e);
-    } finally {
-      grid.current?.focus();
-    }
-  };
-
-  const openSortDialog = () => {
-    if (!activeTable || activeTable.columns.length === 0) return;
-    setSortDialog(true);
-  };
-  const sortDialogInitial = (): SortKey[] => {
-    const table = activeTable!;
-    if (table.sorted?.length) return table.sorted;
-    const meta = table.columns[activeCol] ?? table.columns[0]!;
-    return [{ columnId: meta.id, direction: "asc" }];
-  };
-
-  /** 値を変えられないテーブルなら、理由を出して true */
-  const lockedNotice = (): boolean => {
-    if (lockMessage) setNotice(lockMessage);
-    return lockMessage !== null;
-  };
-
-  sortClicked.current = (col: number) => {
-    const meta = activeTable?.columns[col];
-    if (!meta || busy !== null || lockedNotice()) return;
-    void sortRows(nextSortDirection(activeTable!.sorted, meta.id), col);
-  };
-
-  /** 選んだ範囲の左（left）か右に1列だけ足し、足した列を選ぶ（何列選んでいても1列）。型は最初に入力した値で決まる */
-  const insertColumns = async (left: boolean, openPanel = false) => {
-    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
-    const at = left ? dataRange.colStart : Math.min(range.colEnd, activeTable.columns.length);
-    const r = await tableOp(engine.request({ type: "addColumns", tableId: activeTable.id, at }));
-    if (!r) return;
-    if (openPanel) setPanelOpen(true);
-    const row = selection.anchor.row;
-    setTimeout(() => grid.current?.select({ anchor: { row, col: at }, focus: { row, col: at } }));
-  };
-
-  /** col 列目の数式を、列の設定で書く（計算列でなければ、確定したときに計算列になる） */
-  const openFormulaEditor = (col: number) => {
-    setPanelOpen(true);
-    if (col !== activeCol) {
-      const row = selection.anchor.row;
-      grid.current?.select({ anchor: { row, col }, focus: { row, col } });
-    }
-    setTimeout(() => setFormulaRequest((n) => n + 1));
-  };
-
-  /**
-   * start 列目から count 列を、ほかの列のあいだの to 番目へ移し、移した列を選ぶ（to は移す列を除いて数える）。
-   * 固定する列の数は変えない
-   */
-  const moveColumns = async (start: number, count: number, to: number) => {
-    if (!engine || !activeTable || switching.current) return;
-    const r = await tableOp(engine.request({ type: "moveColumns", tableId: activeTable.id, start, count, to }));
-    if (!r) return;
-    setTimeout(() => {
-      grid.current?.selectColumns(to, to + count);
-      grid.current?.revealColumn(to > start ? to + count - 1 : to);
-    });
-  };
-
-  columnsDropped.current = (start, count, to) => {
-    if (busy !== null || lockedNotice()) return;
-    void moveColumns(start, count, to);
-  };
-
-  /** 選んだ列を1列ずつ左（-1）か右（1）へ移す */
-  const moveSelectedColumns = (direction: -1 | 1) => {
-    if (!activeTable || !dataRange) return;
-    void moveColumns(dataRange.colStart, dataRange.colEnd - dataRange.colStart, dataRange.colStart + direction);
-  };
-  const columnCount = activeTable?.columns.length ?? 0;
-  const moveLeftReason =
-    selectedCols === 0 ? msg.commands.reasons.moveColumnsSelect : dataRange!.colStart === 0 ? msg.commands.reasons.leftmost : null;
-  const moveRightReason =
-    selectedCols === 0 ? msg.commands.reasons.moveColumnsSelect : dataRange!.colEnd >= columnCount ? msg.commands.reasons.rightmost : null;
-
-  const deleteColumns = (columnIds: string[]) => {
-    if (!engine || !activeTable || columnIds.length === 0) return;
-    const tableId = activeTable.id;
-    void engine
-      .request({ type: "deleteColumns", tableId, columnIds })
-      .then((r) => (r.ok ? apply(r.workbook) : setError(r.message)), fail)
-      .finally(() => grid.current?.focus());
-  };
-
-  const selectedColumnIds = () =>
-    activeTable && dataRange ? activeTable.columns.slice(dataRange.colStart, dataRange.colEnd).map((c) => c.id) : [];
-
-  /**
-   * 今日の日付（kind = "date"）か今の日時を入れる。入力中ならカーソルの位置に文字を差し込み、
-   * そうでなければ選んだセルすべてに入れて確定する（型の合わない列があれば理由を出して入れない）
-   */
-  const insertNow = async (kind: "date" | "datetime") => {
-    if (!engine || !activeTable || !range || !dataRange || switching.current) return;
-    const d = new Date();
-    const p2 = (n: number) => String(n).padStart(2, "0");
-    const date = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-    const datetime = `${date} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-    const now: NowText = { date, datetime, datetimeMs: `${datetime}.${String(d.getMilliseconds()).padStart(3, "0")}` };
-    if (grid.current?.isEditing) {
-      const column = activeTable.columns[range.colStart];
-      grid.current.insertText(kind === "date" ? now.date : column?.type === "datetime" ? nowFor(column.format, now) : now.datetime);
-      return;
-    }
-    // 1つのセルだけなら、一番下の空の行や右端の空の列でもそこへ入れる。範囲なら値の入る行・列だけ
-    const single = range.rowEnd - range.rowStart === 1 && range.colEnd - range.colStart === 1;
-    const target = single || selectedRows === 0 || selectedCols === 0 ? { ...range, rowEnd: range.rowStart + 1, colEnd: range.colStart + 1 } : dataRange;
-    const r = await tableOp(engine.request({ type: "insertNow", tableId: activeTable.id, range: target, kind, now }));
-    if (!r) return;
-    const done = kind === "date" ? msg.app.insertedToday(now.date) : msg.app.insertedNow(now.datetime);
-    setNotice(r.typeNotice ? msg.app.sentences(done, r.typeNotice) : done);
-  };
-
-  /**
-   * 表の終わり（行番号 at）に空の行を1行足す（最後の行で Enter を押したとき）。足した行は元に戻すで消せる。
-   * 選ぶのは GridView が先にしているので、足せなかったときだけ選び直す。続けて押したときも、頼んだ順に足す
-   */
-  appendRow.current = async (tableId: string, at: number) => {
-    const col = selection.anchor.col;
-    const back = () => void setTimeout(() => grid.current?.select(single(Math.max(0, (activeTable?.rowCount ?? 1) - 1), col)));
-    if (!engine || !activeTable || activeTable.id !== tableId || switching.current || lockedNotice()) {
-      back();
-      return;
-    }
-    const r = await tableOp(engine.request({ type: "addRows", tableId, at }));
-    if (!r) back();
-  };
-
-  fillDown.current = async (tableId: string, range: CellRange) => {
-    if (!engine || switching.current) {
-      if (switching.current) setError(switchingMessage());
-      return;
-    }
-    try {
-      let r = await engine.request({ type: "fillDown", tableId, range });
-      if (!r.ok && "needOverwrite" in r) {
-        const ok = await askConfirm({
-          title: msg.commands.fillDown,
-          message: <p>{msg.app.fillOverwrite(nf.format(r.needOverwrite))}</p>,
-          confirmLabel: msg.app.fillConfirm,
-          danger: true,
-        });
-        if (!ok) return;
-        r = await engine.request({ type: "fillDown", tableId, range, overwrite: true });
-      }
-      if (!r.ok) {
-        if ("message" in r) setError(r.message);
-        return;
-      }
-      apply(r.workbook);
-      setNotice(msg.app.filled(nf.format(r.filled)));
-    } catch (e) {
-      fail(e);
-    } finally {
-      grid.current?.focus();
-    }
-  };
-
-  /** 選んだ範囲の Web のアドレスの %xx（日本語などの部分だけ）を読める形に戻す */
-  const decodeUrls = async () => {
-    if (!engine || !activeTable || !dataRange || switching.current) return;
-    const r = await tableOp(engine.request({ type: "decodeUrls", tableId: activeTable.id, range: dataRange }));
-    if (!r) return;
-    if (r.failed > 0) {
-      setError(msg.app.decodeFailed(nf.format(r.failed), r.firstFailed ?? ""));
-    }
-    if (r.decoded > 0) setNotice(msg.app.decoded(nf.format(r.decoded)));
-    else if (r.failed === 0) setNotice(msg.app.nothingToDecode);
-  };
-
-  const pasteFromClipboard = () => {
-    navigator.clipboard
-      .readText()
-      .then((text) => grid.current?.pasteText(text))
-      .catch(() => setError(msg.app.clipboardReadFailed(`${MOD}V`)))
-      .finally(() => grid.current?.focus());
-  };
+  // 表（GridView）からの知らせは gridActions が ref を通して呼ぶ。いつも今の値で作った操作になるよう、描き直すたびに入れ直す
+  sortClicked.current = clickSort;
+  filterClicked.current = clickFilter;
+  typeIconClicked.current = columnOps.clickTypeIcon;
+  summaryClicked.current = (col: number) => openSummaryMenu(col);
+  startColumnRename.current = columnOps.startColumnRename;
+  columnsDropped.current = rowColumns.dropColumns;
+  fillDown.current = rowColumns.fillDown;
+  appendRow.current = rowColumns.appendRow;
 
   /** 右クリックのメニュー。値を変えられないテーブルでは、見る・選ぶ・見た目を変える項目のほかは選べなくする */
   const menuItems = (kind: ContextMenuKind): MenuItem[] => {
@@ -1202,638 +973,21 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     }
   };
 
-  /** テーブルの並びを変える。to はほかのテーブルのあいだの位置（移すテーブルを除いて数える） */
-  const moveTable = async (tableId: string, to: number) => {
-    if (!engine || switching.current) return;
-    await tableOp(engine.request({ type: "moveTable", tableId, to }));
-  };
-
-  /**
-   * 左の一覧のテーブルをつかんで上下に動かす。4px 動かすまではドラッグにしない（押しただけなら切り替え）。
-   * ファイルのドロップ（HTML のドラッグ＆ドロップ）と混ざらないよう、ポインターのイベントで作る
-   */
-  const startTableDrag = (e: React.PointerEvent<HTMLButtonElement>, tableId: string) => {
-    if (e.button !== 0 || tables.length < 2) return;
-    const list = e.currentTarget.closest<HTMLElement>(".table-list");
-    if (!list) return;
-    const startY = e.clientY;
-    const from = tables.findIndex((t) => t.id === tableId);
-    let gap: number | null = null;
-    /** 何番目のテーブルの上に入るか（0〜テーブルの数） */
-    const gapAt = (y: number) => {
-      const items = [...list.querySelectorAll<HTMLElement>(".table-item")];
-      const index = items.findIndex((el) => {
-        const r = el.getBoundingClientRect();
-        return y < r.top + r.height / 2;
-      });
-      return index < 0 ? items.length : index;
-    };
-    const move = (ev: PointerEvent) => {
-      if (gap === null && Math.abs(ev.clientY - startY) < 4) return;
-      gap = gapAt(ev.clientY);
-      // 元の場所の上下（動かしても並びが変わらない所）には線を出さない
-      setTableDrop({ tableId, gap: gap === from || gap === from + 1 ? null : gap });
-    };
-    const end = (ev: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      setTableDrop(null);
-      if (gap === null) return;
-      // ドラッグのあとの click では、テーブルを切り替えない
-      suppressTableClick.current = true;
-      setTimeout(() => (suppressTableClick.current = false));
-      if (ev.type === "pointercancel") return;
-      const to = gap > from ? gap - 1 : gap;
-      if (to !== from) void moveTable(tableId, to);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-  };
-
-  const createTable = async () => {
-    if (!engine) return;
-    try {
-      const r = await engine.request({ type: "createTable" });
-      apply(r.workbook, r.tableId);
-      setPanelOpen(false);
-      grid.current?.focus();
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  const panelOps: PanelOps | null =
-    engine && activeTable
-      ? {
-          update: async (columnId, changes) => {
-            try {
-              const r = await engine.request({ type: "updateColumn", tableId: activeTable.id, columnId, changes });
-              if (!r.ok) return r.message;
-              apply(r.workbook);
-              return null;
-            } catch (e) {
-              return message(e);
-            }
-          },
-          previewTypeChange: (columnId, columnType) =>
-            engine.request({ type: "previewTypeChange", tableId: activeTable.id, columnId, columnType }),
-          changeType: (columnId, columnType) =>
-            void tableOp(engine.request({ type: "changeType", tableId: activeTable.id, columnId, columnType })),
-          countChoiceUse: async (columnId, optionId) =>
-            (await engine.request({ type: "countChoiceUse", tableId: activeTable.id, columnId, optionId })).count,
-          previewFormula: (columnId, formula) => engine.request({ type: "previewFormula", tableId: activeTable.id, columnId, formula }),
-          setFormula: async (columnId, formula) => {
-            try {
-              const r = await engine.request({ type: "setFormula", tableId: activeTable.id, columnId, formula });
-              if (!r.ok) return r.message;
-              apply(r.workbook);
-              return null;
-            } catch (e) {
-              return message(e);
-            }
-          },
-          previewSummaryFormula: (columnId, formula) => engine.request({ type: "previewSummaryFormula", tableId: activeTable.id, columnId, formula }),
-          setSummaryFormula: async (columnId, formula) => {
-            try {
-              const r = await engine.request({ type: "setSummaryFormula", tableId: activeTable.id, columnId, formula });
-              if (!r.ok) return r.message;
-              apply(r.workbook);
-              return null;
-            } catch (e) {
-              return message(e);
-            }
-          },
-          filterFormulaErrors: (columnId) => void setFilter(columnId, { kind: "formulaErrors" }).then((problem) => problem && setError(problem)),
-          setFrozen: (count) => void tableOp(engine.request({ type: "setFrozen", tableId: activeTable.id, count })),
-          deleteColumn: (columnId) => deleteColumns([columnId]),
-          confirm: setConfirm,
-        }
-      : null;
-
-  /** 定数を足して、その定数の設定を開く（名前の欄にフォーカスする） */
-  const addConstant = async () => {
-    if (!engine) return;
-    try {
-      const r = await engine.request({ type: "addConstant" });
-      apply(r.workbook);
-      setConstantId(r.constantId);
-      setSidePanel("constant");
-      setConstantFocus((n) => n + 1);
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const openConstant = (id: string) => {
-    // 一覧から開いたときは名前の欄に移らない（パネルを作り直すと、前に足したときの頼みが残っていて欄に移るため 0 に戻す）
-    setConstantFocus(0);
-    setConstantId(id);
-    setSidePanel("constant");
-  };
-  const constantOps: ConstantOps | null = engine
-    ? {
-        update: async (id, changes) => {
-          try {
-            const r = await engine.request({ type: "updateConstant", constantId: id, changes });
-            if (!r.ok) return r.message;
-            apply(r.workbook);
-            return null;
-          } catch (e) {
-            return message(e);
-          }
-        },
-        remove: async (id) => {
-          try {
-            const r = await engine.request({ type: "deleteConstant", constantId: id });
-            if (!r.ok) {
-              setError(r.message);
-              return;
-            }
-            apply(r.workbook);
-            setSidePanel((s) => (s === "constant" ? null : s));
-            grid.current?.focus();
-          } catch (e) {
-            fail(e);
-          }
-        },
-        confirm: setConfirm,
-      }
-    : null;
   const openedConstant = sidePanel === "constant" ? workbook.constants.find((c) => c.id === constantId) : undefined;
   // 元に戻すなどで開いている定数がなくなったら、定数の設定を閉じる
   useEffect(() => {
     if (sidePanel === "constant" && !openedConstant) setSidePanel(null);
   }, [sidePanel, openedConstant]);
 
-  /** 選んだ列（なければ今の列）の「グループ化」を切り替える。今の列に合わせて、全部オンか全部オフにする */
-  const toggleHideRepeats = async () => {
-    const meta = activeTable?.columns[activeCol];
-    if (!panelOps || !meta) return;
-    const next = !meta.hideRepeats;
-    const ids = selectedColumnIds();
-    const many = ids.includes(meta.id) && dataRange !== null;
-    for (const id of many ? ids : [meta.id]) {
-      const problem = await panelOps.update(id, { hideRepeats: next });
-      if (problem) {
-        setError(problem);
-        return;
-      }
-    }
-    // どの列を切り替えたかが分かるよう、その列全体を選ぶ
-    setTimeout(() => (many ? grid.current?.selectColumns(dataRange.colStart, dataRange.colEnd) : grid.current?.selectColumns(activeCol)));
-  };
-
-  /** 選んだ列（なければ今の列）のうち、数値の列の桁区切りを切り替える。今の列に合わせて、全部オンか全部オフにする */
-  /** 数値の列の書式（桁区切り・% で表示）を切り替える。今の列に合わせ、選んだ数値の列をまとめてそろえる */
-  const toggleNumberFormat = async (key: "thousands" | "percent") => {
-    const meta = activeTable?.columns[activeCol];
-    if (!panelOps || !meta || meta.type !== "number") return;
-    const next = !meta.format[key];
-    const ids = selectedColumnIds();
-    const many = ids.includes(meta.id) && dataRange !== null;
-    const targets = (many ? activeTable!.columns.filter((c) => ids.includes(c.id)) : [meta]).filter((c) => c.type === "number");
-    for (const column of targets) {
-      if (!!column.format[key] === next) continue;
-      const problem = await panelOps.update(column.id, { format: { ...column.format, [key]: next } });
-      if (problem) {
-        setError(problem);
-        return;
-      }
-    }
-  };
-
-  /** テーブルのすべての列の「グループ化」をそろえる。すべてオンならすべてオフに、それ以外はすべてオンにする */
-  const allHideRepeats = !!activeTable && activeTable.columns.length > 0 && activeTable.columns.every((c) => c.hideRepeats);
-  const toggleHideRepeatsAll = async () => {
-    if (!panelOps || !activeTable || busy !== null) return;
-    const next = !allHideRepeats;
-    for (const column of activeTable.columns) {
-      if (!!column.hideRepeats === next) continue;
-      const problem = await panelOps.update(column.id, { hideRepeats: next });
-      if (problem) {
-        setError(problem);
-        return;
-      }
-    }
-    setNotice(next ? msg.app.hidRepeatsAll : msg.app.shownRepeatsAll);
-    grid.current?.focus();
-  };
-
-  // ---- 集計行 ----
-
-  /** 集計行（いつも出す）の列 col のところに、集計を選ぶメニューを出す */
-  const openSummaryMenu = (col = activeCol) => {
-    const meta = activeTable?.columns[col];
-    if (!engine || !activeTable || !meta || busy !== null) return;
-    grid.current?.revealColumn(col);
-    const rect = grid.current?.summaryScreenRect(col);
-    setSummaryMenu({ columnId: meta.id, x: rect?.left ?? 200, y: rect?.top ?? 200 });
-    setSummaryPreview(null);
-    engine
-      .request({ type: "summaryPreview", tableId: activeTable.id, columnId: meta.id })
-      .then((r) => setSummaryPreview({ columnId: meta.id, results: r.results }))
-      .catch(() => {});
-  };
-  summaryClicked.current = (col: number) => openSummaryMenu(col);
-
-  const chooseSummary = (columnId: string, kind: SummaryKind | null) => {
-    if (!panelOps) return;
-    void panelOps.update(columnId, { summary: kind }).then((problem) => problem && setError(problem));
-  };
-
-  /** 集計行の col 列目の集計を、列の設定の「集計の式」で書く */
-  const openSummaryFormulaEditor = (columnId: string) => {
-    const col = activeTable?.columns.findIndex((c) => c.id === columnId) ?? -1;
-    if (col < 0) return;
-    setPanelOpen(true);
-    if (col !== activeCol) {
-      // テキストの列を選んでも、開いた列の設定を全文のパネルに入れ替えない（見出しを押したときと同じ）
-      headerPicked.current = true;
-      requestAnimationFrame(() => (headerPicked.current = false));
-      const row = selection.anchor.row;
-      grid.current?.select({ anchor: { row, col }, focus: { row, col } });
-    }
-    setSummaryFormulaRequest((r) => ({ columnId, n: (r?.n ?? 0) + 1 }));
-  };
-
-  const summaryMenuItems = (columnId: string): MenuItem[] => {
-    const meta = activeTable?.columns.find((c) => c.id === columnId);
-    if (!meta) return [];
-    const kinds = summaryKindsFor(meta.type);
-    const formula = meta.summaryFormula !== undefined;
-    const current = !formula && meta.summary && kinds.includes(meta.summary) ? meta.summary : null;
-    // 選んだら出る値。計算しているあいだは「…」、値がなければ（空の列の平均など）「—」
-    const results = summaryPreview?.columnId === columnId ? summaryPreview.results : null;
-    const detail = (k: SummaryKind) => (results ? results[k]?.text || "—" : "…");
-    return [
-      { kind: "item", label: msg.app.summaryNone, checked: current === null && !formula, onSelect: () => chooseSummary(columnId, null) },
-      { kind: "separator" },
-      ...kinds.map((k): MenuItem => ({ kind: "item", label: summaryLabel(k, meta.type), detail: detail(k), checked: current === k, onSelect: () => chooseSummary(columnId, k) })),
-      { kind: "separator" },
-      {
-        kind: "item",
-        label: msg.app.summaryFormula,
-        ...(formula && { detail: meta.summaryFormula }),
-        checked: formula,
-        onSelect: () => openSummaryFormulaEditor(columnId),
-      },
-    ];
-  };
-
-  // ---- 型のメニュー ----
-
-  typeIconClicked.current = (col: number) => {
-    const meta = activeTable?.columns[col];
-    if (!meta || busy !== null || lockedNotice()) return;
-    if (typeMenu) {
-      setTypeMenu(null);
-      return;
-    }
-    const rect = grid.current?.headerScreenRect(col);
-    setTypeMenu({ columnId: meta.id, anchor: rect ? { left: rect.left, top: rect.bottom + 2 } : { left: 200, top: 160 } });
-  };
-  const closeTypeMenu = () => {
-    setTypeMenu(null);
-    grid.current?.focus();
-  };
-
-  // ---- 絞り込み ----
-
-  const nothingToFilter = msg.commands.reasons.filterSelectColumn;
-
-  /** 列の絞り込みの欄を、その列の見出しの下に出す */
-  const openFilter = (col = activeCol) => {
-    const meta = activeTable?.columns[col];
-    if (!meta || busy !== null) {
-      if (activeTable && !meta) setError(nothingToFilter);
-      return;
-    }
-    grid.current?.revealColumn(col);
-    // 見えるところまでスクロールしてから、見出しの位置を測る
-    requestAnimationFrame(() => {
-      const rect = grid.current?.headerScreenRect(col);
-      setFilterOpen({ columnId: meta.id, anchor: rect ? { left: rect.left, top: rect.bottom + 2 } : { left: 200, top: 160 } });
-    });
-  };
-  filterClicked.current = (col: number) => {
-    if (filterOpen) setFilterOpen(null);
-    else openFilter(col);
-  };
-  const closeFilter = () => {
-    setFilterOpen(null);
-    grid.current?.focus();
-  };
-
-  /** 絞り込んだあとの知らせ（行数は左下に出るので、何をしたかだけを書く） */
-  const filterNotice = (info: TableInfo | undefined, done: string) => {
-    if (!info) return;
-    setNotice(info.filter ? done : msg.app.filterCleared);
-  };
-
-  /** 列の条件を決める（null なら消す）。うまくいかなければ理由を返す */
-  const setFilter = async (columnId: string, condition: FilterCondition | null): Promise<string | null> => {
-    if (!engine || !activeTable || switching.current) return null;
-    const tableId = activeTable.id;
-    try {
-      const r = await engine.request({ type: "setFilter", tableId, columnId, condition });
-      if (!r.ok) return r.message;
-      apply(r.workbook);
-      const name = activeTable.columns.find((c) => c.id === columnId)?.name ?? "";
-      filterNotice(r.workbook.tables.find((t) => t.id === tableId), condition ? msg.app.filteredBy(name) : msg.app.filterRemoved(name));
-      return null;
-    } catch (e) {
-      return message(e);
-    }
-  };
-
-  /** 選んでいるセルの値と同じ行だけを見せる */
-  const filterByCell = async () => {
-    const meta = activeTable?.columns[activeCol];
-    if (!engine || !activeTable || !meta || switching.current) return;
-    if (selection.anchor.row >= activeTable.rowCount) {
-      setError(msg.app.filterCellSelect);
-      return;
-    }
-    const tableId = activeTable.id;
-    try {
-      const r = await engine.request({ type: "filterByCell", tableId, row: selection.anchor.row, columnId: meta.id });
-      if (!r.ok) setError(r.message);
-      else {
-        apply(r.workbook);
-        filterNotice(r.workbook.tables.find((t) => t.id === tableId), msg.app.filteredByCell(meta.name));
-        setTimeout(() => grid.current?.select(single(0, activeCol)));
-      }
-    } catch (e) {
-      fail(e);
-    } finally {
-      grid.current?.focus();
-    }
-  };
-
-  const clearFilter = async () => {
-    if (!engine || !activeTable || !activeTable.filter || switching.current) return;
-    const tableId = activeTable.id;
-    const r = await tableOp(engine.request({ type: "clearFilter", tableId }));
-    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), "");
-  };
-
-  const reapplyFilter = async () => {
-    if (!engine || !activeTable || !activeTable.filter || switching.current) return;
-    const tableId = activeTable.id;
-    const r = await tableOp(engine.request({ type: "reapplyFilter", tableId }));
-    if (r) filterNotice(r.workbook.tables.find((t) => t.id === tableId), msg.app.refiltered);
-  };
-
   const loadFilterValues = useCallback(
     (tableId: string, columnId: string) => () => engine!.request({ type: "filterValues", tableId, columnId }),
     [engine],
   );
 
-  startColumnRename.current = (col: number) => {
-    const meta = activeTable?.columns[col];
-    if (!meta || busy !== null || lockedNotice()) return;
-    grid.current?.revealColumn(col);
-    setRenamingColumn(meta.id);
-  };
-
-  /**
-   * 列名を変える。columnId が NEW_COLUMN（右端の空の列）なら、名前があるときだけ右端に列を足して名前を付ける。
-   * 変えられなければ理由を返す（空の名前・前と同じ名前は何もしない）
-   */
-  const applyColumnName = async (columnId: string, name: string): Promise<string | null> => {
-    if (!engine || !activeTable || !panelOps) return null;
-    const next = name.trim();
-    if (columnId === NEW_COLUMN) {
-      if (next === "") return null;
-      // 列を足す前に確かめる（足してから名前で断られると、名前のない列が残るため）
-      if (activeTable.columns.some((c) => c.name === next)) return msg.workbook.duplicateColumnName(next);
-      try {
-        const r = await engine.request({ type: "addColumns", tableId: activeTable.id, at: activeTable.columns.length });
-        apply(r.workbook);
-        return await panelOps.update(r.columnIds[0]!, { name: next });
-      } catch (e) {
-        return message(e);
-      }
-    }
-    const meta = activeTable.columns.find((c) => c.id === columnId);
-    if (!meta || next === "" || next === meta.name) return null;
-    return panelOps.update(columnId, { name: next });
-  };
-
-  /** 見出しの上の入力欄で決めた列名にする。name が null ならやめる。backToGrid なら表へフォーカスを戻す（Enter・Esc のとき） */
-  const finishColumnRename = async (columnId: string, name: string | null, backToGrid: boolean) => {
-    setRenamingColumn(null);
-    if (backToGrid) grid.current?.focus();
-    if (name === null) return;
-    const problem = await applyColumnName(columnId, name);
-    if (problem) setError(problem);
-  };
-
-  /**
-   * 見出しの入力欄で Tab（back なら Shift+Tab）を押したとき：名前を決めて、隣の列の見出しに入力欄を移す（2026-12-11 に開発者が決めた）。
-   * 名前が通らなければ移らずに理由を出し、false を返す（入力欄は開いたまま）。最後の列で Tab を押すと、右に列を足してその列へ移る。
-   * 右端の空の列の入力欄で名前を入れて Tab を押したときも、その列を足したうえでもう1列足して移る。空のまま Tab を押すか、左端で Shift+Tab を押すと閉じて表へ戻る
-   */
-  const tabColumnRename = async (columnId: string, name: string, back: boolean): Promise<boolean> => {
-    if (!activeTable) return true;
-    const columns = activeTable.columns;
-    const col = columnId === NEW_COLUMN ? columns.length : columns.findIndex((c) => c.id === columnId);
-    const problem = await applyColumnName(columnId, name);
-    if (problem) {
-      setError(problem);
-      return false;
-    }
-    const created = columnId === NEW_COLUMN && name.trim() !== "";
-    const close = () => {
-      setRenamingColumn(null);
-      grid.current?.focus();
-      return true;
-    };
-    if (back) {
-      if (col <= 0) return close();
-      grid.current?.revealColumn(col - 1);
-      setRenamingColumn(columns[col - 1]!.id);
-      return true;
-    }
-    if (columnId === NEW_COLUMN && !created) return close();
-    if (created || col + 1 >= columns.length) {
-      // 最後の列で Tab を押したら、右に列を足して、その列名の入力欄へ移る（仮の名前を全選択した状態。2026-12-11 に開発者が決めた）。
-      // Esc でやめても、足した列は残す（元に戻すで消せる）
-      const at = created ? columns.length + 1 : columns.length;
-      try {
-        const r = await engine!.request({ type: "addColumns", tableId: activeTable.id, at });
-        apply(r.workbook);
-        setTimeout(() => grid.current?.revealColumn(at));
-        setRenamingColumn(r.columnIds[0]!);
-        return true;
-      } catch (e) {
-        setError(message(e));
-        return false;
-      }
-    }
-    const target = col + 1;
-    setTimeout(() => grid.current?.revealColumn(target));
-    setRenamingColumn(columns[target]!.id);
-    return true;
-  };
-
-  /** テーブルの名前の入力欄を開く。読み取り専用のテーブルなら、開かずに理由を出す */
-  const startTableRename = (tableId: string | null) => {
-    const table = tables.find((t) => t.id === tableId);
-    if (!table) return;
-    if (table.readOnly) {
-      setNotice(readOnlyMessage(table.name));
-      return;
-    }
-    setRenamingId(table.id);
-  };
-
   // 名前の入力中に読み取り専用にしたら、変えずに閉じる
   useEffect(() => {
     if (renamingId !== null && tables.find((t) => t.id === renamingId)?.readOnly) setRenamingId(null);
   }, [renamingId, tables]);
-
-  /** 変えられなければ false（入力欄を元の名前に戻す） */
-  const renameTable = async (tableId: string, name: string): Promise<boolean> => {
-    if (!engine || name === tables.find((t) => t.id === tableId)?.name) return true;
-    try {
-      const r = await engine.request({ type: "renameTable", tableId, name });
-      if (r.ok) {
-        apply(r.workbook);
-        return true;
-      }
-      setError(r.message);
-    } catch (e) {
-      fail(e);
-    }
-    return false;
-  };
-
-  /** テーブルをコピーし、コピーを開く */
-  const duplicateTable = async (tableId: string) => {
-    if (!engine) return;
-    try {
-      const r = await engine.request({ type: "duplicateTable", tableId });
-      apply(r.workbook, r.tableId);
-      setSelection(single(0, 0));
-      grid.current?.focus();
-    } catch (e) {
-      fail(e);
-    }
-  };
-
-  /** 確かめてからテーブルを消す（ツールバーと、一覧の右クリックから） */
-  /** テーブルをまるごとクリップボードにコピーする（左の一覧で ⌘C）。行が多ければ先に確かめる */
-  const copyTableToClipboard = (table: TableInfo) => {
-    if (!engine) return;
-    const rows = table.filter?.totalRows ?? table.rowCount;
-    const run = () => {
-      const label = msg.app.copyingTable(table.name);
-      setBusy({ label, loaded: 0, total: 0 });
-      const data = engine.request({ type: "copyTable", tableId: table.id }).then((r) => {
-        if (!r.ok) throw new Error(r.message);
-        return r;
-      });
-      writeClipboardTable(data)
-        .then(async () => setNotice(msg.app.copiedTable(table.name, (await data).rows.toLocaleString("ja-JP"), `${MOD}V`)))
-        .catch((e: unknown) => setError(msg.app.copyFailed(message(e))))
-        .finally(() => setBusy(null));
-    };
-    if (rows <= TABLE_COPY_WARN_ROWS) {
-      run();
-      return;
-    }
-    setConfirm({
-      title: msg.app.copyTableTitle,
-      message: (
-        <p>
-          {msg.app.copyTableWarn(table.name, rows.toLocaleString("ja-JP"))}
-        </p>
-      ),
-      confirmLabel: msg.app.copyTableConfirm,
-      onConfirm: run,
-    });
-  };
-
-  /** クリップボードの中身をテーブルとして貼る（左の一覧で ⌘V）。after のテーブルのすぐ下に置く */
-  const pasteTableFromClipboard = (after: string | null, html: string, text: string) => {
-    if (!engine) return;
-    const label = msg.app.pasting;
-    setBusy({ label, loaded: 0, total: 0 });
-    const request = { type: "pasteTable", afterTableId: after, html, text } as const;
-    engine
-      .request(request)
-      .then(async (first) => {
-        let r = first;
-        // 10万字を超えるセルがあれば、切り詰めて貼るか聞いてから頼み直す
-        if (!r.ok && r.needTruncate) {
-          setBusy(null);
-          if (!(await askTruncate(msg.app.pasteTableTitle, r.message, msg.app.truncatePaste))) return;
-          setBusy({ label, loaded: 0, total: 0 });
-          r = await engine.request({ ...request, truncateLongText: true });
-        }
-        if (!r.ok) {
-          setError(r.message);
-          return;
-        }
-        apply(r.workbook, r.tableId);
-        const name = r.workbook.tables.find((t) => t.id === r.tableId)?.name ?? "";
-        setNotice(r.notice ? msg.app.sentences(msg.app.pastedTable(name), r.notice) : msg.app.pastedTable(name));
-        // 続けて貼り付け・コピーできるよう、一覧の貼ったテーブルにフォーカスを置く（一覧に描かれてから）
-        setFocusTableItem(r.tableId);
-      })
-      .catch(fail)
-      .finally(() => setBusy(null));
-  };
-
-  /** テーブルを読み取り専用にする・解除する。読み取り専用にするときは、値を変えるパネルやメニューを閉じる */
-  const toggleReadOnly = async (table: TableInfo | null) => {
-    if (!engine || !table) return;
-    const on = !table.readOnly;
-    if (on && table.id === activeId) {
-      await grid.current?.commitEdit();
-      closeEditingPanels();
-    }
-    const r = await tableOp(engine.request({ type: "setReadOnly", tableId: table.id, on }));
-    if (r) setNotice(on ? msg.app.madeReadOnly(table.name) : msg.app.removedReadOnly(table.name));
-  };
-
-  const deleteTable = (table: TableInfo | null) => deleteTables(table ? [table] : []);
-
-  /** テーブルを確かめてから消す。複数なら名前を並べ、まとめて消す（元に戻すのも1回） */
-  const deleteTables = (list: readonly TableInfo[]) => {
-    if (!engine || list.length === 0) return;
-    const table = list[0]!;
-    const shown = list.slice(0, 10);
-    setConfirm({
-      title: msg.app.deleteTableTitle,
-      message:
-        list.length === 1 ? (
-          table.readOnly ? (
-            <p>{msg.app.deleteReadOnlyTable(table.name)}</p>
-          ) : (
-            <p>{msg.app.deleteTableMessage(table.name)}</p>
-          )
-        ) : (
-          <>
-            <p>{msg.app.deleteTablesMessage(list.length)}</p>
-            <ul className="confirm-list">
-              {shown.map((t) => (
-                <li key={t.id}>{t.readOnly ? msg.app.readOnlyTableName(t.name) : t.name}</li>
-              ))}
-              {list.length > shown.length && <li>{msg.app.moreTables(list.length - shown.length)}</li>}
-            </ul>
-          </>
-        ),
-      confirmLabel: msg.app.deleteConfirm,
-      danger: true,
-      onConfirm: () => {
-        setPickedTables(null);
-        void tableOp(engine.request({ type: "deleteTable", tableIds: list.map((t) => t.id) }));
-      },
-    });
-  };
 
   // テーブルが消えたり（元に戻すなどで）入れ替わったりしたら、なくなったものを選びから外す
   useEffect(() => {
@@ -1844,21 +998,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       return ids.length === 0 ? null : { ids, anchor: ids.includes(p.anchor) ? p.anchor : ids[0]! };
     });
   }, [tables]);
-
-  /** 一覧で選んでいるテーブル（並びの順）。複数選んでいなければ、そのテーブル（focusId）だけ */
-  const pickedTableList = (focusId: string): TableInfo[] => {
-    if (pickedTables && pickedTables.ids.includes(focusId)) return tables.filter((t) => pickedTables.ids.includes(t.id));
-    return tables.filter((t) => t.id === focusId);
-  };
-
-  /** 一覧の from から to までを選ぶ（Shift＋クリック、Shift+↑↓） */
-  const pickTableRange = (anchor: string, to: string) => {
-    const a = tables.findIndex((t) => t.id === anchor);
-    const b = tables.findIndex((t) => t.id === to);
-    if (a < 0 || b < 0) return;
-    setPickedTables({ ids: tables.slice(Math.min(a, b), Math.max(a, b) + 1).map((t) => t.id), anchor });
-  };
-
 
   // ---- 計測 ----
 
@@ -1959,13 +1098,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (!findBar) setFindBar({ replace });
     else if (replace) findRef.current?.toggleReplace();
     else findRef.current?.focus(false);
-  };
-  /** 値を変えるパネル（列の設定・全文）とメニュー（型・列名の入力）を閉じる */
-  const closeEditingPanels = () => {
-    setSidePanel((s) => (s === "column" || s === "text" ? null : s));
-    setMenu(null);
-    setTypeMenu(null);
-    setRenamingColumn(null);
   };
   // 読み取り専用のテーブルに切り替えたら（ほかで読み取り専用にしても）、値を変えるパネルやメニューを閉じる
   const activeReadOnly = activeTable?.readOnly === true;
