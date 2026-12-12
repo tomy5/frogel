@@ -292,7 +292,8 @@ async function run(macroArg: string, bookArg: string, mode: RunMode = { live: fa
     const self = realpathSync(fileURLToPath(import.meta.url));
     // 置き換え（rename）には、書きかけのファイルを読む許可も要る
     const live = mode.live ? [`--allow-fs-write=${book}`, `--allow-fs-write=${book}.macro-step`, `--allow-fs-read=${book}.macro-step`] : [];
-    const debug = mode.live && mode.debug ? ["--allow-inspector", `--inspect-brk=127.0.0.1:${DEBUG_PORT}`] : [];
+    // Node の英語の警告（--allow-inspector で守りが弱くなる）は出さない。同じことを、始めるときに今の言語で知らせているため
+    const debug = mode.live && mode.debug ? ["--allow-inspector", "--disable-warning=PERM0004", `--inspect-brk=127.0.0.1:${DEBUG_PORT}`] : [];
     if (debug.length > 0) {
       console.log(msg.macro.debugWarning);
       console.log(msg.macro.debugWaiting(DEBUG_PORT));

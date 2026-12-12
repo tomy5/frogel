@@ -25,6 +25,9 @@ export function extensionManifest(version: string): Record<string, unknown> {
     engines: { vscode: "^1.150.0" },
     categories: ["Debuggers", "Programming Languages"],
     main: "./extension.cjs",
+    // 隣のマクロのコマンド（frogel.js）は ES モジュール。書いておかないと、Node が一度 CommonJS として読もうとして警告を出す
+    // （拡張の本体は拡張子が .cjs なので、これに左右されない）
+    type: "module",
     activationEvents: ["onDebugResolve:frogel", "onDebugInitialConfigurations"],
     contributes: {
       debuggers: [

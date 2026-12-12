@@ -6,7 +6,9 @@
 //   3. マクロのフォルダに型定義を書く（拡張の中のコマンドの setup。VS Code で候補が出るように）
 //   4. 「Frogel マクロ」のターミナル（Pseudoterminal）に、拡張が起こしたコマンドの出力を流す。
 //      F5 は debug（1手ずつ書き戻し、デバッガーの口 127.0.0.1:9230 を開いて待つ）、Ctrl+F5 は run（最後に1回書き戻す）
-//   5. F5 なら、口が開くのを待って、node のデバッガーで「つなぐ」構成に変えて返す（種類を変えると VS Code が node でつなぐ）
+//   5. F5 なら、口が開くのを待って、node のデバッガーの「つなぐ」構成を startDebugging で始める。
+//      frogel の構成そのものは何もせずに終える（変数を置き換えたあとの段階で種類を node に変えて返すと、
+//      VS Code が node のデバッガーを用意しないまま始めようとして止まるため）
 //
 // マクロは、VS Code の中の Node ではなく、外の Node（25 以上。設定 frogel.nodePath）で動かす（通信を止める権限の仕組みのため）。
 // 型の確かめには、VS Code に入っている TypeScript（JavaScript のライブラリ typescript.js）を使う（拡張に TypeScript を入れると、OS ごとに分かれて大きくなるため）。
@@ -65,7 +67,7 @@ class MacroConfigurationProvider implements vscode.DebugConfigurationProvider {
 /** 使う人に見せる誤り（理由と直し方） */
 class ShownError extends Error {}
 
-async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroConfig): Promise<vscode.DebugConfiguration | undefined> {
+async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroConfig): Promise<undefined> {
   const program = config.program ?? vscode.window.activeTextEditor?.document.uri.fsPath;
   if (!program || program.includes("${")) throw new ShownError(msg.vscode.noFile);
   if (extname(program).toLowerCase() !== ".ts" || program.endsWith(".d.ts")) throw new ShownError(msg.vscode.notTs(basename(program)));
@@ -103,7 +105,7 @@ async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroCo
     void vscode.window.showErrorMessage(msg.vscode.failed);
     return undefined;
   }
-  return {
+  await vscode.debug.startDebugging(folder, {
     type: "node",
     request: "attach",
     name: msg.vscode.launchName,
@@ -112,7 +114,8 @@ async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroCo
     // 子は最初の行で止まって待つので、つないだらすぐ続け、マクロのブレークポイントで止まる
     continueOnAttach: true,
     skipFiles: ["<node_internals>/**", `${extensionPath}/**`],
-  };
+  });
+  return undefined;
 }
 
 /** リンクをたどった本当の場所（同じファイルを見分ける）。読めなければそのまま */
