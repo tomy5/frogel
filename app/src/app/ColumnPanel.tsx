@@ -300,13 +300,6 @@ function TypeField({ column, undecided, ops, onFormula }: { column: ColumnMeta; 
           {msg.columnPanel.formulaType(typeIconLabel(column.type, column.format.currency))}
         </p>
       )}
-      {column.autoType && column.formula === undefined && (
-        <p className="panel-note">
-          {undecided
-            ? msg.columnPanel.autoUndecided
-            : msg.columnPanel.autoDecided}
-        </p>
-      )}
     </section>
   );
 }

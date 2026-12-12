@@ -106,7 +106,7 @@ test("CSV で値がひとつもない列は型がまだ決まっていない列�
   await expect(page.getByTestId("book-name")).toHaveText("17_続きを入れる");
   await waitForGridDrawn(page);
   // 金額（8列目）は「自動」、備考（9列目）は値があるのでテキスト
-  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(7))).toBe("自動（最初の値で決める）");
+  expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(7))).toBe("自動");
   expect(await page.evaluate(() => window.__frogel!.grid!.typeIconName(8))).toBe("テキスト");
   await selectColumn(page, 7);
   await page.keyboard.type("=[単価] * [数量]");
