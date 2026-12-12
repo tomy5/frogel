@@ -2,7 +2,7 @@
 // 問い合わせの一覧（小さな CSV）を開き、Frogel ならではの機能を順に見せる：
 // ① 列ごとの型 ② 数式 ③ 定数 ④ 集計 ⑤ グループ化 ⑥ 全文のパネル ⑦ URL のデコード ⑧ 列の移動 ⑨ 行と列の入れ替え。字幕を重ねる。
 // 録画は Playwright の動画で、マウスの指先は映らないので、ページの上に丸い印を重ねて動きを見せる。
-// 撮れた動画は test-results/video/ に置き、scripts/video.ts が頭の待ち時間を切って ../docs/images/intro-ja.mp4・intro-en.mp4 にする
+// 撮れた動画は test-results/video/ に置き、scripts/video.ts が頭の待ち時間を切って ../docs/videos/intro-ja.mp4・intro-en.mp4 にする
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { chooseFileToOpen, csv, openApp, waitForGridDrawn } from "../e2e/helpers";
