@@ -5,156 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frogel ハンドブック</title>
   <link rel="icon" type="image/svg+xml" href="images/icon.svg">
-  <style>
-    /* 白い紙のような、シンプルな見た目。見出しは明朝体、本文はゴシック体（どちらもパソコンに入っているもの） */
-    :root {
-      --text: #1f1f1f;
-      --muted: #5c5c5c;
-      --faint: #8c8c8c;
-      --line: #e3e3e3;
-      --head-bg: #f4f4f4;
-      --code-bg: #f2f1ee;
-      --link: #2f5fb3;
-      --accent: #d97757;
-      --serif: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
-      --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
-      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "BIZ UDGothic", monospace;
-      color-scheme: light;
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
-    body { margin: 0; background: #fff; color: var(--text); font-family: var(--sans); font-size: 15.5px; line-height: 1.85; -webkit-font-smoothing: antialiased; }
-    a { color: var(--link); text-decoration: none; }
-    a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-    /* 左に目次、右に本文 */
-    .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
-    .toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 56px 20px 40px 28px; font-size: 13.5px; line-height: 1.55; }
-    .toc-title { font-family: var(--serif); font-size: 15px; margin: 0 0 12px; color: var(--text); }
-    .toc ol { list-style: none; margin: 0; padding: 0; }
-    .toc li { margin: 0; }
-    .toc a { display: block; color: var(--muted); padding: 3px 0; }
-    .toc a:hover { color: var(--text); text-decoration: none; }
-    .toc-top { margin-top: 10px !important; }
-    .toc-top:first-child { margin-top: 0 !important; }
-    .toc-top a { color: var(--text); font-weight: 600; }
-    .toc-sub a { padding-left: 12px; }
-    .toc-deep a { padding-left: 24px; }
-    .doc { padding: 56px 40px 120px; max-width: 800px; min-width: 0; }
-    @media (max-width: 960px) {
-      .layout { display: block; }
-      .toc { position: static; max-height: none; padding: 32px 24px 0; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
-      .doc { padding: 32px 24px 80px; margin: 0 auto; }
-    }
-
-    /* 見出しと本文 */
-    h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; color: var(--text); letter-spacing: 0.01em; }
-    h1 { font-size: 34px; line-height: 1.4; margin: 0 0 14px; }
-    /* 一番上の見出し：アプリのアイコンと名前を並べる */
-    h1.brand { display: flex; align-items: center; gap: 14px; font-size: 40px; }
-    h1.brand img { width: 56px; height: 56px; }
-    .doc-lead { color: var(--muted); margin: 0 0 8px; }
-    h2 { font-size: 28px; line-height: 1.45; margin: 0 0 12px; padding-top: 8px; }
-    h2 + .lead { color: var(--muted); margin: 0 0 24px; }
-    h3 { font-size: 22px; line-height: 1.5; margin: 44px 0 12px; }
-    h4 { font-size: 17.5px; line-height: 1.55; margin: 30px 0 10px; }
-    /* 左の列が項目の名前の表（「企業で使うとき」）。名前を折り返さない */
-    table.row-heads td:first-child { white-space: nowrap; }
-    p { margin: 0 0 14px; }
-    ul, ol { margin: 0 0 16px; padding-left: 1.4em; }
-    li { margin: 4px 0; }
-    strong { font-weight: 650; }
-    hr { border: 0; border-top: 1px solid var(--line); margin: 64px 0 48px; }
-    code { font-family: var(--mono); font-size: 0.86em; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
-    pre { background: var(--code-bg); padding: 12px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.5; }
-    pre code { background: none; padding: 0; }
-    kbd { font-family: var(--sans); font-size: 12.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: #fff; white-space: nowrap; }
-
-    /* 表 */
-    .table-wrap { overflow-x: auto; margin: 0 0 24px; }
-    table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.65; border: 1px solid var(--line); }
-    th, td { text-align: left; vertical-align: top; padding: 9px 12px; border: 1px solid var(--line); }
-    th { background: var(--head-bg); font-weight: 500; color: var(--muted); white-space: nowrap; }
-    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-    /* 補足の枠 */
-    .callout { display: flex; gap: 10px; background: #f7f7f5; border-left: 3px solid var(--faint); padding: 12px 16px; margin: 0 0 22px; font-size: 14.5px; line-height: 1.75; }
-    .callout svg { width: 17px; height: 17px; flex: none; margin-top: 4px; color: var(--muted); }
-    .callout p:last-child { margin-bottom: 0; }
-    .callout strong:first-child { display: block; }
-    .callout.warning { border-left-color: #c9a227; }
-    .callout.warning svg { color: #8a6d00; }
-
-    /* カード（大事にしていること など） */
-    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
-    @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
-    .card { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
-    .card .card-title { font-weight: 650; margin: 0 0 4px; }
-    .card p { font-size: 14px; color: var(--muted); margin: 0; line-height: 1.7; }
-    .card .card-title { color: var(--text); }
-
-    /* 状況の印（色だけでなく文字で書く） */
-    .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; line-height: 1; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
-    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-    .badge.done { background: #e9f5ee; color: #1f6b43; }
-
-    /* 決めたこと */
-    .decision { border-left: 3px solid var(--line); padding: 2px 0 2px 16px; margin: 0 0 22px; }
-    .decision-title { font-weight: 650; margin: 0 0 2px; }
-    .decision-why { color: var(--muted); margin: 0 0 6px; }
-    .decision p:last-child { margin-bottom: 0; }
-
-    /* 写真 */
-    figure { margin: 6px 0 26px; }
-    figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-    figcaption { font-size: 13.5px; color: var(--faint); margin-top: 6px; text-align: center; }
-    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
-    .shot { position: relative; }
-    .pin { position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.9); }
-    .legend { list-style: none; padding: 0; counter-reset: pin; }
-    .legend li { counter-increment: pin; position: relative; padding-left: 32px; margin: 0 0 8px; }
-    .legend li::before { content: counter(pin); position: absolute; left: 0; top: 3px; width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
-
-    /* 大きな数字 */
-    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
-    @media (max-width: 640px) { .stats { grid-template-columns: 1fr; } }
-    .stat { border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
-    .stat-label { font-size: 13.5px; color: var(--muted); }
-    .stat-value { font-size: 28px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
-    .stat-value small { font-size: 15px; font-weight: 600; margin-left: 2px; }
-    .stat-target { font-size: 13px; color: var(--faint); }
-
-    /* 横棒のグラフ（目標に対する割合）。数字は棒の横に書く */
-    .chart { border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px 12px; margin: 0 0 24px; }
-    .chart-title { font-weight: 650; margin: 0 0 2px; }
-    .chart-sub { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; }
-    .chart-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) 118px; align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; }
-    .chart-row .label { line-height: 1.4; }
-    .chart-row .value { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.35; }
-    .chart-row .value small { display: block; color: var(--faint); font-size: 12px; }
-    .track { position: relative; height: 22px; }
-    .track .bar { position: absolute; left: 0; top: 5px; height: 12px; background: #4f7cc9; border-radius: 0 4px 4px 0; }
-    .track .goal { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: 0.55; }
-    .chart-axis { display: grid; grid-template-columns: 180px minmax(0, 1fr) 118px; gap: 12px; font-size: 12px; color: var(--faint); margin-top: 2px; }
-    .chart-axis .ticks { position: relative; height: 16px; }
-    .chart-axis .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-    .chart-key { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin: 10px 0 0; flex-wrap: wrap; }
-    .chart-key span { display: inline-flex; align-items: center; gap: 6px; }
-    .key-bar { width: 16px; height: 10px; border-radius: 0 3px 3px 0; background: #4f7cc9; }
-    .key-goal { width: 2px; height: 14px; background: var(--text); opacity: 0.55; }
-    @media (max-width: 640px) {
-      .chart-row { grid-template-columns: 1fr 100px; }
-      .chart-row .track { grid-column: 1 / -1; grid-row: 2; }
-      .chart-axis { display: none; }
-    }
-  </style>
+  <link rel="stylesheet" href="handbook.css">
 </head>
 <body>
-  <!-- 人向けの説明（1枚の文書）。開発用の設計書は app/docs/DESIGN.md。機能や方針を変えたら両方を直す。
-       写真は images/ にあり、npm run docs:screenshots で撮り直せる -->
+  <!-- 人向けの操作の説明（1枚の文書）。決めた理由は philosophy.html、企業向けの説明は enterprise.html。見た目は handbook.css。
+       開発用の設計書は app/docs/DESIGN.md。機能や方針を変えたら両方を直す。写真は images/ にあり、npm run docs:screenshots で撮り直せる。
+       #enterprise・#screens-intranet・#decisions とその下の id は、前の URL で来た人のための案内。消さない -->
   <div class="layout">
     <nav class="toc" aria-label="目次">
+      <ol class="pages">
+          <li><a href="index.html" aria-current="page">ハンドブック（使い方）</a></li>
+          <li><a href="philosophy.html">設計思想と決めたこと</a></li>
+          <li><a href="enterprise.html">企業で使うとき</a></li>
+      </ol>
       <p class="toc-title">目次</p>
       <ol>
           <li class="toc-top"><a href="#about">Frogel とは</a></li>
@@ -206,12 +69,6 @@
           <li class="toc-top"><a href="#reference">資料</a></li>
           <li class="toc-sub"><a href="#screens-intranet">社内のサーバーに置く</a></li>
           <li class="toc-sub"><a href="#decisions">決めたことと理由</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-open">まだ決めていないこと</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-policy">全体の方針</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-screen">画面</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-data">データと保存</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-export">書き出し</a></li>
-          <li class="toc-sub toc-deep"><a href="#decisions-build">作り方</a></li>
           <li class="toc-sub"><a href="#performance">性能の記録</a></li>
           <li class="toc-sub toc-deep"><a href="#performance-vs-target">目標に対する速さ</a></li>
           <li class="toc-sub toc-deep"><a href="#performance-results">測った結果の一覧</a></li>
@@ -255,6 +112,7 @@
             <tr><td>セルごとに色・太字・文字の大きさなどを付ける</td><td>表示の形は「列の設定」で列ごとに決める。意味のある色分けは、選択肢の列の色で表す</td></tr>
           </tbody>
         </table></div>
+        <p class="related">決めた理由：<a href="philosophy.html#no-broken-data">データを壊す使い方を止める</a></p>
 
         <h3 id="about-non-goals">作らないもの</h3>
         <ul>
@@ -266,67 +124,10 @@
         </ul>
 
         <h3 id="enterprise">企業で使うとき</h3>
-        <p>情報システムやセキュリティの担当の方が、社内で使ってよいかを判断するための材料をまとめます（2026-12-10）。</p>
-
-        <h4>データの置き場所</h4>
-        <ul>
-          <li><strong>手元のファイルだけ</strong>：開いたデータも保存したデータも、使う人のパソコンのファイルにだけあります。サーバーには送らず、ブラウザの中（IndexedDB など）にも置きません。閉じると、ブラウザの中には何も残りません。</li>
-          <li><strong>アカウントは要らない</strong>：ログインも、使う人の登録もありません。</li>
-        </ul>
-
-        <h4>通信</h4>
-        <div class="table-wrap"><table class="row-heads">
-          <thead><tr><th>通信</th><th>中身</th></tr></thead>
-          <tbody>
-            <tr><td>アプリを配るための取得</td><td>アプリを置いた場所（公開版なら <code>tomy5.github.io</code>、社内に置いたらそのサーバー）から、画面・計算エンジンのプログラム、フォント、アイコンを読み込むだけです。外のフォント・アクセス解析・エラーの報告は使っていません。</td></tr>
-            <tr><td>紹介ページの訪問数</td><td>公開の場所の紹介ページ（about/）だけは、見られた回数・どこから来たか・国・ブラウザを GoatCounter で数えています（Cookie を使わず、人を見分けません）。アプリ本体・このハンドブック・社内向けの zip には入れていません。</td></tr>
-            <tr><td>使う人が押したときだけの移動</td><td>「Frogel について」の紹介ページ、「GitHub」、セルの値の Web のアドレス（⌘・Ctrl+クリック）。新しいタブで開くだけで、データは送りません。</td></tr>
-            <tr><td>データを送る通信</td><td><strong>ありません。</strong></td></tr>
-          </tbody>
-        </table></div>
-        <ul>
-          <li><strong>ブラウザにも守らせている</strong>：アプリのページに Content-Security-Policy を付け、置いた場所以外へは通信できないようにしています（<code>connect-src 'self'</code>）。万一アプリの中に外へ送るコードが入っても、ブラウザが止めます。</li>
-          <li><strong>確かめ方</strong>：ブラウザの開発者ツールのネットワークのタブを開いたまま、ファイルを開く・直す・保存すると、置いた場所以外への通信がないことを見られます。開発でも、同じことを自動のテストで毎回確かめています。</li>
-        </ul>
-
-        <h4>使い方の形</h4>
-        <div class="table-wrap"><table class="row-heads">
-          <thead><tr><th></th><th>公開版を使う</th><th>社内のサーバーに置く</th></tr></thead>
-          <tbody>
-            <tr><td>場所</td><td><code>https://tomy5.github.io/frogel/</code></td><td>社内の Web サーバーの好きな場所（<a href="#screens-intranet">置き方</a>）</td></tr>
-            <tr><td>準備</td><td>要りません</td><td>zip の中身を置くだけ（サーバーのプログラムやデータベースは要りません。HTTPS が要ります）</td></tr>
-            <tr><td>版</td><td>いつも最新。開発者が更新するたびに変わります</td><td>置いた版のまま。更新する時期を自分で決められます</td></tr>
-            <tr><td>ネット</td><td>一度開けば、つながらなくても使えます</td><td>インターネットにつながらない社内でも使えます</td></tr>
-            <tr><td>気をつけること</td><td>アプリのプログラムは GitHub から届きます。届くものが変わっても、データを外へ送らないことは Content-Security-Policy で守られます</td><td>新しい版で直ったことを取り込むには、置き直しが要ります（<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>）</td></tr>
-          </tbody>
-        </table></div>
-
-        <h4>ブラウザごとの違い</h4>
-        <div class="table-wrap"><table class="row-heads">
-          <thead><tr><th></th><th>Chrome・Edge</th><th>Safari・Firefox</th></tr></thead>
-          <tbody>
-            <tr><td>表を開く・直す・書き出す</td><td>できます</td><td>できます</td></tr>
-            <tr><td>保存</td><td>手元のファイルに直接保存し、上書きできます</td><td>Frogel 形式（.frogel）のファイルをダウンロードします</td></tr>
-            <tr><td>アプリとしてインストール</td><td>アドレス欄のインストールのボタンから。.frogel・CSV・TSV・Excel のファイルをダブルクリック（または「このアプリで開く」）で開けます</td><td>Safari（Mac）は「ファイル」→「Dock に追加」。Firefox はブラウザのタブで使います</td></tr>
-          </tbody>
-        </table></div>
-        <p>どのブラウザも、最新の版で使うことを前提にしています。自動のテストは Chromium（Chrome・Edge のもと）で流しています。</p>
-
-        <h4>ライセンスと費用</h4>
-        <ul>
-          <li><strong>Apache License 2.0</strong>：費用はかからず、会社の仕事でも使えます。ソースコードはすべて <a href="https://github.com/tomy5/frogel">GitHub</a> で読めます。</li>
-          <li><strong>中に入っているもの</strong>：配るアプリに入るのは、React（MIT License）とフォントの Noto Sans Mono（SIL Open Font License 1.1）だけです。全文は「ヘルプ」→「Frogel について」のライセンスの一覧にあります。開発だけで使うものも含めた一覧は、ソースから <code>npm run licenses</code> で出せます。</li>
-        </ul>
-
-        <h4>版と、続けていく体制</h4>
-        <ul>
-          <li><strong>バージョン</strong>：使っているバージョンは「ヘルプ」→「バージョン」で見られます。1.0.0 からを正式版とし、それまでは開発版です（アプリを更新するたびにパッチ（0.4.0 → 0.4.1）を上げ、区切りのよいところでマイナーバージョン（0.4.1 → 0.5.0）を上げます）。バージョンごとの変更は<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>に書きます。</li>
-          <li><strong>ファイルの形</strong>：正式リリース（1.0.0）までは、Frogel 形式（.frogel）の形が変わることがあり、前の版で保存した .frogel を新しい版で開けなくなることがあります。形が変わるときは、変更の履歴に必ず書きます。長く残すデータは、Excel 形式や CSV でも書き出しておくと安心です。</li>
-          <li><strong>体制</strong>：個人で開発しています。不具合や要望は <a href="https://github.com/tomy5/frogel/issues">GitHub の Issues</a> へ。脆弱性は公開の Issue に書かず、<a href="https://github.com/tomy5/frogel/security/policy">セキュリティの方針</a>のとおり非公開で知らせてください。直すのは最新の版だけです。</li>
-        </ul>
+        <p>通信・配布・ライセンスなど、社内で使ってよいかを判断するための材料は、別のページの<a href="enterprise.html">企業で使うとき</a>にあります。</p>
 
         <h3 id="about-position">ほかの道具との違い</h3>
-        <p>Frogel がいちばん役に立つのは、「行数が多くて、ほかのツールでは重いか入らない。でも Excel に入れると壊れやすい」データを、1人で正しく扱う作業です（2026-12-07 に調べました。上限や価格は変わりやすいので、各社の公式ページで確かめてください）。</p>
+        <p>Frogel がいちばん役に立つのは、「行数が多くて、ほかのツールでは重いか入らない。でも Excel に入れると壊れやすい」データを、1人で正しく扱う作業です（2026-12-07 に調べました。上限は変わりやすいので、各社の公式ページで確かめてください）。</p>
         <div class="table-wrap"><table>
           <thead><tr><th>道具</th><th>1つの表に入る量</th><th>型の付いた列</th><th>データの置き場所</th></tr></thead>
           <tbody>
@@ -344,19 +145,19 @@
           <li><strong>手元から出ない</strong>：データをサーバーに送らないので、会社のデータをクラウドに上げにくい職場でも使えます。</li>
           <li><strong>競わないところ</strong>：大人数での共同編集と、業務アプリ作り（kintone・Airtable の得意分野）。Excel とは対立せず、.xlsx の書き出しで行き来できる関係にします。</li>
         </ul>
-        <p><strong>くわしい比較</strong>（大きさ・置き場所・価格。価格は目安）</p>
+        <p><strong>くわしい比較</strong>（大きさと置き場所）</p>
         <div class="table-wrap"><table>
-          <thead><tr><th>道具</th><th>1つの表に入る量の上限</th><th>データの置き場所</th><th>価格（目安）</th></tr></thead>
+          <thead><tr><th>道具</th><th>1つの表に入る量の上限</th><th>データの置き場所</th></tr></thead>
           <tbody>
-            <tr><td><strong>Frogel</strong></td><td>100万行を1.7秒で表示、スクロール60fps（自分の計測）</td><td>自分のパソコンのファイル（サーバーに送らない）。オフラインでも動く</td><td>無料（OSS、Apache-2.0）</td></tr>
-            <tr><td>Excel</td><td>1シート 1,048,576行 × 16,384列。1セル 32,767文字</td><td>パソコンのファイル、または OneDrive</td><td>Microsoft 365 の契約</td></tr>
-            <tr><td>Google スプレッドシート</td><td>1ファイルで2,000万セル（全シートの合計。2026年9月に1,000万から倍増）。20列なら100万行でちょうど上限</td><td>Google のクラウド</td><td>Google アカウントで無料</td></tr>
-            <tr><td>Airtable</td><td>1ベースの全テーブルの合計で、Free 1,000件、Team 5万件、Business 12.5万件、Enterprise Scale 50万件</td><td>Airtable のクラウド</td><td>Team は年払いで1人月20ドル、Business は45ドル</td></tr>
-            <tr><td>Notion データベース</td><td>1データベース25万行（超えると変更が保存されなくなる）</td><td>Notion のクラウド</td><td>プランによる</td></tr>
-            <tr><td>Smartsheet</td><td>1シート2万行・50万セル・400列。Enterprise の大規模シートは10万行</td><td>Smartsheet のクラウド</td><td>プランによる</td></tr>
-            <tr><td>Grist</td><td>1文書の全テーブルの合計で、Free 5,000件、Pro 10万件、Business 15万件。自分のサーバーにも置ける（オープンソース）</td><td>Grist のクラウド、または自分のサーバー</td><td>Pro は年払いで月8ドル</td></tr>
-            <tr><td>Row Zero</td><td>Free でも1ブック数千万行（5GB まで）。Enterprise で10億行以上</td><td>Row Zero のクラウド（データウェアハウスとつなぐ）</td><td>Free は1ブックだけ。Pro 月15ドル、Business 月25ドル</td></tr>
-            <tr><td>kintone</td><td>レコード数の上限はない（多くなると遅くなることがある）</td><td>サイボウズのクラウド</td><td>1人月1,000円（ライト）〜1,800円（スタンダード）、税抜。最小10人</td></tr>
+            <tr><td><strong>Frogel</strong></td><td>100万行を1.7秒で表示、スクロール60fps（自分の計測）</td><td>自分のパソコンのファイル（サーバーに送らない）。オフラインでも動く</td></tr>
+            <tr><td>Excel</td><td>1シート 1,048,576行 × 16,384列。1セル 32,767文字</td><td>パソコンのファイル、または OneDrive</td></tr>
+            <tr><td>Google スプレッドシート</td><td>1ファイルで2,000万セル（全シートの合計。2026年9月に1,000万から倍増）。20列なら100万行でちょうど上限</td><td>Google のクラウド</td></tr>
+            <tr><td>Airtable</td><td>1ベースの全テーブルの合計で、Free 1,000件、Team 5万件、Business 12.5万件、Enterprise Scale 50万件</td><td>Airtable のクラウド</td></tr>
+            <tr><td>Notion データベース</td><td>1データベース25万行（超えると変更が保存されなくなる）</td><td>Notion のクラウド</td></tr>
+            <tr><td>Smartsheet</td><td>1シート2万行・50万セル・400列。Enterprise の大規模シートは10万行</td><td>Smartsheet のクラウド</td></tr>
+            <tr><td>Grist</td><td>1文書の全テーブルの合計で、Free 5,000件、Pro 10万件、Business 15万件。自分のサーバーにも置ける（オープンソース）</td><td>Grist のクラウド、または自分のサーバー</td></tr>
+            <tr><td>Row Zero</td><td>Free でも1ブック数千万行（5GB まで）。Enterprise で10億行以上</td><td>Row Zero のクラウド（データウェアハウスとつなぐ）</td></tr>
+            <tr><td>kintone</td><td>レコード数の上限はない（多くなると遅くなることがある）</td><td>サイボウズのクラウド</td></tr>
           </tbody>
         </table></div>
         <p><strong>Frogel の方針に関わる機能</strong>（○＝ある、△＝一部ある・工夫すればできる、×＝ない）</p>
@@ -377,10 +178,10 @@
         <p>「大量のデータを、型付きで壊さずに扱う」道具は、ほとんどありません。いちばん近いのは Row Zero（10億行を扱えるクラウドの表計算）ですが、Excel と同じ「何でも入るセル」の作りで、型の付いた列やデータを壊させない方針はありません。Frogel は「ブラウザだけで動く・データが手元から出ない・正しい使い方しかできない」で違いを出します。</p>
         <ul>
           <li><strong>向いている使い方</strong>：数万〜100万行の CSV の整理・確認、マスタの管理、社内の一覧（案件・資産・ライセンスなど）、Airtable や Notion の上限を超えたデータの逃がし先。「Excel の代わり」ではなく、「Excel で壊れがちな大きいデータ作業の、正しい置き場所」です。</li>
-          <li><strong>気を付けていること</strong>：Google スプレッドシートは2026年に上限を倍にし、大きなデータでの速さも上げています。「大きさ」だけの勝負は相手の改善で差が縮まるので、「型」と「壊れない」を合わせて強みにします。Airtable は2026年9月に Bending Spoons に買収されました。値上げや無料プランの縮小があれば、乗り換え先を探す人が出るかもしれません。</li>
+          <li><strong>気を付けていること</strong>：Google スプレッドシートは2026年に上限を倍にし、大きなデータでの速さも上げています。「大きさ」だけの勝負は相手の改善で差が縮まるので、「型」と「壊れない」を合わせて強みにします。</li>
           <li><strong>数字について</strong>：Frogel の数字は自分の計測（MacBook Air M3・Chrome）で、ほかの道具と同じ条件で比べたものではありません。</li>
         </ul>
-        <p>出典：<a href="https://support.microsoft.com/en-us/office/1672b34d-7043-467e-8e27-269d656771c3">Excel の仕様と制限（Microsoft）</a>、<a href="https://workspaceupdates.googleblog.com/2026/09/doubled-cell-limits-in-google-sheets-now-generally-available.html">Google スプレッドシートのセル数の上限が 2,000 万に（Google Workspace Updates、2026-09-10）</a>、<a href="https://support.airtable.com/docs/airtable-plans">Airtable のプラン</a>、<a href="https://www.softr.io/blog/airtable-pricing">Airtable の価格と買収（Softr）</a>、<a href="https://www.notion.com/ja-jp/help/optimize-database-load-times-and-performance">Notion データベースの上限</a>、<a href="https://developers.smartsheet.com/api/smartsheet/guides/limitations">Smartsheet の上限</a>、<a href="https://www.smartsheet.com/content-center/work-large-scale-sheets-and-reports-table-view">大規模シート（Smartsheet）</a>、<a href="https://www.getgrist.com/pricing/">Grist の価格</a>、<a href="https://rowzero.com/pricing">Row Zero の価格</a>、<a href="https://www.trustradius.com/compare-products/row-zero">Row Zero の価格（TrustRadius）</a>、<a href="https://help.cybozu.cn/k/en/admin/limitation/limit.html">kintone の上限（サイボウズ）</a>、<a href="https://aurant-technologies.com/blog/kintone-minimum-10-users/">kintone の最小契約 10 ユーザー</a></p>
+        <p>出典：<a href="https://support.microsoft.com/en-us/office/1672b34d-7043-467e-8e27-269d656771c3">Excel の仕様と制限（Microsoft）</a>、<a href="https://workspaceupdates.googleblog.com/2026/09/doubled-cell-limits-in-google-sheets-now-generally-available.html">Google スプレッドシートのセル数の上限が 2,000 万に（Google Workspace Updates、2026-09-10）</a>、<a href="https://support.airtable.com/docs/airtable-plans">Airtable のプラン</a>、<a href="https://www.notion.com/ja-jp/help/optimize-database-load-times-and-performance">Notion データベースの上限</a>、<a href="https://developers.smartsheet.com/api/smartsheet/guides/limitations">Smartsheet の上限</a>、<a href="https://www.smartsheet.com/content-center/work-large-scale-sheets-and-reports-table-view">大規模シート（Smartsheet）</a>、<a href="https://www.getgrist.com/pricing/">Grist のプラン</a>、<a href="https://rowzero.com/pricing">Row Zero のプラン</a>、<a href="https://help.cybozu.cn/k/en/admin/limitation/limit.html">kintone の上限（サイボウズ）</a></p>
 
         <hr>
 
@@ -443,6 +244,7 @@
             文字を読まなくても分かる形にしたので、日本語を読まない人にも同じように伝わります。「列の設定」の型の選び方と、ヘルプの「Frogel について」にも同じアイコンを出します。</li>
           <li><strong>下の欄</strong>：行数と列数、選んでいる範囲、お知らせ、エラー（赤い文字）、表示倍率（50%〜200%）。</li>
         </ol>
+        <p class="related">決めた理由：<a href="philosophy.html#column-numbers">列番号</a>、<a href="philosophy.html#type-icons">型のアイコン</a></p>
 
         <h4 id="screens-ribbon">リボンのタブ</h4>
         <div class="table-wrap"><table>
@@ -455,6 +257,7 @@
             <tr><td>ヘルプ</td><td>Frogel について、数式の書き方、ショートカットキー、操作を探す、GitHub（ソースコードのページを新しいタブで開く）、Version（バージョン）</td></tr>
           </tbody>
         </table></div>
+        <p class="related">決めた理由：<a href="philosophy.html#ribbon">リボン</a></p>
 
         <h4 id="screens-quick-access">クイックアクセスツールバーとリボンを隠す</h4>
         <ul>
@@ -464,6 +267,7 @@
           <li><strong>リボンを隠す</strong>：タブの行の右端の「∧」を押すか、<kbd>⌘F1</kbd>（Windows は <kbd>Ctrl+F1</kbd>）で、リボンのボタンの段を隠して表を広くします。隠しているときにタブを押すと、そのタブのボタンが表の上に重なって一時的に出ます（表は動きません）。ボタンを押すか、外を押すか、<kbd>Esc</kbd> でまた隠れます。「∨」か <kbd>⌘F1</kbd> で元に戻ります。タブを続けて押しても、リボンは隠れません。</li>
           <li>ツールバーの中身と、リボンを隠しているかは、ブックごとではなくブラウザに覚えさせます（テーマと同じ）。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#quick-access">クイックアクセスツールバー</a></p>
 
         <h4 id="screens-tables">テーブルの操作</h4>
         <p>左の一覧で、テーブルをまるごとコピーしたり、まとめて消したりできます。</p>
@@ -492,6 +296,7 @@
           <li><strong>URL のデコード</strong>：<code>https://ja.wikipedia.org/wiki/%E6%9D%B1</code> のように日本語が %xx の形になったアドレスは、セルを選んで右クリックの「デコード」（「操作を探す」でも出ます。マウスを乗せると、どういう処理かが出ます）で <code>…/wiki/東</code> に戻せます。列ごと選べば列のすべてを戻します。戻すのは値の全体が http・https のアドレスのセルの、日本語など ASCII 以外の文字だけです。<code>/</code>・<code>?</code>・<code>&amp;</code>・<code>#</code>・空白などの %xx は、戻すとアドレスの意味が変わるので残します。古いサイトの Shift_JIS で作られたアドレスなど、UTF-8 として読めないセルは変えずに件数を知らせます。「元に戻す」で戻せます。戻したアドレスも <kbd>Ctrl</kbd>+クリックで今までどおり開けます。</li>
           <li><strong>右クリック</strong>：セル・行番号・列の見出しの上で、挿入・削除・コピーなどのメニューが出ます。テーブルの削除は、左の一覧の右クリックか、一覧でテーブルを選んで <kbd>Delete</kbd> を押して行います（表の上のボタンには置きません。押し間違いを防ぐため）。一覧で複数選べば、まとめて消せます。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#links">リンク</a>、<a href="philosophy.html#move-columns">列の動かし方</a>、<a href="philosophy.html#text-limit">テキストの上限</a>、<a href="philosophy.html#add-one">行と列は1つずつ足す</a></p>
 
         <hr>
 
@@ -505,6 +310,7 @@
           <li><strong>Safari・Firefox</strong>：ブラウザがファイルへの直接の保存を許さないので、「保存」を押すと Frogel 形式（.frogel）のファイルをダウンロードします。続きは「開く」でそのファイルを選びます。Excel 形式・CSV・TSV にするときは「ダウンロード」を使います。</li>
         </ul>
         <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>保存せずに閉じると、変更は消えます</strong><p>ブラウザの中には何も残しません。閉じる前に「保存」してください（保存していない変更があれば、閉じる前にブラウザが確かめます）。開き直すと、いつも空の新しいブックから始まります。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#new-book">新しい空のブックから始める</a>、<a href="philosophy.html#save-to-file">手元のファイルに保存</a>、<a href="philosophy.html#no-browser-storage">ブラウザの中に保存しない</a></p>
 
         <h3 id="screens-files">保存とファイル</h3>
         <div class="table-wrap"><table>
@@ -518,6 +324,7 @@
             <tr><td>ダウンロード：CSV・TSV</td><td>開いているテーブルだけを書き出します。数字は ¥ や桁区切りを付けない元の値で書きます（% で見せる列だけは「12.5%」の形）</td></tr>
           </tbody>
         </table></div>
+        <p class="related">決めた理由：<a href="philosophy.html#no-autosave">自動では保存しない</a>、<a href="philosophy.html#csv-no-dialog">CSV の型を確かめる画面</a>、<a href="philosophy.html#excel-values-only">Excel は値だけを読む</a>、<a href="philosophy.html#excel-sheet-names">テーブル名とシート名</a></p>
 
         <h4 id="screens-files-formats">形式ごとに残るもの</h4>
         <p>保存したファイルを Frogel で開き直したときに、何が残るかの一覧です。続きの作業をするなら Frogel 形式、Excel を使う人に渡すなら Excel 形式、値だけをほかのソフトに渡すなら CSV・TSV を選びます。</p>
@@ -542,15 +349,19 @@
           <li>CSV・TSV は、テーブルが2つ以上あるブックの「保存」「名前を付けて保存」には使えません。「ダウンロード」（Safari・Firefox）の CSV・TSV は、開いているテーブル1つを書き出します。</li>
           <li>.xls と、マクロ付きの .xlsm は開けますが、上書きはしません。「保存」を押すと「名前を付けて保存」を開き、Excel 形式（.xlsx）を勧めます。Excel のマクロ・数式・色などは読まないので、.xlsx にも入りません。</li>
           <li>Frogel のマクロはブックとは別のファイルなので、どの形式にも入りません（<a href="#screens-macro">マクロ</a>）。</li>
-          <li>こうしている理由は、<a href="#decisions-data">データと保存</a>と<a href="#decisions-export">書き出し</a>にあります。</li>
+          <li>こうしている理由は、<a href="philosophy.html#decisions-data">データと保存</a>と<a href="philosophy.html#decisions-export">書き出し</a>にあります。</li>
         </ul>
+
+        <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>長く残すデータは、Excel 形式や CSV でも書き出しておく</strong><p>正式リリース（1.0.0）までは、Frogel 形式（.frogel）の形が変わることがあります。前の版で保存した .frogel を、新しい版で開けなくなることがあります。形が変わるときは、<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>に必ず書きます。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#no-excel-compat">Excel との互換</a>、<a href="philosophy.html#format-may-change">前の形式との互換性</a>、<a href="philosophy.html#empty-not-saved">空のテーブル・行・列</a>、<a href="philosophy.html#frogel-format">専用の形式（.frogel）</a>、<a href="philosophy.html#csv-raw-values">CSV に書く値</a>、<a href="philosophy.html#excel-long-text">Excel に入らない長い文字</a></p>
 
         <h4 id="screens-files-install">アプリとして入れる・ネットなしで使う</h4>
         <ul>
           <li><strong>ネットなしで使う</strong>：一度開けば、ネットにつながっていなくても使えます。</li>
-          <li><strong>アプリとして入れる</strong>：ブラウザの「インストール」で入れられます。</li>
-          <li><strong>ファイルをダブルクリックで開く</strong>：Chrome・Edge でインストールすると、.frogel のファイルをダブルクリックして新しい窓で開けます。保存すると、そのファイルに上書きします。</li>
+          <li><strong>アプリとして入れる</strong>：Chrome・Edge は、アドレス欄のインストールのボタンから入れます。Safari（Mac）は「ファイル」→「Dock に追加」です。Firefox はブラウザのタブで使います。</li>
+          <li><strong>ファイルをダブルクリックで開く</strong>：Chrome・Edge でインストールすると、.frogel・CSV・TSV・Excel のファイルを、ダブルクリックか「このアプリで開く」で、新しい窓に開けます。.frogel を保存すると、そのファイルに上書きします。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#no-desktop">デスクトップ版は作らない</a></p>
 
         <hr>
 
@@ -571,6 +382,7 @@
         </figure>
         <p>選択肢の色は、行の左の色の四角を押すと出る8色の見本から選びます。今の色にはチェックが付きます。矢印キーで動いて Enter でも選べ、Esc で何も変えずに閉じます。色の名前は画面に出しませんが、読み上げでは「青」のように伝えます。</p>
         <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><strong>型を変えるとき</strong><p>変換できない値があるときは、何件が空になるかを先に見せてから変えます。「元に戻す」でも戻せます。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#choice-colors">選択肢の色</a>、<a href="philosophy.html#first-value-type">新しい列の型</a>、<a href="philosophy.html#digits">数値の桁数</a>、<a href="philosophy.html#iso-dates">日付と日時の表示</a>、<a href="philosophy.html#decimals">小数の桁をそろえる</a></p>
 
         <h4 id="screens-column-types">型と表示の形</h4>
         <p>型は、テキスト・数値・通貨・日付・日時・真偽値（チェックボックス）・選択肢の7つです。CSV を開いたときと、新しい列に最初に入力したときは、値から型を決めます。</p>
@@ -609,6 +421,7 @@
           <li><strong>空のセル</strong>：それぞれの列の中で、昇順でも降順でも一番後ろに置きます（上の列が同じ行の中で）。</li>
         </ul>
         <div class="callout warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div><strong>漢字は読みの順になりません</strong><p>漢字は、読み（ふりがな）ではなく文字の番号の順に並びます。「佐藤」と「鈴木」があいうえお順にならないことがあります。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#sort-once">並べ替えは1回だけ</a>、<a href="philosophy.html#sort-whole-table">並べ替えはテーブル全体</a></p>
 
         <h3 id="screens-find">検索と置換</h3>
         <p><kbd>⌘F</kbd>（Windows は <kbd>Ctrl+F</kbd>）を押すと、表の右上に検索の欄が出ます。VSCode と同じ形です。打つとすぐに開いているテーブル全体を探し、見つけたセルを薄い黄色に、今の1件を濃い黄色に塗って、「3 / 120件」のように数を出します。</p>
@@ -626,6 +439,7 @@
           <li><strong>ほかの開き方</strong>：リボンの「ホーム」→「検索」「置換」、「操作を探す」。</li>
         </ul>
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>探しているあいだも止まりません</strong><p>100万行でも、探しているあいだに入力やスクロールができます。<code>(a+)+</code> のように計算が爆発するおそれのある正規表現は、探す前に理由と書き直し方を出して止めます。それでも時間がかかりすぎる式は、1秒ほどで「時間がかかりすぎるため、途中で止めました」と出して止めます。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#find-format">検索で比べる形</a>、<a href="philosophy.html#find-never-stops">検索と置換を止めない</a></p>
 
         <h3 id="screens-filter">絞り込み</h3>
         <p>列ごとの条件で、条件に合う行だけを見せます。データは消さず、見せ方だけを変えます。元に戻す（<kbd>⌘Z</kbd>）の対象にはならず、保存もしません（開き直すと、すべての行が見えます）。</p>
@@ -642,6 +456,7 @@
           <li><strong>隠れた行は変わりません</strong>：絞り込み中の貼り付け・消去・行の削除・置換は、見えている行にだけ効きます。並べ替えは表全体を並べ替え、絞り込みはそのまま残ります。ダウンロード（CSV・Excel 形式・Frogel 形式）は、いつもすべての行を書き出します。</li>
         </ul>
         <div class="callout tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/></svg><div><strong>隠れた行を壊さないように</strong><p>Excel では、絞り込んだまま貼り付けると隠れた行にも値が入ってしまい、気づかないうちにデータが壊れることがあります。Frogel では、絞り込み中の操作は見えている行にだけ効くので、この事故は起きません。</p></div></div>
+        <p class="related">決めた理由：<a href="philosophy.html#filter-visible-only">絞り込み中の操作</a>、<a href="philosophy.html#filter-keep-edited">絞り込み中に直した行</a>、<a href="philosophy.html#filter-not-saved">絞り込みの条件と行番号</a></p>
 
         <h3 id="screens-duplicates">重複を削除</h3>
         <p>「操作」タブの「重複を削除」（「操作を探す」でも開けます）で窓を開き、比べる列を選びます。選んだ列の値がすべて同じ行を重複とみなし、今の並びで一番上の行を残して、その下の同じ行を消します。</p>
@@ -680,6 +495,7 @@
           <li>Frogel 形式（.frogel）には式を保存し、開いたときに計算します。Excel・CSV へは計算した値を書き出します。</li>
         </ul>
         <p>使える関数（47個）と書き方の決まりは、ヘルプタブの「数式の書き方」に、例と結果つきで載せています。列の設定の数式の欄の下のリンクからも開けます。</p>
+        <p class="related">決めた理由：<a href="philosophy.html#column-formula">数式は列に書く</a>、<a href="philosophy.html#replace">REPLACE 関数</a></p>
 
         <h3 id="screens-lookup">ほかのテーブルから引く（LOOKUP・EXISTS）</h3>
         <p>商品の一覧から単価を引くように、ほかのテーブルの値は <code>LOOKUP</code> で引きます。<code>LOOKUP([商品コード], 商品[コード], 商品[単価])</code> は、「商品」テーブルの「コード」が、この行の商品コードと等しい行の「単価」です。ほかのテーブルの列は <code>テーブル名[列名]</code> と書きます（テーブル名に空白や記号があるときは <code>'売上 2026'[金額]</code> のように <code>'</code> で囲みます）。値があるかだけを確かめるときは <code>EXISTS([顧客コード], 顧客[コード])</code> で、TRUE か FALSE になります。</p>
@@ -691,6 +507,7 @@
           <li>数式の欄でテーブルの名前を打つと候補に出て、選ぶと <code>商品[</code> まで入り、続けてそのテーブルの列名の候補が出ます。</li>
           <li>Excel の <code>VLOOKUP</code>・<code>XLOOKUP</code> を書くと、<code>LOOKUP</code> の書き方を案内します。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#lookup">LOOKUP 関数</a></p>
 
         <h3 id="screens-constant">定数</h3>
         <p>税率のように、ブックに1つだけ持ち、いくつもの数式で使う値は「定数」にします。左の一覧の下の「定数」の「＋」を押すと定数が増え、右に「定数の設定」が開きます。名前・型（数値・通貨・日付・日時・テキスト・真偽値）・値・メモを入れ、数式では <code>{税率}</code> のように波かっこで囲んで使います（例：<code>[金額] * (1 + {税率})</code>）。どのテーブルの数式からも使えます。</p>
@@ -706,6 +523,7 @@
           <li>定数の設定の下に、使っている計算列（「売上」の「税込」など）を出します。使っているあいだは削除できません。数式から外してから削除します。型や通貨を変えて数式が成り立たなくなるときも、理由を出して止めます。</li>
           <li>定数を足す・変える・消すのは、どれも <kbd>⌘Z</kbd> で戻せます。Frogel 形式（.frogel）にいっしょに保存されます。テーブルをコピーして別のブックに貼ると、数式で使っている定数もいっしょに入ります（同じ名前の定数があれば、貼った先の値で計算し、値が違えばそう知らせます）。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#constants">定数の書き方</a></p>
 
         <h3 id="screens-summary">集計行</h3>
         <p>表の下には、いつも「集計」の行が出ています。列ごとに集計行のセルを押し（集計を選んでいない列は、マウスを乗せると薄く「集計」と出ます）、出てきた一覧から集計を選びます（一覧には、それぞれを選んだら出る値も並びます）（「操作を探す」の「選んだ列の集計を選ぶ」からも開けます）。表の途中に小計の行を入れる代わりに、ここで合計などを出します。</p>
@@ -753,6 +571,7 @@
           <li><strong>スクロールしたとき</strong>：画面の一番上にかかっているまとまりの値は、見出しのすぐ下に貼り付いたまま残ります。まとまりの終わりまでスクロールすると、次のまとまりに押されて上へ流れていきます（スマートフォンの連絡先の「あ」「か」の見出しと同じ動き）。</li>
         </ul>
         <p>試すためのデータ：<code>samples/csv/13_グループ化.csv</code></p>
+        <p class="related">決めた理由：<a href="philosophy.html#hide-repeats">グループ化</a></p>
 
         <h3 id="screens-text-panel">長い文章（全文のパネル）</h3>
         <p>表の中では、どの行も同じ高さの1行で見せます。改行は「↵」の印になります。列の幅に入りきらない文字は、最後を「…」にして省略します。数や日付の列も同じで、値はそのままです。全文は、「表示」タブの「全文」（<kbd>⌥⌘P</kbd>）で開く右のパネルで読み書きします。テキストの列のセルを選ぶと、短い値でも、押しても Tab や矢印キーで移っても、パネルが開きます（表で打てば、そのままセルに入ります）。ほかの型の列に移ると閉じます。×で閉じても、次にテキストのセルへ移ると、また開きます。パネルの左の境界線を引っ張ると、パネルを広げたり狭めたりできます。</p>
@@ -766,6 +585,7 @@
           <li><strong>右のパネルは一度に1つ</strong>：「列の設定」を開くと全文のパネルは閉じ、全文のパネルを開くと「列の設定」は閉じます。「列の設定」を開いたままテキストの列のセルに移ると、全文のパネルに入れ替わります。</li>
           <li><strong>パネルを開け閉めしても表は動かない</strong>：パネルが閉じて表が広くなっても、横のスクロール位置はそのままで、右に空いた分は空白になります（左へスクロールすれば詰まります）。パネルが開いて選んだセルが右に隠れるときだけ、見えるところまでスクロールします。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#no-row-height">行の高さと書式</a>、<a href="philosophy.html#text-panel">長い文章と改行</a></p>
 
         <h3 id="screens-stripes">縞模様</h3>
         <p>「表示」タブの「行の縞」で1行おきに、「列の縞」で1列おきに、薄い灰色を付けます。押すたびにオン・オフが切り替わり、オンのボタンは押した見た目になります。「操作を探す」からも切り替えられます。</p>
@@ -778,6 +598,7 @@
           <li><strong>付けないところ</strong>：表の下の空の行と右端の空の列には付けません。「グループ化」の列には行の縞を付けず、まとまりの見た目を保ちます。</li>
           <li><strong>見た目だけの設定</strong>：テーブルごとに保存されますが、「元に戻す」の対象にはならず、「保存していない変更」にも数えません。Excel 形式に書き出すと、Excel のテーブルの「縞模様（行）」「縞模様（列）」も同じになります。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#stripes">縞模様</a></p>
 
         <h3 id="screens-transpose">行と列を入れ替えて表示</h3>
         <p>「表示」タブの「行と列を入れ替え」を押すと、表の見せ方だけが縦横入れ替わります。左に型のアイコンと列名が縦に並び、上に行番号が横に並ぶので、列の多い表でも1件の値を縦に読めます。データ・列の順・行の順は何も変わりません。もう一度押すと元の表示に戻ります。「操作を探す」で「入れ替え」と打つか、<kbd>⇧⌥⌘X</kbd>（Windows は <kbd>Ctrl+Alt+Shift+X</kbd>）でも切り替えられます。</p>
@@ -793,6 +614,7 @@
           <li><strong>そのまま見せるもの・見せないもの</strong>：絞り込み中の表は、絞り込んだまま入れ替えて見せます（行番号は絞り込む前の番号）。縞模様も付きます。「グループ化」の列は、横に並ぶと「上と同じ」の意味がなくなるので、すべての値を出します。一番下の空の行と右端の空の列は出しません。</li>
           <li><strong>覚えない</strong>：入れ替えた表示は保存しません。ほかのテーブルを開いても入れ替えたままですが、ブックを開き直すと元の表示に戻ります。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#transpose">行と列の入れ替え</a></p>
 
         <h3 id="screens-color-scheme">ダークテーマ</h3>
         <p>画面の上の帯の右端（「操作を探す」と言語の一覧のあいだ）の「テーマ」のスイッチを押すたびに、ライトとダークが切り替わります。スイッチの左が太陽（ライト）、右が月（ダーク）で、今のテーマのマークに丸いつまみが乗ります。初めて開いたときだけ、Mac や Windows の表示の色に合わせます。「操作を探す」で「テーマ」と打つか、<kbd>⇧⌥⌘D</kbd>（Windows は <kbd>Ctrl+Alt+Shift+D</kbd>）でも切り替えられます。</p>
@@ -805,6 +627,7 @@
           <li><strong>ブラウザに覚える</strong>：選んだテーマは、ブックではなく使っているブラウザに覚えます。開き直しても同じ色で始まり、ブックを人に渡しても相手の画面の色は変わりません。</li>
           <li><strong>見た目だけ</strong>：データや保存するファイル、Excel などへの書き出しには関係しません。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#theme">テーマ</a></p>
 
         <h3 id="screens-language">画面の言葉</h3>
         <p>画面の言葉は、日本語・英語・中国語（簡体字）・フランス語から選べます。初めて開いたときはブラウザの言語に合わせ（どれにも当たらなければ英語）、画面の上の帯の右端の、地球のアイコンと今の言語の名前が書かれたボタンを押して、出てきた一覧から選びます。一覧の言語の名前は、それぞれの言語で書いてあります（English・简体中文・Français）。選んだあとも、何も選ばずに一覧を閉じたあと（外側を押す・<kbd>Esc</kbd>）も、そのまま表を操作できます。</p>
@@ -814,6 +637,7 @@
           <li><strong>ブラウザに覚える</strong>：選んだ言語は、ブックではなく使っているブラウザに覚えます（テーマと同じ）。</li>
           <li><strong>Excel 形式の本文のフォント</strong>：日本語の画面では BIZ UDゴシック、ほかの言語では Noto Sans Mono で書き出します。Excel のテーマの本文のフォントにも設定するので、Excel のフォント欄には「BIZ UDゴシック（本文）」と出ます。値は上下の中央にそろえます。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#languages">日本語以外の人にも</a>、<a href="philosophy.html#excel-font">Excel 形式のフォント</a></p>
 
         <hr>
 
@@ -853,6 +677,7 @@
         </table></div>
         <p>アプリを開くと、すぐ1つ目のセルに文字を打てます。キーを長押しすると、macOS でも同じ文字が続けて入ります（入力中は、アクセント付きの文字を選ぶ窓は出ません）。</p>
         <p>Windows では <kbd>⌘</kbd> を <kbd>Ctrl</kbd>、<kbd>⌥</kbd> を <kbd>Alt</kbd> に読みかえてください。アプリの「ヘルプ」→「ショートカットキー」にも同じ一覧があります。</p>
+        <p class="related">決めた理由：<a href="philosophy.html#keyboard">キーボードだけで使う</a></p>
 
         <h3 id="screens-read-only">読み取り専用</h3>
         <p>できあがった表や、ほかの人から受け取った表を、うっかり書き換えたり消したりしないように、テーブルごとに「読み取り専用」にできます。左の一覧でテーブルを右クリックして「読み取り専用にする」を選びます（「操作を探す」で「読み取り専用」と打っても切り替えられます）。読み取り専用のテーブルには、左の一覧の名前の横と下の欄に錠前の印が付きます。解除は、同じボタン・同じメニューか、下の欄の「解除」を押します。</p>
@@ -862,6 +687,7 @@
           <li><strong>元に戻す</strong>：読み取り専用にする前にしたそのテーブルの変更も、元に戻す・やり直すことはできません（戻すと値が変わるため）。ほかのテーブルの変更は今までどおり戻せます。</li>
           <li><strong>保存</strong>：読み取り専用にする・解除するのは、保存していない変更になります（元に戻す記録には入りません）。Frogel 形式（.frogel）に保存すると、開き直しても読み取り専用のままです。Excel 形式・CSV・TSV にはこの設定を書けません。テーブルをコピーしてできたテーブルは、読み取り専用になりません。</li>
         </ul>
+        <p class="related">決めた理由：<a href="philosophy.html#read-only">読み取り専用</a></p>
 
         <h3 id="screens-macro">マクロ</h3>
         <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、.frogel のブックに対して動かします。アプリの中からは動かせません。どちらのやり方でも、Node 25 以上が要ります。</p>
@@ -912,6 +738,7 @@ export default function (book: Book): void {
         </table></div>
         <p>マクロは、通信やほかのファイルへの書き込みができない環境で動きます。型に合わない値（数値の列に <code>"100"</code> の文字など）、計算列への書き込み、読み取り専用のテーブルの書き換えは、マクロを止めて理由と直し方を出します。JavaScript（<code>.js</code>）のファイルと、型の確かめを外す書き方（<code>@ts-ignore</code>・<code>@ts-nocheck</code>・<code>@ts-expect-error</code>）は断ります。</p>
         <p>すぐ試せる例が <code>samples/macros/</code> にあります。例のブック（売上・督促リスト・支店別）と、督促リストを作る・税込を計算する・支店別に集計する・古い行を消す・電話番号の書き方をそろえる、の5つのマクロです。マクロを動かすとブックが書き換わるので、フォルダごとコピーしてから試してください。コピーしたフォルダで <code>npm run macro -- init</code> を流すと、デバッグの設定（<code>.vscode/launch.json</code>）ができます（今あるファイルは書き換えません）。</p>
+        <p class="related">決めた理由：<a href="philosophy.html#typescript-only">TypeScript だけにする</a>、<a href="philosophy.html#macro-extension">マクロの VS Code 拡張</a>、<a href="philosophy.html#macro-vscode">マクロは VS Code で書く</a>、<a href="philosophy.html#macro-sandbox">マクロは通信できない</a>、<a href="philosophy.html#macro-undo">マクロと「元に戻す」</a>、<a href="philosophy.html#macro-debug">マクロのデバッグ中の守り</a></p>
 
         <hr>
 
@@ -981,436 +808,26 @@ export default function (book: Book): void {
           <li><strong>ダイアログや列の設定の中の誤り</strong>：その入力欄のそばに出します。</li>
         </ul>
         <p>どのエラーも、理由と代わりの方法を、画面の言葉（日本語・英語・中国語・フランス語）で書きます。</p>
+        <p class="related">決めた理由：<a href="philosophy.html#error-place">エラーを出す場所</a></p>
 
         <hr>
 
         <h2 id="reference">資料</h2>
-        <p class="lead">社内で配る手順、決めたことの理由、性能の測定結果です。</p>
+        <p class="lead">社内で配る手順と決めたことの理由への案内と、性能の測定結果です。</p>
 
         <h3 id="screens-intranet">社内のサーバーに置く</h3>
-        <p>Frogel は、HTML・JavaScript・フォントなどの静的なファイルだけでできています。動かすためのサーバーのプログラムやデータベースは要らず、社内の Web サーバー（IIS・nginx・Apache など）にファイルを置くだけで使えます。公開版（GitHub Pages）は、開発者が更新するたびに中身が変わります。社内で使う版を決めて管理したいときは、社内のサーバーに置いてください（2026-12-10）。</p>
-        <ol>
-          <li><strong>配布用の zip を用意する</strong>：ソースから <code>npm run package</code> を流すと、<code>app/release/frogel-（版）.zip</code> ができます（約0.6MB）。中身は <code>frogel/</code> のフォルダで、アプリのファイルと LICENSE・NOTICE・置き方の短い説明（README.txt）が入っています。紹介ページ・このハンドブック・写真・サンプルは入れていません（公開の場所で見られます）。版の番号を付けたら、GitHub の Releases にも載せる予定です。</li>
-          <li><strong>置く</strong>：<code>frogel/</code> の中身を、Web サーバーの好きな場所にそのまま置きます。置く場所のパスは自由です（例：<code>https://intra.example.co.jp/tools/frogel/</code>）。どこに置いても同じファイルで動きます。</li>
-          <li><strong>HTTPS で配る</strong>：アプリとしてのインストール、ネットにつながらないときの起動（Service Worker）、手元のファイルへの上書き保存（Chrome・Edge）は、ブラウザが HTTPS のときしか使わせません。HTTP で配ると、表を開く・直す・ダウンロードで保存することはできますが、これらは使えません。</li>
-          <li><strong>ファイルの種類（Content-Type）を確かめる</strong>：多くのサーバーは初めから正しく返します。返さないときは、下の表のとおりに設定します。</li>
-          <li><strong>更新する</strong>：新しい zip の中身で、フォルダの中身をすべて入れ替えます（古いファイルは消してかまいません）。開いていた人は、次に開いたときか、開き直したときに新しい版になります。</li>
-        </ol>
-        <div class="table-wrap"><table>
-          <thead><tr><th>拡張子</th><th>Content-Type</th></tr></thead>
-          <tbody>
-            <tr><td><code>.js</code></td><td><code>text/javascript</code></td></tr>
-            <tr><td><code>.webmanifest</code></td><td><code>application/manifest+json</code></td></tr>
-            <tr><td><code>.woff2</code></td><td><code>font/woff2</code></td></tr>
-            <tr><td><code>.svg</code></td><td><code>image/svg+xml</code></td></tr>
-            <tr><td><code>.html</code>・<code>.css</code>・<code>.png</code>・<code>.txt</code></td><td>ふつうの設定（<code>text/html</code>・<code>text/css</code>・<code>image/png</code>・<code>text/plain</code>）</td></tr>
-          </tbody>
-        </table></div>
-        <ul>
-          <li><strong>インターネットにつながらない社内でも</strong>：すべての機能が動きます。アプリは置いた場所以外へ通信しません。外へのリンク（「Frogel について」の紹介ページ・GitHub）は、押しても開けないだけで、ほかの動きは止まりません。紹介ページは公開の場所のものを開きます。</li>
-          <li><strong>版を確かめる</strong>：置いた版は、「ヘルプ」→「Frogel について」の初めに「版 0.1.0（2026-12-10 にビルド・6dc0fdf）」のように出ます。版ごとの変更は <a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>にあります。Frogel 形式（.frogel）の形が変わるときも、そこに書きます。正式リリース（1.0.0）までは、前の版で保存した .frogel を新しい版で開けなくなることがあります。</li>
-          <li><strong>確かめ方</strong>：途中のパス（<code>/tools/frogel/</code>）に置いて CSV を開くことと、ネットを切って開き直しても使えることを、自動のテストで毎回確かめています。</li>
-        </ul>
+        <p>置き方と更新のしかたは、別のページの<a href="enterprise.html#intranet">社内のサーバーに置く</a>にあります。</p>
 
         <h3 id="decisions">決めたことと理由</h3>
-        <p class="lead">作りながら決めたことを、理由と一緒に残しています。</p>
-        <div class="callout note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><div><p>決めたときに理由を記録していなかったものは「理由の記録なし」と書いています。理由を教えてもらえれば書き足します。</p></div></div>
-
-        <span id="features-phases"></span><span id="features-future"></span>
-        <h4 id="decisions-open">まだ決めていないこと</h4>
-        <p>まだ決めていないことと、これからやることは、リポジトリの <a href="https://github.com/tomy5/frogel/blob/main/memo/TODO.md">memo/TODO.md</a> に1つにまとめています。作らない・保留と決めたものは <a href="https://github.com/tomy5/frogel/blob/main/memo/NOT-TODO.md">memo/NOT-TODO.md</a> にあります。</p>
-
-        <h4 id="decisions-policy">全体の方針</h4>
-        <div class="decision">
-          <p class="decision-title">Excel との互換は目指さない</p>
-          <p class="decision-why">理由：型の付いた列を持つテーブルを基本の単位にするため</p>
-          <p>セル番地（A1）ではなく列の名前で考え、列ごとに型を持たせます。セルごとに自由な型や数式を置く「方眼紙」のような使い方はしません。Excel のファイルとは、値を読み込むことと、Excel を使う人に渡すための書き出しでやり取りします。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">データを壊す使い方は、最初からできないようにする</p>
-          <p class="decision-why">理由：「大事にしていること」の柱の1つ</p>
-          <p>止めるものには、必ず同じ手間以下でできる正しいやり方を用意し、止めるときは理由と代わりの方法を示します。たとえば、セルの縦の結合の代わりに「グループ化」を作りました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">古いしきたりにとらわれない</p>
-          <p class="decision-why">理由：64ビット時代の表計算ソフトとして、Excel の古い制限（16ビットの名残など）を持ち込まないため</p>
-          <p>行数や文字数などの上限は、「互換性」ではなく「誤操作を防ぐこと」と「性能を守ること」で決めます。Excel との互換は、.xlsx への書き出しという出口でだけ扱います。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">行ごとの高さの調整と、セルごとの自由な書式は作らない</p>
-          <p class="decision-why">理由：どちらも、Excel で表やデータを崩す原因になりやすいため</p>
-          <p>行の高さはすべての行で同じにし、長い文章や改行を含む値は右のパネルで読み書きするようにします。見た目は「列の設定」で列ごとに決め、意味のある色分けは選択肢の列の色で表します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">帳票（見積書・請求書）とグラフは、将来、右のサイドパネルで作る</p>
-          <p class="decision-why">理由：表（データ）と見た目（レイアウト）を分ければ、表を崩さずに書類やグラフを作れるため</p>
-          <p>前は「帳票は作らず、別のツールとして作る」と決めていましたが、2026-12-06 に変えました。表はこれまでどおり型の付いた列で正しく持ち、自由なレイアウトや見た目は、画面の右のサイドパネルの帳票・グラフの側で作ります。表の中でセルを結合したり、セルごとに書式を付けたりする使い方は、これまでどおり作りません。v0.1 では作りません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">オープンソースとして無料で公開する（Apache License 2.0）</p>
-          <p class="decision-why">理由：MIT と同じくらい緩く、そのうえ特許の扱いが書いてあり、企業にも安心して使ってもらいやすいため</p>
-          <p>使う人の条件は「著作権の表示とライセンスの文を残す」「変えたところはその旨を書く」くらいです。コードを提供した人は、そのコードに含まれる自分の特許を使うことも認めるので、将来ほかの人がコードを提供しても、使う人が特許で訴えられる心配がありません。使っているライブラリのライセンスも確かめ、食い違うものはありませんでした（配るアプリに入るのは React だけで、MIT です）。アプリに入っているライブラリのライセンスの一覧は、ヘルプの「Frogel について」の「ライセンス」から開けます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">数式はセルではなく列に書き、計算列のセルは直接変えられない</p>
-          <p class="decision-why">理由：行ごとに式が違ったり、式の途中に手で打った値が混ざったりすると、どこが正しいのか分からなくなるため</p>
-          <p>1つの列には1つの式だけで、すべての行に同じ式がかかります。行によって計算を変えたいときは、条件の列を足して <code>IF</code> で分けます。セルに「=」で始まる式を打つと、型がまだ決まっていない空の列なら、その列を計算列にします（「=」を打ったら計算列になるのが自然なため。2026-12-09）。値の入った列は計算列にしません（1つのセルのつもりで列の値をすべて消さないように）。テキストの列ならそのまま文字として入れ、ほかの型の列では理由と作り方を出して止めます。計算列のセルを直すと、列の式が変わります（セルの上で直せるのは Excel と同じですが、1つのセルだけを変えることはしません。2026-12-09）。計算できない行は、#VALUE! のような記号ではなく、セルの赤い印と日本語の理由で示します。使う値が空の行も、黙って 0 にせず計算できない行として示します（入れ忘れに気付けるように。文字をつなぐ <code>&amp;</code> だけは空を何もない文字として扱います）。（2026-12-09）</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">定数は表の外の一覧で持ち、数式では <code>{定数名}</code> と書く</p>
-          <p class="decision-why">理由：列の <code>[列名]</code> と同じ「囲む」書き方で覚えやすく、名前に空白があってもどこまでが名前か迷わないため</p>
-          <p>税率などの定数は、表の中ではなく、ブックに1つの一覧で持ちます。どのテーブルの数式からも使えます（例：<code>[金額] * (1 + {消費税率})</code>）。<code>@</code>（メンションや Excel の <code>[@列名]</code> と紛らわしい）、<code>$</code>（Excel の絶対参照に見える）、<code>#</code>（<code>#VALUE!</code> などのエラーに見える）は選びませんでした。波括弧は定数だけに使い、将来の配列は <code>LIST(1, 2, 3)</code> のように関数で書きます。名前は定数どうしでだけ重ならないようにし、列と同じ名前でもかまいません（<code>[税率]</code> と <code>{税率}</code> で書き分けるため）。名前を変えると、使っている数式も書き換えます（Excel のセルの名前と同じ）。（2026-12-09）</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">日本語を使わない人にも使えるようにする</p>
-          <p class="decision-why">理由：日本の人だけでなく、どの国の人にも使ってほしいため</p>
-          <p>日本語でしか通じない作りは増やしません。手始めに、日本語でしか読めない日付の形（2026年12月6日）を表示の形から外し、新しい日付の列は国によって読み方が変わらない 2026-12-06 の形で出すようにしました。「2026年12月6日」と入力したり CSV にあったりしたときは、今までどおり日付として読みます。年のない「12/6」は、CSV や Excel を開くときは日付にせず、テキストのまま読んで知らせます。開いた年を黙って補うと、同じファイルでも開いた年で値が変わり、月/日と日/月のどちらで読むかも国によって違うためです。日付にしたいときは、列の型を「日付」に変えると今年の月/日として読みます（変える前に結果の見本が出ます）。セルに「12/6」と入力したときは、今までどおり今年の日付になります。</p>
-          <p>画面の言葉は、日本語・英語・中国語（簡体字）・フランス語の4つから選べます（2026-12-10）。初めはブラウザの言語に合わせ、画面の上の帯の右端の地球のアイコンのボタンで切り替えます（言語の名前はそれぞれの言語で書くので、どの言語の画面からでも見つけられます）。変えるのは言葉だけで、並べ替えの順・数の見せ方・日付の形は言語によらず同じにします（同じファイルは、だれが開いても同じに見えるように）。メニュー・エラー・元に戻す操作の名前・ヘルプ（数式の書き方の例も、その言語の列名で書きます）まで、画面の言葉はすべて切り替わります。訳は、それぞれの言語の Excel の言葉に合わせました。このハンドブックは日本語だけで用意します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">100万行×20列でも待たせない</p>
-          <p class="decision-why">理由：100万行でも引っかからずに動くことを、いちばん大事にしているため</p>
-          <p>スクロールは常に60fps、再計算は200ms以内、並べ替えは500ms以内を目標にしています。くわしくは<a href="#performance">性能の記録</a>へ。表の中の操作は、どの形式から開いたブックでもこの目標を守ります。</p>
-          <p>ファイルの読み書きで速さの目標を置くのは、Frogel 形式（.frogel）だけです（2026-12-11）。CSV・Excel 形式などの読み書きの速さは、使う人が選んだファイルの形式によるものとし、秒数を詰めるより「止まらない」「進み具合を出す」「失敗したら必ず理由を返す」ことを優先します。たとえば、文字コードを判別し直すために CSV を先頭から読み直すことがあり、そのぶん時間がかかります。速さはそれでも測って記録します。</p>
-        </div>
-
-        <h4 id="decisions-screen">画面</h4>
-        <div class="decision">
-          <p class="decision-title">マウスを当てたときの説明は、名前から分からないことだけにする</p>
-          <p class="decision-why">理由：名前で分かることまで書くと情報が多すぎて、大事な説明が埋もれるため（2026-12-08）</p>
-          <p>「新規」「行を削除」のように名前で分かるボタンは、ショートカットキーだけを出します。説明を出すのは、保存先、昇順・降順の向き、「値は消えません」、元に戻す操作の中身のように、名前からは分からないことがあるボタンだけです。押せないときは、いつも理由を出します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">クイックアクセスツールバーはリボンの下に置き、リボンは Excel と同じく隠せるようにする</p>
-          <p class="decision-why">理由：リボンを隠しても、よく使うボタンはタブの行のすぐ下に残るため（2026-12-09）</p>
-          <p>初めは保存・元に戻す・やり直す（Excel と同じ）。足すのはリボンのボタンの右クリックから、並べ替えはドラッグ（右クリックの「左へ移動」「右へ移動」でも）。上の帯に収まるよう12個までにし、超えて足そうとしたら理由を出して止めます。隠しているときにタブを押すと、リボンを表の上に重ねて一時的に出します（表を動かさないため）。ショートカットキーは Excel（Windows）と同じ <kbd>⌘F1</kbd>（Windows は <kbd>Ctrl+F1</kbd>）。Mac の Excel の <kbd>⌥⌘R</kbd> は「右に列を追加」に使っているので使いません。テーマのスイッチとダウンロードのメニューは作りが違うので、ツールバーには入れられません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">リンクは型にせず、テキストの列の値で見分けて Ctrl+クリックで開く</p>
-          <p class="decision-why">理由：アドレスは文字なので、テキストの列のままで足りるため。押しただけで開くと、セルを選ぶつもりで開いてしまうため（2026-12-09）</p>
-          <p>「URL」の型を足す案もありましたが、テキストの列のまま、値の全体が Web のアドレスかメールアドレスのときだけリンクとして見せることにしました。開くのは <kbd>Ctrl</kbd>+クリック（Mac は <kbd>⌘</kbd> でも）です。開く前に確かめるダイアログは出しません。開くのは http・https・メール（mailto）だけで、ほかの形（javascript: など）は開きません。Excel 形式には、押せるリンクではなく文字のまま書き出します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">名前は Frogel（フローゲル）、アイコンはアマガエル、拡張子は .frogel</p>
-          <p class="decision-why">理由：英字で、日本語を読まない人にも読めて発音でき、拡張子がほかのソフトと重ならないため（2026-12-10）</p>
-          <p>英字の Frogel を正式な表記とし、日本語の文章でも Frogel と書きます（カタカナの「フローゲル」は読み方として添えるだけです）。日本語を読まない人にも読めて発音できるようにするためです。拡張子は名前と同じ <code>.frogel</code> にしました。公開の場所の URL とリポジトリの名前も frogel です。アイコンは、ニホンアマガエルを上から見た紫の影絵です。横に広い形なので、ブラウザのタブに出る 16px でもカエルと分かります。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">ボタンは上の「リボン」にまとめる</p>
-          <p class="decision-why">理由：Excel のリボンにならった（画面デザインの案をいくつか比べて決めた）</p>
-          <p>アイコンの下に名前を書いたボタンを、「ファイル」「ホーム」「操作」「表示」「ヘルプ」のタブに分けて並べます。タブを切り替えてもリボンの高さは変えず、下の表を動かしません。Excel のメニューは機能が足されつづけて、同じ機能があちこちにあり、どこを探せばよいか迷います。Frogel では、同じ名前のまとまりを2つのタブに置かず、対になる操作（追加と削除）は隣に並べ、テーブルに付ける決まり（読み取り専用）はテーブルの右クリックに置きます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">検索は、セルを直すときの形（数値は 1200）と比べる</p>
-          <p class="decision-why">理由：置換で書き換える文字と同じにするため。正規表現が表示の形（¥ や区切り）に邪魔されず、100万行を表示の形に直さなくて済むため</p>
-          <p>「1200」で見つかります。表からそのまま写した「¥1,200」「2026/12/06」も、列ごとに「,」・通貨の記号・「/」を直してから比べるので見つかります（2026-12-11。表示の形のまま探して何も言わずに0件になるのは不親切なため）。見つからないときは、欄の下に探し方を出します。大文字と小文字、全角と半角は区別しません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">検索と置換は「止まらないこと」を最優先にする</p>
-          <p class="decision-why">理由：正規表現は書き方しだいで計算が爆発し、表全体が固まってしまうことがあるため</p>
-          <p>計算が爆発するおそれのある形は、探す前に理由を出して止めます。正規表現の照らし合わせは別の作業場所（検索用の Worker）に任せ、1秒たっても返ってこなければ、その作業場所ごと止めます。表を持っている計算エンジンそのものは待たされないので、探しているあいだも入力・保存・スクロールができます。単語単位の検索は、日本語では単語のあいだに空白がなく効かないので、付けていません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">絞り込み中の操作は、見えている行にだけ効かせる</p>
-          <p class="decision-why">理由：隠れた行を、気づかないうちに書き換えたり消したりしないため</p>
-          <p>貼り付け・消去・行の削除・検索と置換は、見えている行だけが対象です。ダウンロードは、絞り込みは見せ方の操作なので、いつもすべての行を書き出します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">絞り込み中に直した行は、条件に合わなくなってもその場に残す</p>
-          <p class="decision-why">理由：直した行が手元から消えて、どこへ行ったか迷わないため</p>
-          <p>新しく足した行も同じです。条件に合わない行の数を左下に出し、「絞り込み直す」で隠せます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">絞り込みの条件は保存しない。行番号は絞り込む前の番号を出す</p>
-          <p class="decision-why">理由：開いたときに「データが消えた」と勘違いしないため。行番号が飛んでいれば、隠れた行があると分かるため</p>
-          <p>開き直すと、すべての行が見えます。複数の列の条件は「すべて満たす」だけにし、「どれかを満たす」はあとで考えます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">列番号は A, B, C ではなく 1, 2, 3</p>
-          <p class="decision-why">理由：行番号と同じく数で数えられ、何列目かがすぐ分かるため</p>
-          <p>数式ではセル番地ではなく列の名前を使うので、A, B, C の記号を覚えておく必要もありません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">エラーは下の欄に出す</p>
-          <p class="decision-why">理由：表の上に帯で出すと、表が下へずれてしまうため</p>
-          <p>ファイルが開けない、などのエラーは下の欄に赤い文字で出し、「×」で閉じるまで残します。セルへの入力の誤りはセルの下に、ダイアログの中の誤りは入力欄のそばに出します（入力したその場で見えるように）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">すべての操作をキーボードだけで行える</p>
-          <p class="decision-why">理由：エンジニアにも、そうでない人にも使いやすいツールを目指しているため</p>
-          <p>マウスで使えるのはもちろん、キーボードから手を離さず、考える速さで仕事を進めたい人の要望にも応えます。</p>
-          <p>よく使う操作にはショートカットキーを割り当て、すべての操作を「操作を探す」（<kbd>⌘K</kbd>）から名前で選べるようにしました。ブラウザが使っていて止められないキー（<kbd>⌘N</kbd>・<kbd>⌘T</kbd>・<kbd>⌘W</kbd> など）は使いません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">列を動かすには、先に列を選んでから見出しをつかむ</p>
-          <p class="decision-why">理由：見出しのドラッグは、もともと列の範囲を選ぶ操作だったため</p>
-          <p>選んでいない列の見出しからのドラッグは今までどおり範囲を選び、選んである列の見出しからのドラッグだけを「動かす」にしました（Excel や Google スプレッドシートと同じ分け方）。つかめるときはマウスの形が手に変わります。</p>
-          <p>固定した列の数は変えません。固定した範囲へ動かした列は固定され、外へ出した列は固定が外れます。右端の空の列は動かせず、その右へも落とせません。「グループ化」は列ごとに決まるので、列の順を変えても隠れ方は変わりません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">フォントはパソコンに入っているものを使う（表の英数字だけはアプリに入れた Noto Sans Mono）</p>
-          <p class="decision-why">理由：フォントを読み込まずに済み、すぐに表示できるため</p>
-          <p>Mac はヒラギノ角ゴ、Windows は游ゴシック UI。表の値は等幅のフォントにして、桁をそろえて見比べやすくしています。等幅は必須です（英字と数字の混ざったコードでも桁がずれないように）。英数字は、アプリに入れた等幅の Noto Sans Mono で描きます（2026-12-10 から。どのパソコンでも同じ見た目になるように。前は各 OS の等幅フォントでした）。日本語の文字は、Windows は BIZ UDゴシック、Mac はヒラギノ角ゴです（BIZ UDゴシックは英数字が細いので、英数字には使いません）。Noto Sans Mono は Google Fonts のフォントで、自由に配ってよいライセンス（SIL Open Font License）です。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">開くたびに、新しい空のブックから始める</p>
-          <p class="decision-why">理由：記録なし</p>
-          <p>URL を開くたびに（読み込み直しても）、空のテーブル1つの新しいブックで始まります。続きは「開く」で保存したファイルを選びます。「新規」は新しいタブで新しいブックを開くので、今のブックはそのまま残ります。起動したままで何も変えていないブックでは、「新規」は使えません（同じものがもう1つできるだけなので）。新しいブックには名前を付けず、上の帯にも名前を出しません（名前は、ファイルを開いたときか保存したときに付きます。2026-12-10 に決めました）。</p>
-        </div>
-
-        <h4 id="decisions-data">データと保存</h4>
-        <div class="decision">
-          <p class="decision-title">Chrome・Edge では、ダウンロードではなく手元のファイルに保存する</p>
-          <p class="decision-why">理由：ブラウザの中のデータは消えることがあり、ダウンロードでは同じファイルに上書きできず、ファイルが増えていくため（2026-12-08）</p>
-          <p>ファイルから開いたブックは、開いたときの拡張子のまま上書きします。形式を変えるのは「名前を付けて保存」からだけにしました（⌘S でいつのまにか形式が変わらないように）。.xls と .xlsm（マクロ付き）には書けないので、⌘S で「名前を付けて保存」を開き、Excel 形式（.xlsx）を勧めます。Excel・CSV・TSV に初めて上書きするときは、数式・色・型などの消えるものを書いて1回だけ確かめ、ほかのアプリで書き換えられていたときも確かめます。「名前を付けて保存」で CSV・TSV を選んだときも、書く前に、値だけになって型などの設定が残らないことを確かめます。CSV・TSV にはテーブルが1つしか入らないので、2つ以上あるときは上書きせず、Frogel 形式か Excel 形式で保存するよう案内します。ファイルにするときは、空のテーブル・行・列を聞かずに入れません（ブックの中は変えません）。</p>
-          <p>最近使ったファイルの一覧は作りません（並んでいても邪魔なだけなので）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">ブラウザの中には保存しない。ブック名は押して変えない</p>
-          <p class="decision-why">理由：手元のファイルに保存できるようになり、ブラウザの中の保存は要らなくなったため。ブック名はファイルの名前で決まるので、別に変える場所は要らないため（2026-12-09）</p>
-          <p>Safari・Firefox では、「保存」で Frogel 形式（.frogel）のファイルをダウンロードし、保存済みにします（ダウンロードが済んだかはページからは分からないので、ファイルを渡せたら保存済みとします。そのため知らせで、ブラウザのダウンロードの一覧で保存できたかを確かめるよう伝えます）。「開く」は、保存してあるブックの一覧を出さず、すぐにファイルを選ぶ画面を出します。ブックの名前は、開いたファイルの名前か保存したファイルの名前です。新しいブックを初めてダウンロードするときは「ブックの名前を付ける」の窓で名前を聞き、それがファイルの名前になります（Excel 形式のダウンロードも同じ。CSV・TSV はテーブルの名前）。前にブラウザの中に保存したデータは、読みも消しもしません。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">正式リリースまでは、前の形式との互換性を考えない</p>
-          <p class="decision-why">理由：まだ開発の段階で、形式の改善を気軽に入れられるようにするため</p>
-          <p>前に作ったファイル（.frogel）を、新しい版で開けるようにする処理は作りません。形式のバージョン番号の仕組みは残しておき、正式リリースのあとに形式を変えるときから、互換性を管理し始めます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">自動では保存せず、「保存」を押したときだけ保存する</p>
-          <p class="decision-why">理由：はじめは自動保存だったのを、途中で変えた（記録なし）</p>
-          <p>保存していない変更があるときは、上の帯に「保存していない変更があります」と出し、閉じたり別のブックを開いたりする前に「保存しますか？」と聞きます。ただし、列の幅・グループ化・列の固定は見た目だけの設定なので、変えても「保存していない変更」にはしません。次に保存するときにいっしょに保存します（見た目だけを変えて保存せずに閉じると、その設定は残りません）。</p>
-          <p>元に戻すで保存したときの状態まで戻ったときも、「保存していない変更」ではなくなります。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">空のテーブル・行・列は保存しない</p>
-          <p class="decision-why">理由：Excel で空のシートがいくつも残っていて、開いたときにがっかりする、をなくすため（2026-12-07）</p>
-          <p>保存やダウンロードをするとき、空のテーブル・行・列は、聞かずにファイルに入れません（開いているブックの中は変えません）。値のある行に挟まれた空の行も、どの形式でも入れません。そのため、空の行・列・テーブルを足しただけでは「保存していない変更」にしません。値が何もないブックは、保存とダウンロードのボタンを使えなくします。</p>
-          <p>空とみなすのは、値がなく、名前も型も作ったときのまま（「テーブル2」「列3」など）のものです。空のテーブルをコピーしたもの（「テーブル2のコピー」など）も空とみなします。名前や型を決めた列・テーブルは、これから値を入れる入れ物かもしれないので残します。行は、すべてのセルが空なら空です。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">長い文章と改行は右の全文のパネルで読み書きし、セルの中では改行しない</p>
-          <p class="decision-why">理由：行の高さをそろえたままにして表を見やすく保ち、改行を含む文章は広い場所で落ち着いて書けるようにするため</p>
-          <p>右のパネルは一度に1つにし、「列の設定」と入れ替わります（表が狭くなりすぎないように。将来の帳票・グラフも同じ場所に出ます）。確定は <kbd>⌘Enter</kbd> かパネルの外に出たとき、取り消しは <kbd>Esc</kbd>。セルの入力中の <kbd>Alt+Enter</kbd>・<kbd>Ctrl+Enter</kbd> は、パネルに移って続きを書く操作にそろえました。改行を含むセルでも、打ち始めたときはセルの中で上書きします。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">数式の REPLACE は「文字で探して置き換える」にし、Excel の REPLACE とは変える</p>
-          <p class="decision-why">理由：英語の replace やほかの言語の replace と同じ意味のほうが、初めての人にも分かりやすいため</p>
-          <p><code>REPLACE([コード], "-", "")</code> で、探す文字をすべて置き換えます（Excel の SUBSTITUTE の動きです）。Excel の「位置で置き換える REPLACE」はなくし、引数を4つ書いたときは LEFT・MID・RIGHT と <code>&amp;</code> で書くよう案内します。SUBSTITUTE と書いたときは REPLACE を案内します。</p>
-          <p>数式の欄では改行やタブを打てないので、数式の文字の中では <code>\n</code>（改行）・<code>\t</code>（タブ）・<code>\u00A0</code>（文字の番号）と書けるようにしました。<code>\</code> の代わりに <code>¥</code> でもかまいません。REPLACE で改行を探すときは、Windows の改行（CR+LF）にも当たります。正規表現で置き換える関数は作りません（正規表現を知らない人がつまずき、書き方によっては計算が終わらなくなるため）。2026-12-09 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">ほかのテーブルから引く関数は VLOOKUP・XLOOKUP ではなく LOOKUP にし、1行に決まらないときは止める</p>
-          <p class="decision-why">理由：REPLACE と同じく、英語の意味どおりの名前のほうが初めての人にも分かりやすいため。黙って最初の1行を使うと、重なったデータの間違いに気付けないため</p>
-          <p><code>LOOKUP(探す値, テーブル[探す列], テーブル[返す列][, 見つからないときの値])</code> と、あるかを確かめる <code>EXISTS(探す値, テーブル[探す列])</code> の2つにしました。Excel の VLOOKUP のように「何列目か」の数や「近い値を探すか」の引数はなく、列は名前で書きます。見つからない行と、探す列に同じ値が2行以上ある行は、理由を出して計算できない行にします。ほかのテーブルの列は、まず LOOKUP・EXISTS の中だけで使えるようにし、<code>SUM(商品[単価])</code> のような集計と、「ほかのテーブルへのリンク」の型はあとで考えます。2026-12-10 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">テーマはライトとダークの2つをスイッチで切り替え、ブックではなくブラウザに覚える</p>
-          <p class="decision-why">理由：画面の色は使う人の好みと環境で決まるもので、データとは関係がないため</p>
-          <p>選んだテーマは、そのブラウザに覚えます。ブックに入れると、ブックを渡した相手の画面の色まで変わってしまうので入れません。暗い色は真っ黒ではなく暗い灰色にし、白い文字との差が強すぎて目が疲れないようにしました。2026-12-08 に決めました。</p>
-          <p>はじめは「OS に合わせる」「明るい」「暗い」をメニューから選ぶ形でしたが、選ぶ手間のわりに「OS に合わせる」は要らないので、ライトとダークの2つを押すだけで切り替えるスイッチにしました（同じ日に変更）。初めて開いたときだけ OS の色に合わせ、その色を覚えます。OS を暗くしている人が、初めに真っ白な画面で驚かないようにするためです。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">行と列の入れ替えは、見せ方だけを変え、入れ替えたあいだは読み取りのみにする</p>
-          <p class="decision-why">理由：データの形（型の付いた列）を崩さずに、列の多い表を1件ずつ読みやすくするため</p>
-          <p>テーブルの中身そのものを入れ替えると、数値・日付・テキストが同じ列に混ざり、型の付いた列というFrogelの考え方が崩れます。そこで、データは変えずに見せ方だけを入れ替えます。入れ替えた見え方で編集できるようにすると、矢印や貼り付けの向きが元の表と逆になって取り違えやすいので、入れ替えたあいだは読み取りのみにしました。入れ替えた表示はテーブルごとには覚えず、開き直すと元に戻ります。2026-12-08 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">読み取り専用はテーブルごとに切り替え、見た目だけの操作は止めない</p>
-          <p class="decision-why">理由：意図しない変更や削除を防ぎつつ、読むために必要な操作はそのまま使えるようにするため</p>
-          <p>ブック全体ではなくテーブルごとにしたのは、まだ作っているテーブルと、できあがったテーブルが同じブックに並ぶことが多いからです。絞り込み・列の幅・グループ化・縞模様・集計行はデータを変えないので使えるようにし、行の順番を変える並べ替えは止めます。読み取り専用のテーブルの削除は止めずに、読み取り専用であることを書いて確かめます。設定は .frogel に残し、開き直しても読み取り専用のままにします。2026-12-09 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">縞模様は「行の縞」「列の縞」の2つのボタンだけにする</p>
-          <p class="decision-why">理由：4通りから選ぶメニューより、押すたびに切り替わるボタンのほうが分かりやすいため</p>
-          <p>縞は見えている並びで付けるので、並べ替え・絞り込みのあともきれいに交互になります。「グループ化」の列には行の縞を付けません（まとまりが縞で分かれて見えないように）。Excel 形式に書き出すと、Excel のテーブルの縞模様もこの設定に合わせます（前はいつも行の縞が付いていました）。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">テキストは1セル10万字まで。超えた値は黙って削らない</p>
-          <p class="decision-why">理由：1セルに巨大な値が入ると表が重くなり、Excel にも書き出せなくなるため。上限は1本にし、入力と読み込みで扱いを分けないため</p>
-          <p>文字数は見た目の1文字で数えます（絵文字の「👨‍👩‍👧」は1文字）。入力は確定せず理由を出し、貼り付けと置換は超えたセルだけ入れずに件数を出します。CSV を開くときに超えたセルがあれば、「切り詰めて開く」か「やめる」かを聞きます。入力中は、1,000字を超えると入力欄の下に「12,340 / 100,000」のように文字数を出し、1万字を超えると橙、10万字を超えると赤にします。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">選択肢の色は、色の見本だけで選ぶ</p>
-          <p class="decision-why">理由：「灰・青・緑…」の文字の一覧より、色を見て選ぶほうが早く迷わないため</p>
-          <p>色の名前は画面にもマウスを乗せたときの説明にも出さず、画面の読み上げにだけ残しています（色の見分けが苦手な人も確かめられるように）。色の数は8色のままです。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">「グループ化」は列ごとに別々に決める</p>
-          <p class="decision-why">理由：左の列の値で隠れ方が変わると分かりにくく、列の順を変えるたびに見え方が変わってしまうため</p>
-          <p>それぞれの列で、真上の行と同じ値なら隠します。前は、左にも隠す列があるとき、その列の値が変わった行では改めて見せていました（東京の佐藤と大阪の佐藤がひと続きに見えないように）。今は、支店が変わっても担当者が上と同じなら隠れます。すべての列を一度にオン・オフする「すべての列をグループ化」も置きました。数の列も含めて、すべての列が対象です。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">行と列は1つずつ足す。末尾の空の行・列は消せない</p>
-          <p class="decision-why">理由：空の行や列をまとめて何万も足しても、値がなければ役に立たないため。末尾の空の行・列は、消しても見た目が何も変わらないため</p>
-          <p>何行選んでいても「下に行を挿入」で足すのは1行だけです（列も同じ）。値を入れるだけなら、一番下の空の行や右端の空の列に打てば行や列は増えます。値の入っている最後の行より下の空の行（右端の列も同じ）は、表の下の空の行と同じ扱いにし、「行を削除」を使えなくします。作ったばかりのテーブルの空の1行1列も同じです。値のある行のあいだの空の行は、消すと詰まるので消せます。2026-12-07 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">CSV を開くとき、型を確かめる画面は出さない</p>
-          <p class="decision-why">理由：はじめは確かめる画面を出していたのを、途中で変えた（記録なし）</p>
-          <p>先頭の1,000行から型を推定して、そのまま開きます。違っていれば「列の設定」で直します。後ろの行に型に合わない値があれば、値を消さないよう、その列をテキストにして知らせます。円の列の後ろに「€20」があるような、列と違う通貨の値も、型に合わない値として扱います（数だけを取ると、黙って別の通貨になるため）。「¥」は円、「$」は米ドルとして読み、そう読んだことを知らせます（どちらもほかの国の通貨にも使われ、記号だけでは決まらないため。違っていれば「列の設定」の「通貨」で変えます）。Excel のファイルで、円とドルや、通貨と % のように単位の違う値が混ざった列は、「¥1,200」「12.5%」のような見えている形のまま、テキストの列にして知らせます。混ざったものを Frogel が推し量って直すと、値の意味が変わってしまうためです。合計や計算をするときは、元のファイルで列を分けてください。「未定」のような文字と混ざった列も、通貨や % は見えている形のまま残します。通貨と、通貨の付いていない数が混ざった列は、数値の列にして、通貨を外したことを知らせます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">並べ替えは、押したときの1回だけ</p>
-          <p class="decision-why">理由：並べ替えたあとに値を直したとき、入力した行がどこかへ飛んでいかないように</p>
-          <p>Excel と同じ形です。並べ替えの設定を残して、値を直すたびに並び直す形（Notion などに近い）にはしません。「元に戻す」で前の並びに戻せ、並びはブックに保存します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">並べ替えるのは、いつもテーブル全体</p>
-          <p class="decision-why">理由：選んだ範囲だけを並べ替えると、行の中身がずれてデータが壊れるため</p>
-          <p>複数の列を使うときも同じで、いつもテーブル全体を並べ替えます（2026-12-10 に「複数の列で並べ替え…」の窓を作りました）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">新しい列の型は、最初に入力した値から決める</p>
-          <p class="decision-why">理由：空の列をテキストで始めると、数字が文字として入ってしまうため</p>
-          <p>1,200 と入れれば数値の列、2026-12-06 なら日付の列になり、下の欄に知らせます。型は「列の設定」でいつでも変えられます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">数値は有効数字15桁まで（金額は小数10桁まで）</p>
-          <p class="decision-why">理由：それより長い数は正確に持てず、黙って下の桁が 0 に変わったり丸められたりするため。コンピューターの数（Float64）に入れても、必ず元の10進数に戻せるのは15桁まで</p>
-          <p>12345678901234567890 と入れると 12,345,678,901,234,567,000 になっていました。今は入れる前に止めて、「番号やコードなら、テキストの列にしてください」と知らせます。整数の部分は Excel と同じ15桁まで（999,999,999,999,999 まで入ります）です。</p>
-          <p>数値の列は、意味のある桁（有効数字。先頭の 0 と、小数の末尾の 0 は数えません）が15桁までなら、小数の桁はいくつでも入ります。0.00000000006674 のような小さな数も入ります。超える数を入力すると、理由を出して止めます。とても大きな数や小さな数は、6.674e-11・1.5e20 のような指数の形でも入れられ、列は 6.674E-11 のような形で表示します（列の設定の「指数で表示」でも選べます）。金額の列は、通貨ごとの桁数があるので、小数10桁までです。</p>
-          <p>ほかのツールで作った CSV には 0.30000000000000004 のような計算の誤差を含む数があるので、CSV を開くときだけは有効数字15桁（金額は小数10桁）に丸めて読み、何件丸めたかを知らせます。計算列でも、結果を有効数字15桁に丸めます。0.1 + 0.2 はちょうど 0.3 に、0.3 − 0.1 × 3 はちょうど 0 になり、絞り込みや並べ替えでも見たとおりの値で比べられます。CSV を開くときは、「2310009E13」のような部品番号が数に化けないよう、指数の形の値は数として読みません（その列はテキストの列になり、型を数値に変えれば数になります）。</p>
-          <p>Excel や Google スプレッドシートも有効数字15桁ほどしか持てませんが、超えた分は知らせずに丸めます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">列の型は、文字ではなくアイコンで示す</p>
-          <p class="decision-why">理由：言葉を読まなくても型が分かり、日本語を読まない人にも伝わるため。見出しも1段減って表が広く見える</p>
-          <p>Power Query にならい、列の名前の左に型のアイコンを置きます。アイコンを押すと、その場で型を変えられます。表の見出し・型を選ぶメニュー・「列の設定」・ヘルプで、同じ形のアイコンを使います。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">日付と日時の表示は、ISO の書き方だけにする</p>
-          <p class="decision-why">理由：書き方がいくつもあると混乱を招くため。正しいやり方を1つにする</p>
-          <p>年-月-日 時:分:秒（2026-12-06 09:30:15）の書き方だけを使い、スラッシュ区切り（2026/12/06）や年月日（2026年12月6日）の形は置きません。年月日と時刻の全部を出す形のほかに、一部を省いた形も選べます。</p>
-          <div class="table-wrap"><table>
-            <thead><tr><th>まとまり</th><th>日付の列</th><th>日時の列</th></tr></thead>
-            <tbody>
-              <tr><td>年月日（と時刻）</td><td>2026-12-05（初め）</td><td>2026-12-05 09:30（初め）、2026-12-05 09:30:15</td></tr>
-              <tr><td>年・年月</td><td colspan="2">2026-12、26-12、2026、26</td></tr>
-              <tr><td>時刻だけ</td><td>—</td><td>09:30:15、09:30</td></tr>
-            </tbody>
-          </table></div>
-          <p>一部を省いても、変わるのは見た目だけです。値は日付・日時のまま残り、並べ替え・「グループ化」・書き出しは元の値で動きます。セルに入力を始めたときと、コピーしたときは、月日や時刻が消えないよう全部の値（2026-12-05 09:30:15）を出します。前の版でスラッシュ区切りや年月日の形にしていた列は、開いたときに同じ細かさの ISO の形に置き換えます。入力や CSV の「2026/12/5」「2026年12月5日」は、今までどおり日付として読みます。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">小数の桁は、列の中でいちばん長い桁にそろえる</p>
-          <p class="decision-why">理由：小数点の位置が縦にそろい、見比べやすいため</p>
-          <p>1.2222 と 1 があれば、1.2222 と 1.0000 と表示します。変わるのは見た目だけで、値や書き出す値はそのままです。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">保存のファイル形式は、専用の形式（.frogel）</p>
-          <p class="decision-why">理由：Excel の形式では、型の付いた列や列名で書く数式を表せないため</p>
-          <p>中身は ZIP で、列の値をそのままの形で入れるので、開くのが速く（100万行で約0.8秒）、型や書式も残ります。圧縮するので保存に数秒かかりますが、100万行の規模なら待てると判断しました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">Frogel 形式の圧縮は、ブラウザ標準の deflate のまま（zstd は試して取りやめた）</p>
-          <p class="decision-why">理由：zstd に替えても、開く速さとファイルの大きさがほとんど変わらなかったため</p>
-          <p>展開の速い zstd に替えれば開くのが速くなると考えて試しました（2026-12-07）。100万行で、保存は約3.6秒から約1.0秒になりましたが、開く時間（約0.78秒 → 約0.76秒）と大きさ（33.7MB → 33.9MB）は変わりませんでした。開く時間の大半は、展開ではなく値を確かめる処理のようです。保存が速くなるのは100万行の規模だけなのに、ライブラリ（約250KB）が増え、macOS に入っている道具で中身を取り出せなくなるので、割に合わないと判断しました。</p>
-          <p>計算の側だけで測った比べ（100万行×20列。npm run bench。zstd は WebAssembly 版の @hpcc-js/wasm-zstd 1.19.0）：</p>
-          <div class="table-wrap"><table>
-            <thead><tr><th>圧縮</th><th>大きさ</th><th>保存</th><th>開く</th></tr></thead>
-            <tbody>
-              <tr><td>deflate（ブラウザ標準。今の方式）</td><td class="num">34.3MB</td><td class="num">5.13秒</td><td class="num">0.84秒</td></tr>
-              <tr><td>zstd レベル1</td><td class="num">34.1MB</td><td class="num">0.65秒</td><td class="num">約0.71秒</td></tr>
-              <tr><td>zstd レベル3</td><td class="num">33.9MB</td><td class="num">0.77秒</td><td class="num">約0.73秒</td></tr>
-              <tr><td>zstd レベル6</td><td class="num">32.9MB</td><td class="num">2.08秒</td><td class="num">約0.72秒</td></tr>
-              <tr><td>zstd レベル9</td><td class="num">32.3MB</td><td class="num">3.96秒</td><td class="num">約0.73秒</td></tr>
-            </tbody>
-          </table></div>
-          <p>中身の多くは型付き配列のままの数値で、どの方式でもあまり縮みません。開く時間が zstd のレベルを変えても変わらないことから、開く時間の大半は展開ではないと見ています（内訳は測っていません）。開くのを速くしたくなったら、まず開く処理の内訳（展開・値の確かめ・列に戻す）を測ります。</p>
-          <p>ブラウザの中への保存（今はやめました）も圧縮した場合を測りました。100万行で 126MB が 37MB になりますが、保存が約0.3秒、復元が約0.2秒遅くなるので、圧縮しないままにしていました。</p>
-        </div>
-
-        <h4 id="decisions-export">書き出し</h4>
-        <div class="decision">
-          <p class="decision-title">CSV には、見た目ではなく元の値を書く</p>
-          <p class="decision-why">理由：「¥1,200」のように書くと、ほかのソフトで数字が文字として扱われるため</p>
-          <p>数値は 1200、日付は 2026-12-06 のように書きます。文字コードは UTF-8（BOM 付き）なので、Excel で開いても日本語が化けません。書き出した CSV を開き直すと、同じ値に戻ります（列の型は値から決め直すので、通貨は「数値」に、選択肢は「テキスト」になることがあります）。</p>
-          <p>= や + で始まる値も、そのまま書きます（Excel で数式として動くのを防ぐために先頭に ' を付ける方法がありますが、値そのものが変わってしまうため行いません）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">Excel の1セルに入らない長い文字は、切り詰めずに書き出しを止める</p>
-          <p class="decision-why">理由：開いた Excel のファイルに上書きするとき、切り詰めた分が二度と戻らなくなるため</p>
-          <p>Frogel は1セルに10万字まで入りますが、Excel は32,767字までです。超えた値があるときは、Excel 形式には書かず、超えた値の件数と場所（10か所まで）を出して、値を短くするか、CSV 形式か Frogel 形式（.frogel）で保存するよう勧めます。止めても画面のデータはそのまま残ります。「件数を知らせて切り詰めて書き出す」案もありましたが、知らせを見落とすとデータを失うので採りませんでした。2026-12-09 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">Excel のファイルは、値だけを読んで、シートごとにテーブルにする</p>
-          <p class="decision-why">理由：Excel から Frogel に移るときの入り口にするため。数式・色・結合などは Frogel の表の考え方に合わないので持ってこず、何を変えたかを知らせます</p>
-          <p>見えているシートを1つずつテーブルにします。シートに Excel の「テーブル」があればその範囲を、なければ値のある範囲を読み、値のある最初の行を列名にします。型は Excel のセルの種類（数・文字・真偽値、日付の表示形式）から決め、混ざった列は CSV と同じ決まりで決めます。数式は計算された値として読み、エラー値は空にし、結合したセルは左上の値だけを残して、それぞれ件数を知らせます。エラー値のほかに値のない行は、空の行と同じく読み飛ばし、その行数も知らせます。古い .xls（Excel 97〜2003）も読みます。Excel 95 より前の形式とパスワード付きのファイルは、理由と保存し直す方法を示して止めます。2026-12-08 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">Excel 形式の書き出しは、テーブル名とシート名をそろえる</p>
-          <p class="decision-why">理由：目的は、Excel を使う人に渡すこと</p>
-          <p>テーブル1つを1シートにし、Excel の「テーブル」として書き出します。Excel の決まりで使えない名前（例：sales-small）は、Excel の中だけ使える名前（sales_small）に変え、ダウンロードのお知らせに書きます。選択肢の列は、Excel でもリストから選ぶ形にします。実物の Excel で開いて確かめました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">Excel 形式の本文のフォントは、いつも等幅の BIZ UDゴシックにする</p>
-          <p class="decision-why">理由：等幅は必須にしたため。等幅でないフォントでは、英字と数字の混ざったコードを縦に並べると桁がずれる（2026-12-08）</p>
-          <p>Excel 形式で保存するときは、本文のフォント（Excel の「標準」スタイルのフォント）をいつも BIZ UDゴシック 11pt にします。BIZ UDゴシックは英数字が半角、日本語が全角のちょうど2倍の幅でそろう等幅のフォントで、読みやすさのためにも作られています（名前の似た BIZ UDPゴシックは等幅でないので使いません）。Excel のファイルから開いたブックも、元のフォントは残さず BIZ UDゴシックに変えます。元のフォントが BIZ UDゴシックでないファイルに初めて上書きするときは、確認の画面で、フォントを変えることとその理由を知らせます。</p>
-          <p>BIZ UDゴシックは Windows 10 以降には入っていますが、Mac には標準では入っていません。入っていないパソコンでは、Excel がほかのフォントで表示します（ファイルは壊れません）。</p>
-          <p>英語・中国語・フランス語の画面で書き出すときは、アプリの表と同じ等幅の Noto Sans Mono にします（2026-12-10。前は Consolas の予定でした）。Noto Sans Mono は日本語・中国語の文字を持たないので、その文字は Excel がほかのフォントで表示します。上書きのときの「フォントを変えます」の確かめも、今の画面の言葉のフォントと比べます。</p>
-        </div>
-
-        <h4 id="decisions-build">作り方</h4>
-        <div class="decision">
-          <p class="decision-title">訪問数は紹介ページだけで、GoatCounter で数える</p>
-          <p class="decision-why">理由：どこから見に来ているかを知りたいが、アプリは「データを外へ送らない」約束を守るため</p>
-          <p>紹介ページ（日本語版・英語版）にだけ GoatCounter のスクリプトを入れ、見られた回数・どこから来たか・国・ブラウザ・画面の大きさを数えます。Cookie を使わず、人を見分ける情報も残らないので、同意を求める表示は要りません。アプリ本体・ハンドブック・社内向けの zip には入れず、アプリの Content-Security-Policy もそのままです。2026-12-10 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">外へ通信しないことを、ブラウザにも守らせる（Content-Security-Policy）</p>
-          <p class="decision-why">理由：「データを外へ送らない」を、作りの約束だけでなく、ブラウザの決まりとして確かめられるようにするため</p>
-          <p>アプリのページに Content-Security-Policy を付け、通信・スクリプト・Worker・フォント・画像を、アプリを置いた場所からだけに限っています。万一アプリの中に外へ送るコードが入っても、ブラウザが止めます。付いている決まりは、開いたページのソース（<code>&lt;meta http-equiv="Content-Security-Policy"&gt;</code>）で誰でも見られます。ふだんの操作を一通り行っても、この決まりに反するものがないことと、外への通信が止まることを、自動のテストで毎回確かめています。2026-12-10 に決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">表は自前で描く（既存の部品は使わない）</p>
-          <p class="decision-why">理由：100万行を速く描くための仕組みと合わせやすいため</p>
-          <p>途中で、既存の表の部品に切り替えるかを判断しました。日本語入力・選択範囲・コピー＆貼り付けが自前で問題なく動き、性能も落ちていなかったので、自前で続けると決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">ライブラリはできるだけ使わない</p>
-          <p class="decision-why">理由：依存を増やさず、速さに関わる作りを自分で決められるため</p>
-          <p>たとえば CSV の読み込みは、行ごとの配列を作らずに列へ直接書き込むために自作しました。ほかに ZIP、Excel 形式の書き出し、オフラインの仕組みなども自作しています。ライブラリを足すときは、理由を書いて確かめてから足します。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">プログラムを書く機能は TypeScript だけにする</p>
-          <p class="decision-why">理由：JavaScript は型がなく、数字と文字の取り違えを実行するまで見つけられないため</p>
-          <p>型を確かめてからでないと動かさず、エラーは画面の言葉で出します。型の確かめを外す書き方（<code>@ts-ignore</code> など）も断ります。ブックの表と列から型定義を作るので、存在しない列や、数値の列への文字の書き込みは、動かす前に見つかります。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">マクロを VS Code から F5 で動かすために、Frogel の VS Code 拡張を作る</p>
-          <p class="decision-why">理由：フォルダごとの準備やコマンドを打つ手間なしに、.ts を書いて F5 を押すだけで動かせるようにするため。拡張にコマンドを入れれば、このリポジトリを持たない人にも配れる</p>
-          <p>ブックは一覧から選びます。アプリで開いているブックそのものは一覧に出せません（ブラウザは、開いたファイルの名前はページに渡しますが、パソコンの中の場所は渡さないため。アプリも外と通信しません）。代わりに、前に使ったブックと、マクロと同じフォルダのブックを出します。型の確かめには VS Code に入っている TypeScript を使い、拡張には入れません（入れると、拡張が OS ごとに分かれて大きくなるため）。まずは .vsix のファイルを GitHub の Releases からダウンロードして入れる形にし、マーケットプレイスには形が落ち着いてから出すかを決めます（まだ作ったばかりで、マクロから使える機能も変わることがあるため）。2026-12-12 に開発者が決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">マクロは専用のエディタを作らず、VS Code で書く</p>
-          <p class="decision-why">理由：候補・型の誤りの赤線・検索・Git など、プログラムを書くための道具は VS Code にそろっていて、アプリの中に同じものを作るより使いやすいため</p>
-          <p>Frogel は、ブックから型定義（<code>book.d.ts</code>）を作って VS Code に渡すだけにしました。動かすのは、ターミナルからとアプリからの両方にし、API と型定義は1つにします。最初の版はターミナルからにしました（アプリの中で動かすための仕組みより作るものが少なく、先に API と型定義を固められるため）。2026-12-12 に開発者が決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">マクロは、通信のできない環境で動かす</p>
-          <p class="decision-why">理由：もらったマクロを動かしても、データが外へ送られたり、ほかのファイルが書き換えられたりしないようにするため</p>
-          <p>ターミナルから動かすときは、Node の権限の仕組み（<code>--permission</code>）で、通信・ほかのプログラムの起動を止め、読めるのはマクロのフォルダとブックだけ、書けるのは一時フォルダだけにしています。通信を止められるのは Node 25 からなので、それより古い Node では動かしません。マクロで書き換えられるのは .frogel だけです（CSV・Excel に書き戻すと型などが消えるため）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">マクロによる変更は「元に戻す」で戻せない</p>
-          <p class="decision-why">理由：Excel のマクロと同じ考え方で、マクロはまとまった作業を一度に行うものなので、戻したいときは動かす前のファイルに戻すほうが確かなため</p>
-          <p>ターミナルから動かしたあと、アプリは書き換えられたファイルを読み直すので、それまでの「元に戻す」の履歴も消えます。1手ずつ動かすときは、動かす前の写しを残します。アプリの中から動かす版も、戻せない作りにします。2026-12-12 に開発者が決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">マクロのデバッグのあいだだけ、守りが弱くなることを受け入れる</p>
-          <p class="decision-why">理由：ブレークポイントで止めて1行ずつ確かめられることは、マクロを書くうえで欠かせないため</p>
-          <p>デバッガーをつなぐには、マクロを動かす環境にデバッガーの口（<code>127.0.0.1:9230</code>）を開く必要があります。口が開いているあいだは、手元のほかのプログラムもつなげるので、通信やファイルの制限が効かなくなるおそれがあります。口を開くのは <code>debug</code> のときだけにし、始めるときにそのことを知らせます。ふだんの <code>run</code> と <code>--slow</code> では開きません。2026-12-12 に開発者が決めました。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">デスクトップ版は作らず、ブラウザ版と「インストール」（PWA）だけで提供する</p>
-          <p class="decision-why">理由：インストールすればアプリの窓で開け、オフラインでも使え、Chrome・Edge では手元のファイルに直接保存でき、.frogel や CSV・Excel のファイルをダブルクリックして開けるため。Tauri・Electron で別の版を作ると、OS ごとに性能を測り直し、同じものを2つ保つ手間がかかる</p>
-          <p>将来も作りません（開発者が決めました）。</p>
-        </div>
-        <div class="decision">
-          <p class="decision-title">フォルダは、人が見るものと開発用に分ける</p>
-          <p class="decision-why">理由：フォルダを開いたときに、人が見るものがすぐ見つかるように</p>
-          <p>一番上には説明（このページ）・確かめるためのデータ・Claude Code への指示、VSCode で開くためのファイル（<code>Frogel.code-workspace</code>）、ライセンス（<code>LICENSE</code>・<code>NOTICE</code>。GitHub は一番上のファイルしかライセンスと見なさないため）、Claude Code への次の指示などを書いておくメモの置き場（<code>memo/</code>。git には入れず、実装し終えたら消す）だけを置き、コードやテストは <code>app/</code> にまとめました。説明も、人向けはこの HTML、開発用は <code>app/docs/DESIGN.md</code>（Markdown）に分けています。</p>
-        </div>
+        <p>なぜこの作りにしたかは、別のページの<a href="philosophy.html">設計思想と決めたこと</a>にあります。</p>
+        <ul>
+          <li id="decisions-policy"><a href="philosophy.html#decisions-policy">全体の方針</a></li>
+          <li id="decisions-screen"><a href="philosophy.html#decisions-screen">画面</a></li>
+          <li id="decisions-data"><a href="philosophy.html#decisions-data">データと保存</a></li>
+          <li id="decisions-export"><a href="philosophy.html#decisions-export">書き出し</a></li>
+          <li id="decisions-build"><a href="philosophy.html#decisions-build">作り方</a></li>
+          <li id="decisions-open"><span id="features-phases"></span><span id="features-future"></span><a href="philosophy.html#decisions-open">まだ決めていないこと</a></li>
+        </ul>
 
         <h3 id="performance">性能の記録</h3>
         <p class="lead">目標は「100万行×20列で、どの操作も待たされない」ことです。100万行・20列・184MB の売上データ（<code>samples/large/売上_100万行.csv</code>）で、操作ごとの速さを測っています。</p>

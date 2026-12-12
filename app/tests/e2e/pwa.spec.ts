@@ -71,14 +71,27 @@ test("紹介ページ（about/・英語版 about/en/）とハンドブック（d
     const local = `/${href.slice(PUBLIC.length)}`;
     expect((await request.get(local)).ok(), local).toBe(true);
   }
-  // ハンドブック（docs/index.html）も docs/ に載り、写真が届く
+  // ハンドブックも docs/ に載る
+  // 左の目次の上のリンクで3つのページを行き来でき、どれも見た目（handbook.css）と写真が届く
   await page.goto("/docs/");
-  await expect(page.locator("h2#performance")).toBeVisible();
-  const favicon = await page.locator('link[rel="icon"]').evaluate((el: HTMLLinkElement) => el.href);
-  expect((await request.get(favicon)).ok(), favicon).toBe(true);
-  for (const img of await page.locator("img").all()) {
-    const src = await img.evaluate((el: HTMLImageElement) => el.src);
-    expect((await request.get(src)).ok(), src).toBe(true);
+  for (const [name, id] of [["ハンドブック（使い方）", "performance"], ["設計思想と決めたこと", "decisions-policy"], ["企業で使うとき", "intranet"]] as const) {
+    await page.locator(".pages").getByRole("link", { name }).click();
+    await expect(page.locator(".pages [aria-current]")).toHaveText(name);
+    await expect(page.locator(`#${id}`)).toBeVisible();
+    await expect(page.locator(".layout")).toHaveCSS("display", "grid");
+    const favicon = await page.locator('link[rel="icon"]').evaluate((el: HTMLLinkElement) => el.href);
+    expect((await request.get(favicon)).ok(), favicon).toBe(true);
+    for (const img of await page.locator("img").all()) {
+      const src = await img.evaluate((el: HTMLImageElement) => el.src);
+      expect((await request.get(src)).ok(), src).toBe(true);
+    }
+  }
+  // 前の URL で来ても、案内から移した先へ進める
+  for (const [from, to] of [["enterprise", "enterprise.html"], ["screens-intranet", "enterprise.html#intranet"], ["decisions", "philosophy.html"], ["decisions-data", "philosophy.html#decisions-data"]] as const) {
+    await page.goto(`/docs/#${from}`);
+    const heading = page.locator(`#${from}`);
+    const link = from === "decisions-data" ? heading.locator("a") : heading.locator("xpath=following-sibling::p[1]//a");
+    await expect(link).toHaveAttribute("href", to);
   }
   await page.goto("/about/");
 

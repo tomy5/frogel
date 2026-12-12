@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frogel 企業で使うとき</title>
+  <link rel="icon" type="image/svg+xml" href="images/icon.svg">
+  <link rel="stylesheet" href="handbook.css">
+</head>
+<body>
+  <!-- 情報システム・セキュリティの担当に向けた説明。操作の説明は index.html、決めた理由は philosophy.html。見た目は handbook.css。
+       外から指されている見出し：#intranet（社内向けの zip の README.txt） -->
+  <div class="layout">
+    <nav class="toc" aria-label="目次">
+      <ol class="pages">
+          <li><a href="index.html">ハンドブック（使い方）</a></li>
+          <li><a href="philosophy.html">設計思想と決めたこと</a></li>
+          <li><a href="enterprise.html" aria-current="page">企業で使うとき</a></li>
+      </ol>
+      <p class="toc-title">目次</p>
+      <ol>
+          <li class="toc-top"><a href="#data">データの置き場所</a></li>
+          <li class="toc-top"><a href="#communication">通信</a></li>
+          <li class="toc-sub"><a href="#contents">置いてあるものごとの違い</a></li>
+          <li class="toc-top"><a href="#editions">使い方の形</a></li>
+          <li class="toc-top"><a href="#browsers">ブラウザごとの違い</a></li>
+          <li class="toc-top"><a href="#intranet">社内のサーバーに置く</a></li>
+          <li class="toc-top"><a href="#update">配布と更新</a></li>
+          <li class="toc-top"><a href="#license">ライセンスと費用</a></li>
+          <li class="toc-top"><a href="#support">続けていく体制</a></li>
+      </ol>
+    </nav>
+    <main class="doc">
+        <h1 class="brand"><img src="images/icon.svg" alt="" width="56" height="56">企業で使うとき</h1>
+        <p class="doc-lead">情報システムやセキュリティの担当の方が、社内で使ってよいかを判断し、配るための材料をまとめています。操作のしかたは<a href="index.html">ハンドブック</a>へ。</p>
+
+        <h2 id="data">データの置き場所</h2>
+        <ul>
+          <li><strong>手元のファイルだけ</strong>：開いたデータも保存したデータも、使う人のパソコンのファイルにだけあります。サーバーには送らず、ブラウザの中（IndexedDB など）にも置きません。閉じると、ブラウザの中には何も残りません。</li>
+          <li><strong>アカウントは要らない</strong>：ログインも、使う人の登録もありません。</li>
+        </ul>
+        <p>保存のしかたは、ハンドブックの<a href="index.html#about-data">データの置き場所</a>にあります。</p>
+
+        <hr>
+
+        <h2 id="communication">通信</h2>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th>通信</th><th>中身</th></tr></thead>
+          <tbody>
+            <tr><td>アプリを配るための取得</td><td>アプリを置いた場所（公開版なら <code>tomy5.github.io</code>、社内に置いたらそのサーバー）から、画面・計算エンジンのプログラム、フォント、アイコンを読み込むだけです。外のフォント・アクセス解析・エラーの報告は使っていません。</td></tr>
+            <tr><td>紹介ページの訪問数</td><td>公開の場所の紹介ページ（about/）だけは、見られた回数・どこから来たか・国・ブラウザを GoatCounter で数えています（Cookie を使わず、人を見分けません）。ほかには入れていません。</td></tr>
+            <tr><td>使う人が押したときだけの移動</td><td>「Frogel について」の紹介ページ、「GitHub」、セルの値の Web のアドレス（⌘・Ctrl+クリック）。新しいタブで開くだけで、データは送りません。</td></tr>
+            <tr><td>データを送る通信</td><td><strong>ありません。</strong></td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><strong>ブラウザにも守らせている</strong>：アプリのページに Content-Security-Policy を付け、置いた場所以外へは通信できないようにしています（<code>connect-src 'self'</code>）。万一アプリの中に外へ送るコードが入っても、ブラウザが止めます。</li>
+          <li><strong>確かめ方</strong>：ブラウザの開発者ツールのネットワークのタブを開いたまま、ファイルを開く・直す・保存すると、置いた場所以外への通信がないことを見られます。開発でも、同じことを自動のテストで毎回確かめています。</li>
+        </ul>
+
+        <h3 id="contents">置いてあるものごとの違い</h3>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th></th><th>アプリ本体</th><th>紹介ページ</th><th>ハンドブック・このページ</th></tr></thead>
+          <tbody>
+            <tr><td>公開の場所</td><td>あります</td><td>あります（about/）</td><td>あります（docs/）</td></tr>
+            <tr><td>社内向けの zip</td><td>入っています</td><td>入っていません</td><td>入っていません</td></tr>
+            <tr><td>訪問数の計測</td><td>ありません</td><td>あります</td><td>ありません</td></tr>
+            <tr><td>Content-Security-Policy</td><td>付けています</td><td>付けていません</td><td>付けていません</td></tr>
+          </tbody>
+        </table></div>
+        <p class="related">決めた理由：<a href="philosophy.html#csp">外へ通信しない</a>、<a href="philosophy.html#analytics">訪問数の計測</a></p>
+
+        <hr>
+
+        <h2 id="editions">使い方の形</h2>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th></th><th>公開版を使う</th><th>社内のサーバーに置く</th></tr></thead>
+          <tbody>
+            <tr><td>場所</td><td><code>https://tomy5.github.io/frogel/</code></td><td>社内の Web サーバーの好きな場所（<a href="#intranet">置き方</a>）</td></tr>
+            <tr><td>準備</td><td>要りません</td><td>zip の中身を置くだけ（サーバーのプログラムやデータベースは要りません。HTTPS が要ります）</td></tr>
+            <tr><td>版</td><td>いつも最新。開発者が更新するたびに変わります</td><td>置いた版のまま。更新する時期を自分で決められます</td></tr>
+            <tr><td>ネット</td><td>一度開けば、つながらなくても使えます</td><td>インターネットにつながらない社内でも使えます</td></tr>
+            <tr><td>気をつけること</td><td>アプリのプログラムは GitHub から届きます。届くものが変わっても、データを外へ送らないことは Content-Security-Policy で守られます</td><td>新しい版で直ったことを取り込むには、置き直しが要ります（<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>）</td></tr>
+          </tbody>
+        </table></div>
+
+        <hr>
+
+        <h2 id="browsers">ブラウザごとの違い</h2>
+        <div class="table-wrap"><table class="row-heads">
+          <thead><tr><th></th><th>Chrome・Edge</th><th>Safari・Firefox</th></tr></thead>
+          <tbody>
+            <tr><td>表を開く・直す・書き出す</td><td>できます</td><td>できます</td></tr>
+            <tr><td>保存</td><td>手元のファイルに直接保存し、上書きできます</td><td>Frogel 形式（.frogel）のファイルをダウンロードします</td></tr>
+            <tr><td>アプリとしてインストール</td><td>できます。ファイルのダブルクリックでも開けます</td><td>Safari（Mac）はできます。Firefox はブラウザのタブで使います</td></tr>
+          </tbody>
+        </table></div>
+        <p>手順は、ハンドブックの<a href="index.html#about-data">データの置き場所</a>と<a href="index.html#screens-files-install">アプリとして入れる・ネットなしで使う</a>にあります。</p>
+        <p>どのブラウザも、最新の版で使うことを前提にしています。自動のテストは Chromium（Chrome・Edge のもと）で流しています。</p>
+
+        <hr>
+
+        <h2 id="intranet">社内のサーバーに置く</h2>
+        <p>Frogel は、HTML・JavaScript・フォントなどの静的なファイルだけでできています。動かすためのサーバーのプログラムやデータベースは要らず、社内の Web サーバー（IIS・nginx・Apache など）にファイルを置くだけで使えます。公開版（GitHub Pages）は、開発者が更新するたびに中身が変わります。社内で使う版を決めて管理したいときは、社内のサーバーに置いてください。</p>
+        <ol>
+          <li><strong>配布用の zip を用意する</strong>：ソースから <code>npm run package</code> を流すと、<code>app/release/frogel-（版）.zip</code> ができます（約0.6MB）。中身は <code>frogel/</code> のフォルダで、アプリのファイルと LICENSE・NOTICE・置き方の短い説明（README.txt）が入っています。紹介ページ・ハンドブック・写真・サンプルは入れていません（公開の場所で見られます）。zip は GitHub の Releases には載せていないので、ソースから作ります。</li>
+          <li><strong>置く</strong>：<code>frogel/</code> の中身を、Web サーバーの好きな場所にそのまま置きます。置く場所のパスは自由です（例：<code>https://intra.example.co.jp/tools/frogel/</code>）。どこに置いても同じファイルで動きます。</li>
+          <li><strong>HTTPS で配る</strong>：アプリとしてのインストール、ネットにつながらないときの起動（Service Worker）、手元のファイルへの上書き保存（Chrome・Edge）は、ブラウザが HTTPS のときしか使わせません。HTTP で配ると、表を開く・直す・ダウンロードで保存することはできますが、これらは使えません。</li>
+          <li><strong>ファイルの種類（Content-Type）を確かめる</strong>：多くのサーバーは初めから正しく返します。返さないときは、下の表のとおりに設定します。</li>
+        </ol>
+        <div class="table-wrap"><table>
+          <thead><tr><th>拡張子</th><th>Content-Type</th></tr></thead>
+          <tbody>
+            <tr><td><code>.js</code></td><td><code>text/javascript</code></td></tr>
+            <tr><td><code>.webmanifest</code></td><td><code>application/manifest+json</code></td></tr>
+            <tr><td><code>.woff2</code></td><td><code>font/woff2</code></td></tr>
+            <tr><td><code>.svg</code></td><td><code>image/svg+xml</code></td></tr>
+            <tr><td><code>.html</code>・<code>.css</code>・<code>.png</code>・<code>.txt</code></td><td>ふつうの設定（<code>text/html</code>・<code>text/css</code>・<code>image/png</code>・<code>text/plain</code>）</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><strong>インターネットにつながらない社内でも</strong>：すべての機能が動きます。アプリは置いた場所以外へ通信しません。外へのリンク（「Frogel について」の紹介ページ・GitHub）は、押しても開けないだけで、ほかの動きは止まりません。紹介ページは公開の場所のものを開きます。</li>
+          <li><strong>確かめ方</strong>：途中のパス（<code>/tools/frogel/</code>）に置いて CSV を開くことと、ネットを切って開き直しても使えることを、自動のテストで毎回確かめています。</li>
+        </ul>
+
+        <hr>
+
+        <h2 id="update">配布と更新</h2>
+        <ul>
+          <li><strong>社内のサーバーの版を更新する</strong>：新しい zip の中身で、フォルダの中身をすべて入れ替えます（古いファイルは消してかまいません）。開いていた人は、次に開いたときか、開き直したときに新しい版になります。</li>
+          <li><strong>バージョン</strong>：使っているバージョンは「ヘルプ」→「バージョン」で見られます。ビルドした日とコミットも出るので、社内に置いた版も確かめられます。1.0.0 からを正式版とし、それまでは開発版です（アプリを更新するたびにパッチ（0.4.0 → 0.4.1）を上げ、区切りのよいところでマイナーバージョン（0.4.1 → 0.5.0）を上げます）。バージョンごとの変更は<a href="https://github.com/tomy5/frogel/blob/main/docs/CHANGELOG.md">変更の履歴</a>に書きます。</li>
+          <li><strong>ファイルの形</strong>：1.0.0 までは、Frogel 形式（.frogel）の形が変わることがあります。気をつけることは、ハンドブックの<a href="index.html#screens-files-formats">形式ごとに残るもの</a>にあります。更新する前に、変更の履歴の「専用ファイルの形」を確かめてください。</li>
+        </ul>
+
+        <hr>
+
+        <h2 id="license">ライセンスと費用</h2>
+        <ul>
+          <li><strong>Apache License 2.0</strong>：費用はかからず、会社の仕事でも使えます。ソースコードはすべて <a href="https://github.com/tomy5/frogel">GitHub</a> で読めます。</li>
+          <li><strong>中に入っているもの</strong>：配るアプリに入るのは、React（MIT License）とフォントの Noto Sans Mono（SIL Open Font License 1.1）だけです。全文は「ヘルプ」→「Frogel について」のライセンスの一覧にあります。開発だけで使うものも含めた一覧は、ソースから <code>npm run licenses</code> で出せます。</li>
+        </ul>
+
+        <hr>
+
+        <h2 id="support">続けていく体制</h2>
+        <ul>
+          <li><strong>体制</strong>：個人で開発しています。不具合や要望は <a href="https://github.com/tomy5/frogel/issues">GitHub の Issues</a> へ。脆弱性は公開の Issue に書かず、<a href="https://github.com/tomy5/frogel/security/policy">セキュリティの方針</a>のとおり非公開で知らせてください。直すのは最新の版だけです。</li>
+        </ul>
+    </main>
+  </div>
+</body>
+</html>

@@ -47,6 +47,9 @@ const INTRO_SAMPLES: readonly [string, string][] = [
   ["large/売上_10万行.csv", "large/売上_10万行.csv"],
 ];
 
+/** ハンドブックのページ：使い方・設計思想と決めたこと・企業で使うとき */
+const HANDBOOK_PAGES = ["index.html", "philosophy.html", "enterprise.html"];
+
 function introSite(): Plugin {
   let outDir = "dist";
   return {
@@ -60,9 +63,12 @@ function introSite(): Plugin {
       cpSync("../docs/images", join(outDir, "images"), { recursive: true });
       // 動画（mp4）は git に入れず、GitHub の Releases の media に置く。公開版のビルド（pages.yml）が先に取ってくる。手元になければ写さない
       cpSync("../docs/videos", join(outDir, "videos"), { recursive: true });
-      // ハンドブック（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
+      // ハンドブックの3つのページと見た目（CSS）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
       mkdirSync(join(outDir, "docs"), { recursive: true });
-      writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/').replaceAll('href="images/', 'href="../images/'));
+      for (const page of HANDBOOK_PAGES) {
+        writeFileSync(join(outDir, "docs", page), readFileSync(join("../docs", page), "utf-8").replaceAll('src="images/', 'src="../images/').replaceAll('href="images/', 'href="../images/'));
+      }
+      cpSync("../docs/handbook.css", join(outDir, "docs", "handbook.css"));
       // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）。
       // 10万行のサンプル（18MB）は git に入れず、なければここで作る（乱数の種を固定しているので毎回同じ中身。2026-12-11）
       execFileSync(process.execPath, ["scripts/gen-csv.ts", "100000", "../samples/large/売上_10万行.csv", "--if-missing"], { stdio: "ignore" });

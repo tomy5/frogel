@@ -12,7 +12,7 @@ describe("訪問数の計測", () => {
     expect(read(path)).toContain(SCRIPT);
   });
 
-  it.each(["../../index.html", "../../../docs/index.html"])("アプリ本体・ハンドブック %s には入っていない", (path) => {
+  it.each(["../../index.html", "../../../docs/index.html", "../../../docs/philosophy.html", "../../../docs/enterprise.html"])("アプリ本体・ハンドブック %s には入っていない", (path) => {
     expect(read(path)).not.toMatch(/<script[^>]*(goatcounter|gc\.zgo\.at)/i);
   });
 });

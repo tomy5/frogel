@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// 文書に書いたものが実際にあるかを確かめる：npm のコマンド、ページの中のリンク、ほかのファイルへのリンク、画像。
+// 文書に書いたものが実際にあるかを確かめる：npm のコマンド、ページの中のリンク、ほかのファイルとその見出しへのリンク、画像。
 // コマンドは動かさず、名前が package.json にあるかだけを見る。https:// のリンクは見に行かない。
 // 見つからないものは「ファイル：もの」の形で並べて落とす
 
@@ -44,8 +44,15 @@ function idsOf(file: string, text: string): Set<string> {
   return new Set([...prose.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]!)));
 }
 
+/** リンクの行き先を開く。なければ null。フォルダと、見出しのないファイルは空の文字 */
+function open(path: string): string | null {
+  const full = join(ROOT, path);
+  if (!existsSync(full)) return null;
+  return /\.(html|md)$/.test(path) && statSync(full).isFile() ? readFileSync(full, "utf8") : "";
+}
+
 /** 行き先のないリンクと、ファイルのない画像 */
-function brokenLinks(file: string, text: string, exists: (path: string) => boolean): string[] {
+function brokenLinks(file: string, text: string, open: (path: string) => string | null): string[] {
   const ids = idsOf(file, text);
   return targetsOf(file, text)
     .filter((target) => {
@@ -53,7 +60,11 @@ function brokenLinks(file: string, text: string, exists: (path: string) => boole
       if (target === "#") return false;
       if (target.startsWith("#")) return !ids.has(decodeURIComponent(target.slice(1)));
       const path = join(dirname(file), decodeURIComponent(target.replace(/[?#].*$/, "")));
-      return !NOT_IN_GIT.test(path) && !exists(path);
+      if (NOT_IN_GIT.test(path)) return false;
+      const to = open(path);
+      if (to === null) return true;
+      const hash = target.split("#")[1];
+      return !!hash && !idsOf(path, to).has(decodeURIComponent(hash));
     })
     .map((target) => `${file}：${target}`);
 }
@@ -68,7 +79,7 @@ describe("文書に書いたコマンドがある", () => {
     expect(missingScripts("README.md", read("README.md"), TOP)).toEqual([]);
   });
 
-  it.each(["app/README.md", "samples/README.md", "samples/macros/README.md", "CLAUDE.md", "docs/index.html"])("%s のコマンドは、app/ の中で打てる", (file) => {
+  it.each(["app/README.md", "samples/README.md", "samples/macros/README.md", "CLAUDE.md", "docs/index.html", "docs/philosophy.html", "docs/enterprise.html"])("%s のコマンドは、app/ の中で打てる", (file) => {
     // setup だけは、一番上の場所から入れるときのコマンドとして書いている
     expect(missingScripts(file, read(file), [...APP, "setup"])).toEqual([]);
   });
@@ -100,16 +111,18 @@ describe("文書のリンクと画像の行き先がある", () => {
     "docs/REVIEW-template.md",
     "docs/RELEASE-checklist.md",
     "docs/index.html",
+    "docs/philosophy.html",
+    "docs/enterprise.html",
     "docs/about/index.html",
     "docs/about/en/index.html",
   ])("%s", (file) => {
-    expect(brokenLinks(file, read(file), (path) => existsSync(join(ROOT, path)))).toEqual([]);
+    expect(brokenLinks(file, read(file), open)).toEqual([]);
   });
 
   it("行き先のないリンクと、ない画像を見つける。外のページ・動画・コードの中のものは見ない", () => {
     const html = '<h2 id="a">A</h2><a href="#a">1</a><a href="#b">2</a><img src="images/no.png"><video src="videos/intro.mp4"></video><a href="https://example.com/x">3</a>';
-    expect(brokenLinks("docs/x.html", html, () => false)).toEqual(["docs/x.html：#b", "docs/x.html：images/no.png"]);
-    const md = "## 作り（v0.1 のあと）\n[1](#作りv01-のあと) [2](#ない) [3](no.md) [4](yes.md#x) `[5](code.md)`\n";
-    expect(brokenLinks("docs/x.md", md, (path) => path === "docs/yes.md")).toEqual(["docs/x.md：#ない", "docs/x.md：no.md"]);
+    expect(brokenLinks("docs/x.html", html, () => null)).toEqual(["docs/x.html：#b", "docs/x.html：images/no.png"]);
+    const md = "## 作り（v0.1 のあと）\n[1](#作りv01-のあと) [2](#ない) [3](no.md) [4](yes.md#x) [5](yes.md#y) `[6](code.md)`\n";
+    expect(brokenLinks("docs/x.md", md, (path) => (path === "docs/yes.md" ? "# x\n" : null))).toEqual(["docs/x.md：#ない", "docs/x.md：no.md", "docs/x.md：yes.md#y"]);
   });
 });

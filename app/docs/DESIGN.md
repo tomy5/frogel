@@ -8,7 +8,9 @@
 
 | 書くこと | 置く場所 |
 | --- | --- |
-| 何ができるか・なぜそう決めたか・性能の測定結果 | ハンドブック [docs/index.html](../../docs/index.html) |
+| 何ができるか・使い方・性能の測定結果 | ハンドブック [docs/index.html](../../docs/index.html) |
+| なぜそう決めたか・設計思想 | [docs/philosophy.html](../../docs/philosophy.html) |
+| 企業での利用・外部通信・社内への設置 | [docs/enterprise.html](../../docs/enterprise.html) |
 | どう作ってあるか | この設計書 |
 | まだやること・やらないこと・やってみたいこと | memo/TODO.md・memo/NOT-TODO.md |
 | いつ何を変えたか | [docs/CHANGELOG.md](../../docs/CHANGELOG.md) |
@@ -16,7 +18,7 @@
 | 入口とコマンド | README.md。開発のコマンドは app/README.md |
 | ほかの開発でも使える教訓 | docs/vibe-coding-knowledge.md |
 
-- 「なぜ」を書くのは、作りを読むのに要るときだけ。くわしい理由は、ハンドブックの「決めたことと理由」に書く
+- 「なぜ」を書くのは、作りを読むのに要るときだけ。くわしい理由は、docs/philosophy.htmlに書く
 - 性能は、測り方と測る場所を書く。測った結果は、ハンドブックの「性能の記録」に書く。ただし、どこに時間がかかるかの内訳は、速くするときの手がかりとして「時間の内訳」に残す
 - 考え方・できないようにしていること・ほかの道具との比較は、ハンドブックの「Frogel とは」にある
 
@@ -2904,13 +2906,13 @@ Vitest の bench で、エンジンだけを Node.js で動かして測る。フ
 
 #### .frogel を開く
 
-時間の大半は、展開ではなく、値を確かめて列に戻す処理らしい。zstd を試したときの見立てで、測ってはいない。経緯はハンドブックの「決めたことと理由」にある。
+時間の大半は、展開ではなく、値を確かめて列に戻す処理らしい。zstd を試したときの見立てで、測ってはいない。経緯はdocs/philosophy.htmlにある。
 
 速くするなら、まず内訳を測る。
 
 ## 機能ごとの作り
 
-最初の版のあとに足した機能の作り。何ができるかと、決めた理由はハンドブックにある。
+最初の版のあとに足した機能の作り。何ができるかはハンドブック、決めた理由は docs/philosophy.html にある。
 
 ### テキストの文字数の上限：1セル10万字
 
@@ -3257,13 +3259,13 @@ engine/types/series.ts の makeSeries が、列ごとに決める。
 
 ### .frogel の圧縮は deflate
 
-展開の速い zstd に替える案を試したが、deflate のままにした。保存は約3.6倍速くなるが、開く速さとサイズはほとんど変わらないため。数字と理由は、ハンドブックの「決めたことと理由」にある。
+展開の速い zstd に替える案を試したが、deflate のままにした。保存は約3.6倍速くなるが、開く速さとサイズはほとんど変わらないため。数字と理由は、docs/philosophy.htmlにある。
 
 ### マクロ：VS Code で書き、ターミナルから動かす
 
 作成：2026-12-12
 
-Excel の VBA にあたる、操作の自動化。専用のエディタは作らず VS Code で書き、ターミナルから .frogel に対して動かす。理由は、ハンドブックの「決めたことと理由」にある。アプリから動かす版は「まだ作っていない機能の設計」に書く。
+Excel の VBA にあたる、操作の自動化。専用のエディタは作らず VS Code で書き、ターミナルから .frogel に対して動かす。理由は、docs/philosophy.htmlにある。アプリから動かす版は「まだ作っていない機能の設計」に書く。
 
 #### API
 
@@ -3471,7 +3473,7 @@ tests/e2e/no-external-traffic.spec.ts で、開く・直す・探す・保存・
 
 作成：2026-12-10
 
-置き方の手順は、ハンドブックの「社内のサーバーに置く」にある。
+置き方の手順は、docs/enterprise.html の「社内のサーバーに置く」にある。
 
 #### 相対パスでビルドする
 
@@ -3493,15 +3495,19 @@ vite.config.ts の base を "./" にする。同じビルドを、GitHub Pages �
 
 情シスなどに、リンク1つで渡せるようにする。開発者の決定。場所は https://tomy5.github.io/frogel/docs/ 。
 
-ビルドのとき、introSite が docs/index.html を dist/docs/ に写し、src と href の images/ を ../images/ に書き換える。Service Worker は取り置かない。
+ページは3つ。使い方の index.html、設計思想と決めたことの philosophy.html、企業向けの enterprise.html。読む目的が違うので分けた。見た目は handbook.css を一緒に使う。
+
+- ビルドのとき、introSite が3つのページと handbook.css を dist/docs/ に写し、src と href の images/ を ../images/ に書き換える。Service Worker は取り置かない
+- ページどうしは相対パスでつなぐ。手元のファイルを直接開いても、公開の場所でも、同じに動く
+- index.html から移した見出しの id（#enterprise・#screens-intranet・#decisions とその下）は、新しい場所への案内と一緒に残す。前に配った zip の案内や、外からのリンクが指しているため。JavaScript で自動では移さない
 
 #### 途中のパスでの確かめ方
 
-tests/e2e/subpath.spec.ts が、小さな静的ファイルのサーバーから、dist/ を /tools/frogel/ に配る。CSV を開けること、フォントなどが同じ場所から届くこと、Service Worker の範囲、置いた場所の外を読みにいかないこと、ネットを切っても開けることを確かめる。サーバーが返す Content-Type は、ハンドブックの手順の表と同じにする。
+tests/e2e/subpath.spec.ts が、小さな静的ファイルのサーバーから、dist/ を /tools/frogel/ に配る。CSV を開けること、フォントなどが同じ場所から届くこと、Service Worker の範囲、置いた場所の外を読みにいかないこと、ネットを切っても開けることを確かめる。サーバーが返す Content-Type は、docs/enterprise.html の手順の表と同じにする。
 
 ### ライセンス
 
-Apache License 2.0。一番上に LICENSE と NOTICE を置き、package.json にも書く。理由は、ハンドブックの「決めたことと理由」にある。
+Apache License 2.0。一番上に LICENSE と NOTICE を置き、package.json にも書く。理由は、docs/philosophy.htmlにある。
 
 #### 配るアプリに入るもの
 
@@ -3520,7 +3526,7 @@ MIT・Apache-2.0・ISC・BSD-3-Clause と、MPL-2.0 の lightningcss。lightning
 
 tests/unit/licenses.test.ts が、次のことを確かめる。
 
-- 配るアプリに入るのが、React の3つだけであること。落ちたら、ハンドブック・NOTICE・SECURITY.md も直す
+- 配るアプリに入るのが、React の3つだけであること。落ちたら、docs/enterprise.html・NOTICE・SECURITY.md も直す
 - どのライブラリも、決めた中のライセンスであること。配るアプリに入るものは MIT・Apache-2.0・BSD・ISC・0BSD だけで、コピーレフトなし
 
 ### 版と変更の履歴
@@ -3574,13 +3580,13 @@ GitHub Pages のビルドでは、pages.yml の actions/checkout に fetch-depth
 - **GitHub の設定**：Private vulnerability reporting と Dependabot alerts を入れてある
 - **更新のプルリクエスト**：Dependabot version updates は入れない。実行時のライブラリが React だけで、手間のわりに得るものが少ないため。開発者の決定
 
-### ハンドブックの「企業で使うとき」
+### 企業で使うときの説明
 
 作成：2026-12-10
 
-情報システム・セキュリティの担当が、社内で使ってよいかを判断するための材料。ハンドブックの「Frogel とは」の中の、#enterprise の節に置く。
+情報システム・セキュリティの担当が、社内で使ってよいかを判断するための材料。docs/enterprise.html に置く。
 
-- 中身は、データの置き場所・通信・使い方の形・ブラウザごとの違い・ライセンスと費用・版と続けていく体制
+- 中身は、データの置き場所・通信・使い方の形・ブラウザごとの違い・社内のサーバーに置く・配布と更新・ライセンスと費用・続けていく体制
 - 紹介ページの「会社でも、安心して使える」と、.github/SECURITY.md からリンクする
 - 自動のテストは Chromium だけ、個人で開発、正式リリースまで .frogel の形が変わることがある、といった事実も書く
 
@@ -3814,7 +3820,7 @@ https://tomy5.github.io/frogel/about/ 。英語版は about/en/。ビルドの�
 
 作成：2026-12-12
 
-README・CLAUDE.md・設計書・ハンドブック・紹介ページに書いた、リンク・画像・`npm run` のコマンドが実際にあるかを、tests/unit/docs-links.test.ts で確かめる。
+README・CLAUDE.md・設計書・ハンドブック・紹介ページに書いた、リンク・画像・`npm run` のコマンドが実際にあるかを、tests/unit/docs-links.test.ts で確かめる。ほかのページの見出しへのリンクも、その見出しがあるかを見る。
 
 コマンドは動かさない。https:// のリンクと、git に入れない動画は見ない。対応する形式や関数の一覧が、実装と合っているかも見ない。
 
@@ -3937,7 +3943,7 @@ export function TAX(amount: number): number {
 }
 ```
 
-- マクロと同じく、TypeScript で VS Code で書き、型を確かめてから動かす。理由はハンドブックの「決めたことと理由」にある
+- マクロと同じく、TypeScript で VS Code で書き、型を確かめてから動かす。理由はdocs/philosophy.htmlにある
 - 数式エンジンには「関数を1つ追加する」形で組み込む。型チェックとエラーの出し方は、組み込み関数と揃える
 
 ### アプリからマクロを動かす
@@ -4092,7 +4098,7 @@ jpg は小さいので git に入れる。
 
 ## これまでの経緯
 
-作り始めてからの段取りと、大きな判断のいきさつ。「いつ・何を基準に・どう決めたか」を残す。判断の理由そのものはハンドブックの「決めたことと理由」、細かい変更は docs/CHANGELOG.md にある。
+作り始めてからの段取りと、大きな判断のいきさつ。「いつ・何を基準に・どう決めたか」を残す。判断の理由そのものはdocs/philosophy.html、細かい変更は docs/CHANGELOG.md にある。
 
 ### 始めたときの範囲（v0.1）
 
@@ -4183,7 +4189,7 @@ v0.1.0 のあとは、フェーズではなく依頼ごとに作り、区切り�
 
 #### 文書の受け持ち
 
-何ができるか・なぜ・性能の数字はハンドブック、作りは設計書、やることは memo、変更は CHANGELOG、進め方は CLAUDE.md に分けた。この設計書の頭の表がそれにあたる。
+何ができるか・性能の数字はハンドブック、なぜは docs/philosophy.html、作りは設計書、やることは memo、変更は CHANGELOG、進め方は CLAUDE.md に分けた。この設計書の頭の表がそれにあたる。
 
 #### リポジトリの重さ
 
