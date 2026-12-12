@@ -8,6 +8,9 @@ import { guideFunctions, guideLookupTable, guideOperators, guideSampleRow, type 
 import { locale, msg } from "../shared/i18n";
 import { RichText } from "./RichText";
 
+/** ヘルプの画面（どの窓を開いているか） */
+export type HelpPage = "about" | "version" | "shortcuts" | "formula";
+
 /** 人に紹介するためのページ（docs/about/。ビルドで about/ に載る。日本語の画面では日本語版、ほかの言語では英語版） */
 const INTRO_URL = "https://tomy5.github.io/frogel/about/";
 const introUrl = () => (locale === "ja" ? INTRO_URL : `${INTRO_URL}en/`);

@@ -3,79 +3,35 @@ import type { TableHint } from "../shared/formulaComplete";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
 import {
-  AddColumnIcon,
-  AddColumnLeftIcon,
-  AddRowAboveIcon,
-  AddRowIcon,
   CloseIcon,
-  CopyIcon,
-  CutIcon,
-  DeleteColumnIcon,
-  ColumnSettingsIcon,
-  DeleteRowIcon,
-  RemoveDuplicatesIcon,
   DownloadIcon,
-  InfoIcon,
-  VersionIcon,
-  KeyboardIcon,
-  ThousandsIcon,
-  FormulaGuideIcon,
-  NewBookIcon,
-  OpenIcon,
-  PasteIcon,
   PlusIcon,
-  RedoIcon,
-  SaveAsIcon,
-  SaveIcon,
   SearchIcon,
-  UndoIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-  ZoomResetIcon,
-  HideRepeatsIcon,
-  HideRepeatsAllIcon,
-  RowStripesIcon,
   LockIcon,
-  PercentIcon,
-  ColumnStripesIcon,
-  TransposeIcon,
-  TextPanelIcon,
   SunIcon,
   MoonIcon,
-  CodeIcon,
-  SortMultiIcon,
   FilterIcon,
 } from "./icons";
 import type { BookInfo, CellRange, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
-import { nothingToSave as nothingToSaveMessage } from "../shared/protocol";
-import { ZOOM_MAX, ZOOM_MIN, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
+import type { ContextMenuKind, FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ConstantPanel } from "./ConstantPanel";
 import { ColumnPanel } from "./ColumnPanel";
 import { formulaCellMessage } from "../shared/formulaMessages";
 import { readOnlyMessage } from "../shared/readOnly";
-import { colorSchemeLabel, applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
+import { applyColorSchemeToPage, loadColorScheme, saveColorScheme, type ColorScheme } from "./colorScheme";
 import { TEXT_PANEL_DEFAULT_WIDTH, TextPanel, type TextPanelHandle } from "./TextPanel";
 import { EngineClient } from "./engineClient";
 import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
-import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { ContextMenu } from "./ContextMenu";
 import { CommandPalette, type Command } from "./CommandPalette";
 import { SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
-import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener, type RibbonItem } from "./RibbonButtons";
-import {
-  quickAccessFull,
-  addQuickAccess,
-  loadQuickAccess,
-  loadRibbonCollapsed,
-  moveQuickAccess,
-  removeQuickAccess,
-  saveQuickAccess,
-  saveRibbonCollapsed,
-} from "./quickAccess";
+import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener } from "./RibbonButtons";
+import { loadQuickAccess, loadRibbonCollapsed, saveRibbonCollapsed } from "./quickAccess";
 import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu } from "./DownloadMenu";
-import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog } from "./HelpDialogs";
+import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog, type HelpPage } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
 import { DuplicateDialog } from "./DuplicateDialog";
 import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
@@ -86,8 +42,11 @@ import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
 import { browserFileAccess } from "./files/fileAccess";
 import { BookFiles, type UnsavedChoice } from "./files/bookFiles";
-import { MOD, many, message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
+import { message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
 import { writeClipboard } from "./clipboard";
+import { createCommands } from "./commandList";
+import { gridMenu, quickAccessMenu, tableMenuItems } from "./menus";
+import { createRibbonItems } from "./ribbonItems";
 import { columnActions } from "./actions/columns";
 import { constantActions, type SidePanel } from "./actions/constants";
 import { actionContext, type Busy } from "./actions/context";
@@ -96,10 +55,10 @@ import { rowColumnActions } from "./actions/rowsColumns";
 import { sortDuplicateActions } from "./actions/sortDuplicates";
 import { summaryActions, type SummaryPreview } from "./actions/summary";
 import { tableActions, type PickedTables } from "./actions/tables";
-import { FIND_COMMANDS, READ_ONLY_BLOCKED, TRANSPOSED_BLOCKED } from "./commandRules";
+import { FIND_COMMANDS } from "./commandRules";
 import { ColumnNameEditor, NEW_COLUMN, TableNameEditor } from "./NameEditors";
 import { RIBBON_ITEM_IDS, Ribbon, RibbonGroup, type RibbonTab } from "./Ribbon";
-import { ZoomControl, stepZoom } from "./ZoomControl";
+import { ZoomControl } from "./ZoomControl";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
@@ -119,9 +78,6 @@ const debug = new URLSearchParams(location.search).has("debug");
 
 /** 表の入力欄のほかの入力欄（検索の欄・列の設定など）にフォーカスがある */
 const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
-
-/** ソースコードを公開している GitHub のページ */
-const GITHUB_URL = "https://github.com/tomy5/frogel";
 
 export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Locale[] }) {
   const [engine, setEngine] = useState<EngineClient | null>(null);
@@ -239,7 +195,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** クイックアクセスツールバーに足す・外すメニュー */
   const [quickMenu, setQuickMenu] = useState<{ id: string; x: number; y: number; from: "ribbon" | "quick" } | null>(null);
   /** ヘルプの画面（「Frogel について」「ショートカットキー」） */
-  const [help, setHelp] = useState<"about" | "version" | "shortcuts" | "formula" | null>(null);
+  const [help, setHelp] = useState<HelpPage | null>(null);
   /** 複数の列で並べ替える窓を開いているか */
   const [sortDialog, setSortDialog] = useState(false);
   const [duplicateDialog, setDuplicateDialog] = useState(false);
@@ -495,7 +451,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     if (status.kind === "ready") return files.watchOutside();
   }, [status.kind, files]);
   const saveNow = files.save;
-  const saveAsNew = files.saveAs;
   const saveToFile = files.download;
 
   // テーマ
@@ -836,7 +791,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   /** 操作（actions/）に渡す材料。描き直すたびに作り直す */
   const ctx = actionContext({ engine, grid, switching, busy, tables, activeTable, lockMessage, selection, apply, fail, setError, setNotice, setConfirm, setPanelOpen });
-  const { range, activeCol, dataRange, selectedRows, selectedCols, canDeleteRows, canDeleteColumns, tableOp, selectedColumnIds } = ctx;
+  const { range, activeCol } = ctx;
 
   /** 値を変えるパネル（列の設定・全文）とメニュー（型・列名の入力）を閉じる */
   const closeEditingPanels = () => {
@@ -846,14 +801,15 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     setRenamingColumn(null);
   };
 
-  const { sortRows, sortByKeys, countDuplicates, removeDuplicates, openSortDialog, sortDialogInitial, clickSort } = sortDuplicateActions(ctx, { setSortDialog });
+  const sorting = sortDuplicateActions(ctx, { setSortDialog });
+  const { sortByKeys, countDuplicates, removeDuplicates, sortDialogInitial } = sorting;
   const rowColumns = rowColumnActions(ctx, { askConfirm, setFormulaRequest });
-  const { insertRows, deleteRows, insertColumns, openFormulaEditor, moveSelectedColumns, moveLeftReason, moveRightReason, deleteColumns } = rowColumns;
-  const { insertNow, decodeUrls, pasteFromClipboard } = rowColumns;
-  const { nothingToFilter, openFilter, clickFilter, closeFilter, setFilter, filterByCell, clearFilter, reapplyFilter } = filterActions(ctx, { filterOpen, setFilterOpen });
+  const { insertColumns, openFormulaEditor, deleteColumns } = rowColumns;
+  const filtering = filterActions(ctx, { filterOpen, setFilterOpen });
+  const { closeFilter, setFilter, clearFilter, reapplyFilter } = filtering;
   const columnOps = columnActions(ctx, { deleteColumns, setFilter, typeMenu, setTypeMenu, setRenamingColumn });
-  const { panelOps, toggleHideRepeats, toggleNumberFormat, allHideRepeats, toggleHideRepeatsAll, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
-  const { openSummaryMenu, summaryMenuItems } = summaryActions(ctx, {
+  const { panelOps, allHideRepeats, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
+  const summaryOps = summaryActions(ctx, {
     panelOps,
     headerPicked,
     summaryPreview,
@@ -875,103 +831,20 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     setSelection,
     setTableDrop,
   });
-  const { createTable, moveTable, startTableDrag, startTableRename, renameTable, duplicateTable, copyTableToClipboard, pasteTableFromClipboard } = tableListOps;
-  const { toggleReadOnly, deleteTable, deleteTables, pickedTableList, pickTableRange } = tableListOps;
+  const { createTable, startTableDrag, startTableRename, renameTable, copyTableToClipboard, pasteTableFromClipboard } = tableListOps;
+  const { toggleReadOnly, deleteTables, pickedTableList, pickTableRange } = tableListOps;
 
   // 表（GridView）からの知らせは gridActions が ref を通して呼ぶ。いつも今の値で作った操作になるよう、描き直すたびに入れ直す
-  sortClicked.current = clickSort;
-  filterClicked.current = clickFilter;
+  sortClicked.current = sorting.clickSort;
+  filterClicked.current = filtering.clickFilter;
   typeIconClicked.current = columnOps.clickTypeIcon;
-  summaryClicked.current = (col: number) => openSummaryMenu(col);
+  summaryClicked.current = (col: number) => summaryOps.openSummaryMenu(col);
   startColumnRename.current = columnOps.startColumnRename;
   columnsDropped.current = rowColumns.dropColumns;
   fillDown.current = rowColumns.fillDown;
   appendRow.current = rowColumns.appendRow;
 
-  /** 右クリックのメニュー。値を変えられないテーブルでは、見る・選ぶ・見た目を変える項目のほかは選べなくする */
-  const menuItems = (kind: ContextMenuKind): MenuItem[] => {
-    const items = allMenuItems(kind);
-    if (!lockMessage) return items;
-    const allowed = new Set([msg.commands.copy, msg.commands.filterByCell, msg.commands.filter, msg.app.clearFilterMenu, msg.commands.hideRepeats, msg.commands.showRepeats]);
-    return items.map((item) => (item.kind === "item" && !allowed.has(item.label) ? { ...item, disabled: true } : item));
-  };
-  const allMenuItems = (kind: ContextMenuKind): MenuItem[] => {
-    const clipboard: MenuItem[] = [
-      { kind: "item", label: msg.commands.cut, shortcut: `${MOD}X`, onSelect: () => grid.current?.copySelection(true) },
-      { kind: "item", label: msg.commands.copy, shortcut: `${MOD}C`, onSelect: () => grid.current?.copySelection(false) },
-      { kind: "item", label: msg.commands.paste, shortcut: `${MOD}V`, onSelect: pasteFromClipboard },
-      { kind: "separator" },
-    ];
-    const rowItems: MenuItem[] = [
-      { kind: "item", label: msg.app.insertRowAbove, onSelect: () => void insertRows(true) },
-      { kind: "item", label: msg.app.insertRowBelow, onSelect: () => void insertRows(false) },
-    ];
-    const columnItems: MenuItem[] = [
-      { kind: "item", label: msg.app.insertColumnLeft, onSelect: () => void insertColumns(true) },
-      { kind: "item", label: msg.app.insertColumnRight, onSelect: () => void insertColumns(false) },
-    ];
-    const noSortColumn = activeCol >= (activeTable?.columns.length ?? 0);
-    const deleteRowItem: MenuItem = {
-      kind: "item",
-      label: msg.commands.deleteRows(many(selectedRows)),
-      danger: true,
-      disabled: !canDeleteRows,
-      onSelect: deleteRows,
-    };
-    const deleteColumnItem: MenuItem = {
-      kind: "item",
-      label: msg.commands.deleteColumns(many(selectedCols)),
-      danger: true,
-      disabled: !canDeleteColumns,
-      onSelect: () => deleteColumns(selectedColumnIds()),
-    };
-    const decodeItem: MenuItem = { kind: "item", label: msg.commands.decode, title: msg.commands.decodeDescription, disabled: selectedRows === 0 || selectedCols === 0, onSelect: () => void decodeUrls() };
-    const filterOffItems: MenuItem[] = activeTable?.filter
-      ? [{ kind: "item", label: msg.app.clearFilterMenu, onSelect: () => void clearFilter() }]
-      : [];
-    switch (kind) {
-      case "row":
-        return [...clipboard, ...rowItems, { kind: "separator" }, deleteRowItem];
-      case "column":
-        return [
-          ...clipboard,
-          ...columnItems,
-          { kind: "item", label: msg.commands.renameColumn, disabled: activeCol >= (activeTable?.columns.length ?? 0), onSelect: () => startColumnRename.current(activeCol) },
-          {
-            kind: "item",
-            label: activeTable?.columns[activeCol]?.hideRepeats ? msg.commands.showRepeats : msg.commands.hideRepeats,
-            disabled: activeCol >= (activeTable?.columns.length ?? 0),
-            onSelect: () => void toggleHideRepeats(),
-          },
-          { kind: "item", label: msg.commands.columnSettings, disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
-          decodeItem,
-          { kind: "separator" },
-          { kind: "item", label: msg.app.moveColumnLeft, shortcut: formatShortcut(SHORTCUTS.moveColumnsLeft), disabled: moveLeftReason !== null, onSelect: () => moveSelectedColumns(-1) },
-          { kind: "item", label: msg.app.moveColumnRight, shortcut: formatShortcut(SHORTCUTS.moveColumnsRight), disabled: moveRightReason !== null, onSelect: () => moveSelectedColumns(1) },
-          { kind: "separator" },
-          { kind: "item", label: msg.commands.sortAscending, shortcut: formatShortcut(SHORTCUTS.sortAscending), disabled: noSortColumn, onSelect: () => void sortRows("asc") },
-          { kind: "item", label: msg.commands.sortDescending, shortcut: formatShortcut(SHORTCUTS.sortDescending), disabled: noSortColumn, onSelect: () => void sortRows("desc") },
-          { kind: "item", label: msg.commands.sortMulti, shortcut: formatShortcut(SHORTCUTS.sortMulti), disabled: (activeTable?.columns.length ?? 0) === 0, onSelect: () => openSortDialog() },
-          { kind: "item", label: msg.commands.filter, shortcut: formatShortcut(SHORTCUTS.filter), disabled: noSortColumn, onSelect: () => openFilter() },
-          ...filterOffItems,
-          { kind: "separator" },
-          deleteColumnItem,
-        ];
-      case "cell":
-        return [
-          ...clipboard,
-          { kind: "item", label: msg.commands.filterByCell, disabled: noSortColumn || selection.anchor.row >= (activeTable?.rowCount ?? 0), onSelect: () => void filterByCell() },
-          ...filterOffItems,
-          decodeItem,
-          { kind: "separator" },
-          ...rowItems,
-          ...columnItems,
-          { kind: "separator" },
-          deleteRowItem,
-          deleteColumnItem,
-        ];
-    }
-  };
+  const menuItems = gridMenu(ctx, { sorting, rowColumns, filtering, columnOps, startColumnRename: (col) => startColumnRename.current(col) });
 
   const openedConstant = sidePanel === "constant" ? workbook.constants.find((c) => c.id === constantId) : undefined;
   // 元に戻すなどで開いている定数がなくなったら、定数の設定を閉じる
@@ -1040,7 +913,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   // ---- すべての操作（コマンドパレットとショートカットキー） ----
 
-  const tableIndex = tables.findIndex((t) => t.id === activeId);
   const showTable = (tableId: string) => {
     setActiveId(tableId);
     setSelection(single(0, 0));
@@ -1121,584 +993,47 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     setFindBar(null);
     grid.current?.focus();
   };
-  const noBook = !ready || busy !== null ? msg.commands.reasons.loading : null;
-  const noTable = !activeTable ? msg.commands.reasons.noTable : busy !== null ? msg.commands.reasons.loading : null;
-  /** ブックのすべてが空なら、保存もダウンロードもしない */
-  const nothingToSave = workbook.blank ? nothingToSaveMessage() : null;
-  /** まっさらなブック（起動したときの新しいブックで、何も変えておらず、保存したこともない）では「新規」を使えない（同じものがもう1つできるだけなので） */
-  const freshBook = startBook && save === "saved" && fileTarget === null && !downloaded ? msg.app.freshBook : null;
-  const G = msg.commands.groups;
-  const C = msg.commands;
-  const WHY = msg.commands.reasons;
-  const allCommands: Command[] = [
-    { id: "open", group: G.book, label: C.open, keywords: C.openKeywords, shortcut: "open", disabledReason: noBook, run: () => void files.chooseToOpen() },
-    { id: "newBook", group: G.book, label: C.newBook, keywords: C.newBookKeywords, shortcut: "newBook", disabledReason: noBook ?? freshBook, run: newBook },
-    {
-      id: "save",
-      group: G.book,
-      label: C.save,
-      keywords: C.saveKeywords,
-      shortcut: "save",
-      disabledReason: noBook ?? nothingToSave,
-      run: () => void saveNow(),
+  const commands = createCommands({
+    ctx,
+    sorting,
+    rowColumns,
+    filtering,
+    columnOps,
+    summaryOps,
+    tableListOps,
+    fillDown: (tableId, cells) => fillDown.current(tableId, cells),
+    startColumnRename: (col) => startColumnRename.current(col),
+    book: { files, workbook, ready, save, startBook, fileTarget, downloaded, FILE_SAVE, newBook, undo, redo },
+    view: {
+      activeId,
+      showTable,
+      zoom,
+      transposed,
+      toggleTranspose,
+      colorScheme,
+      toggleColorScheme,
+      panelOpen,
+      toggleColumnSettings,
+      textPanelOpen,
+      toggleTextPanel,
+      ribbonCollapsed,
+      toggleRibbon,
+      setRibbonTab,
+      findBar,
+      find: () => findRef.current,
+      openFind,
+      setDownloadOpen,
+      setDuplicateDialog,
+      setHelp,
+      setPaletteOpen,
     },
-    {
-      id: "saveAs",
-      group: G.book,
-      label: C.saveAs,
-      keywords: C.saveAsKeywords,
-      shortcut: "saveAs",
-      disabledReason: noBook ?? nothingToSave,
-      run: () => void saveAsNew(),
-    },
-    {
-      id: "download",
-      group: G.book,
-      label: C.download,
-      keywords: C.downloadKeywords,
-      shortcut: "download",
-      disabledReason: noBook ?? nothingToSave,
-      run: () => {
-        setRibbonTab("file");
-        setDownloadOpen(true);
-      },
-    },
-    { id: "downloadFrogel", group: G.book, label: C.downloadFrogel, keywords: C.downloadFrogelKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveNow() },
-    { id: "downloadXlsx", group: G.book, label: C.downloadXlsx, keywords: C.downloadXlsxKeywords, disabledReason: noBook ?? nothingToSave, run: () => void saveToFile("xlsx") },
-    { id: "downloadCsv", group: G.book, label: C.downloadCsv, keywords: C.downloadCsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("csv") },
-    { id: "downloadTsv", group: G.book, label: C.downloadTsv, keywords: C.downloadTsvKeywords, disabledReason: noTable ?? nothingToSave, run: () => void saveToFile("tsv") },
-    {
-      id: "undo",
-      group: G.edit,
-      label: workbook.undoLabel ? C.undoWith(workbook.undoLabel) : C.undo,
-      keywords: C.undoKeywords,
-      shortcut: "undo",
-      disabledReason: busy !== null ? WHY.loading : workbook.undoLabel ? null : WHY.nothingToUndo,
-      run: () => void undo(),
-    },
-    {
-      id: "redo",
-      group: G.edit,
-      label: workbook.redoLabel ? C.redoWith(workbook.redoLabel) : C.redo,
-      keywords: C.redoKeywords,
-      shortcut: "redo",
-      disabledReason: busy !== null ? WHY.loading : workbook.redoLabel ? null : WHY.nothingToRedo,
-      run: () => void redo(),
-    },
-    { id: "cut", group: G.edit, label: C.cut, shortcut: "cut", disabledReason: noTable, run: () => grid.current?.copySelection(true) },
-    { id: "copy", group: G.edit, label: C.copy, shortcut: "copy", disabledReason: noTable, run: () => grid.current?.copySelection(false) },
-    { id: "paste", group: G.edit, label: C.paste, keywords: C.pasteKeywords, shortcut: "paste", disabledReason: noTable, run: pasteFromClipboard },
-    {
-      id: "decodeUrls",
-      group: G.edit,
-      label: C.decode,
-      description: msg.commands.decodeDescription,
-      keywords: C.decodeKeywords,
-      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : WHY.decodeSelect),
-      run: () => void decodeUrls(),
-    },
-    {
-      id: "insertToday",
-      group: G.edit,
-      label: C.insertToday,
-      keywords: C.insertTodayKeywords,
-      shortcut: "insertToday",
-      disabledReason: noTable,
-      run: () => void insertNow("date"),
-    },
-    {
-      id: "insertNow",
-      group: G.edit,
-      label: C.insertNow,
-      keywords: C.insertNowKeywords,
-      shortcut: "insertNow",
-      disabledReason: noTable,
-      run: () => void insertNow("datetime"),
-    },
-    {
-      id: "fillDown",
-      group: G.edit,
-      label: C.fillDown,
-      keywords: C.fillDownKeywords,
-      shortcut: "fillDown",
-      disabledReason: noTable ?? (selectedRows > 0 && selectedCols > 0 ? null : WHY.fillSelect),
-      run: () => (activeTable && dataRange ? fillDown.current(activeTable.id, dataRange) : undefined),
-    },
-    { id: "addRows", group: G.row, label: C.addRows, keywords: C.addRowsKeywords, shortcut: "addRows", disabledReason: noTable, run: () => void insertRows(false) },
-    { id: "addRowsAbove", group: G.row, label: C.addRowsAbove, keywords: C.addRowsKeywords, disabledReason: noTable, run: () => void insertRows(true) },
-    {
-      id: "deleteRows",
-      group: G.row,
-      label: msg.commands.deleteRows(many(selectedRows)),
-      keywords: C.deleteRowsKeywords,
-      shortcut: "deleteRows",
-      disabledReason: noTable ?? (canDeleteRows ? null : WHY.deleteRowsSelect),
-      run: deleteRows,
-    },
-    {
-      id: "removeDuplicates",
-      group: G.row,
-      label: C.removeDuplicates,
-      keywords: C.removeDuplicatesKeywords,
-      disabledReason: noTable,
-      run: () => setDuplicateDialog(true),
-    },
-    { id: "addColumns", group: G.column, label: C.addColumns, keywords: C.addColumnsKeywords, shortcut: "addColumns", disabledReason: noTable, run: () => void insertColumns(false) },
-    { id: "addColumnsLeft", group: G.column, label: C.addColumnsLeft, keywords: C.addColumnsKeywords, disabledReason: noTable, run: () => void insertColumns(true) },
-    {
-      id: "deleteColumns",
-      group: G.column,
-      label: msg.commands.deleteColumns(many(selectedCols)),
-      keywords: C.deleteColumnsKeywords,
-      shortcut: "deleteColumns",
-      disabledReason: noTable ?? (canDeleteColumns ? null : WHY.deleteColumnsSelect),
-      run: () => deleteColumns(selectedColumnIds()),
-    },
-    {
-      id: "moveColumnsLeft",
-      group: G.column,
-      label: C.moveColumnsLeft(many(selectedCols)),
-      keywords: C.moveColumnsKeywords,
-      shortcut: "moveColumnsLeft",
-      disabledReason: noTable ?? moveLeftReason,
-      run: () => moveSelectedColumns(-1),
-    },
-    {
-      id: "moveColumnsRight",
-      group: G.column,
-      label: C.moveColumnsRight(many(selectedCols)),
-      keywords: C.moveColumnsKeywords,
-      shortcut: "moveColumnsRight",
-      disabledReason: noTable ?? moveRightReason,
-      run: () => moveSelectedColumns(1),
-    },
-    {
-      id: "renameColumn",
-      group: G.column,
-      label: C.renameColumn,
-      keywords: C.renameColumnKeywords,
-      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.renameSelect : null),
-      run: () => startColumnRename.current(activeCol),
-    },
-    {
-      id: "hideRepeats",
-      group: G.column,
-      label: activeTable?.columns[activeCol]?.hideRepeats ? C.showRepeats : C.hideRepeats,
-      keywords: C.hideRepeatsKeywords,
-      disabledReason:
-        noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.hideRepeatsSelect : null),
-      run: () => void toggleHideRepeats(),
-    },
-    {
-      id: "thousands",
-      group: G.column,
-      label: activeTable?.columns[activeCol]?.format.thousands && activeTable?.columns[activeCol]?.type === "number" ? C.thousandsOff : C.thousandsOn,
-      keywords: C.thousandsKeywords,
-      disabledReason:
-        noTable ??
-        (activeTable?.columns[activeCol]?.type !== "number"
-          ? WHY.thousandsNumberOnly
-          : null),
-      run: () => void toggleNumberFormat("thousands"),
-    },
-    {
-      id: "percent",
-      group: G.column,
-      label: activeTable?.columns[activeCol]?.format.percent && activeTable?.columns[activeCol]?.type === "number" ? C.percentOff : C.percentOn,
-      keywords: C.percentKeywords,
-      disabledReason:
-        noTable ??
-        (activeTable?.columns[activeCol]?.type !== "number"
-          ? WHY.percentNumberOnly
-          : null),
-      run: () => void toggleNumberFormat("percent"),
-    },
-    {
-      id: "hideRepeatsAll",
-      group: G.column,
-      label: allHideRepeats ? C.showRepeatsAll : C.hideRepeatsAll,
-      keywords: C.hideRepeatsAllKeywords,
-      disabledReason: noTable,
-      run: () => void toggleHideRepeatsAll(),
-    },
-    ...(["asc", "desc"] as const).map((direction) => ({
-      id: direction === "asc" ? "sortAscending" : "sortDescending",
-      group: G.sort,
-      label: direction === "asc" ? C.sortAscending : C.sortDescending,
-      keywords:
-        direction === "asc" ? C.sortAscendingKeywords : C.sortDescendingKeywords,
-      shortcut: direction === "asc" ? ("sortAscending" as const) : ("sortDescending" as const),
-      disabledReason:
-        noTable ??
-        (activeCol >= (activeTable?.columns.length ?? 0) ? WHY.sortSelect : null),
-      run: () => void sortRows(direction),
-    })),
-    {
-      id: "sortMulti",
-      group: G.sort,
-      label: C.sortMulti,
-      keywords: C.sortMultiKeywords,
-      shortcut: "sortMulti",
-      disabledReason: noTable ?? ((activeTable?.columns.length ?? 0) === 0 ? WHY.noColumnsToSort : null),
-      run: () => openSortDialog(),
-    },
-    {
-      id: "filter",
-      group: G.filter,
-      label: C.filter,
-      keywords: C.filterKeywords,
-      shortcut: "filter",
-      disabledReason: noTable ?? (activeCol >= (activeTable?.columns.length ?? 0) ? nothingToFilter : null),
-      run: () => openFilter(),
-    },
-    {
-      id: "filterByCell",
-      group: G.filter,
-      label: C.filterByCell,
-      keywords: C.filterByCellKeywords,
-      disabledReason:
-        noTable ??
-        (activeCol >= (activeTable?.columns.length ?? 0) || selection.anchor.row >= (activeTable?.rowCount ?? 0)
-          ? WHY.filterSelectCell
-          : null),
-      run: () => void filterByCell(),
-    },
-    {
-      id: "clearFilter",
-      group: G.filter,
-      label: C.clearFilter,
-      keywords: C.clearFilterKeywords,
-      disabledReason: noTable ?? (activeTable?.filter ? null : WHY.notFiltered),
-      run: () => void clearFilter(),
-    },
-    {
-      id: "reapplyFilter",
-      group: G.filter,
-      label: C.reapplyFilter,
-      keywords: C.reapplyFilterKeywords,
-      disabledReason: noTable ?? (activeTable?.filter ? null : WHY.notFiltered),
-      run: () => void reapplyFilter(),
-    },
-    {
-      id: "find",
-      group: G.find,
-      label: C.find,
-      keywords: C.findKeywords,
-      shortcut: "find",
-      disabledReason: noTable,
-      run: () => openFind(false),
-    },
-    {
-      id: "replace",
-      group: G.find,
-      label: C.replace,
-      keywords: C.replaceKeywords,
-      shortcut: "replace",
-      disabledReason: noTable,
-      run: () => openFind(true),
-    },
-    {
-      id: "findNext",
-      group: G.find,
-      label: C.findNext,
-      shortcut: "findNext",
-      disabledReason: noTable,
-      run: () => (findBar ? findRef.current?.step(1) : openFind(false)),
-    },
-    {
-      id: "findPrevious",
-      group: G.find,
-      label: C.findPrevious,
-      shortcut: "findPrevious",
-      disabledReason: noTable,
-      run: () => (findBar ? findRef.current?.step(-1) : openFind(false)),
-    },
-    {
-      id: "columnSettings",
-      group: G.column,
-      label: panelOpen ? C.closeColumnSettings : C.columnSettings,
-      keywords: C.columnSettingsKeywords,
-      shortcut: "columnSettings",
-      disabledReason: noTable,
-      run: () => toggleColumnSettings(true),
-    },
-    { id: "newTable", group: G.table, label: C.newTable, keywords: C.newTableKeywords, shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
-    {
-      id: "previousTable",
-      group: G.table,
-      label: C.previousTable,
-      keywords: C.previousTableKeywords,
-      shortcut: "previousTable",
-      disabledReason: tableIndex <= 0 ? WHY.noPreviousTable : null,
-      run: () => showTable(tables[tableIndex - 1]!.id),
-    },
-    {
-      id: "nextTable",
-      group: G.table,
-      label: C.nextTable,
-      keywords: C.nextTableKeywords,
-      shortcut: "nextTable",
-      disabledReason: tableIndex < 0 || tableIndex >= tables.length - 1 ? WHY.noNextTable : null,
-      run: () => showTable(tables[tableIndex + 1]!.id),
-    },
-    {
-      id: "moveTableUp",
-      group: G.table,
-      label: C.moveTableUp,
-      keywords: C.moveTableUpKeywords,
-      shortcut: "moveTableUp",
-      disabledReason: noTable ?? (tableIndex <= 0 ? WHY.topTable : null),
-      run: () => {
-        if (activeId) void moveTable(activeId, tableIndex - 1);
-      },
-    },
-    {
-      id: "moveTableDown",
-      group: G.table,
-      label: C.moveTableDown,
-      keywords: C.moveTableDownKeywords,
-      shortcut: "moveTableDown",
-      disabledReason: noTable ?? (tableIndex >= tables.length - 1 ? WHY.bottomTable : null),
-      run: () => {
-        if (activeId) void moveTable(activeId, tableIndex + 1);
-      },
-    },
-    { id: "renameTable", group: G.table, label: C.renameTable, keywords: C.renameTableKeywords, disabledReason: noTable, run: () => startTableRename(activeId) },
-    { id: "duplicateTable", group: G.table, label: C.duplicateTable, keywords: C.duplicateTableKeywords, disabledReason: noTable, run: () => activeId && void duplicateTable(activeId) },
-    {
-      id: "readOnly",
-      group: G.table,
-      label: activeTable?.readOnly ? C.readOnlyOff : C.readOnlyOn,
-      keywords: C.readOnlyKeywords,
-      disabledReason: noTable,
-      run: () => void toggleReadOnly(activeTable),
-    },
-    { id: "deleteTable", group: G.table, label: C.deleteTable, keywords: C.deleteTableKeywords, disabledReason: noTable, run: () => deleteTable(activeTable) },
-    ...tables.map(
-      (t): Command => ({
-        id: `table-${t.id}`,
-        group: G.table,
-        label: C.openTable(t.name),
-        keywords: C.openTableKeywords,
-        disabledReason: t.id === activeId ? WHY.alreadyOpen : null,
-        run: () => showTable(t.id),
-      }),
-    ),
-    { id: "about", group: G.help, label: C.about, keywords: C.aboutKeywords, run: () => setHelp("about") },
-    { id: "version", group: G.help, label: C.version, keywords: C.versionKeywords, run: () => setHelp("version") },
-    {
-      id: "github",
-      group: G.help,
-      label: C.github,
-      keywords: C.githubKeywords,
-      run: () => void window.open(GITHUB_URL, "_blank", "noopener"),
-    },
-    { id: "formulaGuide", group: G.help, label: C.formulaGuide, keywords: C.formulaGuideKeywords, run: () => setHelp("formula") },
-    { id: "shortcutList", group: G.help, label: C.shortcutList, keywords: C.shortcutListKeywords, run: () => setHelp("shortcuts") },
-    { id: "commandPalette", group: G.help, label: C.commandPalette, shortcut: "commandPalette", run: () => setPaletteOpen(true) },
-    { id: "zoomIn", group: G.view, label: C.zoomIn, shortcut: "zoomIn", disabledReason: zoom >= ZOOM_MAX ? WHY.maxZoom : null, run: () => grid.current?.setZoom(stepZoom(zoom, 1)) },
-    { id: "zoomOut", group: G.view, label: C.zoomOut, shortcut: "zoomOut", disabledReason: zoom <= ZOOM_MIN ? WHY.minZoom : null, run: () => grid.current?.setZoom(stepZoom(zoom, -1)) },
-    { id: "zoomReset", group: G.view, label: C.zoomReset, shortcut: "zoomReset", run: () => grid.current?.setZoom(1) },
-    {
-      id: "colorScheme",
-      group: G.view,
-      label: msg.shell.themeSwitchTo(colorSchemeLabel(colorScheme === "dark" ? "light" : "dark")),
-      shortcut: "toggleTheme",
-      keywords: C.colorSchemeKeywords,
-      disabledReason: null,
-      run: toggleColorScheme,
-    },
-    {
-      id: "textPanel",
-      group: G.view,
-      label: textPanelOpen ? C.textPanelClose : C.textPanelOpen,
-      keywords: C.textPanelKeywords,
-      shortcut: "textPanel",
-      disabledReason: noTable,
-      run: () => toggleTextPanel(),
-    },
-    {
-      id: "toggleRibbon",
-      group: G.view,
-      label: ribbonCollapsed ? C.ribbonShow : C.ribbonHide,
-      keywords: C.ribbonKeywords,
-      shortcut: "toggleRibbon",
-      disabledReason: null,
-      run: toggleRibbon,
-    },
-    {
-      id: "transpose",
-      group: G.view,
-      label: transposed ? C.transposeOff : C.transposeOn,
-      keywords: C.transposeKeywords,
-      shortcut: "transpose",
-      disabledReason: noTable,
-      run: toggleTranspose,
-    },
-    ...(["rows", "columns"] as const).map((kind) => {
-      const on = kind === "rows" ? !!activeTable?.rowStripes : !!activeTable?.columnStripes;
-      return {
-        id: kind === "rows" ? "rowStripes" : "columnStripes",
-        group: G.view,
-        label: kind === "rows" ? (on ? C.rowStripesOff : C.rowStripesOn) : on ? C.columnStripesOff : C.columnStripesOn,
-        keywords: kind === "rows" ? C.rowStripesKeywords : C.columnStripesKeywords,
-        disabledReason: noTable,
-        run: () => {
-          if (engine && activeTable) void tableOp(engine.request({ type: "setStripes", tableId: activeTable.id, [kind]: !on }));
-        },
-      };
-    }),
-    {
-      id: "chooseSummary",
-      group: G.view,
-      label: C.chooseSummary,
-      keywords: C.chooseSummaryKeywords,
-      disabledReason: noTable ?? (activeTable && !activeTable.columns[activeCol] ? WHY.summarySelect : null),
-      run: () => openSummaryMenu(),
-    },
-  ];
-  // 行と列を入れ替えた表示のあいだは、値などを変える操作を止める（ほかの理由で使えないときは、その理由のまま）
-  // 読み取り専用のテーブルでも、値・行・列を変える操作を止める
-  const viewCommands = transposed
-    ? allCommands.map((c) => (TRANSPOSED_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: transposedMessage() } : c))
-    : activeTable?.readOnly
-      ? allCommands.map((c) => (READ_ONLY_BLOCKED.has(c.id) && !c.disabledReason ? { ...c, disabledReason: lockMessage } : c))
-      : allCommands;
-  // 手元のファイルに保存できるブラウザでは、形式は「名前を付けて保存」で選ぶので、ダウンロードは置かない
-  const commands = FILE_SAVE ? viewCommands.filter((c) => !c.id.startsWith("download")) : viewCommands;
+  });
   const commandById = new Map(commands.map((c) => [c.id, c]));
   const cmd = (id: string): Command => commandById.get(id)!;
 
-  // リボンのボタンの定義。リボンとクイックアクセスツールバーの両方がここから作る
-  const ribbonItems: Record<string, RibbonItem> = {
-    newBook: { command: cmd("newBook"), icon: NewBookIcon },
-    open: { command: cmd("open"), icon: OpenIcon },
-    save: {
-      command: cmd("save"),
-      icon: SaveIcon,
-      title: FILE_SAVE ? msg.ribbon.saveTitle : msg.ribbon.downloadFrogelTitle,
-    },
-    saveAs: {
-      command: cmd("saveAs"),
-      icon: SaveAsIcon,
-      title: FILE_SAVE ? msg.ribbon.saveAsTitle : msg.ribbon.downloadTitle,
-    },
-    undo: { command: cmd("undo"), icon: UndoIcon, label: msg.ribbon.undo, title: workbook.undoLabel ? cmd("undo").label : undefined },
-    redo: { command: cmd("redo"), icon: RedoIcon, label: msg.ribbon.redo, title: workbook.redoLabel ? cmd("redo").label : undefined },
-    paste: { command: cmd("paste"), icon: PasteIcon },
-    cut: { command: cmd("cut"), icon: CutIcon },
-    copy: { command: cmd("copy"), icon: CopyIcon },
-    find: { command: cmd("find"), icon: SearchIcon },
-    deleteRows: { command: cmd("deleteRows"), icon: DeleteRowIcon },
-    removeDuplicates: {
-      command: cmd("removeDuplicates"),
-      icon: RemoveDuplicatesIcon,
-      label: msg.ribbon.removeDuplicates,
-      title: msg.ribbon.removeDuplicatesTitle,
-    },
-    deleteColumns: { command: cmd("deleteColumns"), icon: DeleteColumnIcon },
-    sortMulti: {
-      command: cmd("sortMulti"),
-      icon: SortMultiIcon,
-      label: msg.ribbon.sort,
-      title: msg.ribbon.sortTitle,
-    },
-    filter: { command: cmd("filter"), icon: FilterIcon, label: msg.ribbon.filter, title: msg.ribbon.filterTitle },
-    columnSettings: {
-      command: cmd("columnSettings"),
-      icon: ColumnSettingsIcon,
-      label: msg.ribbon.columnSettings,
-      pressed: panelOpen,
-      onClick: () => toggleColumnSettings(false),
-    },
-    addRowsAbove: { command: cmd("addRowsAbove"), icon: AddRowAboveIcon },
-    addRows: { command: cmd("addRows"), icon: AddRowIcon },
-    addColumnsLeft: { command: cmd("addColumnsLeft"), icon: AddColumnLeftIcon },
-    addColumns: { command: cmd("addColumns"), icon: AddColumnIcon, onClick: () => void insertColumns(false, true) },
-    zoomIn: { command: cmd("zoomIn"), icon: ZoomInIcon },
-    zoomOut: { command: cmd("zoomOut"), icon: ZoomOutIcon },
-    zoomReset: { command: cmd("zoomReset"), icon: ZoomResetIcon, label: "100%" },
-    hideRepeats: {
-      command: cmd("hideRepeats"),
-      icon: HideRepeatsIcon,
-      label: msg.ribbon.hideRepeats,
-      title: msg.ribbon.hideRepeatsTitle,
-      pressed: !!activeTable?.columns[activeCol]?.hideRepeats,
-    },
-    thousands: {
-      command: cmd("thousands"),
-      icon: ThousandsIcon,
-      label: msg.ribbon.thousands,
-      title: msg.ribbon.thousandsTitle,
-      pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.thousands,
-    },
-    percent: {
-      command: cmd("percent"),
-      icon: PercentIcon,
-      label: msg.ribbon.percent,
-      title: msg.ribbon.percentTitle,
-      pressed: activeTable?.columns[activeCol]?.type === "number" && !!activeTable.columns[activeCol]!.format.percent,
-    },
-    hideRepeatsAll: {
-      command: cmd("hideRepeatsAll"),
-      icon: HideRepeatsAllIcon,
-      label: msg.ribbon.hideRepeatsAll,
-      title: msg.ribbon.hideRepeatsAllTitle,
-      pressed: allHideRepeats,
-    },
-    transpose: {
-      command: cmd("transpose"),
-      icon: TransposeIcon,
-      label: msg.ribbon.transpose,
-      title: msg.ribbon.transposeTitle,
-      pressed: transposed,
-    },
-    textPanel: {
-      command: cmd("textPanel"),
-      icon: TextPanelIcon,
-      label: msg.ribbon.textPanel,
-      title: msg.ribbon.textPanelTitle,
-      pressed: textPanelOpen,
-    },
-    rowStripes: { command: cmd("rowStripes"), icon: RowStripesIcon, label: msg.ribbon.rowStripes, pressed: !!activeTable?.rowStripes },
-    columnStripes: { command: cmd("columnStripes"), icon: ColumnStripesIcon, label: msg.ribbon.columnStripes, pressed: !!activeTable?.columnStripes },
-    about: { command: cmd("about"), icon: InfoIcon },
-    version: { command: cmd("version"), icon: VersionIcon },
-    shortcutList: { command: cmd("shortcutList"), icon: KeyboardIcon, label: msg.ribbon.shortcutList },
-    formulaGuide: { command: cmd("formulaGuide"), icon: FormulaGuideIcon },
-    commandPalette: { command: cmd("commandPalette"), icon: SearchIcon },
-    github: { command: cmd("github"), icon: CodeIcon, label: "GitHub" },
-  };
+  const ribbonItems = createRibbonItems(cmd, { ctx, workbook, FILE_SAVE, panelOpen, textPanelOpen, transposed, allHideRepeats, toggleColumnSettings, insertColumns });
+  const { moveQuick, quickMenuItems } = quickAccessMenu({ quickAccess, setQuickAccess, setError });
   const openQuickMenu: QuickAccessMenuOpener = (id, x, y, from) => setQuickMenu({ id, x, y, from });
-  const updateQuick = (next: string[]) => {
-    setQuickAccess(next);
-    saveQuickAccess(next);
-  };
-  const moveQuick = (id: string, to: number) => updateQuick(moveQuickAccess(quickAccess, id, to));
-  const quickMenuItems = (m: { id: string; from: "ribbon" | "quick" }): MenuItem[] => {
-    const index = quickAccess.indexOf(m.id);
-    if (index < 0) {
-      return [
-        {
-          kind: "item",
-          label: msg.app.addToQuickAccess,
-          onSelect: () => {
-            const next = addQuickAccess(quickAccess, m.id);
-            if (next) updateQuick(next);
-            else setError(quickAccessFull());
-          },
-        },
-      ];
-    }
-    const remove: MenuItem = { kind: "item", label: msg.app.removeFromQuickAccess, onSelect: () => updateQuick(removeQuickAccess(quickAccess, m.id)) };
-    if (m.from === "ribbon") return [remove];
-    return [
-      { kind: "item", label: msg.app.moveLeft, disabled: index === 0, onSelect: () => moveQuick(m.id, index - 1) },
-      { kind: "item", label: msg.app.moveRight, disabled: index === quickAccess.length - 1, onSelect: () => moveQuick(m.id, index + 1) },
-      { kind: "separator" },
-      remove,
-    ];
-  };
   const R = (id: string) => <RibbonCommand key={id} id={id} item={ribbonItems[id]!} onMenu={openQuickMenu} />;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
@@ -2320,7 +1655,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           x={summaryMenu.x}
           y={summaryMenu.y}
           label={msg.app.summaryMenu}
-          items={summaryMenuItems(summaryMenu.columnId)}
+          items={summaryOps.summaryMenuItems(summaryMenu.columnId)}
           onClose={() => {
             setSummaryMenu(null);
             grid.current?.focus();
@@ -2341,30 +1676,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           x={tableMenu.x}
           y={tableMenu.y}
           label={msg.app.tableMenu}
-          items={[
-            { kind: "item", label: msg.app.rename, onSelect: () => startTableRename(tableMenu.tableId) },
-            { kind: "item", label: msg.commands.duplicateTable, onSelect: () => void duplicateTable(tableMenu.tableId) },
-            {
-              kind: "item",
-              label: tables.find((t) => t.id === tableMenu.tableId)?.readOnly ? msg.commands.readOnlyOff : msg.commands.readOnlyOn,
-              onSelect: () => void toggleReadOnly(tables.find((t) => t.id === tableMenu.tableId) ?? null),
-            },
-            { kind: "separator" },
-            ...(() => {
-              const index = tables.findIndex((t) => t.id === tableMenu.tableId);
-              return [
-                { kind: "item" as const, label: msg.app.moveUp, disabled: index <= 0, onSelect: () => void moveTable(tableMenu.tableId, index - 1) },
-                { kind: "item" as const, label: msg.app.moveDown, disabled: index >= tables.length - 1, onSelect: () => void moveTable(tableMenu.tableId, index + 1) },
-              ];
-            })(),
-            { kind: "separator" },
-            {
-              kind: "item",
-              label: pickedTableList(tableMenu.tableId).length > 1 ? msg.commands.deleteTables(pickedTableList(tableMenu.tableId).length) : msg.commands.deleteTable,
-              danger: true,
-              onSelect: () => deleteTables(pickedTableList(tableMenu.tableId)),
-            },
-          ]}
+          items={tableMenuItems(tableMenu.tableId, { tables, tableListOps })}
           onClose={closeTableMenu}
         />
       )}
