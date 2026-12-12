@@ -27,6 +27,8 @@ npm run macro -- run ~/frogel-macros/05_電話番号をそろえる.ts ~/frogel-
 
 ブレークポイントで止めるときは、コピーしたフォルダで一度 `npm run macro -- init ~/frogel-macros ~/frogel-macros/売上.frogel` を打つ（VS Code の設定 `.vscode/launch.json` ができる。今あるファイルは書き換えない）。VS Code でフォルダを開き、マクロの行番号の左を押してブレークポイントを置き、「実行とデバッグ」で「Frogel：マクロをデバッグ」を選んで F5。F10 で1行ずつ進めると、アプリの画面もその場で変わる。
 
+リポジトリを `Frogel.code-workspace` から VS Code で開いているときは、コピーしなくても、このフォルダのマクロを開いて「Frogel：マクロをデバッグ」で F5 を押せば動く（動かすブックを聞かれるので、初めの値の `samples/macros/売上.frogel` のまま Enter）。このときはリポジトリの `売上.frogel` が書き換わるので、試したあとは `git checkout -- samples/macros` で戻す。
+
 ## 中身
 
 | ファイル | 内容 |

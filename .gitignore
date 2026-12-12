@@ -17,3 +17,6 @@ memo/*
 
 # 紹介動画は大きく、撮り直すたびにリポジトリが重くなるので git に入れない。GitHub の Releases の media に置く（npm run docs:video:upload）
 docs/videos/*.mp4
+
+# マクロを1手ずつ動かしたときの、動かす前のブックの写し（途中で止まったときに残る）
+*.before.frogel

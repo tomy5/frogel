@@ -11,5 +11,56 @@
       "app/dist": true,
       "app/test-results": true
     }
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Frogel：マクロをデバッグ (npm)",
+        "type": "node",
+        "request": "launch",
+        "runtimeExecutable": "npm",
+        "runtimeArgs": ["run", "macro", "--", "debug", "${file}", "${workspaceFolder}/${input:frogelBook}"],
+        "cwd": "${workspaceFolder}/app",
+        "console": "integratedTerminal",
+        "autoAttachChildProcesses": false,
+        "presentation": { "hidden": true }
+      },
+      {
+        "name": "Frogel：マクロにつなぐ",
+        "type": "node",
+        "request": "attach",
+        "address": "127.0.0.1",
+        "port": 9230,
+        "continueOnAttach": true,
+        "timeout": 60000,
+        "skipFiles": ["<node_internals>/**", "${workspaceFolder}/app/dist-cli/**"]
+      },
+      {
+        "name": "Frogel：マクロを1手ずつ動かす",
+        "type": "node",
+        "request": "launch",
+        "runtimeExecutable": "npm",
+        "runtimeArgs": ["run", "macro", "--", "run", "${file}", "${workspaceFolder}/${input:frogelBook}", "--slow", "800"],
+        "cwd": "${workspaceFolder}/app",
+        "console": "integratedTerminal",
+        "autoAttachChildProcesses": false
+      }
+    ],
+    "compounds": [
+      {
+        "name": "Frogel：マクロをデバッグ",
+        "configurations": ["Frogel：マクロをデバッグ (npm)", "Frogel：マクロにつなぐ"],
+        "stopAll": true
+      }
+    ],
+    "inputs": [
+      {
+        "id": "frogelBook",
+        "type": "promptString",
+        "description": "マクロを動かすブック（.frogel）の場所。リポジトリの一番上から数える",
+        "default": "samples/macros/売上.frogel"
+      }
+    ]
   }
 }
