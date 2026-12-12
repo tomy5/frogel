@@ -1168,7 +1168,7 @@ export default {
   },
   help: {
     close: "关闭",
-    aboutLead: "Frogel（フロゲル）是一款用于**准确、快速**处理表格数据的电子表格软件。它并不追求与 Excel 功能相同，而是以“列具有固定类型的表”为核心，从一开始就让会破坏数据的用法无法实现。",
+    aboutLead: "Frogel（フローゲル）是一款用于**准确、快速**处理表格数据的电子表格软件。它并不追求与 Excel 功能相同，而是以“列具有固定类型的表”为核心，从一开始就让会破坏数据的用法无法实现。",
     versionTitle: "版本",
     versionLine: (version: string) => `**${version}**`,
     versionAfter: (version: string) => `此构建包含 ${version} 之后的更改`,
