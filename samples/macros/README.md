@@ -6,7 +6,7 @@
 
 ## VS Code の拡張で試す（いちばん手軽）
 
-Frogel の VS Code 拡張を入れてあれば（`app/` の中で `npm run vscode:package`、`code --install-extension release/frogel-macro-<版>.vsix`）、フォルダをコピーして VS Code で開き、マクロを開いて F5 を押すだけで動く（初めてはデバッガーの選択で「Frogel マクロ」、ブックの一覧では同じフォルダの `売上.frogel`）。
+Frogel の VS Code 拡張を入れてあれば（[GitHub の Releases](https://github.com/tomy5/frogel/releases/latest) から `.vsix` をダウンロードし、VS Code の「VSIX からのインストール…」で入れる）、フォルダをコピーして VS Code で開き、マクロを開いて F5 を押すだけで動く（初めてはデバッガーの選択で「Frogel マクロ」、ブックの一覧では同じフォルダの `売上.frogel`）。
 
 ```sh
 cp -R samples/macros ~/frogel-macros     # 一番上のフォルダで、フォルダごとコピーする

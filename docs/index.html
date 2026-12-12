@@ -511,7 +511,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
-            <tr><td>VS Code の拡張で F5</td><td>Frogel の VS Code 拡張を入れると、マクロの .ts を開いて F5 を押し、ブックを一覧から選ぶだけで動く。型定義も自動で書くので、テーブル名・列名が候補に出る。ブレークポイントで止められる（拡張は <code>npm run vscode:package</code> で作り、手で入れる）</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>VS Code の拡張で F5</td><td>Frogel の VS Code 拡張を入れると、マクロの .ts を開いて F5 を押し、ブックを一覧から選ぶだけで動く。型定義も自動で書くので、テーブル名・列名が候補に出る。ブレークポイントで止められる（拡張は <a href="https://github.com/tomy5/frogel/releases/latest" target="_blank" rel="noopener">GitHub の Releases</a> からダウンロードして入れる）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>VS Code で書く</td><td>マクロは TypeScript で、VS Code で書く。ブックから作った型定義があるので、テーブル名・列名・値の型が候補に出て、間違いは書いているそばで赤線になる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ターミナルから動かす</td><td><code>npm run macro -- run 督促.ts 売上.frogel</code> で、型を確かめてから .frogel のブックに対して動かし、書き戻す。通信やほかのファイルへの書き込みはできない環境で動く。途中で止まったらブックは変えない（このリポジトリを手元に置き、Node 25 以上を入れた人向け）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>画面で1手ずつ見る</td><td>Chrome・Edge で開いている .frogel がほかで書き換えられたら、開いていた表のまま読み直す。<code>--slow 800</code> を付けて動かすと、マクロがブックを変えるたびに書き戻すので、画面が1手ずつ変わる</td><td><span class="badge done">できた</span></td></tr>
@@ -885,7 +885,14 @@
 
         <h3 id="screens-macro">マクロ</h3>
         <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、.frogel のブックに対して動かします。アプリから動かすのは、これから作ります。どちらのやり方でも、Node 25 以上が要ります。</p>
-        <p><strong>VS Code の拡張で動かす（おすすめ）</strong>：Frogel の拡張（<code>frogel-macro-（版）.vsix</code>）を入れておくと、マクロの .ts を開いて F5 を押すだけで動きます。拡張は、このリポジトリで <code>npm run vscode:package</code> を打つと <code>app/release/</code> にでき、<code>code --install-extension app/release/frogel-macro-（版）.vsix</code> で入れます。</p>
+        <p><strong>VS Code の拡張で動かす（おすすめ）</strong>：Frogel の拡張（<code>frogel-macro-（版）.vsix</code>）を入れておくと、マクロの .ts を開いて F5 を押すだけで動きます。</p>
+        <ol>
+          <li><strong>用意する</strong>：Node 25 以上と、VS Code 1.150 以上を入れます。</li>
+          <li><strong>ダウンロードする</strong>：<a href="https://github.com/tomy5/frogel/releases/latest" target="_blank" rel="noopener">GitHub の Releases</a> から <code>frogel-macro-（版）.vsix</code> をダウンロードします。</li>
+          <li><strong>VS Code に入れる</strong>：拡張機能の画面で、右上の「…」から「VSIX からのインストール…」を選び、ダウンロードしたファイルを指定します。</li>
+        </ol>
+        <p>拡張は自動では新しくなりません。Frogel が新しくなったら、新しい拡張を入れ直してください。Windows では、まだ動きを確かめていません。</p>
+        <p>入れたあとの使い方は次のとおりです。</p>
         <ol>
           <li><strong>書く</strong>：好きなフォルダを VS Code で開き、<code>督促.ts</code> などを作って、<code>import type { Book } from "frogel";</code> と <code>export default function (book: Book): void { … }</code> を書きます。</li>
           <li><strong>F5 を押す</strong>：初めてのフォルダでは、デバッガーの選択で「Frogel マクロ」を選びます（そのフォルダに設定を書くので、次からは選ばなくてよくなります）。</li>
@@ -1327,7 +1334,7 @@ export default function (book: Book): void {
         <div class="decision">
           <p class="decision-title">マクロを VS Code から F5 で動かすために、Frogel の VS Code 拡張を作る</p>
           <p class="decision-why">理由：フォルダごとの準備やコマンドを打つ手間なしに、.ts を書いて F5 を押すだけで動かせるようにするため。拡張にコマンドを入れれば、このリポジトリを持たない人にも配れる</p>
-          <p>ブックは一覧から選びます。アプリで開いているブックそのものは一覧に出せません（ブラウザは、開いたファイルの名前はページに渡しますが、パソコンの中の場所は渡さないため。アプリも外と通信しません）。代わりに、前に使ったブックと、マクロと同じフォルダのブックを出します。型の確かめには VS Code に入っている TypeScript を使い、拡張には入れません（入れると、拡張が OS ごとに分かれて大きくなるため）。まずは手で入れる .vsix のファイルにし、マーケットプレイスには出していません。2026-12-12 に開発者が決めました。</p>
+          <p>ブックは一覧から選びます。アプリで開いているブックそのものは一覧に出せません（ブラウザは、開いたファイルの名前はページに渡しますが、パソコンの中の場所は渡さないため。アプリも外と通信しません）。代わりに、前に使ったブックと、マクロと同じフォルダのブックを出します。型の確かめには VS Code に入っている TypeScript を使い、拡張には入れません（入れると、拡張が OS ごとに分かれて大きくなるため）。まずは .vsix のファイルを GitHub の Releases からダウンロードして入れる形にし、マーケットプレイスには形が落ち着いてから出すかを決めます（まだ作ったばかりで、マクロから使える機能も変わることがあるため）。2026-12-12 に開発者が決めました。</p>
         </div>
         <div class="decision">
           <p class="decision-title">マクロは専用のエディタを作らず、VS Code で書く</p>
