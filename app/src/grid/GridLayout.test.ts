@@ -61,8 +61,6 @@ describe("列の固定・表示倍率・入れ替えの組み合わせ", () => {
               for (let col = 0; col < l.cols; col++) {
                 const rect = l.cellRect(row, col);
                 if (!rect) continue;
-                // 固定した列だけで表が埋まっているときは、隠れている列にも四角が返る（見えている部分がないので、押して確かめられない）
-                if (!transposed && col >= l.frozen && l.scrollViewWidth() === 0) continue;
                 shown++;
                 // 見えている部分の真ん中（固定した列・見出し・画面の端に隠れた部分を除く）
                 const x0 = Math.max(rect.x, transposed ? l.nameWidth : col < l.frozen ? l.rowNumberWidth : l.frozenRight());
@@ -172,6 +170,64 @@ describe("スクロール", () => {
     l.scrollTo(120, 0);
     expect(l.scrollFromThumb("x", l.horizontalThumb()!.start)).toBeCloseTo(120);
     expect(layoutOf({ rows: 2 }).scrollFromThumb("y", 10)).toBeNull();
+  });
+});
+
+describe("表に入りきる列までの固定", () => {
+  /** 固定した列の右に、列1つ分がちょうど残る広さ（列 count までの幅の合計 + 行番号 + スクロールバー + 120） */
+  const widthFor = (count: number) => LEFT + WIDTHS.slice(0, count).reduce((a, b) => a + b, 0) + GHOST_WIDTH + BAR;
+
+  it("固定していない列のために列1つ分が残る数まで減らし、広くなれば元の数に戻す", () => {
+    const l = layoutOf({ frozen: 4, width: widthFor(4) });
+    expect([l.frozen, l.unfitFrozen()]).toEqual([4, 0]);
+    expect(l.scrollViewWidth()).toBe(GHOST_WIDTH);
+    l.resize(widthFor(4) - 1, 400);
+    expect([l.frozen, l.unfitFrozen()]).toEqual([3, 1]);
+    expect(l.frozenRight()).toBe(LEFT + 310);
+    // 最初の列も入らなければ、固定しない
+    l.resize(widthFor(1) - 1, 400);
+    expect([l.frozen, l.unfitFrozen()]).toEqual([0, 4]);
+    l.resize(widthFor(4), 400);
+    expect([l.frozen, l.unfitFrozen()]).toEqual([4, 0]);
+  });
+
+  it("固定する列が減っても、横の位置とスクロールできる範囲は変わらない", () => {
+    const l = layoutOf({ frozen: 3, width: widthFor(3) });
+    l.scrollTo(1e9, 0);
+    const right = l.columnX(WIDTHS.length) + GHOST_WIDTH;
+    expect(right).toBe(LEFT + l.bodyWidth());
+    const x = l.scrollX;
+    l.resize(widthFor(3) - 1, 400);
+    l.scrollTo(l.scrollX, 0);
+    expect(l.frozen).toBe(2);
+    expect(l.scrollX).toBe(x);
+    l.scrollTo(1e9, 0);
+    expect(l.scrollX).toBe(x + 1);
+  });
+
+  it("行番号の欄が広がったとき・表示倍率を上げたときも決め直す", () => {
+    const l = layoutOf({ frozen: 2, width: widthFor(2) });
+    l.setRowNumberWidth(LEFT + 10);
+    expect(l.frozen).toBe(1);
+    l.setRowNumberWidth(LEFT);
+    expect(l.frozen).toBe(2);
+    l.setZoom(1.5);
+    l.resize(widthFor(2), 400);
+    expect(l.frozen).toBe(1);
+  });
+
+  it("幅をドラッグしているあいだは変えず、テーブルの情報が届いたら決め直す", () => {
+    const l = layoutOf({ frozen: 2, width: widthFor(2) });
+    l.setColumnWidth(0, 200);
+    expect(l.frozen).toBe(2);
+    l.setTable(table(1000, 2, [200, ...WIDTHS.slice(1)]));
+    expect(l.frozen).toBe(1);
+  });
+
+  it("広さが決まる前は減らさない", () => {
+    const l = new GridLayout();
+    l.setTable(table(10, 4));
+    expect([l.frozen, l.unfitFrozen()]).toEqual([4, 0]);
   });
 });
 

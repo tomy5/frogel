@@ -42,7 +42,7 @@ export class GridLayout {
   rows = 0;
   cols = 0;
   widths: readonly number[] = [];
-  /** 固定した列の数と、その幅の合計 */
+  /** 実際に固定している列の数（設定した数のうち、表に入りきる分。fitFrozen）と、その幅の合計 */
   frozen = 0;
   frozenWidth = 0;
   /** 左の行番号の欄の幅 */
@@ -74,25 +74,54 @@ export class GridLayout {
     this.table = table;
     this.rows = table ? table.rowCount + 1 : 0;
     this.cols = table ? table.columns.length + 1 : 0;
-    this.frozen = table ? Math.min(table.frozenColumns, table.columns.length) : 0;
-    this.setWidths(table ? [...table.columns.map((c) => c.width), GHOST_WIDTH] : []);
+    this.widths = table ? [...table.columns.map((c) => c.width), GHOST_WIDTH] : [];
+    this.offsets = columnOffsets(this.widths);
+    this.fitFrozen();
   }
 
-  /** 列の幅を変える（見出しの境目のドラッグとダブルクリック。テーブルの情報が届くまでのあいだ見せる） */
+  /**
+   * 列の幅を変える（見出しの境目のドラッグとダブルクリック。テーブルの情報が届くまでのあいだ見せる）。
+   * ドラッグの途中で固定が外れたり付いたりしないよう、固定する列の数は変えない（届いたときの setTable で決め直す）
+   */
   setColumnWidth(col: number, width: number): void {
-    this.setWidths(this.widths.map((w, i) => (i === col ? width : w)));
+    this.widths = this.widths.map((w, i) => (i === col ? width : w));
+    this.offsets = columnOffsets(this.widths);
+    this.setFrozen(this.frozen);
   }
 
-  private setWidths(widths: readonly number[]): void {
-    this.widths = widths;
-    this.offsets = columnOffsets(widths);
-    this.frozenWidth = this.offsets[this.frozen]!;
-    this.scrollOffsets = columnOffsets(widths.slice(this.frozen));
+  private setFrozen(count: number): void {
+    this.frozen = count;
+    this.frozenWidth = this.offsets[count]!;
+    this.scrollOffsets = columnOffsets(this.widths.slice(count));
+  }
+
+  /**
+   * 固定する列の数を決める。固定した列だけで表が埋まると、ほかの列がどこにも見えず、スクロールしても出てこないので、
+   * 固定していない列のために列1つ分（GHOST_WIDTH）を残して、入りきる列までを固定する（設定は変えない。広くなれば元の数に戻る）
+   */
+  private fitFrozen(): void {
+    let count = this.frozenSetting();
+    // 広さがまだ決まっていないうちは減らさない
+    if (this.width > 0) {
+      const room = this.width - this.rowNumberWidth - theme.scrollbarSize - GHOST_WIDTH;
+      while (count > 0 && this.offsets[count]! > room) count--;
+    }
+    this.setFrozen(count);
+  }
+
+  private frozenSetting(): number {
+    return this.table ? Math.min(this.table.frozenColumns, this.table.columns.length) : 0;
+  }
+
+  /** 固定する設定だが、表に入りきらないので固定していない列の数 */
+  unfitFrozen(): number {
+    return this.frozenSetting() - this.frozen;
   }
 
   /** 測った行番号の欄の幅 */
   setRowNumberWidth(width: number): void {
     this.rowNumberWidth = width;
+    this.fitFrozen();
   }
 
   /** 測った列名の欄の幅（入れ替えた表示） */
@@ -129,6 +158,7 @@ export class GridLayout {
     const before = this.width;
     this.width = cssWidth / this.zoom;
     this.height = cssHeight / this.zoom;
+    this.fitFrozen();
     if (!this.transposed && this.width > before && this.scrollX > maxScroll(this.scrollContentWidth(), this.scrollViewWidth())) {
       this.slackX = this.scrollX;
     }

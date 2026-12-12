@@ -89,6 +89,8 @@ export class GridView {
    * 足した行の続きに足していけるよう、選んだセルを先に新しい行へ動かしておく（0 なら頼んでいない）
    */
   private appendedRows = 0;
+  /** 画面側に知らせた、表に入りきらずに固定していない列の数 */
+  private unfitFrozen = 0;
   private readonly frameListeners = new Set<(info: FrameInfo) => void>();
 
   constructor(
@@ -171,7 +173,16 @@ export class GridView {
       this.setSelection(clampSelection(this.view.sel, Math.max(rows, this.appendedRows), cols), sameTable);
     }
     this.scrollTo(this.layout.scrollX, this.layout.scrollY);
+    this.notifyUnfitFrozen();
     this.invalidate();
+  }
+
+  /** 固定できている列の数が変わったら、画面側に知らせる（列の設定に出す） */
+  private notifyUnfitFrozen(): void {
+    const count = this.layout.unfitFrozen();
+    if (count === this.unfitFrozen) return;
+    this.unfitFrozen = count;
+    this.actions.unfitFrozenChanged?.(count);
   }
 
   /** 行番号の欄の幅（いちばん大きい行番号が入る幅） */
@@ -186,6 +197,7 @@ export class GridView {
   /** アプリに入れたフォント（Noto Sans Mono）を読み込み終えたら、測り直して描き直す（読み込む前はほかのフォントで描いているため） */
   private readonly onFontsLoaded = (): void => {
     this.measureRowNumbers();
+    this.notifyUnfitFrozen();
     this.invalidate();
   };
 
@@ -526,6 +538,7 @@ export class GridView {
     const col = this.view.sel.anchor.col;
     const wasShown = !layout.transposed && this.table !== null && layout.isColumnShown(col);
     const before = layout.width;
+    const frozenBefore = layout.frozen;
     const dpr = window.devicePixelRatio || 1;
     const cssWidth = Math.max(0, Math.floor(rect.width));
     const cssHeight = Math.max(0, Math.floor(rect.height));
@@ -534,8 +547,10 @@ export class GridView {
     this.canvas.height = Math.floor(cssHeight * dpr);
     this.ctx.setTransform(dpr * layout.zoom, 0, 0, dpr * layout.zoom, 0, 0);
     this.scrollTo(layout.scrollX, layout.scrollY);
-    // 狭くなって選んだセルが右に隠れたら（右のパネルを開いたときなど）、見えるところまでスクロールする
-    if (wasShown && layout.width < before && !layout.isColumnShown(col)) this.reveal(this.view.sel.anchor);
+    // 狭くなって選んだセルが右に隠れたら（右のパネルを開いたときなど）、見えるところまでスクロールする。
+    // 広くなって固定する列が増え、その下に隠れたときも同じ
+    if (wasShown && (layout.width < before || layout.frozen > frozenBefore) && !layout.isColumnShown(col)) this.reveal(this.view.sel.anchor);
+    this.notifyUnfitFrozen();
     this.invalidate(true);
   }
 

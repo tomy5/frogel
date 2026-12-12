@@ -298,6 +298,7 @@ export const ja = {
     hideRepeats: "グループ化（上の行と同じ値を表示しない）",
     freeze: "列の固定",
     frozen: (count: number) => `左から${count}列を固定しています`,
+    frozenPartly: (count: number, shown: number) => `左から${count}列を固定しています（画面に入りきらないので、いまは${shown}列）`,
     notFrozen: "固定している列はありません",
     freezeHere: "この列まで固定",
     unfreeze: "固定を解除",

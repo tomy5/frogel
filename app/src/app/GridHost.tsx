@@ -45,6 +45,7 @@ export function GridHost({ table, transposed = false, actions, onFrame, onReady 
       moveColumns: (t, start, count, to) => latest().moveColumns?.(t, start, count, to),
       contextMenu: (kind, x, y) => latest().contextMenu?.(kind, x, y),
       zoomChanged: (z) => latest().zoomChanged?.(z),
+      unfitFrozenChanged: (n) => latest().unfitFrozenChanged?.(n),
       editInTextPanel: (d) => latest().editInTextPanel?.(d),
       readOnlyBlocked: () => latest().readOnlyBlocked?.(),
       formulaBlocked: (name) => latest().formulaBlocked?.(name),

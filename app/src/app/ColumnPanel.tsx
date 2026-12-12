@@ -73,6 +73,8 @@ export type PanelOps = {
 type Props = {
   table: TableInfo;
   colIndex: number;
+  /** 固定する設定だが、表に入りきらないので固定していない列の数 */
+  unfitFrozen?: number;
   ops: PanelOps;
   onClose: () => void;
   /** 数が変わったら、パネルの最初の入力欄へフォーカスを移す（キーボードで開いたとき） */
@@ -95,7 +97,7 @@ type Props = {
 };
 
 /** 右の列の設定：名前・型・書式・選択肢・固定・削除 */
-export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, formulaRequest = 0, summaryFormulaRequest = null, onFormulaGuide, onColumnPicker, constants = [], tables = [] }: Props) {
+export function ColumnPanel({ table, colIndex, unfitFrozen = 0, ops, onClose, focusRequest = 0, formulaRequest = 0, summaryFormulaRequest = null, onFormulaGuide, onColumnPicker, constants = [], tables = [] }: Props) {
   const column = table.columns[colIndex];
   const ref = useRef<HTMLElement>(null);
   /** 数式の欄を出している（まだ計算列でない）列の id */
@@ -206,7 +208,11 @@ export function ColumnPanel({ table, colIndex, ops, onClose, focusRequest = 0, f
       <section className="panel-section">
         <h3>{msg.columnPanel.freeze}</h3>
         <p className="panel-note">
-          {table.frozenColumns > 0 ? msg.columnPanel.frozen(table.frozenColumns) : msg.columnPanel.notFrozen}
+          {table.frozenColumns === 0
+            ? msg.columnPanel.notFrozen
+            : unfitFrozen > 0
+              ? msg.columnPanel.frozenPartly(table.frozenColumns, Math.max(0, table.frozenColumns - unfitFrozen))
+              : msg.columnPanel.frozen(table.frozenColumns)}
         </p>
         <div className="panel-row">
           <button type="button" className="btn" onClick={() => ops.setFrozen(colIndex + 1)}>

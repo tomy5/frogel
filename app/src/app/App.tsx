@@ -193,6 +193,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const [duplicateDialog, setDuplicateDialog] = useState(false);
   /** 表の表示倍率（1 = 100%） */
   const [zoom, setZoom] = useState(1);
+  /** 固定する設定だが、表に入りきらないので固定していない列の数 */
+  const [unfitFrozen, setUnfitFrozen] = useState(0);
   /** 行と列を入れ替えて表示しているか（読み取りのみ）。テーブルごとには覚えず、ブックを開き直すと元の表示に戻る */
   const [transposed, setTransposed] = useState(false);
   /** テーマ（ライト・ダーク） */
@@ -753,6 +755,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       moveColumns: (_tableId, start, count, to) => columnsDropped.current(start, count, to),
       contextMenu: (kind, x, y) => setMenu({ kind, x, y }),
       zoomChanged: (z) => setZoom(z),
+      unfitFrozenChanged: (n) => setUnfitFrozen(n),
       readOnlyBlocked: () => setNotice(lockRef.current ?? transposedMessage()),
       formulaBlocked: (name) => setNotice(formulaCellMessage(name)),
       fillDown: (tableId, range) => void fillDown.current(tableId, range),
@@ -1224,6 +1227,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               <ColumnPanel
                 table={activeTable}
                 colIndex={activeCol}
+                unfitFrozen={unfitFrozen}
                 ops={panelOps}
                 focusRequest={panelFocus}
                 formulaRequest={formulaRequest}

@@ -94,6 +94,8 @@ export interface GridActions {
   contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
   /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
   zoomChanged?(zoom: number): void;
+  /** 固定する設定だが、表に入りきらないので固定していない列の数が変わった */
+  unfitFrozenChanged?(count: number): void;
   /** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとした */
   readOnlyBlocked?(): void;
   /** 計算列のセルに入力しようとした（理由を出す） */

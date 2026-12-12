@@ -278,6 +278,7 @@ export default {
     hideRepeats: "Group (don’t show values that repeat the row above)",
     freeze: "Freeze columns",
     frozen: (count: number) => `${count} column(s) from the left are frozen`,
+    frozenPartly: (count: number, shown: number) => `${count} column(s) from the left are frozen (${shown} for now, because the rest do not fit on the screen)`,
     notFrozen: "No columns are frozen",
     freezeHere: "Freeze up to this column",
     unfreeze: "Unfreeze",

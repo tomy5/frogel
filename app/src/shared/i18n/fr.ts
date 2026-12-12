@@ -278,6 +278,7 @@ export default {
     hideRepeats: "Grouper (ne pas afficher les valeurs identiques à la ligne du dessus)",
     freeze: "Figer les colonnes",
     frozen: (count: number) => `${count} colonne(s) figée(s) à partir de la gauche`,
+    frozenPartly: (count: number, shown: number) => `${count} colonne(s) figée(s) à partir de la gauche (${shown} pour l’instant, faute de place à l’écran)`,
     notFrozen: "Aucune colonne n’est figée",
     freezeHere: "Figer jusqu’à cette colonne",
     unfreeze: "Libérer les colonnes",

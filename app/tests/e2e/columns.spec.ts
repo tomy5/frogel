@@ -316,6 +316,43 @@ test("列の追加・固定・削除", async ({ page }) => {
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
 });
 
+test("固定した列が画面に入りきらないときは、入りきる列までを固定し、ほかの列に入力できる", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 620 });
+  await clickCell(page, 0, 3, W);
+  await (await ribbonButton(page, "右に列を追加")).click();
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 5列");
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("button", { name: "この列まで固定" }).click();
+  // 表の幅 580px に、3列目まで（440px）と残しておく 120px は入らない
+  await expect(panel).toContainText("左から4列を固定しています（画面に入りきらないので、いまは2列）");
+
+  // 固定していない列を選ぶと見えるところまでスクロールし、打っている文字がそのセルの場所に見える
+  await page.evaluate(() => {
+    const grid = window.__frogel!.grid!;
+    grid.focus();
+    grid.select({ anchor: { row: 1, col: 4 }, focus: { row: 1, col: 4 } });
+  });
+  await page.keyboard.type("555");
+  const editorInCell = () =>
+    page.evaluate(() => {
+      const grid = window.__frogel!.grid!;
+      const canvas = grid.canvas.getBoundingClientRect();
+      const editor = document.querySelector(".cell-editor:not(.idle)")?.getBoundingClientRect();
+      const fixed = grid.cellBox(1, 1);
+      if (!editor || !fixed) return false;
+      return editor.width > 50 && editor.left - canvas.left >= fixed.x + fixed.width - 2 && editor.right <= canvas.right;
+    });
+  await expect.poll(editorInCell).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => cellText(page, 1, 4)).toBe("555");
+
+  // 広くなれば、設定した数まで固定する
+  await page.setViewportSize({ width: 1500, height: 620 });
+  await expect(panel).toContainText("左から4列を固定しています");
+  await expect(panel).not.toContainText("画面に入りきらない");
+});
+
 test("テーブル名を変え、テーブルを削除して元に戻す", async ({ page }) => {
   const list = page.getByRole("navigation", { name: "テーブル" });
   const rename = async (from: RegExp, to: string) => {

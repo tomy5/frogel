@@ -278,6 +278,7 @@ export default {
     hideRepeats: "分组（不显示与上一行相同的值）",
     freeze: "冻结列",
     frozen: (count: number) => `已冻结左侧 ${count} 列`,
+    frozenPartly: (count: number, shown: number) => `已冻结左侧 ${count} 列（屏幕放不下，目前为 ${shown} 列）`,
     notFrozen: "没有冻结的列",
     freezeHere: "冻结到此列",
     unfreeze: "取消冻结",
