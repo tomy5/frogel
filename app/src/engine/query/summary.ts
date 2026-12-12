@@ -201,7 +201,7 @@ function format(table: Table, column: TableColumn, kind: SummaryKind, stats: Sta
     case "median": {
       if (count === 0 || !stats.collected) return out("");
       const median = medianOf(stats.collected);
-      // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
+      // 日付は日、日時はミリ秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
       if (meta.type === "date" || meta.type === "datetime") return out(formatValue(meta, Math.floor(median), auto));
       if (exponent) return out(formatValue(meta, median, auto, true));
       const digits = Math.max(auto ?? 0, Math.min(AVERAGE_DECIMALS, fractionDigits(shownNumber(meta, median))));

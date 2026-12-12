@@ -35,7 +35,7 @@ export class RowError {
  */
 export class EmptyError extends RowError {}
 
-/** 計算の途中の値。日付は日数、日時は秒数、空は null */
+/** 計算の途中の値。日付は日数、日時はミリ秒、空は null */
 export type Value = number | string | boolean | null | RowError;
 
 type Eval = (slot: number) => Value;
@@ -609,7 +609,7 @@ export function compileFormula(source: string, env: FormulaEnv): Compiled {
           collected!.sort((a, b) => a - b);
           const mid = count >> 1;
           const m = count % 2 === 1 ? collected![mid]! : (collected![mid - 1]! + collected![mid]!) / 2;
-          // 日付は日、日時は秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
+          // 日付は日、日時はミリ秒の単位にする（真ん中の2つのあいだが半端になるときは、前に寄せる）
           return isTime(type) ? Math.floor(m) : finish(m);
         }
       }
