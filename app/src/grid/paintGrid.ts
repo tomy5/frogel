@@ -101,10 +101,35 @@ export function paintGrid(ctx: CanvasRenderingContext2D, v: Readonly<PaintState>
     ctx.lineWidth = 1;
   }
 
+  paintFillHandle(ctx, v, frozenRight);
+
   if (v.drag?.kind === "move" && v.drag.active) paintMoveOverlay(ctx, v, v.drag);
 
   paintScrollbars(ctx, v);
   return missing;
+}
+
+/**
+ * 右下のつまみ（ダブルクリックで、最後の行まで続きを入れる）。セルの角をまたいで隣の列にはみ出すので、
+ * 固定した列の最後でも欠けないように、列ごとの切り抜きの外で、固定の境目の線より後に描く。
+ * 見出し・集計行・行番号にははみ出させない。スクロールする列のつまみは、固定した列にもはみ出させない
+ */
+function paintFillHandle(ctx: CanvasRenderingContext2D, v: Readonly<PaintState>, frozenRight: number): void {
+  const handle = fillHandleAt(v);
+  if (!handle) return;
+  const c = theme.colors;
+  const half = FILL_HANDLE_SIZE / 2;
+  const left = v.layout.rowNumberWidth;
+  const clipLeft = handle.col < v.layout.frozen ? left : frozenRight;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(clipLeft, theme.headerHeight, Math.max(0, left + v.layout.bodyWidth() - clipLeft), v.layout.bodyHeight());
+  ctx.clip();
+  ctx.fillStyle = c.background;
+  ctx.fillRect(handle.x - half - 1, handle.y - half - 1, FILL_HANDLE_SIZE + 2, FILL_HANDLE_SIZE + 2);
+  ctx.fillStyle = c.selectionLine;
+  ctx.fillRect(handle.x - half, handle.y - half, FILL_HANDLE_SIZE, FILL_HANDLE_SIZE);
+  ctx.restore();
 }
 
 /** 列の範囲 cols を、画面の clipLeft から clipRight のあいだに描く。値が届いていないセルの数を返す */
@@ -228,15 +253,6 @@ function paintRegion(
     ctx.lineWidth = 2;
     ctx.strokeRect(v.layout.columnX(col) + 1, v.layout.rowTop(row) + 1, v.layout.widths[col]! - 2, rowH - 2);
     ctx.lineWidth = 1;
-  }
-  // 右下のつまみ（ダブルクリックで、最後の行まで続きを入れる）
-  const handle = fillHandleAt(v);
-  if (handle && handle.col >= cols.first && handle.col < cols.last) {
-    const half = FILL_HANDLE_SIZE / 2;
-    ctx.fillStyle = c.background;
-    ctx.fillRect(handle.x - half - 1, handle.y - half - 1, FILL_HANDLE_SIZE + 2, FILL_HANDLE_SIZE + 2);
-    ctx.fillStyle = c.selectionLine;
-    ctx.fillRect(handle.x - half, handle.y - half, FILL_HANDLE_SIZE, FILL_HANDLE_SIZE);
   }
   ctx.restore();
   return missing;

@@ -60,6 +60,33 @@ test("列を固定していても、固定していない列・固定した列�
   await expect.poll(() => column(page, 0, 5)).toEqual(["1", "2", "3", "4", "5"]);
 });
 
+test("固定した列の右端でも、つまみが固定の境目の線に隠れず、四角の全体が同じ色で見える", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await (await ribbonButton(page, "列を固定")).click();
+  await expect(page.getByTestId("notice")).toHaveText("左から1列を固定しました");
+  await clickCell(page, 1, 0, W);
+
+  /** つまみの中心からずらした場所の色 [赤, 緑, 青] */
+  const colorsAt = (offsets: [number, number][]) =>
+    page.evaluate((list) => {
+      const g = window.__frogel!.grid!;
+      const p = g.fillHandlePoint;
+      if (!p) return [];
+      const scale = g.canvas.width / g.canvas.clientWidth;
+      const ctx = g.canvas.getContext("2d")!;
+      return list.map(([dx, dy]) => [...ctx.getImageData(Math.round((p.x + dx) * scale), Math.round((p.y + dy) * scale), 1, 1).data.slice(0, 3)]);
+    }, offsets);
+  /** 選択の枠の色（青が強い）か。固定の境目の線は灰色、余白は白 */
+  const isBlue = ([r, , b]: number[]) => b! - r! > 100;
+
+  // 境目の線が描かれるまで待つ（固定が効く前は線がなく、つまみが欠ける作りでも通ってしまうため）。
+  // つまみの上、セルの右の辺の色が、選択の枠の青から線の灰色に変わる
+  await expect.poll(async () => (await colorsAt([[0, -15]])).map(isBlue)).toEqual([false]);
+  // つまみの中心と四隅の近くが、すべて選択の枠の色
+  const corners = await colorsAt([[0, 0], [-2, -2], [2, -2], [-2, 2], [2, 2]]);
+  expect(corners.map(isBlue)).toEqual([true, true, true, true, true]);
+});
+
 test("日付は1日ずつ、末尾が数字の文字は桁をそろえて1つずつ増える。2列まとめて入れられる", async ({ page }) => {
   await fillByHandle(page, 0, 0, 1, 2);
   await expect.poll(() => column(page, 1, 5)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
