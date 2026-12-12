@@ -14,7 +14,7 @@ import type { NarrationKey } from "../tests/video/narration";
 
 // Node は拡張子のない読み込みを解決できず、型チェックは .ts の拡張子を許さないので、実行するときに読み込む
 const NARRATION_MODULE: string = "../tests/video/narration.ts";
-const { NARRATION, SPEAKER, DICTIONARY, READINGS } = (await import(NARRATION_MODULE)) as typeof import("../tests/video/narration");
+const { NARRATION, SPEAKER, SPEED, INTONATION, DICTIONARY, READINGS } = (await import(NARRATION_MODULE)) as typeof import("../tests/video/narration");
 
 const OUT = "test-results/video";
 // 撮影の出力先（test-results/video）は Playwright が撮る前に空にするので、声は別のフォルダに置く
@@ -87,8 +87,8 @@ async function synthesize(): Promise<void> {
   const durations: Partial<Record<NarrationKey, number>> = {};
   for (const [key, text] of Object.entries(NARRATION) as [NarrationKey, string][]) {
     const query = queries[key]!;
-    // 少し速めに読み、文の前後の無音を短くする
-    Object.assign(query, { speedScale: 1.15, prePhonemeLength: 0.05, postPhonemeLength: 0.1 });
+    // 文の前後の無音を短くする
+    Object.assign(query, { speedScale: SPEED, intonationScale: INTONATION, prePhonemeLength: 0.05, postPhonemeLength: 0.1 });
     const response = await fetch(`${ENGINE}/synthesis?speaker=${SPEAKER}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(query) });
     if (!response.ok) throw new Error(`VOICEVOX で「${text}」を読み上げられませんでした（${response.status}）`);
     const wav = Buffer.from(await response.arrayBuffer());
