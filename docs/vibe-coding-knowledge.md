@@ -3,7 +3,7 @@
 AI と一緒にアプリケーションを作った経験から、次の開発でも使える教訓をまとめたもの。
 
 - 始めるときは、[チェックリスト](vibe-coding-checklist.md)で決めることを確かめる
-- AI への指示は、[CLAUDE.md の雛形](CLAUDE-template.md)を写して作る
+- 写して使う雛形は、[要件定義](REQUIREMENTS-template.md)・[CLAUDE.md](CLAUDE-template.md)・[レビューの依頼文](REVIEW-template.md)・[公開のチェックリスト](RELEASE-checklist.md)の4つ
 - 「私のスタイル」と付けた項目は、個人の好み。ほかの人や別のプロジェクトでは、変えてよい
 
 ## 開発を始める前に

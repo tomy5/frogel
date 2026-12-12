@@ -95,7 +95,7 @@ Frogel の開発で守る決まりと、進め方をまとめたもの。Frogel 
 | いつ何を変えたか | docs/CHANGELOG.md |
 | 進め方 | この CLAUDE.md |
 | 入口とコマンド | README.md。開発のコマンドは app/README.md |
-| ほかの開発でも使える教訓 | docs/vibe-coding-knowledge.md。チェックリストと雛形も docs/ にある |
+| ほかの開発でも使える教訓 | docs/vibe-coding-knowledge.md。一緒に使うチェックリストと雛形は、下の「教訓集」にある |
 | 使ってみたい人に向けた紹介 | docs/about/ |
 
 機能を変えたら、説明書にはできることと理由を、設計書には作りを書く。
@@ -136,12 +136,16 @@ Frogel の開発で守る決まりと、進め方をまとめたもの。Frogel 
 |---|---|
 | docs/vibe-coding-knowledge.md | 教訓と、その理由 |
 | docs/vibe-coding-checklist.md | 始めるときに決めることの一覧 |
-| docs/CLAUDE-template.md | 次の CLAUDE.md の雛形 |
+| docs/REQUIREMENTS-template.md | 製品の要件と完成条件の雛形 |
+| docs/CLAUDE-template.md | 次の CLAUDE.md の雛形。開発の決まりだけを書く |
+| docs/REVIEW-template.md | 開発とは別の AI に渡す、レビューの依頼文の雛形 |
+| docs/RELEASE-checklist.md | 公開の前後に確かめることの一覧 |
 
 - Frogel の開発記録にしない。ほかの開発でも使える形に一般化して書き、経緯は設計書・変更の履歴に任せる
-- 実際に経験したことだけを書く。具体例は、理解を助けるときに1つまでにする
+- 教訓集には、実際に経験したことだけを書く。具体例は、理解を助けるときに1つまでにする
+- チェックリストと雛形には、経験していないことも「確かめる質問」や記入欄としてなら入れてよい。教訓のようには書かない
 - 新しい教訓は、今ある項目にまとめられないかを先に見る
-- 3つのファイルで、同じ説明を繰り返さない
+- 同じ説明を繰り返さず、ほかのファイルへのリンクで済ませる
 
 ### 写真と動画
 
