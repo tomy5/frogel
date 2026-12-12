@@ -19,7 +19,7 @@ Frogel のコード・テスト・設定。方針と開発の約束は一番上�
 | `npm run icons` | アイコンの PNG を `public/icon.svg`・`public/file-icon.svg` から作る |
 | `npm run package` | 社内のサーバーに置くための zip を作る（`scripts/package.ts`） |
 | `npm run licenses` | 開発だけで使うものも含めた、ライブラリのライセンスの一覧を出す |
-| `npm run macro -- init\|types\|run …` | マクロのコマンド（`src/cli/frogel.ts` を `dist-cli/` にまとめてから動かす）。`init <フォルダ> <ブック.frogel>` でマクロを書くフォルダを作り、`types` で型定義を作り直し、`run <マクロ.ts> <ブック.frogel>` で型を確かめてから動かす。Node 25 以上が要る |
+| `npm run macro -- init\|types\|run\|debug …` | マクロのコマンド（`src/cli/frogel.ts` を `dist-cli/` にまとめてから動かす）。`init <フォルダ> <ブック.frogel>` でマクロを書くフォルダを作り、`types` で型定義を作り直し、`run <マクロ.ts> <ブック.frogel>` で型を確かめてから動かす（`--slow <ミリ秒>` で1手ずつ書き戻す）。`debug <マクロ.ts> <ブック.frogel>` は1手ずつ書き戻しながら VS Code のデバッガーを待つ（`init` が書く .vscode/launch.json の「Frogel：マクロをデバッグ」で F5）。Node 25 以上が要る |
 
 初回は `npx playwright install chromium` で E2E 用のブラウザを入れる。
 

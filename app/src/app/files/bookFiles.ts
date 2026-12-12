@@ -2,6 +2,7 @@
 // ブラウザごとの違い（手元のファイルに書けるか・ダウンロードか）は FileAccess（fileAccess.ts）が持つ。
 // 保存の流れ：上書きの確かめ → ほかで書き換えられていないかの確かめ → 裏で保存（上の帯に「保存中… 45%」）。
 // 保存中にもう一度頼まれたら、終わってから1回だけ続けて保存する。
+// 開いている .frogel は見張り、外（マクロなど）で書き換えられたら読み直す（保存していない変更があれば知らせるだけ）。
 
 import { locale, msg } from "../../shared/i18n";
 import { nothingToSave, type BookInfo, type FileFormat, type RenamedName, type WorkbookInfo } from "../../shared/protocol";
@@ -71,6 +72,8 @@ export type BookFilesUi = {
   hasUnsaved(): boolean;
   /** 保存していない変更を「保存する／保存しない／キャンセル」のどれにするか聞く */
   askUnsaved(): Promise<UnsavedChoice>;
+  /** 入力中のセルや開いている窓があるか（外で変わったファイルの読み直しを、終わるまで待つ） */
+  isInteracting(): boolean;
   /** 表の真ん中に進み具合を出している（ほかの読み込みなどの途中）か */
   isBusy(): boolean;
   /** 表の真ん中の進み具合（null で消す） */
@@ -79,8 +82,8 @@ export type BookFilesUi = {
   setSwitching(on: boolean): void;
   /** 10万字を超えるセルを切り詰めて開くか聞く */
   askTruncate(title: string, message: string, confirmLabel: string): Promise<boolean>;
-  /** 開いたブックを表示する */
-  showBook(opened: OpenedBook): void;
+  /** 開いたブックを表示する。keepView なら、開いていた表（名前で探す）・スクロールの位置・選んだセルをできるだけ残す（読み直し） */
+  showBook(opened: OpenedBook, keepView?: boolean): void;
   /** CSV・Excel を開いたとき、表が描けるまでの時間を測り始める（startedAt は読み込みを始めた時刻） */
   measureLoad(tableId: string, startedAt: number): void;
   focusGrid(): void;
@@ -122,6 +125,10 @@ export class BookFiles {
   private savingRun: Promise<boolean> | null = null;
   /** 保存中にもう一度頼まれた保存（今の保存が終わってから1回だけ） */
   private queuedSave: Promise<boolean> | null = null;
+  /** 外で変わっていないか確かめているところか（重ねて確かめない） */
+  private checkingOutside = false;
+  /** 保存していない変更があって読み直さなかった、外の変更の時刻（同じ変更で何度も知らせない） */
+  private outsideNoticed: number | null = null;
 
   constructor(
     readonly access: FileAccess,
@@ -210,13 +217,28 @@ export class BookFiles {
       this.ui.setSwitching(false);
       return;
     }
+    await this.load(file, handle, csv ? "openCsv" : excel ? "openExcel" : null);
+  };
+
+  /**
+   * ファイルを読んで表示する（開く・読み直し）。kind が null なら .frogel。
+   * reload なら、開いていた表・スクロールの位置・選んだセルを残し、真ん中の進み具合は出さない（1手ずつ書き戻すマクロで、画面がちらつかないように）
+   */
+  private async load(file: File, handle: FileSystemFileHandle | null, kind: "openCsv" | "openExcel" | null, reload = false): Promise<void> {
+    const engine = this.ui.engine();
+    if (!engine) {
+      this.ui.setSwitching(false);
+      return;
+    }
+    // 開くときは open が先に切り替え中にしてある
+    if (reload) this.ui.setSwitching(true);
     const startedAt = performance.now();
     const label = msg.app.opening(file.name);
-    this.ui.setBusy({ label, loaded: 0, total: 0 });
+    const header = reload ? this.ui.headerProgress(msg.app.reloading(file.name)) : null;
+    if (!reload) this.ui.setBusy({ label, loaded: 0, total: 0 });
     try {
-      const onProgress = (loaded: number, total: number) => this.ui.setBusy({ label, loaded, total });
+      const onProgress = header ? header.progress : (loaded: number, total: number) => this.ui.setBusy({ label, loaded, total });
       const request = { file, fileName: file.name };
-      const kind = csv ? "openCsv" : excel ? "openExcel" : null;
       let r = kind
         ? await engine.request({ type: kind, ...request }, onProgress)
         : { notice: null, ...(await engine.request({ type: "openFile", ...request }, onProgress)) };
@@ -231,7 +253,7 @@ export class BookFiles {
         this.ui.error(r.message);
         return;
       }
-      this.ui.showBook(r);
+      this.ui.showBook(r, reload);
       // 手元のファイルに保存できるなら、開いたファイルを保存先として覚える（選ぶ画面を使わずに開いたときは、初めの保存で場所を選ぶ）
       this.bookOpened({
         handle,
@@ -243,15 +265,88 @@ export class BookFiles {
       });
       // 読み込みを始めてから、表が描けるまでを測る
       if (kind && r.activeTableId) this.ui.measureLoad(r.activeTableId, startedAt);
-      this.ui.notice(r.notice ?? msg.app.opened(file.name));
-      this.ui.focusGrid();
+      this.ui.notice(reload ? msg.app.reloadedOutside(file.name) : (r.notice ?? msg.app.opened(file.name)));
+      if (!reload) this.ui.focusGrid();
     } catch (e) {
       this.ui.fail(e);
     } finally {
       this.ui.setSwitching(false);
-      this.ui.setBusy(null);
+      header?.done();
+      if (!reload) this.ui.setBusy(null);
+    }
+  }
+
+  // ---- 外で変わったファイルの読み直し ----
+
+  /**
+   * 開いている .frogel が外（マクロなど）で書き換えられていないか、1回確かめる。変わっていれば読み直す。
+   * 保存していない変更があれば読み直さず、1回だけ知らせる（保存すると外の変更は消える。「保存」のときにも確かめる）。
+   * 保存・読み込み・入力の途中なら、何もしない（次に確かめるときにまた見る）
+   */
+  checkOutside = async (): Promise<void> => {
+    const target = this.state.target;
+    if (!this.access.canWriteInPlace || !target?.handle || target.format !== "frogel" || target.lastModified === null) return;
+    if (this.checkingOutside || this.isSaving || this.ui.isBusy() || this.ui.isInteracting()) return;
+    this.checkingOutside = true;
+    try {
+      const file = await this.access.read(target.handle);
+      // 確かめているあいだに、別のブックを開いたり保存したりしたら、やめる
+      if (!file || file.lastModified === target.lastModified || this.state.target !== target || this.isSaving) return;
+      // 同じ変更は1回だけ扱う（知らせたもの・読み直しに失敗したものを、確かめるたびに繰り返さない）
+      if (this.outsideNoticed === file.lastModified) return;
+      this.outsideNoticed = file.lastModified;
+      if (this.ui.hasUnsaved()) {
+        this.ui.notice(msg.app.changedOutsideUnsaved(file.name));
+        return;
+      }
+      await this.load(file, target.handle, null, true);
+    } catch (e) {
+      this.ui.fail(e);
+    } finally {
+      this.checkingOutside = false;
     }
   };
+
+  /**
+   * 開いている .frogel の見張りを始める。intervalMs ごとに確かめ、タブが隠れているあいだは確かめない（戻ったときにすぐ確かめる）。
+   * FileSystemObserver のあるブラウザでは、変わったときにもすぐ確かめる。止める関数を返す
+   */
+  watchOutside(intervalMs = 500): () => void {
+    if (!this.access.canWriteInPlace) return () => undefined;
+    const check = () => {
+      if (document.visibilityState === "visible") void this.checkOutside();
+    };
+    const timer = setInterval(check, intervalMs);
+    document.addEventListener("visibilitychange", check);
+    const stopObserver = this.observe(check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      stopObserver();
+    };
+  }
+
+  /** FileSystemObserver（Chrome の新しい版）で、開いているファイルの変更を受け取る。ないブラウザでは何もしない */
+  private observe(onChange: () => void): () => void {
+    type Observer = { observe(handle: FileSystemHandle): Promise<void>; disconnect(): void };
+    const Ctor = (globalThis as unknown as { FileSystemObserver?: new (callback: () => void) => Observer }).FileSystemObserver;
+    if (!Ctor) return () => undefined;
+    const observer = new Ctor(onChange);
+    let watched: FileSystemFileHandle | null = null;
+    const follow = () => {
+      const handle = this.state.target?.format === "frogel" ? (this.state.target.handle ?? null) : null;
+      if (handle === watched) return;
+      observer.disconnect();
+      watched = handle;
+      if (handle) void observer.observe(handle).catch(() => undefined);
+    };
+    follow();
+    const off = this.subscribe(follow);
+    return () => {
+      off();
+      observer.disconnect();
+    };
+  }
 
   /**
    * 保存していない変更があれば「保存する／保存しない／キャンセル」を聞く（ファイルを開く前・読み込み直す前）。

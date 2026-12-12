@@ -513,7 +513,9 @@
           <tbody>
             <tr><td>VS Code で書く</td><td>マクロは TypeScript で、VS Code で書く。ブックから作った型定義があるので、テーブル名・列名・値の型が候補に出て、間違いは書いているそばで赤線になる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ターミナルから動かす</td><td><code>npm run macro -- run 督促.ts 売上.frogel</code> で、型を確かめてから .frogel のブックに対して動かし、書き戻す。通信やほかのファイルへの書き込みはできない環境で動く。途中で止まったらブックは変えない（このリポジトリを手元に置き、Node 25 以上を入れた人向け）</td><td><span class="badge done">できた</span></td></tr>
-            <tr><td>アプリから動かす</td><td>開いているブックに対して、アプリの中からマクロを動かし、1回の「元に戻す」で戻せるようにする</td><td><span class="badge todo">まだ</span></td></tr>
+            <tr><td>画面で1手ずつ見る</td><td>Chrome・Edge で開いている .frogel がほかで書き換えられたら、開いていた表のまま読み直す。<code>--slow 800</code> を付けて動かすと、マクロがブックを変えるたびに書き戻すので、画面が1手ずつ変わる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>デバッグする</td><td><code>npm run macro -- debug</code> で、VS Code のブレークポイントで止め、1行ずつ進めながら、画面と変数の中身を確かめる</td><td><span class="badge done">できた</span></td></tr>
+            <tr><td>アプリから動かす</td><td>開いているブックに対して、アプリの中からマクロを動かす（マクロによる変更は「元に戻す」で戻せない。Excel と同じ）</td><td><span class="badge todo">まだ</span></td></tr>
             <tr><td>自作の関数</td><td>TypeScript で書いた関数を、計算列の数式の中で使う</td><td><span class="badge todo">まだ</span></td></tr>
           </tbody>
         </table></div>
@@ -894,7 +896,9 @@ export default function (book: Book): void {
   book.table("督促リスト").replaceRows(sales, unpaid, ["顧客", "金額"]);
   console.log(`${unpaid.length} 件`);
 }</code></pre></li>
-          <li><strong>動かす</strong>：<code>npm run macro -- run ~/macros/督促.ts 売上.frogel</code>。型を確かめ、誤りがあれば「ファイル:行:列」と理由を並べて動かしません。最後まで動いたら、ブックに書き戻し、書き換えたセル・足した行・消した行の数を出します。途中で止まったときは、どのファイルの何行目で何が起きたかを出し、ブックは変えません。アプリで同じブックを開いているときは、開き直してください（Chrome・Edge では、そのまま保存しようとすると、ほかで書き換えられたことを知らせます）。</li>
+          <li><strong>動かす</strong>：<code>npm run macro -- run ~/macros/督促.ts 売上.frogel</code>。型を確かめ、誤りがあれば「ファイル:行:列」と理由を並べて動かしません。最後まで動いたら、ブックに書き戻し、書き換えたセル・足した行・消した行の数を出します。途中で止まったときは、どのファイルの何行目で何が起きたかを出し、ブックは変えません。同じブックを Chrome・Edge で開いていれば、アプリが気づいて読み直します（開いていた表・スクロールの位置・選んだセルはそのまま）。アプリに保存していない変更があるときは読み直さず、そのことを知らせます。</li>
+          <li><strong>1手ずつ見る</strong>：<code>npm run macro -- run ~/macros/督促.ts 売上.frogel --slow 800</code>。マクロがブックを変えるたび（<code>setValues</code>・<code>addRows</code> など1回ごと）に書き戻し、0.8秒待ちます。アプリで開いておくと、画面が1手ずつ変わります。動かす前のブックの写しを <code>売上.before.frogel</code> に残し、最後まで動いたら消します。途中で止まったときは、止まった所まで変わっているので、写しを元の名前に戻すと元に戻せます。</li>
+          <li><strong>デバッグする</strong>：VS Code でマクロのファイルを開き、行番号の左を押してブレークポイントを置き、「実行とデバッグ」で「Frogel：マクロをデバッグ」を選んで F5 を押します（設定は <code>init</code> が <code>.vscode/launch.json</code> に書きます）。ブレークポイントで止まり、F10 で1行ずつ進められ、変数の中身（列の値・行の番号など）を見られます。1手ずつ書き戻すので、止まっているあいだのアプリの画面は、止まった所までの状態です。ターミナルからは <code>npm run macro -- debug ~/macros/督促.ts 売上.frogel</code> で始め、VS Code の「Frogel：マクロにつなぐ」でつなぎます。</li>
           <li><strong>表や列を変えたら</strong>：<code>npm run macro -- types ~/macros 売上.frogel</code> で <code>book.d.ts</code> を作り直します。古いままなら、動かすときに知らせます（型を確かめるときは、いつも今のブックの型を使います）。</li>
         </ol>
         <div class="table-wrap"><table>
@@ -909,7 +913,7 @@ export default function (book: Book): void {
           </tbody>
         </table></div>
         <p>型に合わない値（数値の列に <code>"100"</code> の文字など）、計算列への書き込み、読み取り専用のテーブルの書き換えは、マクロを止めて理由と直し方を出します。JavaScript（<code>.js</code>）のファイルと、型の確かめを外す書き方（<code>@ts-ignore</code>・<code>@ts-nocheck</code>・<code>@ts-expect-error</code>）は断ります。</p>
-        <p>すぐ試せる例が <code>samples/macros/</code> にあります。例のブック（売上・督促リスト・支店別）と、督促リストを作る・税込を計算する・支店別に集計する・古い行を消す・電話番号の書き方をそろえる、の5つのマクロです。マクロを動かすとブックが書き換わるので、フォルダごとコピーしてから試してください。</p>
+        <p>すぐ試せる例が <code>samples/macros/</code> にあります。例のブック（売上・督促リスト・支店別）と、督促リストを作る・税込を計算する・支店別に集計する・古い行を消す・電話番号の書き方をそろえる、の5つのマクロです。マクロを動かすとブックが書き換わるので、フォルダごとコピーしてから試してください。コピーしたフォルダで <code>npm run macro -- init</code> を流すと、デバッグの設定（<code>.vscode/launch.json</code>）ができます（今あるファイルは書き換えません）。</p>
 
         <h3 id="screens-errors">エラーが出る場所</h3>
         <ul>
@@ -1318,6 +1322,16 @@ export default function (book: Book): void {
           <p class="decision-title">マクロは、通信のできない環境で動かす</p>
           <p class="decision-why">理由：もらったマクロを動かしても、データが外へ送られたり、ほかのファイルが書き換えられたりしないようにするため</p>
           <p>ターミナルから動かすときは、Node の権限の仕組み（<code>--permission</code>）で、通信・ほかのプログラムの起動を止め、読めるのはマクロのフォルダとブックだけ、書けるのは一時フォルダだけにしています。通信を止められるのは Node 25 からなので、それより古い Node では動かしません。マクロで書き換えられるのは .frogel だけです（CSV・Excel に書き戻すと型などが消えるため）。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">マクロによる変更は「元に戻す」で戻せない</p>
+          <p class="decision-why">理由：Excel のマクロと同じ考え方で、マクロはまとまった作業を一度に行うものなので、戻したいときは動かす前のファイルに戻すほうが確かなため</p>
+          <p>ターミナルから動かしたあと、アプリは書き換えられたファイルを読み直すので、それまでの「元に戻す」の履歴も消えます。1手ずつ動かすときは、動かす前の写しを残します。アプリの中から動かす版も、戻せない作りにします。2026-12-12 に開発者が決めました。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">マクロのデバッグのあいだだけ、守りが弱くなることを受け入れる</p>
+          <p class="decision-why">理由：ブレークポイントで止めて1行ずつ確かめられることは、マクロを書くうえで欠かせないため</p>
+          <p>デバッガーをつなぐには、マクロを動かす環境にデバッガーの口（<code>127.0.0.1:9230</code>）を開く必要があります。口が開いているあいだは、手元のほかのプログラムもつなげるので、通信やファイルの制限が効かなくなるおそれがあります。口を開くのは <code>debug</code> のときだけにし、始めるときにそのことを知らせます。ふだんの <code>run</code> と <code>--slow</code> では開きません。2026-12-12 に開発者が決めました。</p>
         </div>
         <div class="decision">
           <p class="decision-title">デスクトップ版は作らず、ブラウザ版と「インストール」（PWA）だけで提供する</p>

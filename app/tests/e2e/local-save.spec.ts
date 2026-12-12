@@ -3,6 +3,9 @@ import { importCsv, previewCsv } from "../../src/engine/io/csvLoader";
 import { writeXlsx } from "../../src/engine/file/xlsx";
 import { readXlsx } from "../../src/engine/file/xlsxReader";
 import { defaultContext } from "../../src/engine/types/values";
+import { Workbook } from "../../src/engine/workbook";
+import { writeFrogel } from "../../src/engine/file/frogel";
+import { macroBook } from "../../src/macro/api";
 import { activeTable, cellText, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
 // 手元のファイルへの保存（Chrome・Edge）。ファイルを選ぶ画面は、メモリの中の偽物のファイルに置き換える。
@@ -451,4 +454,50 @@ test("インストールしたアプリで CSV をダブルクリックして開
   await expect(page.getByText("「売上.csv」に保存しました")).toBeVisible();
   expect(await fileText(page, "売上.csv")).toBe("\uFEFF支店,金額\r\n福岡,1200\r\n");
   expect((await fs(page)).savePickers).toHaveLength(0);
+});
+
+/** 2つの表（売上・顧客）の .frogel を作る。売上の1行目の金額を amount にする */
+async function twoTableBook(amount: number): Promise<number[]> {
+  const wb = new Workbook(defaultContext);
+  const book = macroBook(wb);
+  const sales = book.addTable("売上", [{ name: "金額", type: "number" }]);
+  sales.addRows(2);
+  sales.column("金額").setValues([amount, 300]);
+  const customers = book.addTable("顧客", [{ name: "名前", type: "text" }]);
+  customers.addRows(1);
+  customers.column("名前").setValues(["山田"]);
+  return [...new Uint8Array(await (await writeFrogel(wb)).arrayBuffer())];
+}
+
+/** ほかのアプリ（マクロなど）で書き換えたことにする（中身を置き換え、最終更新の時刻を進める） */
+const changeOutside = (page: Page, name: string, bytes: number[]) =>
+  page.evaluate(
+    ({ name, bytes }) => {
+      const fs = (window as unknown as { __fs: FakeFs }).__fs;
+      fs.files[name] = { bytes, lastModified: fs.files[name]!.lastModified + 1000 };
+    },
+    { name, bytes },
+  );
+
+test("開いている .frogel がほかで書き換えられたら、開いていた表のまま読み直す。保存していない変更があれば読み直さずに知らせる", async ({ page }) => {
+  await openLocalFile(page, "売上.frogel", Buffer.from(await twoTableBook(1200)));
+  const tables = page.getByRole("navigation", { name: "テーブル" });
+  await tables.getByRole("button", { name: "顧客" }).click();
+  await expect(activeTable(page)).toHaveText("顧客");
+
+  // マクロが売上の金額を書き換えた：顧客の表を開いたまま読み直し、売上の表を開くと新しい値になっている
+  await changeOutside(page, "売上.frogel", await twoTableBook(5000));
+  await expect(page.getByText("「売上.frogel」がほかで書き換えられたので、読み直しました")).toBeVisible();
+  await expect(activeTable(page)).toHaveText("顧客");
+  await tables.getByRole("button", { name: "売上" }).click();
+  await waitForGridDrawn(page);
+  await expect.poll(() => cellText(page, 0, 0)).toMatch(/^5,?000$/);
+  await expect(status(page)).toHaveAttribute("data-status", "saved");
+
+  // 保存していない変更があれば、読み直さずに知らせる（入力した値は残る）
+  await typeFirstCell(page, "7");
+  await changeOutside(page, "売上.frogel", await twoTableBook(9000));
+  await expect(page.getByText("保存していない変更があるので読み直していません")).toBeVisible();
+  await expect.poll(() => cellText(page, 0, 0)).toBe("7");
+  await expect(status(page)).toHaveAttribute("data-status", "unsaved");
 });

@@ -36,6 +36,8 @@ export interface LocalFileAccess extends CommonFileAccess {
   write(handle: FileSystemFileHandle, data: Blob): Promise<number | null>;
   /** ファイルの最終更新の時刻。読めなければ null */
   lastModified(handle: FileSystemFileHandle): Promise<number | null>;
+  /** ファイルの今の中身（外で変わったファイルの読み直し）。読めなければ（消された・許可がない）null */
+  read(handle: FileSystemFileHandle): Promise<File | null>;
 }
 
 /** Safari・Firefox：保存はダウンロード */
@@ -99,6 +101,9 @@ class BrowserLocalFileAccess implements LocalFileAccess {
   }
   lastModified(handle: FileSystemFileHandle) {
     return lastModifiedOf(handle);
+  }
+  read(handle: FileSystemFileHandle) {
+    return handle.getFile().catch(() => null);
   }
   download(data: Blob, fileName: string) {
     download(data, fileName);

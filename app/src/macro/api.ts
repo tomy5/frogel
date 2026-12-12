@@ -53,8 +53,12 @@ function engine<T>(run: () => T): T {
   }
 }
 
-/** ブックを、マクロに渡す形にする。stats に変えたものの数を足していく */
-export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): MacroBook {
+/**
+ * ブックを、マクロに渡す形にする。stats に変えたものの数を足していく。
+ * onChange は、ブックを変える操作（setValues・addRows・deleteRows・sort・replaceRows・addTable）を1回し終えるたびに呼ぶ
+ * （1手ずつ書き戻すとき。読むだけの操作や、何も変えずに終わった操作では呼ばない）
+ */
+export function macroBook(wb: Workbook, stats: MacroStats = emptyStats(), onChange: () => void = () => {}): MacroBook {
   // テーブルの見本（Table → マクロに見せる形）。同じテーブルには同じものを返す（source を見分けるため）
   const wrapped = new WeakMap<EngineTable, MacroTable>();
   const owners = new WeakMap<MacroTable, string>();
@@ -107,7 +111,9 @@ export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): Macro
         if (values.length !== table.rowCount) throw new MacroError(msg.macro.lengthMismatch(column.meta.name, values.length, table.rowCount));
         const raw = new Array<CellRaw | null>(values.length);
         for (let r = 0; r < values.length; r++) raw[r] = fromMacroValue(column.meta, values[r], r);
-        stats.cellsChanged += engine(() => wb.setColumnValues(tableId, columnId, raw));
+        const changed = engine(() => wb.setColumnValues(tableId, columnId, raw));
+        stats.cellsChanged += changed;
+        if (changed > 0) onChange();
       },
     });
   };
@@ -139,13 +145,17 @@ export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): Macro
       },
       addRows: (count: number) => {
         if (!Number.isInteger(count) || count < 0) throw new MacroError(msg.macro.badCount(String(count)));
+        if (count === 0) return;
         engine(() => wb.appendRows(id, count));
         stats.rowsAdded += count;
+        onChange();
       },
       deleteRows: (rows: readonly number[]) => {
         const t = tableById(id);
         checkRows(t, rows);
-        stats.rowsDeleted += engine(() => wb.deleteRowsAt(id, rows));
+        const deleted = engine(() => wb.deleteRowsAt(id, rows));
+        stats.rowsDeleted += deleted;
+        if (deleted > 0) onChange();
       },
       sort: (keys: readonly { column: string; direction?: "asc" | "desc" }[]) => {
         const t = tableById(id);
@@ -158,6 +168,7 @@ export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): Macro
         if (t.rowCount === 0) return;
         engine(() => wb.sortRows(id, sortKeys));
         stats.sorted++;
+        onChange();
       },
       replaceRows: (source: MacroTable, rows: readonly number[], columns: readonly string[]) => {
         const sourceId = owners.get(source);
@@ -179,6 +190,7 @@ export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): Macro
         engine(() => wb.appendRows(id, rows.length));
         stats.rowsAdded += rows.length;
         for (const f of filled) stats.cellsChanged += engine(() => wb.setColumnValues(id, f.columnId, f.raw));
+        onChange();
       },
     });
     wrapped.set(table, self);
@@ -204,6 +216,7 @@ export function macroBook(wb: Workbook, stats: MacroStats = emptyStats()): Macro
       }
       const id = engine(() => wb.addTableWithColumns(name, columns));
       stats.tablesAdded++;
+      onChange();
       return wrapTable(tableById(id));
     },
   });

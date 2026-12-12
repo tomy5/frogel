@@ -14,7 +14,18 @@ cd app
 npm run macro -- run ~/frogel-macros/01_督促リスト.ts ~/frogel-macros/売上.frogel
 ```
 
-動かしたあと、アプリで `売上.frogel` を開くと結果を見られる（アプリで開いたまま動かしたときは、開き直す）。
+動かしたあと、アプリで `売上.frogel` を開くと結果を見られる。Chrome・Edge で開いたまま動かすと、アプリが気づいて読み直す。
+
+## 1手ずつ見る・デバッグする
+
+```sh
+# アプリ（Chrome・Edge）で ~/frogel-macros/売上.frogel を開いておき、app/ の中で
+npm run macro -- run ~/frogel-macros/05_電話番号をそろえる.ts ~/frogel-macros/売上.frogel --slow 800
+```
+
+マクロがブックを変えるたびに書き戻して 0.8 秒待つので、画面が1手ずつ変わる。動かす前の写しを `売上.before.frogel` に残し、最後まで動いたら消す。
+
+ブレークポイントで止めるときは、コピーしたフォルダで一度 `npm run macro -- init ~/frogel-macros ~/frogel-macros/売上.frogel` を打つ（VS Code の設定 `.vscode/launch.json` ができる。今あるファイルは書き換えない）。VS Code でフォルダを開き、マクロの行番号の左を押してブレークポイントを置き、「実行とデバッグ」で「Frogel：マクロをデバッグ」を選んで F5。F10 で1行ずつ進めると、アプリの画面もその場で変わる。
 
 ## 中身
 

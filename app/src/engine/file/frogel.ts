@@ -31,7 +31,7 @@ import { Table } from "../store/table";
 import type { Workbook } from "../workbook";
 import { CONSTANT_TYPES, type ConstantType } from "../../shared/protocol";
 import { makeConstant, MAX_CONSTANT_MEMO, type BookConstant } from "../store/constant";
-import { ZipError, ZipReader, writeZip, type ZipEntryInput, type ZipProgress } from "./zip";
+import { ZipError, ZipReader, writeZip, writeZipSync, type ZipProgress } from "./zip";
 import { msg } from "../../shared/i18n";
 
 export const FILE_FORMAT = "frogel";
@@ -92,7 +92,7 @@ function nullBitmap(table: Table, data: Column): Uint8Array {
 }
 
 /** 1列を、表示順に並べた値として書き出す */
-function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntryInput[]): ColumnEncoding {
+function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: { name: string; data: Uint8Array }[]): ColumnEncoding {
   // 計算列は式だけを書く（値は開いたときに計算する。値と式が食い違わず、ファイルも小さい）
   if (meta.formula !== undefined) return "formula";
   const n = table.rowCount;
@@ -134,13 +134,25 @@ function encodeColumn(table: Table, meta: ColumnMeta, data: Column, out: ZipEntr
   return "dict";
 }
 
+type FrogelSource = Pick<Workbook, "tables"> & { constants?: readonly BookConstant[] };
+
 /** ワークブックを .frogel の中身（ZIP）にする */
-export async function writeFrogel(
-  wb: Pick<Workbook, "tables"> & { constants?: readonly BookConstant[] },
-  options: { now?: Date; onProgress?: ZipProgress } = {},
-): Promise<Blob> {
+export async function writeFrogel(wb: FrogelSource, options: { now?: Date; onProgress?: ZipProgress } = {}): Promise<Blob> {
+  return writeZip(frogelEntries(wb), options);
+}
+
+/**
+ * ワークブックを .frogel の中身にする（待たずにその場で。マクロを1手ずつ書き戻すとき）。
+ * deflate を渡さなければ圧縮せずに入れる（今の読み込みでそのまま開ける）
+ */
+export function writeFrogelSync(wb: FrogelSource, options: { now?: Date; deflate?: (data: Uint8Array) => Uint8Array } = {}): Uint8Array<ArrayBuffer> {
+  return writeZipSync(frogelEntries(wb), options);
+}
+
+/** .frogel の ZIP に入れる項目（manifest を先頭に、列の中身が続く） */
+function frogelEntries(wb: FrogelSource): { name: string; data: Uint8Array }[] {
   if (!LITTLE_ENDIAN) throw new FileFormatError(msg.frogel.cantSaveEndian);
-  const data: ZipEntryInput[] = [];
+  const data: { name: string; data: Uint8Array }[] = [];
   const tables: FileTable[] = wb.tables.map((t) => ({
     id: t.id,
     name: t.name,
@@ -162,7 +174,7 @@ export async function writeFrogel(
   }));
   const manifest: FileManifest = { format: FILE_FORMAT, version: FILE_VERSION, byteOrder: "little", tables, ...(constants.length > 0 && { constants }) };
   // manifest を先頭に置く（ZIP を開いたときに最初に見える）
-  return writeZip([{ name: MANIFEST_NAME, data: encoder.encode(JSON.stringify(manifest, null, 2)) }, ...data], options);
+  return [{ name: MANIFEST_NAME, data: encoder.encode(JSON.stringify(manifest, null, 2)) }, ...data];
 }
 
 // ---- 読み込み ----

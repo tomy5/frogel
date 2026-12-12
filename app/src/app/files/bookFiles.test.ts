@@ -72,6 +72,7 @@ type Answers = {
   unsavedChoice?: UnsavedChoice;
   truncate?: boolean;
   busy?: boolean;
+  interacting?: boolean;
 };
 
 /** 偽物の画面。出したもの（確かめ・知らせ・誤り）を覚え、聞かれたら answers の順に答える */
@@ -83,6 +84,7 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
   let askedName = 0;
   let downloadMenu = 0;
   const shown: OpenedBook[] = [];
+  const keptViews: boolean[] = [];
   const switching: boolean[] = [];
   const truncateAsks: string[] = [];
   const measured: string[] = [];
@@ -115,13 +117,17 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
       return answers.unsavedChoice ?? "cancel";
     },
     isBusy: () => answers.busy ?? false,
+    isInteracting: () => answers.interacting ?? false,
     setBusy: () => {},
     setSwitching: (on) => switching.push(on),
     askTruncate: async (title) => {
       truncateAsks.push(title);
       return answers.truncate ?? false;
     },
-    showBook: (b) => shown.push(b),
+    showBook: (b, keepView) => {
+      shown.push(b);
+      keptViews.push(keepView ?? false);
+    },
     measureLoad: (tableId) => measured.push(tableId),
     focusGrid: () => {},
   };
@@ -135,6 +141,7 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
     askedName: () => askedName,
     downloadMenu: () => downloadMenu,
     shown,
+    keptViews,
     switching,
     truncateAsks,
     measured,
@@ -143,7 +150,7 @@ function fakeUi(engine: BookEngine, answers: Answers = {}) {
 }
 
 /** 偽物の Chrome・Edge（手元のファイルに書ける） */
-function fakeLocal(options: { saveAs?: (string | null)[]; modified?: number | null } = {}) {
+function fakeLocal(options: { saveAs?: (string | null)[]; modified?: number | null; current?: File | null } = {}) {
   const written: string[] = [];
   const downloads: string[] = [];
   const picks: { suggestedName: string; preferred: FileFormat }[] = [];
@@ -164,6 +171,7 @@ function fakeLocal(options: { saveAs?: (string | null)[]; modified?: number | nu
       return 1000 + written.length;
     },
     lastModified: async () => (options.modified === undefined ? null : options.modified),
+    read: async () => options.current ?? null,
   };
   return { access, written, downloads, picks };
 }
@@ -525,5 +533,101 @@ describe("BookFiles：開く", () => {
     files.bookOpened(opened("マクロ.xlsm", "xls"));
     expect(await files.save()).toBe(false);
     expect(f.picks).toEqual([{ suggestedName: "マクロ.xlsx", preferred: "xlsx" }]);
+  });
+});
+
+describe("BookFiles：外で書き換えられた .frogel の読み直し", () => {
+  /** 外で書き換えたあとのファイル（中身は偽物のエンジンが開けるように1バイト以上） */
+  const changed = (name: string, lastModified: number) => new File(["x"], name, { lastModified });
+
+  it("最終更新の時刻が変わっていたら、表示を残して読み直し、知らせる。保存先の時刻も覚え直す", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: changed("売上.frogel", 900) });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    await files.checkOutside();
+    expect(e.types()).toEqual(["openFile"]);
+    expect(u.keptViews).toEqual([true]);
+    expect(u.notices).toEqual([msg.app.reloadedOutside("売上.frogel")]);
+    expect(files.getState().target).toMatchObject({ name: "売上.frogel", lastModified: 900 });
+    // 同じ時刻のままなら、もう読み直さない
+    await files.checkOutside();
+    expect(e.types()).toEqual(["openFile"]);
+  });
+
+  it("時刻が同じなら何もしない", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: changed("売上.frogel", 500) });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    await files.checkOutside();
+    expect(e.types()).toEqual([]);
+    expect(u.notices).toEqual([]);
+  });
+
+  it("保存していない変更があれば読み直さず、同じ変更については1回だけ知らせる", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: changed("売上.frogel", 900) });
+    const u = fakeUi(e.engine, { unsaved: true });
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    await files.checkOutside();
+    await files.checkOutside();
+    expect(e.types()).toEqual([]);
+    expect(u.notices).toEqual([msg.app.changedOutsideUnsaved("売上.frogel")]);
+    expect(files.getState().target?.lastModified).toBe(500);
+  });
+
+  it("入力中・読み込み中は確かめない（次に確かめるときに読み直す）", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: changed("売上.frogel", 900) });
+    const answers = { interacting: true, busy: false };
+    const u = fakeUi(e.engine, answers);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    await files.checkOutside();
+    expect(e.types()).toEqual([]);
+    answers.interacting = false;
+    answers.busy = true;
+    await files.checkOutside();
+    expect(e.types()).toEqual([]);
+    answers.busy = false;
+    await files.checkOutside();
+    expect(e.types()).toEqual(["openFile"]);
+  });
+
+  it("見張るのは .frogel だけ（Excel・CSV は読み直さない）", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: changed("売上.xlsx", 900) });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.xlsx", "xlsx"));
+    await files.checkOutside();
+    expect(e.types()).toEqual([]);
+  });
+
+  it("自分で保存したあとは、保存で変わった時刻を覚え直しているので読み直さない", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ modified: 500, current: changed("売上.frogel", 1001) });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    expect(await files.save()).toBe(true);
+    await files.checkOutside();
+    expect(e.types()).toEqual(["fileContent", "fileSaved"]);
+  });
+
+  it("読み直しに失敗したら理由を出し、同じ変更では繰り返さない", async () => {
+    const e = fakeEngine();
+    const f = fakeLocal({ current: new File([], "売上.frogel", { lastModified: 900 }) });
+    const u = fakeUi(e.engine);
+    const files = new BookFiles(f.access, u.ui);
+    files.bookOpened(opened("売上.frogel", "frogel"));
+    await files.checkOutside();
+    await files.checkOutside();
+    expect(e.types()).toEqual(["openFile"]);
+    expect(u.errors).toEqual(["「売上.frogel」を開けませんでした"]);
   });
 });

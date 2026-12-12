@@ -3,14 +3,20 @@
 //   npm run macro -- init <フォルダ> <ブック.frogel>    マクロを書くフォルダを作る（型定義・tsconfig.json・例）
 //   npm run macro -- types <フォルダ> <ブック.frogel>   ブックの表・列の型（book.d.ts）を作り直す
 //   npm run macro -- run <マクロ.ts> <ブック.frogel>    型を確かめてから動かし、ブックに書き戻す
+//     --slow <ミリ秒>                                   1手ごとに書き戻し、決めた時間だけ待つ
+//   npm run macro -- debug <マクロ.ts> <ブック.frogel>  1手ずつ書き戻しながら、VS Code のデバッガーがつながるのを待つ
 //
 // run の流れ：TypeScript だけを受け付け、型の確かめを外す書き方（@ts-ignore など）を断る → 手元の tsc で、
 // 決めた設定（strict など）とブックから作った型で確かめる → 子のプロセスを Node の権限の仕組みで起こし
 // （通信・ほかのプロセス・ワーカーを使えず、書けるのは一時フォルダだけ）、その中でマクロを動かす →
 // 最後まで動いたら、一時フォルダに書いたブックで元のファイルを置き換える。途中で止まったら元のファイルは変えない。
+// 1手ずつ（--slow・debug）のときは、ブックを変える操作のたびに子がブックへ直接書き戻す（アプリが読み直して、画面が1手ずつ変わる）。
+// 始める前に親が「<名前>.before.frogel」に写しを残し、最後まで動いたら消す。途中で止まったら写しを残して、戻し方を出す。
+// debug は子に --allow-inspector と --inspect-brk を足す（デバッガーの口が開くので、デバッグのあいだは守りが弱くなる）。
 // Vite で dist-cli/frogel.js にまとめてから動かす（vite.cli.config.ts）
 
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -18,11 +24,11 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { detectLocale, isLocale, msg, setLocale, type Locale } from "../shared/i18n";
 import { Workbook } from "../engine/workbook";
-import { FileFormatError, FILE_EXTENSION, readFrogelInto, writeFrogel } from "../engine/file/frogel";
+import { FileFormatError, FILE_EXTENSION, readFrogelInto, writeFrogel, writeFrogelSync } from "../engine/file/frogel";
 import { defaultContext } from "../engine/types/values";
 import { emptyStats, macroBook, type MacroStats } from "../macro/api";
 import { MacroError } from "../macro/values";
-import { apiVersionOf, bookDts, COMPILER_OPTIONS, frogelDts, MACRO_API_VERSION, packageJson, sampleMacro, tsconfigJson } from "../macro/frogelTypes";
+import { apiVersionOf, bookDts, COMPILER_OPTIONS, DEBUG_PORT, frogelDts, launchJson, MACRO_API_VERSION, packageJson, sampleMacro, tsconfigJson } from "../macro/frogelTypes";
 
 /** 通信を止められる Node の版（権限の仕組みで通信を止められるのは 25 から） */
 const MIN_NODE_MAJOR = 25;
@@ -79,8 +85,11 @@ async function openBook(path: string): Promise<Workbook> {
   return wb;
 }
 
-/** フォルダに型定義を書く。starter なら tsconfig.json・package.json・例のマクロも（あるものは書き換えない） */
-function writeFolder(folder: string, wb: Workbook, starter: boolean): void {
+/**
+ * フォルダに型定義を書く。starter なら tsconfig.json・package.json・例のマクロ・VS Code の設定（.vscode/launch.json）も（あるものは書き換えない）。
+ * bookPath は launch.json に書くブックの場所
+ */
+function writeFolder(folder: string, wb: Workbook, starter: boolean, bookPath: string): void {
   mkdirSync(folder, { recursive: true });
   const written: string[] = [];
   const kept: string[] = [];
@@ -90,6 +99,7 @@ function writeFolder(folder: string, wb: Workbook, starter: boolean): void {
       kept.push(name);
       return;
     }
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
     written.push(name);
   };
@@ -99,6 +109,12 @@ function writeFolder(folder: string, wb: Workbook, starter: boolean): void {
     put("tsconfig.json", tsconfigJson(), false);
     put("package.json", packageJson(), false);
     put(msg.macroTypes.sampleFile, sampleMacro(), false);
+    // VS Code の「実行とデバッグ」の構成。コマンドのある app/ は、このコマンド（dist-cli/frogel.js）の1つ上
+    const app = dirname(dirname(realpathSync(fileURLToPath(import.meta.url))));
+    const real = realpathSync(folder);
+    const rel = relative(real, realpathSync(bookPath));
+    const book = !rel.startsWith("..") && !isAbsolute(rel) ? `\${workspaceFolder}/${rel.split(sep).join("/")}` : realpathSync(bookPath);
+    put(join(".vscode", "launch.json"), launchJson(app, book), false);
   }
   console.log(msg.macro.wrote(shown(folder), written.join(", ")));
   if (kept.length > 0) console.log(msg.macro.kept(kept.join(", ")));
@@ -148,7 +164,7 @@ async function typeCheck(macro: string, wb: Workbook, work: string): Promise<voi
   );
   const args = [tsc, ...options, "--pretty", "false", "--locale", TSC_LOCALES[currentLocale], "frogel.d.ts", "book.d.ts", "check.ts"];
   const { code, output } = await new Promise<{ code: number | null; output: string }>((done, fail) => {
-    const child = spawn(process.execPath, args, { cwd: work });
+    const child = spawn(process.execPath, args, { cwd: work, env: childEnv() });
     let output = "";
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
@@ -172,7 +188,47 @@ async function typeCheck(macro: string, wb: Workbook, work: string): Promise<voi
 
 let currentLocale: Locale = "ja";
 
-async function run(macroArg: string, bookArg: string): Promise<void> {
+/** 動かし方。once：最後に1回書き戻す（失敗したら変えない）。live：1手ずつ書き戻す（slow ミリ秒ずつ待つ。debug ならデバッガーを待つ） */
+type RunMode = { live: false } | { live: true; slow: number; debug: boolean };
+
+/** run・debug のうしろ（<マクロ.ts> <ブック.frogel> [--slow ミリ秒]）を読む */
+function runArgs(rest: string[], debug: boolean): { macro: string; book: string; mode: RunMode } {
+  const plain: string[] = [];
+  let slow: number | null = null;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "--slow") {
+      const value = rest[++i] ?? "";
+      const ms = Number(value);
+      if (!/^\d+$/.test(value) || ms > 60_000) throw new CliError(msg.macro.badSlow(value));
+      slow = ms;
+    } else plain.push(rest[i]!);
+  }
+  if (plain.length !== 2) throw new CliError(msg.macro.usage);
+  const mode: RunMode = debug || slow !== null ? { live: true, slow: slow ?? 0, debug } : { live: false };
+  return { macro: plain[0]!, book: plain[1]!, mode };
+}
+
+/** 動かす前の写しの場所（同じフォルダの「<名前>.before.frogel」） */
+const backupOf = (book: string) => join(dirname(book), `${basename(book, extname(book))}.before${FILE_EXTENSION}`);
+
+/** ポートが空いているか（デバッガーの口を開く前に確かめる。使われていれば、子を起こす前に理由を出して止める） */
+function portFree(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const server = createServer();
+    server.once("error", () => done(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => done(true)));
+  });
+}
+
+/** 子のプロセスに渡す環境。VS Code のデバッガーが足す NODE_OPTIONS（自動でつなぐ仕組み）は外す（権限を絞った子では通信できず、つながらないため） */
+function childEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, FROGEL_REAL_BASE: realBase };
+  delete env["NODE_OPTIONS"];
+  delete env["VSCODE_INSPECTOR_OPTIONS"];
+  return env;
+}
+
+async function run(macroArg: string, bookArg: string, mode: RunMode = { live: false }): Promise<void> {
   const major = Number(process.versions.node.split(".")[0]);
   if (major < MIN_NODE_MAJOR) throw new CliError(msg.macro.oldNode(process.versions.node, MIN_NODE_MAJOR));
   const ext = extname(macroArg).toLowerCase();
@@ -192,32 +248,59 @@ async function run(macroArg: string, bookArg: string): Promise<void> {
     console.log(msg.macro.typesOutdated(shown(folder), shown(book)));
   }
 
+  const backup = backupOf(book);
+  if (mode.live && existsSync(backup)) throw new CliError(msg.macro.backupExists(shown(backup)));
+  if (mode.live && mode.debug && !(await portFree(DEBUG_PORT))) throw new CliError(msg.macro.portInUse(DEBUG_PORT));
+
   const work = realpathSync(mkdtempSync(join(tmpdir(), "frogel-macro-")));
+  let backedUp = false;
   try {
     console.log(msg.macro.checking(basename(macro)));
     await typeCheck(macro, wb, work);
+    if (mode.live) {
+      copyFileSync(book, backup);
+      backedUp = true;
+      console.log(msg.macro.liveStart(shown(backup)));
+    }
     console.log(msg.macro.running(basename(macro), basename(book)));
     const self = realpathSync(fileURLToPath(import.meta.url));
+    // 置き換え（rename）には、書きかけのファイルを読む許可も要る
+    const live = mode.live ? [`--allow-fs-write=${book}`, `--allow-fs-write=${book}.macro-step`, `--allow-fs-read=${book}.macro-step`] : [];
+    const debug = mode.live && mode.debug ? ["--allow-inspector", `--inspect-brk=127.0.0.1:${DEBUG_PORT}`] : [];
+    if (debug.length > 0) {
+      console.log(msg.macro.debugWarning);
+      console.log(msg.macro.debugWaiting(DEBUG_PORT));
+    }
     const args = [
       "--permission",
       `--allow-fs-read=${dirname(self)}`,
       `--allow-fs-read=${folder}`,
       `--allow-fs-read=${book}`,
       `--allow-fs-write=${work}`,
+      ...live,
+      ...debug,
       self,
       "exec",
       macro,
       book,
       work,
       currentLocale,
+      mode.live ? String(mode.slow) : "once",
     ];
     const code = await new Promise<number | null>((done, fail) => {
-      const child = spawn(process.execPath, args, { stdio: "inherit", env: { ...process.env, FROGEL_REAL_BASE: realBase } });
+      const child = spawn(process.execPath, args, { stdio: "inherit", env: childEnv() });
       child.on("error", fail);
       child.on("close", done);
     });
     const resultPath = join(work, "result.json");
-    if (code !== 0 || !existsSync(resultPath)) throw new CliError(msg.macro.notSaved(shown(book)));
+    if (code !== 0 || !existsSync(resultPath)) {
+      // 1手ずつのときは、止まった所まで書き戻してある。写しを残して戻し方を出す
+      if (mode.live) {
+        backedUp = false;
+        throw new CliError(msg.macro.livePartial(shown(book), shown(backup)));
+      }
+      throw new CliError(msg.macro.notSaved(shown(book)));
+    }
     const stats = JSON.parse(readFileSync(resultPath, "utf-8")) as MacroStats;
     if (!changed(stats)) {
       console.log(msg.macro.unchanged(shown(book)));
@@ -230,6 +313,11 @@ async function run(macroArg: string, bookArg: string): Promise<void> {
     console.log(msg.macro.done(shown(book), stats.cellsChanged, stats.rowsAdded, stats.rowsDeleted, stats.tablesAdded, stats.sorted));
   } finally {
     rmSync(work, { recursive: true, force: true });
+    // 最後まで動いたか、動かす前に止まった（型の誤りなど）なら、写しは要らない
+    if (backedUp) {
+      rmSync(backup, { force: true });
+      console.log(msg.macro.liveDone(shown(backup)));
+    }
   }
 }
 
@@ -254,17 +342,32 @@ function describeError(e: unknown): string {
   return `${e.name}: ${e.message}${parts.length > 0 ? ` (${parts.join(": ")})` : ""}`;
 }
 
-/** 子のプロセス：権限を絞った中でマクロを動かし、変えたブックを一時フォルダに書く */
-async function exec(macro: string, book: string, work: string): Promise<void> {
+/**
+ * 子のプロセス：権限を絞った中でマクロを動かし、変えたブックを一時フォルダに書く。
+ * slow が数（1手ずつ）なら、ブックを変える操作のたびに、待たずにその場でブックへ書き戻す（ブレークポイントで止まっているあいだも、
+ * 止まった所までの中身がファイルにある）。書くのは「<ブック>.macro-step」に書いてから置き換える（アプリが書きかけを読まないように）。
+ * 1手ごとは速さを優先して圧縮しない（最後に親が、圧縮したもので置き換える）
+ */
+async function exec(macro: string, book: string, work: string, slow: number | null): Promise<void> {
   const wb = new Workbook(defaultContext);
   await readFrogelInto(wb, await openAsBlob(book));
   wb.recalc();
   const stats = emptyStats();
   const folder = dirname(macro);
+  const pause = slow !== null && slow > 0 ? new Int32Array(new SharedArrayBuffer(4)) : null;
+  const step =
+    slow === null
+      ? undefined
+      : () => {
+          const next = `${book}.macro-step`;
+          writeFileSync(next, writeFrogelSync(wb));
+          renameSync(next, book);
+          if (pause) Atomics.wait(pause, 0, 0, slow);
+        };
   try {
     const module = (await import(pathToFileURL(macro).href)) as { default?: unknown };
     if (typeof module.default !== "function") throw new MacroError(msg.macro.badShape);
-    await (module.default as (book: unknown) => unknown)(macroBook(wb, stats));
+    await (module.default as (book: unknown) => unknown)(macroBook(wb, stats, step));
   } catch (e) {
     const where = whereInMacro(e, folder);
     const reason = e instanceof MacroError ? e.message : describeError(e);
@@ -282,9 +385,9 @@ async function exec(macro: string, book: string, work: string): Promise<void> {
 async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   if (command === "exec") {
-    const [macro, book, work, locale] = rest;
+    const [macro, book, work, locale, how] = rest;
     await setLocale(isLocale(locale) ? locale : "ja");
-    await exec(macro!, book!, work!);
+    await exec(macro!, book!, work!, how === undefined || how === "once" ? null : Number(how));
     return;
   }
   currentLocale = terminalLocale();
@@ -293,10 +396,10 @@ async function main(argv: string[]): Promise<void> {
     if (command === "init" || command === "types") {
       if (rest.length !== 2) throw new CliError(msg.macro.usage);
       const wb = await openBook(here(rest[1]!));
-      writeFolder(here(rest[0]!), wb, command === "init");
-    } else if (command === "run") {
-      if (rest.length !== 2) throw new CliError(msg.macro.usage);
-      await run(rest[0]!, rest[1]!);
+      writeFolder(here(rest[0]!), wb, command === "init", here(rest[1]!));
+    } else if (command === "run" || command === "debug") {
+      const { macro, book, mode } = runArgs(rest, command === "debug");
+      await run(macro, book, mode);
     } else {
       throw new CliError(command === undefined || command === "help" ? msg.macro.usage : `${msg.macro.unknownCommand(command)}\n\n${msg.macro.usage}`);
     }

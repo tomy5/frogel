@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ZipError, ZipReader, crc32, writeZip } from "./zip";
+import { ZipError, ZipReader, crc32, writeZip, writeZipSync } from "./zip";
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -77,5 +77,39 @@ describe("writeZip / ZipReader", () => {
     zip[40] = zip[40]! ^ 0xff;
     const reader = await ZipReader.open(new Blob([zip]));
     await expect(reader.read("a")).rejects.toThrow("項目が壊れています：a");
+  });
+});
+
+describe("writeZipSync（待たずに作る）", () => {
+  const entries = [
+    { name: "manifest.json", data: text('{"a":1}') },
+    { name: "rows.bin", data: new Uint8Array(50_000).fill(3) },
+    { name: "empty", data: new Uint8Array(0) },
+  ];
+
+  it("圧縮せずに入れたものを、今の読み込みで読み戻せる", async () => {
+    const reader = await ZipReader.open(new Blob([writeZipSync(entries)]));
+    expect(reader.names()).toEqual(["manifest.json", "rows.bin", "empty"]);
+    expect(new TextDecoder().decode(await reader.read("manifest.json"))).toBe('{"a":1}');
+    expect(await reader.read("rows.bin")).toEqual(entries[1]!.data);
+    expect((await reader.read("empty")).length).toBe(0);
+  });
+
+  it("deflate を渡すと縮む項目を圧縮し、読み戻せる。中身は writeZip と同じものになる", async () => {
+    const now = new Date(2026, 11, 12, 9, 30, 0);
+    // 待たずに圧縮するもの（Node の zlib など）の代わりに、先にブラウザ標準の deflate で作っておいたものを返す
+    const deflated = new Map<Uint8Array, Uint8Array>();
+    for (const e of entries) {
+      const stream = new Blob([e.data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      deflated.set(e.data, new Uint8Array(await new Response(stream).arrayBuffer()));
+    }
+    const packed = writeZipSync(entries, { now, deflate: (d) => deflated.get(d)! });
+    const stored = writeZipSync(entries, { now });
+    expect(packed.length).toBeLessThan(stored.length);
+    const reader = await ZipReader.open(new Blob([packed]));
+    expect(await reader.read("rows.bin")).toEqual(entries[1]!.data);
+    // 圧縮しないときの並びは、writeZip で縮まない項目を入れたときと同じ形
+    const plain = [{ name: "x.bin", data: new Uint8Array([1, 2, 3]) }];
+    expect(writeZipSync(plain, { now })).toEqual(new Uint8Array(await (await writeZip(plain, { now })).arrayBuffer()));
   });
 });

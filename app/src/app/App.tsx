@@ -533,6 +533,18 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   engineRef.current = engine;
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
+  const tablesRef = useRef(tables);
+  tablesRef.current = tables;
+  /** 外で変わったファイルを読み直したとき、表が描けたあとで戻す表示（開いていた表・スクロールの位置・選んだセル） */
+  const keptView = useRef<{ tableId: string; scroll: { x: number; y: number }; selection: Selection; transposed: boolean } | null>(null);
+  // GridHost が新しい表を受け取ったあと（子の effect が先に動く）に戻す。行や列が減っていれば、選ぶ範囲は収まるように縮める
+  useEffect(() => {
+    const kept = keptView.current;
+    if (!kept || !grid.current || activeTable?.id !== kept.tableId) return;
+    keptView.current = null;
+    grid.current.select(kept.selection);
+    grid.current.scrollTo(kept.scroll.x, kept.scroll.y);
+  }, [activeTable]);
   /**
    * 保存・読み込みの入口（app/src/app/files/bookFiles.ts）。手順はそちらが持ち、ここは画面とのやり取りの関数を渡すだけ。
    * 保存は裏で行い、保存中も入力を続けられる。上の帯には「保存中…」と出し、表の真ん中には何も出さない（2026-12-09 に開発者が決めた）
@@ -588,7 +600,8 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           switching.current = on;
         },
         askTruncate: (title, text, label) => askTruncate(title, text, label),
-        showBook: (opened) => showBookRef.current(opened),
+        showBook: (opened, keepView) => showBookRef.current(opened, keepView),
+        isInteracting: () => !!grid.current?.isEditing || document.querySelector("[role=dialog]") !== null,
         measureLoad: (tableId, startedAt) => {
           timing.current = { tableId, startedAt };
           setLoadSeconds(null);
@@ -603,6 +616,10 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   // インストールしたアプリで .frogel をダブルクリックしたときのファイルは、エンジンの準備ができてから受け取る（それまではブラウザが預かる）
   useEffect(() => {
     if (status.kind === "ready") files.listenLaunch();
+  }, [status.kind, files]);
+  // 開いている .frogel が外（マクロなど）で書き換えられたら読み直す（Chrome・Edge）
+  useEffect(() => {
+    if (status.kind === "ready") return files.watchOutside();
   }, [status.kind, files]);
   const saveNow = files.save;
   const saveAsNew = files.saveAs;
@@ -700,9 +717,22 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
 
   // ---- ブック ----
 
-  /** 別のブックに切り替えたあと、画面を新しいブックに合わせる */
+  /**
+   * 別のブックに切り替えたあと、画面を新しいブックに合わせる。
+   * keepView（外で変わったファイルの読み直し）なら、開いていた表（名前で探す）・スクロールの位置・選んだセルを、表が描けたあとで戻す
+   */
   const showBook = useCallback(
-    (next: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo }) => {
+    (next: { workbook: WorkbookInfo; activeTableId: string | null; book: BookInfo }, keepView = false) => {
+      let activate = next.activeTableId ?? undefined;
+      keptView.current = null;
+      if (keepView && grid.current) {
+        const name = tablesRef.current.find((t) => t.id === activeIdRef.current)?.name;
+        const same = next.workbook.tables.find((t) => t.name === name);
+        if (same) {
+          activate = same.id;
+          keptView.current = { tableId: same.id, scroll: grid.current.scrollPosition, selection: grid.current.selection, transposed };
+        }
+      }
       // テーブルの id（t1 など）はブックをまたいで重なるので、前の表の表示を先に捨てる
       grid.current?.setTable(null);
       setStartBook(false);
@@ -713,9 +743,9 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
       setSelection(single(0, 0));
       setError(null);
       setNotice(null);
-      apply(next.workbook, next.activeTableId ?? undefined);
+      apply(next.workbook, activate);
       setBook(next.book);
-      setTransposed(false);
+      setTransposed(keptView.current?.transposed ?? false);
       setBookOpened((n) => n + 1);
       // ブックを開いたら、すぐ1つ目のセルに打てるようにする（ダイアログが閉じてフォーカスを戻したあとに）。
       // そのあいだに別のダイアログ（操作を探すなど）や入力欄（検索の欄など）を開いていたら、そちらの入力を奪わない
@@ -723,7 +753,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
         if (!document.querySelector("[role=dialog]") && !typingElsewhere()) grid.current?.focus();
       });
     },
-    [apply],
+    [apply, transposed],
   );
   const showBookRef = useRef(showBook);
   showBookRef.current = showBook;

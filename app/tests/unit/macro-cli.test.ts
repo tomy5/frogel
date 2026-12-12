@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { build } from "vite";
 import { readFrogelInto, writeFrogel } from "../../src/engine/file/frogel";
 import { Workbook } from "../../src/engine/workbook";
 import { macroBook } from "../../src/macro/api";
+import { DEBUG_PORT } from "../../src/macro/frogelTypes";
 import { MACRO_SAMPLE_BOOK, MACRO_SAMPLE_DIR } from "../../scripts/macroSample";
 
 // マクロのコマンド（src/cli/frogel.ts）を、まとめた dist-cli/frogel.js で通しで動かす。
@@ -209,6 +210,139 @@ export default function (book: Book): void {
     expect(cli("types", "macros", "売上.frogel").code).toBe(0);
     expect(cli("run", "macros/例.ts", "売上.frogel").out).not.toContain("合っていません");
   }, 30_000);
+});
+
+describe("1手ずつ動かす（--slow・debug）", () => {
+  beforeEach(() => {
+    expect(cli("init", "macros", "売上.frogel").code).toBe(0);
+  });
+
+  const backup = () => join(dir, "売上.before.frogel");
+
+  /** 金額を書き換え、行を足し、そのあと止まるマクロ（1手ずつなら、止まる前の2手はブックに書き戻してある） */
+  const stopsAfterTwoSteps = `import type { Book } from "frogel";
+export default function (book: Book): void {
+  const sales = book.table("売上");
+  sales.column("金額").setValues([1, 2, 3]);
+  sales.addRows(1);
+  throw new Error("ここで止める");
+}
+`;
+
+  it("--slow では1手ごとに書き戻す。途中で止まったら止まった所まで変わっていて、動かす前の写しを残し、戻し方を出す", async () => {
+    write("止まる.ts", stopsAfterTwoSteps);
+    const { code, out } = cli("run", "macros/止まる.ts", "売上.frogel", "--slow", "0");
+    expect(code).toBe(1);
+    expect(out).toContain("1手ずつブックに書き戻します");
+    expect(out).toContain("ここで止める");
+    expect(out).toContain("止まった所まで変わっています。元に戻すには、売上.before.frogel を 売上.frogel の名前に変えてください");
+    const sales = macroBook(await open()).table("売上");
+    expect(sales.column("金額").values()).toEqual([1, 2, 3, null]);
+    // 写しは動かす前のまま
+    const before = new Workbook(ctx);
+    await readFrogelInto(before, new Blob([readFileSync(backup())]));
+    expect(macroBook(before).table("売上").column("金額").values()).toEqual([100, 200, 300]);
+    expect(existsSync(join(dir, "売上.frogel.macro-step"))).toBe(false);
+  }, 30_000);
+
+  it("--slow で最後まで動いたら、写しを消し、圧縮したブックで置き換える。待つ時間のぶん遅くなる", async () => {
+    write(
+      "二手.ts",
+      `import type { Book } from "frogel";
+export default function (book: Book): void {
+  const sales = book.table("売上");
+  sales.column("金額").setValues([1, 2, 3]);
+  sales.addRows(1);
+}
+`,
+    );
+    const started = Date.now();
+    const { code, out } = cli("run", "macros/二手.ts", "売上.frogel", "--slow", "300");
+    expect(out).toContain("写し 売上.before.frogel を消しました");
+    expect(code).toBe(0);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(600);
+    expect(existsSync(backup())).toBe(false);
+    expect(macroBook(await open()).table("売上").column("金額").values()).toEqual([1, 2, 3, null]);
+  }, 30_000);
+
+  it("前の写しが残っていれば、黙って上書きせずに止める（ブックも変えない）", () => {
+    writeFileSync(backup(), "前の写し");
+    write("止まる.ts", stopsAfterTwoSteps);
+    const before = statSync(join(dir, "売上.frogel")).mtimeMs;
+    const { code, out } = cli("run", "macros/止まる.ts", "売上.frogel", "--slow", "0");
+    expect(code).toBe(1);
+    expect(out).toContain("売上.before.frogel がすでにあります");
+    expect(readFileSync(backup(), "utf-8")).toBe("前の写し");
+    expect(statSync(join(dir, "売上.frogel")).mtimeMs).toBe(before);
+  });
+
+  it("型の誤りで動かさなかったときは、写しを残さない", () => {
+    write("誤り.ts", `import type { Book } from "frogel";\nexport default function (book: Book): void {\n  const n: number = "a";\n  void n; void book;\n}\n`);
+    const { code } = cli("run", "macros/誤り.ts", "売上.frogel", "--slow", "0");
+    expect(code).toBe(1);
+    expect(existsSync(backup())).toBe(false);
+  }, 30_000);
+
+  it("--slow のあとが数でなければ、理由を出して止める", () => {
+    const { code, out } = cli("run", "macros/例.ts", "売上.frogel", "--slow", "はやく");
+    expect(code).toBe(1);
+    expect(out).toContain("--slow のあとには、待つ時間をミリ秒の整数");
+  });
+
+  it("init は VS Code の launch.json も書く（デバッグの構成と、つなぐポート）", () => {
+    const launch = JSON.parse(readFileSync(join(dir, "macros", ".vscode", "launch.json"), "utf-8"));
+    expect(launch.compounds[0].name).toBe("Frogel：マクロをデバッグ");
+    const attach = launch.configurations.find((c: { request: string }) => c.request === "attach");
+    expect(attach.port).toBe(DEBUG_PORT);
+    const start = launch.configurations.find((c: { runtimeArgs?: string[] }) => c.runtimeArgs?.includes("debug"));
+    expect(start.runtimeArgs).toEqual(["run", "macro", "--", "debug", "${file}", realpathSync(join(dir, "売上.frogel"))]);
+    expect(start.cwd).toBe(realpathSync(APP));
+  });
+
+  it("debug はデバッガーの口を開いて待ち、つないで続けさせると最後まで動く", async () => {
+    write(
+      "二手.ts",
+      `import type { Book } from "frogel";
+export default function (book: Book): void {
+  book.table("売上").column("金額").setValues([7, 8, 9]);
+}
+`,
+    );
+    const child = spawn(process.execPath, [CLI, "debug", "macros/二手.ts", "売上.frogel"], {
+      cwd: APP,
+      env: { ...process.env, INIT_CWD: dir, FROGEL_LANG: "ja" },
+    });
+    let out = "";
+    child.stdout.on("data", (c: Buffer) => (out += c.toString("utf-8")));
+    child.stderr.on("data", (c: Buffer) => (out += c.toString("utf-8")));
+    const closed = new Promise<number | null>((done) => child.on("close", done));
+    try {
+      // 口が開くのを待つ
+      let targets: { webSocketDebuggerUrl: string }[] = [];
+      for (let i = 0; i < 200 && targets.length === 0; i++) {
+        targets = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)
+          .then((r) => r.json() as Promise<{ webSocketDebuggerUrl: string }[]>)
+          .catch(() => []);
+        if (targets.length === 0) await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(out).toContain("デバッガーを待っています");
+      expect(out).toContain("守り（通信やファイルの制限）が弱くなります");
+      // 最初の行で止まっているので、ブックはまだ変わっていない
+      expect(macroBook(await open()).table("売上").column("金額").values()).toEqual([100, 200, 300]);
+      const ws = new WebSocket(targets[0]!.webSocketDebuggerUrl);
+      await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+      ws.send(JSON.stringify({ id: 1, method: "Runtime.runIfWaitingForDebugger" }));
+      // マクロが終わると、Node はデバッガーが離れるのを待つので、離れる
+      for (let i = 0; i < 300 && !out.includes("Waiting for the debugger to disconnect"); i++) await new Promise((r) => setTimeout(r, 100));
+      ws.close();
+      expect(await closed).toBe(0);
+    } finally {
+      child.kill();
+    }
+    expect(out).toContain("売上.frogel に書き戻しました");
+    expect(macroBook(await open()).table("売上").column("金額").values()).toEqual([7, 8, 9]);
+    expect(existsSync(backup())).toBe(false);
+  }, 60_000);
 });
 
 // samples/macros/ のマクロを、フォルダごと一時フォルダに写して動かす（サンプルのブックは変えない）

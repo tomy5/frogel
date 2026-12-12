@@ -101,59 +101,45 @@ function dosDateTime(date: Date): { time: number; day: number } {
   };
 }
 
-/** ZIP を作る。小さくならない項目は圧縮せずに入れる。中身を1つにつなげず、Blob の部品のまま返す */
 /** 進み具合（処理した元の大きさと、全体の大きさ。バイト） */
 export type ZipProgress = (done: number, total: number) => void;
 
-export async function writeZip(
-  entries: readonly ZipEntryInput[],
-  options: { now?: Date; onProgress?: ZipProgress } = {},
-): Promise<Blob> {
-  const now = options.now ?? new Date();
-  // 少しずつ作る項目は大きさが先に分からないので、進み具合には数えない
-  const total = entries.reduce((n, e) => n + ("data" in e ? e.data.length : 0), 0);
-  let done = 0;
-  const encoder = new TextEncoder();
+/** 圧縮し終えた1項目（body は入れる中身。method が格納なら元のまま） */
+type PackedEntry = { name: Uint8Array; crc: number; size: number; method: number; body: Uint8Array[] };
+
+/** 小さくならない項目は圧縮せずに入れる */
+function packData(name: Uint8Array, data: Uint8Array, deflated: Uint8Array | null): PackedEntry {
+  const crc = crc32(data);
+  const useDeflate = deflated !== null && deflated.length < data.length;
+  return { name, crc, size: data.length, method: useDeflate ? METHOD_DEFLATE : METHOD_STORE, body: [useDeflate ? deflated : data] };
+}
+
+/** 圧縮し終えた項目を、ZIP の並び（見出し・中身・最後の目次）にする。中身は1つにつなげず、部品のまま返す */
+function assembleZip(entries: readonly PackedEntry[], now: Date): Uint8Array[] {
   const { time, day } = dosDateTime(now);
-  const parts: BlobPart[] = [];
+  const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
-
-  for (const entry of entries) {
-    const name = encoder.encode(entry.name);
-    let crc: number;
-    let size: number;
-    let body: Uint8Array[];
-    let method: number;
-    if ("data" in entry) {
-      crc = crc32(entry.data);
-      size = entry.data.length;
-      const deflated = size > 0 ? await pipe(new Blob([entry.data as Uint8Array<ArrayBuffer>]), new CompressionStream("deflate-raw")) : null;
-      const useDeflate = deflated !== null && deflated.length < size;
-      body = [useDeflate ? deflated : entry.data];
-      method = useDeflate ? METHOD_DEFLATE : METHOD_STORE;
-    } else {
-      ({ body, crc, size } = await deflateChunks(entry.chunks()));
-      method = METHOD_DEFLATE;
-    }
+  for (const { name, crc, size, method, body } of entries) {
     const bodyLength = body.reduce((n, b) => n + b.length, 0);
     if (size > MAX_UINT32 || offset + 30 + name.length + bodyLength > MAX_UINT32) {
       throw new ZipError(msg.io.zipTooLarge);
     }
 
-    const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, LOCAL_SIGNATURE, true);
-    local.setUint16(4, 20, true); // 読むのに要るバージョン 2.0
-    local.setUint16(6, FLAG_UTF8, true);
-    local.setUint16(8, method, true);
-    local.setUint16(10, time, true);
-    local.setUint16(12, day, true);
-    local.setUint32(14, crc, true);
-    local.setUint32(18, bodyLength, true);
-    local.setUint32(22, size, true);
-    local.setUint16(26, name.length, true);
-    local.setUint16(28, 0, true);
-    parts.push(local.buffer, name as Uint8Array<ArrayBuffer>, ...(body as Uint8Array<ArrayBuffer>[]));
+    const local = new Uint8Array(30);
+    const l = new DataView(local.buffer);
+    l.setUint32(0, LOCAL_SIGNATURE, true);
+    l.setUint16(4, 20, true); // 読むのに要るバージョン 2.0
+    l.setUint16(6, FLAG_UTF8, true);
+    l.setUint16(8, method, true);
+    l.setUint16(10, time, true);
+    l.setUint16(12, day, true);
+    l.setUint32(14, crc, true);
+    l.setUint32(18, bodyLength, true);
+    l.setUint32(22, size, true);
+    l.setUint16(26, name.length, true);
+    l.setUint16(28, 0, true);
+    parts.push(local, name, ...body);
 
     const header = new Uint8Array(46 + name.length);
     const c = new DataView(header.buffer);
@@ -172,10 +158,6 @@ export async function writeZip(
     header.set(name, 46);
     central.push(header);
     offset += 30 + name.length + bodyLength;
-    if ("data" in entry) {
-      done += size;
-      options.onProgress?.(done, total);
-    }
   }
 
   if (entries.length > 0xffff) throw new ZipError(msg.io.zipTooManyEntries);
@@ -183,14 +165,64 @@ export async function writeZip(
   if (offset + centralSize > MAX_UINT32) {
     throw new ZipError(msg.io.zipTooLarge);
   }
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, END_SIGNATURE, true);
-  end.setUint16(8, entries.length, true);
-  end.setUint16(10, entries.length, true);
-  end.setUint32(12, centralSize, true);
-  end.setUint32(16, offset, true);
-  parts.push(...(central as Uint8Array<ArrayBuffer>[]), end.buffer);
-  return new Blob(parts, { type: "application/zip" });
+  const end = new Uint8Array(22);
+  const e = new DataView(end.buffer);
+  e.setUint32(0, END_SIGNATURE, true);
+  e.setUint16(8, entries.length, true);
+  e.setUint16(10, entries.length, true);
+  e.setUint32(12, centralSize, true);
+  e.setUint32(16, offset, true);
+  parts.push(...central, end);
+  return parts;
+}
+
+/** ZIP を作る。小さくならない項目は圧縮せずに入れる。中身を1つにつなげず、Blob の部品のまま返す */
+export async function writeZip(
+  entries: readonly ZipEntryInput[],
+  options: { now?: Date; onProgress?: ZipProgress } = {},
+): Promise<Blob> {
+  // 少しずつ作る項目は大きさが先に分からないので、進み具合には数えない
+  const total = entries.reduce((n, e) => n + ("data" in e ? e.data.length : 0), 0);
+  let done = 0;
+  const encoder = new TextEncoder();
+  const packed: PackedEntry[] = [];
+  for (const entry of entries) {
+    const name = encoder.encode(entry.name);
+    if ("data" in entry) {
+      const size = entry.data.length;
+      const deflated = size > 0 ? await pipe(new Blob([entry.data as Uint8Array<ArrayBuffer>]), new CompressionStream("deflate-raw")) : null;
+      packed.push(packData(name, entry.data, deflated));
+      done += size;
+      options.onProgress?.(done, total);
+    } else {
+      const { body, crc, size } = await deflateChunks(entry.chunks());
+      packed.push({ name, crc, size, method: METHOD_DEFLATE, body });
+    }
+  }
+  return new Blob(assembleZip(packed, options.now ?? new Date()) as Uint8Array<ArrayBuffer>[], { type: "application/zip" });
+}
+
+/**
+ * ZIP を、待たずにその場で作る（マクロを1手ずつ書き戻すとき。ブレークポイントで止まっているあいだは、待つ処理が進まないため）。
+ * deflate を渡せば圧縮し（Node の zlib.deflateRawSync など）、渡さなければ圧縮せずに入れる。中身を1つにつなげて返す
+ */
+export function writeZipSync(
+  entries: readonly { name: string; data: Uint8Array }[],
+  options: { now?: Date; deflate?: (data: Uint8Array) => Uint8Array } = {},
+): Uint8Array<ArrayBuffer> {
+  const encoder = new TextEncoder();
+  const deflate = options.deflate;
+  const packed = entries.map((entry) =>
+    packData(encoder.encode(entry.name), entry.data, deflate && entry.data.length > 0 ? deflate(entry.data) : null),
+  );
+  const parts = assembleZip(packed, options.now ?? new Date());
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 type CentralEntry = { name: string; method: number; crc: number; compressedSize: number; size: number; offset: number };

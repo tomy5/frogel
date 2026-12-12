@@ -234,3 +234,38 @@ describe("テーブルを足す", () => {
     expect(book.tableNames).toEqual(["売上", "督促リスト"]);
   });
 });
+
+describe("1手ずつ書き戻すときの知らせ（onChange）", () => {
+  it("ブックを変える操作を1回し終えるたびに1回呼ぶ。読むだけの操作や、何も変えなかった操作では呼ばない", () => {
+    let calls = 0;
+    const b = macroBook(wb, emptyStats(), () => calls++);
+    const t = b.table("売上");
+    t.column("金額").values();
+    t.rowsWhere(() => true);
+    void t.rowCount;
+    expect(calls).toBe(0);
+    t.column("金額").setValues([100, 200, null]); // 同じ値なので変わらない
+    t.addRows(0);
+    t.deleteRows([]);
+    expect(calls).toBe(0);
+    t.column("金額").setValues([1, 2, 3]);
+    expect(calls).toBe(1);
+    t.addRows(2);
+    expect(calls).toBe(2);
+    t.deleteRows([3, 4]);
+    expect(calls).toBe(3);
+    t.sort([{ column: "金額", direction: "desc" }]);
+    expect(calls).toBe(4);
+    b.table("督促リスト").replaceRows(t, [0, 1], ["顧客", "金額"]);
+    expect(calls).toBe(5);
+    b.addTable("メモ", [{ name: "本文", type: "text" }]);
+    expect(calls).toBe(6);
+  });
+
+  it("止まった操作では呼ばない", () => {
+    let calls = 0;
+    const b = macroBook(wb, emptyStats(), () => calls++);
+    expect(() => b.table("売上").column("金額").setValues(["100", 1, 2])).toThrow(MacroError);
+    expect(calls).toBe(0);
+  });
+});

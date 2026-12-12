@@ -164,6 +164,48 @@ export function packageJson(): string {
   return `${JSON.stringify({ private: true, type: "module" }, null, 2)}\n`;
 }
 
+/** debug でデバッガーの口を開くポート（VS Code の「つなぐ」構成と同じ番号。127.0.0.1 だけで開く） */
+export const DEBUG_PORT = 9230;
+
+/**
+ * VS Code の「実行とデバッグ」の構成（.vscode/launch.json）。app はコマンドのある app/ の場所、book はブックの場所（${workspaceFolder} から書けるならそう書く）。
+ * 「マクロをデバッグ」は、開いているマクロ（${file}）を debug で動かす構成と、子のプロセスにつなぐ構成を一緒に始める
+ * （権限を絞った子には VS Code が自動ではつなげないので、決めたポートでつなぐ）
+ */
+export function launchJson(app: string, book: string): string {
+  const command = (mode: "debug" | "run") => ({
+    type: "node",
+    request: "launch",
+    runtimeExecutable: "npm",
+    runtimeArgs: ["run", "macro", "--", mode, "${file}", book, ...(mode === "run" ? ["--slow", "800"] : [])],
+    cwd: app,
+    console: "integratedTerminal",
+    autoAttachChildProcesses: false,
+  });
+  const attachName = msg.macroTypes.launchAttach;
+  const startName = `${msg.macroTypes.launchDebug} (npm)`;
+  const config = {
+    version: "0.2.0",
+    configurations: [
+      { name: startName, ...command("debug"), presentation: { hidden: true } },
+      {
+        name: attachName,
+        type: "node",
+        request: "attach",
+        address: "127.0.0.1",
+        port: DEBUG_PORT,
+        // 子は最初の行で止まって待つので、つないだらすぐ続け、マクロのブレークポイントで止まる
+        continueOnAttach: true,
+        timeout: 60_000,
+        skipFiles: ["<node_internals>/**", `${app}/dist-cli/**`],
+      },
+      { name: msg.macroTypes.launchRun, ...command("run") },
+    ],
+    compounds: [{ name: msg.macroTypes.launchDebug, configurations: [startName, attachName], stopAll: true }],
+  };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
 /** はじめの例のマクロ（テーブルごとの行数を出す） */
 export function sampleMacro(): string {
   return (

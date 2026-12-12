@@ -2,7 +2,7 @@ import type { TableInfo } from "../../shared/protocol";
 import { describe, expect, it } from "vitest";
 import { defaultContext } from "../types/values";
 import { Workbook } from "../workbook";
-import { FileFormatError, readFrogelInto, writeFrogel } from "./frogel";
+import { FileFormatError, readFrogelInto, writeFrogel, writeFrogelSync } from "./frogel";
 import { ZipReader, writeZip } from "./zip";
 
 /** 比べるときは、情報を作った順の番号（revision）を除く */
@@ -36,6 +36,14 @@ const rowsOf = (wb: Workbook, tableId: string) => {
 };
 
 describe("専用ファイル（.frogel）", () => {
+  it("待たずに書き出したもの（writeFrogelSync。圧縮しない）も、読み戻すと同じになる", async () => {
+    const { wb, tableId } = sample();
+    const back = new Workbook(defaultContext);
+    await readFrogelInto(back, new Blob([writeFrogelSync(wb)]));
+    expect(withoutRevision(back.info().tables)).toEqual(withoutRevision(wb.info().tables));
+    expect(rowsOf(back, tableId)).toEqual(rowsOf(wb, tableId));
+  });
+
   it("書き出して読み戻すと、型・書式・値・空値がそのまま戻る", async () => {
     const { wb, tableId } = sample();
     const back = await roundTrip(wb);
