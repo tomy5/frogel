@@ -298,7 +298,7 @@ describe("いろいろな .xlsx を読む", () => {
     });
   });
 
-  it("円とドルのセルが混ざった列は、数値の列にして通貨を外したことを知らせる", async () => {
+  it("円とドルのセルが混ざった列は、見えている形のままテキストの列にして知らせる", async () => {
     const styles =
       `<styleSheet><numFmts count="2"><numFmt numFmtId="165" formatCode="&quot;¥&quot;#,##0"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts>` +
       `<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs></styleSheet>`;
@@ -311,11 +311,53 @@ describe("いろいろな .xlsx を読む", () => {
     const { sheets } = await readXlsx(await makeXlsx(workbookFiles([{ name: "通貨", xml: sheet }], { "xl/styles.xml": styles })));
     const grid = sheets[0]!;
     const result = regionToTable(grid, grid.regions()[0]!, { id: "t1", ctx });
-    expect(result.table.columns.map((c) => c.meta.type)).toEqual(["number", "currency"]);
-    expect(result.table.columns[0]!.data.value(1)).toBe(3.5);
-    expect(result.droppedCurrency).toEqual(["金額"]);
-    const notices = importNotices([{ failures: [], rounded: [], tooLong: [], droppedCurrency: result.droppedCurrency ?? [] }], false);
-    expect(notices).toEqual({ list: [expect.stringContaining("「金額」の列は、通貨の違う値（円とドルなど）")] });
+    expect(result.table.columns.map((c) => c.meta.type)).toEqual(["text", "currency"]);
+    expect(result.table.readRows(0, 2)).toEqual([["¥1,200", "$3.50"], ["¥100", "¥200"]]);
+    expect(result.mixedUnits).toEqual(["金額"]);
+    expect(result.droppedCurrency).toEqual([]);
+    const notices = importNotices([{ failures: [], rounded: [], tooLong: [], mixedUnits: result.mixedUnits ?? [] }], false);
+    expect(notices).toEqual({ list: [expect.stringContaining("「金額」の列は、違う通貨や % の値が混ざっていたため")] });
+  });
+
+  it("% とほかの数が混ざった列はテキスト、通貨とふつうの数は数値、% だけは % の数値にする", () => {
+    const read = (cells: [number, number][]) => {
+      const grid = new SheetGrid("S", [], false);
+      grid.setText(0, 0, "値");
+      cells.forEach(([kind, value], i) => grid.set(i + 1, 0, kind, value));
+      const result = regionToTable(grid, grid.regions()[0]!, { id: "t1", ctx });
+      return {
+        type: result.table.columns[0]!.meta.type,
+        values: result.table.readRows(0, cells.length)[0]!,
+        mixed: result.mixedUnits,
+        dropped: result.droppedCurrency,
+      };
+    };
+    const mixed = { type: "text", mixed: ["値"], dropped: [] };
+    expect(read([[CELL_JPY, 1200], [CELL_PERCENT, 0.125]])).toEqual({ ...mixed, values: ["¥1,200", "12.5%"] });
+    expect(read([[CELL_PERCENT, 0.1], [CELL_NUMBER, 5]])).toEqual({ ...mixed, values: ["10%", "5"] });
+    expect(read([[CELL_JPY, 1200], [CELL_PERCENT, 0.07], [CELL_NUMBER, 5]])).toEqual({ ...mixed, values: ["¥1,200", "7%", "5"] });
+    // 負の数・桁区切り・小数は丸めずに残す
+    expect(read([[CELL_JPY, -1234567.5], [CELL_USD, 1000], [CELL_EUR, 0.125]])).toEqual({ ...mixed, values: ["-¥1,234,567.5", "$1,000.00", "€0.125"] });
+    expect(read([[CELL_JPY, 1200], [CELL_NUMBER, 5]])).toEqual({ type: "number", values: ["1200", "5"], mixed: [], dropped: ["値"] });
+    expect(read([[CELL_PERCENT, 0.1], [CELL_PERCENT, 0.5]])).toEqual({ type: "number", values: ["10%", "50%"], mixed: [], dropped: [] });
+  });
+
+  it("文字と、通貨や % のセルが混ざった列も、見えている形で残す", () => {
+    const read = (cells: ([number, number] | string)[]) => {
+      const grid = new SheetGrid("S", [], false);
+      grid.setText(0, 0, "値");
+      cells.forEach((cell, i) => (typeof cell === "string" ? grid.setText(i + 1, 0, cell) : grid.set(i + 1, 0, cell[0], cell[1])));
+      const result = regionToTable(grid, grid.regions()[0]!, { id: "t1", ctx });
+      return { type: result.table.columns[0]!.meta.type, values: result.table.readRows(0, cells.length)[0]! };
+    };
+    expect(read(["未定", [CELL_PERCENT, 0.125], [CELL_JPY, 1200]])).toEqual({ type: "text", values: ["未定", "12.5%", "¥1,200"] });
+    expect(read([[CELL_NUMBER, 1200], "未定"])).toEqual({ type: "text", values: ["1200", "未定"] });
+    // 文字で入った値も同じ単位なら、その型の列にする（CSV と同じ）
+    expect(read([[CELL_JPY, 1200], "¥500"])).toEqual({ type: "currency", values: ["¥1,200", "¥500"] });
+    expect(read([[CELL_PERCENT, 0.125], "10%"])).toEqual({ type: "number", values: ["12.5%", "10.0%"] });
+    // 先頭の値で決めた型に合わない通貨が後ろにあっても、記号を落とさない
+    const many: ([number, number] | string)[] = Array.from({ length: PREVIEW_ROWS }, () => "5");
+    expect(read([...many, [CELL_JPY, 1200]]).values[PREVIEW_ROWS]).toBe("¥1,200");
   });
 
   it("とても小さい数（1e-21）を 0 にしない", async () => {

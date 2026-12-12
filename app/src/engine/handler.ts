@@ -245,12 +245,12 @@ export function createEngine(options: EngineOptions = {}) {
         uncalculated += grid.uncalculated;
       }
       for (const { grid, region } of regions) {
-        const { table, failures, rounded, tooLong, yearless, assumedCurrency, droppedCurrency, errorRows } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
+        const { table, failures, rounded, tooLong, yearless, assumedCurrency, droppedCurrency, mixedUnits, errorRows } = regionToTable(grid, region, { id: next.newTableId(), ctx, truncateLongText });
         tables.push(table);
         errors += errorsIn(grid, region);
         skippedErrorRows += errorRows;
         merges += mergesIn(grid, region);
-        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], droppedCurrency: droppedCurrency ?? [], ...(regions.length > 1 && { tableName: table.name }) });
+        parts.push({ failures, rounded, tooLong, yearless: yearless ?? [], assumedCurrency: assumedCurrency ?? [], droppedCurrency: droppedCurrency ?? [], mixedUnits: mixedUnits ?? [], ...(regions.length > 1 && { tableName: table.name }) });
       }
       if (tables.length === 0) return fail(msg.handler.noTableValues);
       const notices = importNotices(parts, truncateLongText);
