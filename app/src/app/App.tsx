@@ -2,16 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type { TableHint } from "../shared/formulaComplete";
 import { MAX_TEXT_LENGTH } from "../shared/textLimit";
 import { transposeTsv } from "../shared/tsv";
-import {
-  CloseIcon,
-  DownloadIcon,
-  PlusIcon,
-  SearchIcon,
-  LockIcon,
-  SunIcon,
-  MoonIcon,
-  FilterIcon,
-} from "./icons";
+import { DownloadIcon } from "./icons";
 import type { BookInfo, CellRange, SaveStatus, TableInfo, WorkbookInfo } from "../shared/protocol";
 import type { ContextMenuKind, FrameInfo, GridActions, GridView, Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
@@ -26,23 +17,22 @@ import { GridHost } from "./GridHost";
 import { ConfirmDialog, type ConfirmRequest } from "./Modal";
 import { ContextMenu } from "./ContextMenu";
 import { CommandPalette, type Command } from "./CommandPalette";
-import { SHORTCUTS, formatShortcut, matchesShortcut, withShortcut } from "./shortcuts";
-import { QuickAccessBar, RibbonCommand, ribbonContextMenu, type QuickAccessMenuOpener } from "./RibbonButtons";
+import { SHORTCUTS, matchesShortcut, withShortcut } from "./shortcuts";
+import { QuickAccessBar, ribbonContextMenu, type QuickAccessMenuOpener } from "./RibbonButtons";
 import { loadQuickAccess, loadRibbonCollapsed, saveRibbonCollapsed } from "./quickAccess";
 import { BookNameDialog, UnsavedDialog } from "./BookDialogs";
 import { DownloadMenu } from "./DownloadMenu";
 import { AboutDialog, FormulaGuideDialog, ShortcutsDialog, VersionDialog, type HelpPage } from "./HelpDialogs";
 import { SortDialog } from "./SortDialog";
 import { DuplicateDialog } from "./DuplicateDialog";
-import { LOCALES, locale, msg, setLocale, type Locale } from "../shared/i18n";
+import { locale, msg, setLocale, type Locale } from "../shared/i18n";
 import { applyLocaleToPage, saveLocale } from "./localeChoice";
-import { LocaleMenu } from "./LocaleMenu";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
 import { browserFileAccess } from "./files/fileAccess";
 import { BookFiles, type UnsavedChoice } from "./files/bookFiles";
-import { message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
+import { message, nf, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
 import { writeClipboard } from "./clipboard";
 import { createCommands } from "./commandList";
 import { gridMenu, quickAccessMenu, tableMenuItems } from "./menus";
@@ -56,11 +46,12 @@ import { sortDuplicateActions } from "./actions/sortDuplicates";
 import { summaryActions, type SummaryPreview } from "./actions/summary";
 import { tableActions, type PickedTables } from "./actions/tables";
 import { FIND_COMMANDS } from "./commandRules";
-import { ColumnNameEditor, NEW_COLUMN, TableNameEditor } from "./NameEditors";
-import { RIBBON_ITEM_IDS, Ribbon, RibbonGroup, type RibbonTab } from "./Ribbon";
-import { ZoomControl } from "./ZoomControl";
-
-type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
+import { ColumnNameEditor, NEW_COLUMN } from "./NameEditors";
+import { RIBBON_ITEM_IDS, Ribbon, type RibbonTab } from "./Ribbon";
+import { RibbonContent } from "./RibbonContent";
+import { ConstantList, TableList } from "./Sidebar";
+import { StatusBar, type EngineStatus } from "./StatusBar";
+import { TopBar } from "./TopBar";
 
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
@@ -831,8 +822,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     setSelection,
     setTableDrop,
   });
-  const { createTable, startTableDrag, startTableRename, renameTable, copyTableToClipboard, pasteTableFromClipboard } = tableListOps;
-  const { toggleReadOnly, deleteTables, pickedTableList, pickTableRange } = tableListOps;
+  const { toggleReadOnly } = tableListOps;
 
   // 表（GridView）からの知らせは gridActions が ref を通して呼ぶ。いつも今の値で作った操作になるよう、描き直すたびに入れ直す
   sortClicked.current = sorting.clickSort;
@@ -909,7 +899,6 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const progress = busy && busy.total > 0 ? Math.floor((busy.loaded / busy.total) * 100) : null;
 
   const ready = engine !== null && status.kind === "ready";
-  const selectedCells = range ? (range.rowEnd - range.rowStart) * (range.colEnd - range.colStart) : 0;
 
   // ---- すべての操作（コマンドパレットとショートカットキー） ----
 
@@ -1034,80 +1023,29 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const ribbonItems = createRibbonItems(cmd, { ctx, workbook, FILE_SAVE, panelOpen, textPanelOpen, transposed, allHideRepeats, toggleColumnSettings, insertColumns });
   const { moveQuick, quickMenuItems } = quickAccessMenu({ quickAccess, setQuickAccess, setError });
   const openQuickMenu: QuickAccessMenuOpener = (id, x, y, from) => setQuickMenu({ id, x, y, from });
-  const R = (id: string) => <RibbonCommand key={id} id={id} item={ribbonItems[id]!} onMenu={openQuickMenu} />;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
 
   return (
     <div className="app">
       <header className="app-header">
-        <div className="topbar">
-          <h1 className="app-title">
-            <img className="app-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={22} height={22} />
-            Frogel
-          </h1>
-          {book.named && (
-            <span className="book-title" data-testid="book-name" title={msg.app.bookName}>
-              {book.name}
-            </span>
-          )}
-          {status.kind === "ready" && (
-            <>
-              {FILE_SAVE && fileTarget?.handle && (
-                <span className="save-target" data-testid="save-target" title={msg.app.saveTarget(fileTarget.name)}>
-                  {fileTarget.name}
-                </span>
-              )}
-              <span className={`save-status ${headerTask || savingInBackground ? "saving" : save}`} data-testid="save-status" data-status={headerTask || savingInBackground ? "saving" : save}>
-                {/* 保存先のファイルがなく、まだ保存（ダウンロード）していないブックで、変更がなければ何も出さない */}
-                {headerTask
-                  ? headerTask.label + (headerTask.total > 0 && headerTask.loaded < headerTask.total ? ` ${Math.floor((headerTask.loaded / headerTask.total) * 100)}%` : "")
-                  : savingInBackground
-                    ? msg.app.savingProgress
-                    : save === "saved" && !fileTarget?.handle && !downloaded
-                      ? ""
-                      : saveLabel(save)}
-              </span>
-            </>
-          )}
-          <span className="spacer" />
-          <button type="button" className="palette-button" onClick={() => setPaletteOpen(true)}>
-            <SearchIcon />
-            <span>{msg.palette.title}</span>
-            <kbd>{formatShortcut(SHORTCUTS.commandPalette)}</kbd>
-          </button>
-          {/* 画面そのものの設定（ブックには入れず、ブラウザに覚える）は、どのタブを開いていてもすぐ切り替えられるように上の帯の右端に置く
-              （操作を探す・テーマ・言語の順。2026-12-10 に開発者が決めた） */}
-          {/* テーマのスイッチ。左が太陽（ライト）、右が月（ダーク）で、つまみが今のテーマの上に乗る */}
-          <button
-            type="button"
-            className="theme-button"
-            role="switch"
-            aria-checked={colorScheme === "dark"}
-            aria-label={msg.app.theme}
-            data-theme-value={colorScheme}
-            title={withShortcut(msg.app.theme, "toggleTheme")}
-            onClick={() => {
-              toggleColorScheme();
-              grid.current?.focus();
-            }}
-          >
-            <span className={`theme-switch ${colorScheme}`} aria-hidden="true">
-              <span className="theme-switch-knob" />
-              <SunIcon size={14} />
-              <MoonIcon size={14} />
-            </span>
-          </button>
-          {/* 言語の切り替え。言語の名前はそれぞれの言語で書く（どの言語の画面からでも自分の言語を見つけられるように） */}
-          {localeChoices.length > 1 && (
-            <LocaleMenu
-              current={uiLocale}
-              choices={LOCALES.filter((l) => localeChoices.includes(l.id))}
-              onChoose={(l) => void changeLocale(l)}
-              onDone={() => grid.current?.focus()}
-            />
-          )}
-        </div>
+        <TopBar
+          book={book}
+          ready={status.kind === "ready"}
+          save={save}
+          canWriteInPlace={FILE_SAVE}
+          fileTarget={fileTarget}
+          downloaded={downloaded}
+          savingInBackground={savingInBackground}
+          headerTask={headerTask}
+          colorScheme={colorScheme}
+          localeChoices={localeChoices}
+          uiLocale={uiLocale}
+          onPalette={() => setPaletteOpen(true)}
+          onToggleColorScheme={toggleColorScheme}
+          onLocale={(l) => void changeLocale(l)}
+          focusGrid={() => grid.current?.focus()}
+        />
         <Ribbon
           tab={ribbonTab}
           onTab={setRibbonTab}
@@ -1115,104 +1053,26 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           onToggleCollapsed={toggleRibbon}
           onContextMenu={(e) => ribbonContextMenu(e, openQuickMenu, "ribbon")}
         >
-          {ribbonTab === "file" && (
-            <>
-              <RibbonGroup label={msg.ribbon.groups.book}>
-                {R("newBook")}
-                {R("open")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.save}>
-                {R("save")}
-                {FILE_SAVE && R("saveAs")}
-                {!FILE_SAVE && (
-                  <DownloadMenu
-                    icon={<DownloadIcon size={22} />}
-                    title={withShortcut(msg.ribbon.downloadNote, "download")}
-                    disabledReason={cmd("download").disabledReason ?? null}
-                    bookName={book.named ? book.name : null}
-                    tableName={activeTable?.name ?? null}
-                    openNow={downloadOpen}
-                    onOpened={() => setDownloadOpen(false)}
-                    onChoose={(format) => void (format === "frogel" ? saveNow() : saveToFile(format))}
-                  />
-                )}
-              </RibbonGroup>
-            </>
-          )}
-          {ribbonTab === "home" && (
-            <>
-              <RibbonGroup label={msg.ribbon.groups.edit}>
-                {R("undo")}
-                {R("redo")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.clipboard}>
-                {R("paste")}
-                {R("cut")}
-                {R("copy")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.sortFilter}>
-                {R("sortMulti")}
-                {R("filter")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.find}>
-                {R("find")}
-              </RibbonGroup>
-            </>
-          )}
-          {ribbonTab === "actions" && (
-            <>
-              <RibbonGroup label={msg.ribbon.groups.row}>
-                {R("addRowsAbove")}
-                {R("addRows")}
-                {R("deleteRows")}
-                {R("removeDuplicates")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.column}>
-                {R("addColumnsLeft")}
-                {R("addColumns")}
-                {R("deleteColumns")}
-                {R("columnSettings")}
-              </RibbonGroup>
-            </>
-          )}
-          {ribbonTab === "view" && (
-            <>
-              <RibbonGroup label={msg.ribbon.groups.numberFormat}>
-                {R("thousands")}
-                {R("percent")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.grouping}>
-                {R("hideRepeats")}
-                {R("hideRepeatsAll")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.stripes}>
-                {R("rowStripes")}
-                {R("columnStripes")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.orientation}>
-                {R("transpose")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.text}>
-                {R("textPanel")}
-              </RibbonGroup>
-              <RibbonGroup label={msg.ribbon.groups.zoom}>
-                {R("zoomIn")}
-                {R("zoomOut")}
-                {R("zoomReset")}
-              </RibbonGroup>
-            </>
-          )}
-          {ribbonTab === "help" && (
-            <RibbonGroup label={msg.ribbon.groups.help}>
-              {R("about")}
-              {R("formulaGuide")}
-              {R("shortcutList")}
-              {R("commandPalette")}
-              {R("github")}
-              {R("version")}
-            </RibbonGroup>
-          )}
-
+          <RibbonContent
+            tab={ribbonTab}
+            items={ribbonItems}
+            onMenu={openQuickMenu}
+            canWriteInPlace={FILE_SAVE}
+            download={
+              !FILE_SAVE && (
+                <DownloadMenu
+                  icon={<DownloadIcon size={22} />}
+                  title={withShortcut(msg.ribbon.downloadNote, "download")}
+                  disabledReason={cmd("download").disabledReason ?? null}
+                  bookName={book.named ? book.name : null}
+                  tableName={activeTable?.name ?? null}
+                  openNow={downloadOpen}
+                  onOpened={() => setDownloadOpen(false)}
+                  onChoose={(format) => void (format === "frogel" ? saveNow() : saveToFile(format))}
+                />
+              )
+            }
+          />
         </Ribbon>
         <QuickAccessBar ids={quickAccess} items={ribbonItems} onMenu={openQuickMenu} onMove={moveQuick} />
       </header>
@@ -1230,164 +1090,25 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
               if (file) void files.open({ file, handle: null });
             }}
           />
-          <div className="table-section">
-          <div className="sidebar-heading">
-            <h2>{msg.app.tables}</h2>
-            <button
-              type="button"
-              className="btn icon add-table"
-              aria-label={msg.commands.newTable}
-              title={withShortcut(msg.commands.newTable, "newTable")}
-              disabled={!ready || busy !== null}
-              onClick={() => void createTable()}
-            >
-              <PlusIcon size={14} />
-            </button>
-          </div>
-          <nav
-            className="table-list"
-            aria-label={msg.app.tables}
-            onPaste={(e) => {
-              // 一覧のテーブルにフォーカスがあるときの ⌘V：テーブルとして貼る（表の中の ⌘V はセルに貼る）
-              const item = (e.target as HTMLElement).closest<HTMLElement>(".table-item");
-              if (!item) return;
-              e.preventDefault();
-              pasteTableFromClipboard(item.dataset.tableId ?? activeId, e.clipboardData.getData("text/html"), e.clipboardData.getData("text/plain"));
+          <TableList
+            tables={tables}
+            activeId={activeId}
+            canCreate={ready && busy === null}
+            renamingId={renamingId}
+            pickedTables={pickedTables}
+            tableDrop={tableDrop}
+            suppressTableClick={suppressTableClick}
+            ops={tableListOps}
+            onOpen={(id) => {
+              setActiveId(id);
+              setSelection(single(0, 0));
             }}
-          >
-            {tables.length === 0 ? (
-              <p className="sidebar-empty">{msg.app.noTables}</p>
-            ) : (
-              tables.map((t, i) =>
-                t.id === renamingId ? (
-                  <TableNameEditor
-                    key={t.id}
-                    name={t.name}
-                    active={t.id === activeId}
-                    onDone={(name) => {
-                      setRenamingId(null);
-                      if (name !== null) void renameTable(t.id, name);
-                    }}
-                  />
-                ) : (
-                  <button
-                    key={t.id}
-                    type="button"
-                    data-table-id={t.id}
-                    className={`table-item${t.id === activeId ? " active" : ""}${pickedTables?.ids.includes(t.id) ? " picked" : ""}${tableDrop?.tableId === t.id ? " dragging" : ""}${
-                      tableDrop?.gap === i ? " drop-before" : ""
-                    }${tableDrop?.gap === tables.length && i === tables.length - 1 ? " drop-after" : ""}`}
-                    aria-current={t.id === activeId ? "page" : undefined}
-                    onPointerDown={(e) => {
-                      if (e.shiftKey || e.metaKey || e.ctrlKey) return;
-                      startTableDrag(e, t.id);
-                    }}
-                    onClick={(e) => {
-                      if (suppressTableClick.current) return;
-                      // Safari・Mac の Firefox はボタンをクリックしてもフォーカスを置かないので、自分で置く（続けて Delete・Backspace・↑↓ を使えるように）
-                      e.currentTarget.focus();
-                      // Shift＋クリック：起点から続けて選ぶ。⌘（Ctrl）＋クリック：1つずつ足す・外す。開いているテーブルは変えない
-                      if (e.shiftKey) {
-                        pickTableRange(pickedTables?.anchor ?? activeId ?? t.id, t.id);
-                        return;
-                      }
-                      if (e.metaKey || e.ctrlKey) {
-                        const ids = pickedTables?.ids ?? (activeId ? [activeId] : []);
-                        const next = ids.includes(t.id) ? ids.filter((id) => id !== t.id) : [...ids, t.id];
-                        setPickedTables(next.length === 0 ? null : { ids: next, anchor: t.id });
-                        return;
-                      }
-                      setPickedTables(null);
-                      setActiveId(t.id);
-                      setSelection(single(0, 0));
-                    }}
-                    onDoubleClick={() => startTableRename(t.id)}
-                    title={msg.app.tableItemHint}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setTableMenu({ tableId: t.id, x: e.clientX, y: e.clientY });
-                    }}
-                    onKeyDown={(e) => {
-                      const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-                      // ↑↓：上下のテーブルを開く。Shift+↑↓：選ぶ範囲を広げる・縮める（開いているテーブルは変えない）
-                      if (plain && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-                        e.preventDefault();
-                        const next = tables[i + (e.key === "ArrowUp" ? -1 : 1)];
-                        if (!next) return;
-                        if (e.shiftKey) {
-                          pickTableRange(pickedTables?.anchor ?? t.id, next.id);
-                        } else {
-                          setPickedTables(null);
-                          setActiveId(next.id);
-                          setSelection(single(0, 0));
-                        }
-                        setFocusTableItem(next.id);
-                        return;
-                      }
-                      // Delete・Backspace：選んでいるテーブルを（確かめてから）消す
-                      if (plain && !e.shiftKey && (e.key === "Delete" || e.key === "Backspace")) {
-                        e.preventDefault();
-                        deleteTables(pickedTableList(t.id));
-                        return;
-                      }
-                      if (e.key === "Escape" && pickedTables) {
-                        e.preventDefault();
-                        setPickedTables(null);
-                        return;
-                      }
-                      // ⌘C：テーブルをまるごとコピーする
-                      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
-                        e.preventDefault();
-                        copyTableToClipboard(t);
-                        return;
-                      }
-                      // キーボードでも開ける（メニューキー、Shift+F10）
-                      if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
-                      e.preventDefault();
-                      const box = e.currentTarget.getBoundingClientRect();
-                      setTableMenu({ tableId: t.id, x: box.left + 16, y: box.bottom });
-                    }}
-                  >
-                    <span className="table-name">{t.name}</span>
-                    {t.readOnly && (
-                      <span className="table-lock" title={msg.app.readOnly} aria-label={msg.app.readOnly} data-testid="table-lock">
-                        <LockIcon size={12} />
-                      </span>
-                    )}
-                  </button>
-                ),
-              )
-            )}
-          </nav>
-          </div>
-          <section className="constant-list" aria-label={msg.app.constants}>
-            <div className="sidebar-heading">
-              <h2>{msg.app.constants}</h2>
-              <button
-                type="button"
-                className="btn icon add-constant"
-                aria-label={msg.app.newConstant}
-                title={msg.app.newConstantTitle}
-                disabled={!ready || busy !== null}
-                onClick={() => void addConstant()}
-              >
-                <PlusIcon size={14} />
-              </button>
-            </div>
-            {workbook.constants.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                data-constant-id={c.id}
-                className={`constant-item${openedConstant?.id === c.id ? " active" : ""}`}
-                title={c.memo || msg.app.constantHint(c.name)}
-                onClick={() => openConstant(c.id)}
-              >
-                <span className="constant-name">{c.name}</span>
-                <span className="constant-value">{c.display === "" ? msg.app.emptyValue : c.display}</span>
-              </button>
-            ))}
-          </section>
+            setRenamingId={setRenamingId}
+            setPickedTables={setPickedTables}
+            setTableMenu={setTableMenu}
+            setFocusTableItem={setFocusTableItem}
+          />
+          <ConstantList constants={workbook.constants} openedId={openedConstant?.id ?? null} canCreate={ready && busy === null} onAdd={() => void addConstant()} onOpen={openConstant} />
         </aside>
         <main
           className={`main${dragging ? " dragging" : ""}`}
@@ -1519,74 +1240,20 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           </div>
         </main>
       </div>
-      <footer className="statusbar">
-        {activeTable &&
-          (activeTable.filter ? (
-            <span className="statusbar-filter" data-testid="table-size">
-              <FilterIcon size={13} />
-              {msg.app.filteredSize(nf.format(activeTable.rowCount), nf.format(activeTable.filter.totalRows), nf.format(activeTable.columns.length))}
-              <button type="button" className="statusbar-link" data-testid="filter-clear-all" onClick={() => void clearFilter()}>
-                {msg.app.showAll}
-              </button>
-            </span>
-          ) : (
-            <span data-testid="table-size">
-              {msg.app.tableSize(nf.format(activeTable.rowCount), nf.format(activeTable.columns.length))}
-            </span>
-          ))}
-        {activeTable?.readOnly && (
-          <span className="statusbar-readonly" data-testid="read-only">
-            <LockIcon size={13} />
-            {msg.app.readOnly}
-            <button type="button" className="statusbar-link" onClick={() => void toggleReadOnly(activeTable)}>
-              {msg.app.unlock}
-            </button>
-          </span>
-        )}
-        {activeTable?.filter && (activeTable.filter.stale > 0 || activeTable.filter.outdated) && (
-          <span className="statusbar-filter-stale" data-testid="filter-stale">
-            {activeTable.filter.stale > 0
-              ? msg.app.staleRows(nf.format(activeTable.filter.stale))
-              : msg.app.conditionChanged}
-            <button type="button" className="statusbar-link" data-testid="filter-reapply" onClick={() => void reapplyFilter()}>
-              {msg.app.refilter}
-            </button>
-          </span>
-        )}
-        {activeTable && selectedCells > 1 && range && (
-          <span data-testid="selection-size">
-            {msg.app.selectionSize(nf.format(range.rowEnd - range.rowStart), nf.format(range.colEnd - range.colStart))}
-          </span>
-        )}
-        {/* エラーは知らせと同じ並びに出す（表の上に帯を出すと、表が下へずれるため）。閉じるまで残す */}
-        {error && (
-          <span className="statusbar-error" role="alert" data-testid="error">
-            <span className="statusbar-error-text" title={error}>
-              {error}
-            </span>
-            <button type="button" className="statusbar-error-close" aria-label={msg.app.closeError} title={msg.app.closeError} onClick={() => setError(null)}>
-              <CloseIcon size={12} />
-            </button>
-          </span>
-        )}
-        {notice && (
-          <span className="notice" role="status" data-testid="notice" title={notice}>
-            {notice}
-          </span>
-        )}
-        {loadSeconds !== null && (
-          <span data-testid="load-time" data-seconds={loadSeconds.toFixed(3)}>
-            {msg.app.loadTime(loadSeconds.toFixed(1))}
-          </span>
-        )}
-        <span className="spacer" />
-        {/* ふだん（準備完了）は何も出さない。起動中とエラーのときだけ出す */}
-        <span role="status" data-engine-status={status.kind} className={status.kind === "failed" ? "engine-error" : undefined}>
-          {status.kind === "connecting" ? msg.app.engineStarting : status.kind === "failed" ? msg.app.engineError(status.message) : ""}
-        </span>
-        {/* Excel と同じく右下に置く */}
-        <ZoomControl zoom={zoom} onChange={(z) => grid.current?.setZoom(z)} />
-      </footer>
+      <StatusBar
+        status={status}
+        activeTable={activeTable}
+        range={range}
+        error={error}
+        notice={notice}
+        loadSeconds={loadSeconds}
+        zoom={zoom}
+        onClearFilter={() => void clearFilter()}
+        onReapplyFilter={() => void reapplyFilter()}
+        onUnlock={(table) => void toggleReadOnly(table)}
+        onCloseError={() => setError(null)}
+        onZoom={(z) => grid.current?.setZoom(z)}
+      />
 
       {confirm && <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />}
       {unsavedAsk && (
