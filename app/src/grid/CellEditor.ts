@@ -1,14 +1,18 @@
 // セルの入力欄。透明な textarea をいつも選択中のセルの上に置き、キーボードの入力先にしておく。
 // こうすると日本語入力（IME）の変換中の文字が最初からセルの位置に出る。
 // 文字を打ち始めたら見える入力欄に切り替え、Enter で確定、Esc で取り消す。
+//
+// 入力欄の下に出すものは、数式の手助け（FormulaAssist.ts）・選択肢の一覧（ChoiceList.ts）・文字数（TextCounter.ts）に分けてある。
+// ここに置くのは、確定とそのあいだに打った分の続き・日本語入力・どのキーを先に使うか・入力欄と下に出すものの位置合わせ。
 
-import { MAX_TEXT_LENGTH, TEXT_COUNT_SHOWN_FROM, TEXT_COUNT_WARN_FROM, graphemeCount } from "../shared/textLimit";
-import type { ChoiceOption, ColumnMeta } from "../shared/schema";
-import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions, type TableHint } from "../shared/formulaComplete";
+import type { ColumnMeta } from "../shared/schema";
+import type { ConstantHint, TableHint } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
-import { renderFormulaHighlight } from "./formulaHighlightDom";
-import type { Rect } from "./geometry";
 import { msg } from "../shared/i18n";
+import { ChoiceList } from "./ChoiceList";
+import { FormulaAssist } from "./FormulaAssist";
+import type { Rect } from "./geometry";
+import { TextCounter } from "./TextCounter";
 
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
 export type AfterCommit = "down" | "up" | "right" | "left" | "none";
@@ -50,19 +54,16 @@ function isPrintable(e: KeyboardEvent): boolean {
 }
 
 const MAX_EDITOR_WIDTH = 480;
-const CHOICE_LIST_MAX = 50;
-
-/** この長さ（UTF-16 の単位）を超えたら、文字数は打つのが止まってから数える */
-const COUNT_LATER_FROM = 20_000;
-const COUNT_DELAY_MS = 150;
 
 export class CellEditor {
   readonly textarea: HTMLTextAreaElement;
   private readonly errorTip: HTMLDivElement;
-  /** 長いテキストを打っているときの文字数（「12,340 / 100,000」）。1,000字から出す */
-  private readonly counter: HTMLDivElement;
-  private countTimer = 0;
-  private readonly choiceList: HTMLDivElement;
+  /** 長いテキストを打っているときの文字数 */
+  private readonly counter: TextCounter;
+  /** 選択肢の列で出す一覧 */
+  private readonly choices: ChoiceList;
+  /** 「=」から数式を打っているときの手助け */
+  private readonly formula: FormulaAssist;
   private editing = false;
   private busy = false;
   /** 今の確定（待つあいだに打った分を続けて確定し終えるまで）。確定していなければ null */
@@ -70,26 +71,6 @@ export class CellEditor {
   /** 確定を待つあいだに押された Enter・Tab（end はそのときの入力欄の文字数） */
   private queue: { move: AfterCommit; end: number }[] = [];
   private composing = false;
-  private choices: ChoiceOption[] = [];
-  private highlighted = -1;
-  /** 数式を打っているときの手助け（「すべての行にかかります」の一言と、列名・関数名の候補） */
-  private readonly formulaAssist: HTMLDivElement;
-  /** 「=」から打つ数式の色分け。入力欄の上に重ね、入力欄の文字は透明にする */
-  private readonly highlight: HTMLDivElement;
-  private readonly formulaList: HTMLDivElement;
-  /** 関数の括弧の中で出す、引数の説明 */
-  private readonly formulaHint: HTMLDivElement;
-  /** 「=」から打つと計算列になる列なら、候補に出す列名 */
-  private formulaColumns: string[] | null = null;
-  private formulaConstants: ConstantHint[] = [];
-  private formulaTables: TableHint[] = [];
-  private suggestions: FormulaSuggestions | null = null;
-  private suggestionIndex = 0;
-  /** Esc で候補を閉じた（次に打つまで出さない） */
-  private suggestionsDismissed = false;
-  /** 表を押して入れた列名（続けて押したら置き換える） */
-  private lastPick: ColumnPick | null = null;
-  private readonly formulaNote: HTMLElement;
 
   constructor(
     private readonly container: HTMLElement,
@@ -107,46 +88,15 @@ export class CellEditor {
     this.errorTip.className = "edit-error";
     this.errorTip.setAttribute("role", "alert");
     this.errorTip.hidden = true;
-
-    this.counter = document.createElement("div");
-    this.counter.className = "edit-count";
-    this.counter.setAttribute("data-testid", "edit-count");
-    this.counter.setAttribute("aria-live", "polite");
-    this.counter.hidden = true;
-    this.counter.append(document.createElement("span"));
-
-    this.choiceList = document.createElement("div");
-    this.choiceList.className = "choice-list";
-    this.choiceList.setAttribute("role", "listbox");
-    this.choiceList.hidden = true;
-    // 選択肢を押しても入力欄からフォーカスを外さない
-    this.choiceList.addEventListener("mousedown", (e) => e.preventDefault());
     this.errorTip.addEventListener("mousedown", (e) => e.preventDefault());
 
-    this.formulaAssist = document.createElement("div");
-    this.formulaAssist.className = "formula-assist";
-    this.formulaAssist.setAttribute("data-testid", "formula-assist");
-    this.formulaAssist.hidden = true;
-    const note = document.createElement("p");
-    note.className = "formula-assist-note";
-    this.formulaNote = note;
-    this.formulaList = document.createElement("div");
-    this.formulaList.className = "formula-suggestions";
-    this.formulaList.setAttribute("role", "listbox");
-    this.formulaHint = document.createElement("div");
-    this.formulaHint.className = "formula-hint";
-    this.formulaHint.setAttribute("data-testid", "formula-hint");
-    this.formulaHint.hidden = true;
-    this.formulaAssist.append(note, this.formulaHint, this.formulaList);
-    this.formulaAssist.addEventListener("mousedown", (e) => e.preventDefault());
-
-    this.highlight = document.createElement("div");
-    this.highlight.className = "cell-editor-highlight";
-    this.highlight.setAttribute("aria-hidden", "true");
-    this.highlight.setAttribute("data-testid", "formula-highlight");
-    this.highlight.hidden = true;
-    ta.addEventListener("scroll", () => this.syncHighlightScroll());
-    container.append(ta, this.highlight, this.counter, this.errorTip, this.choiceList, this.formulaAssist);
+    this.counter = new TextCounter(ta, () => this.reposition());
+    this.choices = new ChoiceList((label) => void this.commit("down", false, label));
+    this.formula = new FormulaAssist(ta, {
+      textChanged: () => this.onInput(),
+      showError: (message) => this.showError(message, null),
+    });
+    container.append(ta, this.formula.highlight, this.counter.element, this.errorTip, this.choices.element, this.formula.panel);
     this.applyLabels();
     ta.addEventListener("keydown", this.onKeyDown);
     ta.addEventListener("input", this.onInput);
@@ -159,10 +109,10 @@ export class CellEditor {
     ta.addEventListener("paste", this.onPaste);
     // カーソルを動かしたら、数式の候補をその位置の言葉で出し直す
     ta.addEventListener("keyup", (e) => {
-      if (this.editing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) this.updateFormulaAssist();
+      if (this.editing && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) this.formula.update();
     });
     ta.addEventListener("mouseup", () => {
-      if (this.editing) this.updateFormulaAssist();
+      if (this.editing) this.formula.update();
     });
     ta.addEventListener("blur", this.onBlur);
   }
@@ -170,9 +120,8 @@ export class CellEditor {
   /** 読み上げの名前などの言葉を、今の画面の言語で入れ直す（作ったときと、言語を変えたとき） */
   applyLabels(): void {
     this.textarea.setAttribute("aria-label", msg.cellEditor.input);
-    this.choiceList.setAttribute("aria-label", msg.cellEditor.choices);
-    this.formulaNote.textContent = msg.cellEditor.formulaNote;
-    this.formulaList.setAttribute("aria-label", msg.cellEditor.formulaSuggestions);
+    this.choices.applyLabels();
+    this.formula.applyLabels();
   }
 
   get isEditing(): boolean {
@@ -198,10 +147,9 @@ export class CellEditor {
       // 見えないところでも入力は受けられるよう、左上に置いておく
       ta.style.transform = "translate(-10000px, 0)";
       this.errorTip.hidden = true;
-      this.choiceList.hidden = true;
-      this.formulaAssist.hidden = true;
-      this.counter.hidden = true;
-      this.highlight.hidden = true;
+      this.choices.hide();
+      this.counter.hide();
+      this.formula.hide();
       return;
     }
     ta.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
@@ -209,17 +157,18 @@ export class CellEditor {
     ta.style.height = `${rect.h}px`;
     if (this.editing) this.autosize(rect);
     else ta.style.width = `${rect.w}px`;
-    this.placeHighlight();
+    this.formula.placeHighlight();
     const bottom = rect.y + Math.max(rect.h, ta.offsetHeight);
     // 文字数は入力欄のすぐ下の右端に、理由や選択肢はその下に出す
-    this.counter.style.transform = `translate(${rect.x}px, ${bottom}px)`;
-    this.counter.style.width = `${ta.offsetWidth}px`;
-    const below = `translate(${rect.x}px, ${bottom + (this.counter.hidden ? 0 : this.counter.offsetHeight)}px)`;
+    const counter = this.counter.element;
+    counter.style.transform = `translate(${rect.x}px, ${bottom}px)`;
+    counter.style.width = `${ta.offsetWidth}px`;
+    const below = `translate(${rect.x}px, ${bottom + (counter.hidden ? 0 : counter.offsetHeight)}px)`;
     this.errorTip.style.transform = below;
-    this.choiceList.style.transform = below;
+    this.choices.element.style.transform = below;
     // 理由を出しているときは、その下に出す
-    this.formulaAssist.style.transform = this.errorTip.hidden ? below : `translate(${rect.x}px, ${bottom + this.errorTip.offsetHeight + 4}px)`;
-    this.choiceList.style.minWidth = `${rect.w}px`;
+    this.formula.panel.style.transform = this.errorTip.hidden ? below : `translate(${rect.x}px, ${bottom + this.errorTip.offsetHeight + 4}px)`;
+    this.choices.element.style.minWidth = `${rect.w}px`;
   }
 
   /** 入力を始める。text を渡せばその文字列で、なければセルの今の値で始める */
@@ -242,12 +191,9 @@ export class CellEditor {
     this.host.revealActive();
     this.editing = true;
     this.textarea.classList.remove("idle");
-    this.choices = meta.type === "choice" ? meta.options : [];
-    this.formulaColumns = this.host.formulaColumns();
-    this.formulaConstants = this.formulaColumns === null ? [] : this.host.formulaConstants();
-    this.formulaTables = this.formulaColumns === null ? [] : this.host.formulaTables();
-    this.suggestionsDismissed = false;
-    this.lastPick = null;
+    this.choices.setChoices(meta.type === "choice" ? meta.options : []);
+    const columns = this.host.formulaColumns();
+    this.formula.begin(columns, columns === null ? [] : this.host.formulaConstants(), columns === null ? [] : this.host.formulaTables());
     const value = text ?? (await this.host.loadText());
     if (!this.editing) return;
     // 改行を含む値は、セルの中では1行に縮めて見せているので、右のパネルで編集する
@@ -260,8 +206,8 @@ export class CellEditor {
     const end = this.textarea.value.length;
     this.textarea.setSelectionRange(end, end);
     this.updateChoices();
-    this.updateFormulaAssist();
-    this.updateCounter();
+    this.formula.update();
+    this.counter.update();
     this.reposition();
   }
 
@@ -274,11 +220,9 @@ export class CellEditor {
     this.textarea.classList.add("idle");
     this.textarea.style.width = "";
     this.errorTip.hidden = true;
-    this.choiceList.hidden = true;
-    this.formulaAssist.hidden = true;
-    this.updateHighlight(false);
-    this.suggestions = null;
-    this.counter.hidden = true;
+    this.choices.hide();
+    this.formula.end();
+    this.counter.hide();
     this.reposition();
   }
 
@@ -355,11 +299,11 @@ export class CellEditor {
 
   destroy(): void {
     this.textarea.remove();
-    this.highlight.remove();
-    this.counter.remove();
+    this.formula.highlight.remove();
+    this.counter.element.remove();
     this.errorTip.remove();
-    this.choiceList.remove();
-    this.formulaAssist.remove();
+    this.choices.element.remove();
+    this.formula.panel.remove();
   }
 
   // ---- 内部 ----
@@ -379,35 +323,7 @@ export class CellEditor {
       tip.append(add);
     }
     tip.hidden = false;
-    this.choiceList.hidden = true;
-    this.reposition();
-  }
-
-  /**
-   * 1,000字を超えたら文字数を出す（短い値では出さない）。1万字を超えたら橙、10万字を超えたら赤にする。
-   * length が 1,000 以下なら見た目の文字数も 1,000 以下なので数えない
-   */
-  private updateCounter(): void {
-    clearTimeout(this.countTimer);
-    const value = this.textarea.value;
-    // 長い値を1文字ごとに数え直すと打つのが重くなる（長い絵文字ばかり10万字で約200ms）ので、
-    // 2万単位を超えたら、打つのが止まってから数える
-    if (this.editing && value.length > COUNT_LATER_FROM) {
-      this.countTimer = window.setTimeout(() => this.showCount(value), COUNT_DELAY_MS);
-      return;
-    }
-    this.showCount(value);
-  }
-
-  private showCount(value: string): void {
-    if (value !== this.textarea.value) return;
-    const count = this.editing && value.length > TEXT_COUNT_SHOWN_FROM ? graphemeCount(value) : 0;
-    const show = count > TEXT_COUNT_SHOWN_FROM;
-    this.counter.hidden = !show;
-    if (!show) return;
-    this.counter.firstElementChild!.textContent = `${count.toLocaleString("ja-JP")} / ${MAX_TEXT_LENGTH.toLocaleString("ja-JP")}`;
-    this.counter.classList.toggle("warn", count > TEXT_COUNT_WARN_FROM && count <= MAX_TEXT_LENGTH);
-    this.counter.classList.toggle("over", count > MAX_TEXT_LENGTH);
+    this.choices.hide();
     this.reposition();
   }
 
@@ -419,160 +335,13 @@ export class CellEditor {
     ta.style.height = `${Math.max(rect.h, lines * 18 + 10)}px`;
   }
 
-  /** 色分けした文字を、入力欄と同じ場所・大きさ・スクロールに合わせる */
-  private placeHighlight(): void {
-    if (this.highlight.hidden) return;
-    const ta = this.textarea;
-    this.highlight.style.transform = ta.style.transform;
-    this.highlight.style.width = `${ta.offsetWidth}px`;
-    this.highlight.style.height = `${ta.offsetHeight}px`;
-    this.syncHighlightScroll();
-  }
-
-  private syncHighlightScroll(): void {
-    this.highlight.scrollLeft = this.textarea.scrollLeft;
-    this.highlight.scrollTop = this.textarea.scrollTop;
-  }
-
-  /** 色分けした文字を作り直す（数式を打っていなければ消して、入力欄の文字をふつうに見せる） */
-  private updateHighlight(on: boolean): void {
-    const ta = this.textarea;
-    ta.classList.toggle("highlighted", on);
-    this.highlight.hidden = !on;
-    if (!on) {
-      this.highlight.replaceChildren();
-      return;
-    }
-    renderFormulaHighlight(this.highlight, ta.value);
-    this.placeHighlight();
-  }
-
-  /** 「=」から打っていて、計算列になる列なら、一言と候補を出し、色を付ける */
-  private updateFormulaAssist(): void {
-    const ta = this.textarea;
-    const on = this.editing && this.formulaColumns !== null && FORMULA_START.test(ta.value.trimStart());
-    this.updateHighlight(on);
-    this.formulaAssist.hidden = !on;
-    this.suggestions = on && !this.suggestionsDismissed ? formulaSuggestions(ta.value, ta.selectionStart, this.formulaColumns!, this.formulaConstants, this.formulaTables) : null;
-    this.suggestionIndex = 0;
-    this.renderSuggestions();
-    this.renderHint(on ? argumentHint(ta.value, ta.selectionStart) : null);
-  }
-
-  /** 関数の括弧の中なら、その関数の書き方を出す（今打っている引数を太字に） */
-  private renderHint(hint: ReturnType<typeof argumentHint>): void {
-    const el = this.formulaHint;
-    el.hidden = hint === null;
-    if (!hint) return;
-    const code = document.createElement("code");
-    for (const p of hint.parts) {
-      const span = document.createElement(p.active ? "strong" : "span");
-      span.textContent = p.text;
-      code.append(span);
-    }
-    const description = document.createElement("span");
-    description.className = "formula-hint-description";
-    description.textContent = hint.description;
-    el.replaceChildren(code, description);
-  }
-
-  private renderSuggestions(): void {
-    const list = this.formulaList;
-    list.replaceChildren();
-    const items = this.suggestions?.items ?? [];
-    items.forEach((item, i) => {
-      const el = document.createElement("div");
-      el.className = "formula-suggestion";
-      el.setAttribute("role", "option");
-      if (i === this.suggestionIndex) el.setAttribute("aria-selected", "true");
-      const name = document.createElement("span");
-      name.className = "formula-suggestion-name";
-      name.textContent = item.label;
-      const detail = document.createElement("span");
-      detail.className = "formula-suggestion-detail";
-      detail.textContent = item.detail;
-      el.append(name, detail);
-      el.addEventListener("click", () => this.acceptSuggestion(i));
-      list.append(el);
-    });
-    list.hidden = items.length === 0;
-  }
-
-  /**
-   * 「=」から数式を打っている途中に表の列を押したとき、その列名を入れる（Excel でセルを押すと A1 が入るのと同じ）。
-   * name は押した列の名前（右端の空の列なら null）、self は入力中の列そのものか。
-   * 入れたとき（入れずに理由を出したときも）は true。数式でない・値を置けない位置なら false（ふつうに押したことにする）
-   */
+  /** 表の列を押したとき、数式を打っている途中ならその列名を入れる（FormulaAssist の pickColumn）。使ったら true */
   pickColumn(name: string | null, self: boolean): boolean {
-    const ta = this.textarea;
-    if (!this.editing || this.formulaColumns === null || !FORMULA_START.test(ta.value.trimStart())) return false;
-    const at = columnPickRange(ta.value, ta.selectionStart, ta.selectionEnd, this.lastPick);
-    if (!at) return false;
-    if (self) {
-      this.showError(msg.cellEditor.selfReference, null);
-      return true;
-    }
-    if (name === null) return true;
-    const next = applyColumnPick(ta.value, at, name);
-    ta.value = next.text;
-    ta.setSelectionRange(next.caret, next.caret);
-    this.onInput();
-    this.lastPick = next.pick;
-    return true;
-  }
-
-  /** 候補を入れる（打っていた言葉と置き換える） */
-  private acceptSuggestion(index: number): void {
-    const at = this.suggestions;
-    const item = at?.items[index];
-    if (!at || !item) return;
-    const next = applySuggestion(this.textarea.value, at, item);
-    this.textarea.value = next.text;
-    this.textarea.setSelectionRange(next.caret, next.caret);
-    this.onInput();
+    return this.editing && this.formula.pickColumn(name, self);
   }
 
   private updateChoices(): void {
-    const list = this.choiceList;
-    if (!this.editing || this.choices.length === 0) {
-      list.hidden = true;
-      return;
-    }
-    const q = this.textarea.value.trim().toLowerCase();
-    const matches = this.choices.filter((o) => o.label.toLowerCase().includes(q)).slice(0, CHOICE_LIST_MAX);
-    list.replaceChildren();
-    this.highlighted = matches.length > 0 && q !== "" ? 0 : -1;
-    matches.forEach((o, i) => {
-      const item = document.createElement("div");
-      item.className = "choice-item";
-      item.setAttribute("role", "option");
-      item.dataset.label = o.label;
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      chip.textContent = o.label;
-      // 色は app.css の変数（明るい画面と暗い画面で入れ替わる）
-      chip.style.background = `var(--choice-${o.color}-bg)`;
-      chip.style.color = `var(--choice-${o.color}-text)`;
-      item.append(chip);
-      item.addEventListener("click", () => void this.commit("down", false, o.label));
-      if (i === this.highlighted) item.setAttribute("aria-selected", "true");
-      list.append(item);
-    });
-    list.hidden = matches.length === 0 || !this.errorTip.hidden;
-  }
-
-  private moveHighlight(delta: number): void {
-    const items = [...this.choiceList.children] as HTMLElement[];
-    if (items.length === 0) return;
-    this.highlighted = (this.highlighted + delta + items.length) % items.length;
-    items.forEach((el, i) => el.toggleAttribute("aria-selected", i === this.highlighted));
-    items[this.highlighted]!.setAttribute("aria-selected", "true");
-    items[this.highlighted]!.scrollIntoView({ block: "nearest" });
-  }
-
-  private highlightedLabel(): string | null {
-    if (this.choiceList.hidden || this.highlighted < 0) return null;
-    return (this.choiceList.children[this.highlighted] as HTMLElement | undefined)?.dataset.label ?? null;
+    this.choices.update(this.textarea.value, !this.errorTip.hidden);
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -596,30 +365,8 @@ export class CellEditor {
       }
       return;
     }
-    const suggesting = (this.suggestions?.items.length ?? 0) > 0;
-    if (suggesting && !e.altKey && !e.ctrlKey && !e.metaKey) {
-      const count = this.suggestions!.items.length;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        this.suggestionIndex = (this.suggestionIndex + (e.key === "ArrowDown" ? 1 : -1) + count) % count;
-        this.renderSuggestions();
-        this.formulaList.children[this.suggestionIndex]?.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        this.acceptSuggestion(this.suggestionIndex);
-        return;
-      }
-      if (e.key === "Escape") {
-        // 1回目の Esc は候補を閉じるだけ（もう一度押すと入力をやめる）
-        e.preventDefault();
-        this.suggestionsDismissed = true;
-        this.suggestions = null;
-        this.renderSuggestions();
-        return;
-      }
-    }
+    // 数式の候補を出しているあいだは、↑↓・Enter・Tab・Esc を候補が先に使う
+    if (this.formula.handleKey(e)) return;
     switch (e.key) {
       case "Escape":
         e.preventDefault();
@@ -630,7 +377,7 @@ export class CellEditor {
           // セルの中では改行しない。テキストの列なら、打った文字の続きに改行を足して、右のパネルで書き続ける
           e.preventDefault();
           const meta = this.host.activeColumn();
-          if (this.formulaColumns !== null && FORMULA_START.test(this.textarea.value.trimStart())) {
+          if (this.formula.isFormula) {
             this.showError(msg.cellEditor.formulaNewline, null);
             return;
           }
@@ -646,7 +393,7 @@ export class CellEditor {
           return;
         }
         e.preventDefault();
-        const label = this.highlightedLabel();
+        const label = this.choices.highlightedLabel();
         void this.commit(e.shiftKey ? "up" : "down", false, label ?? this.textarea.value);
         return;
       }
@@ -656,9 +403,9 @@ export class CellEditor {
         return;
       case "ArrowDown":
       case "ArrowUp":
-        if (!this.choiceList.hidden) {
+        if (this.choices.isShown) {
           e.preventDefault();
-          this.moveHighlight(e.key === "ArrowDown" ? 1 : -1);
+          this.choices.move(e.key === "ArrowDown" ? 1 : -1);
         }
         return;
     }
@@ -671,10 +418,9 @@ export class CellEditor {
       return;
     }
     this.errorTip.hidden = true;
-    this.suggestionsDismissed = false;
     this.updateChoices();
-    this.updateFormulaAssist();
-    this.updateCounter();
+    this.formula.textInput();
+    this.counter.update();
     this.reposition();
   };
 
