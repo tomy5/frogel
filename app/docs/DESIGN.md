@@ -33,19 +33,23 @@
 
 ## アーキテクチャと技術スタック
 
-画面側（メインスレッド）は描画と入力だけを担当し、データ本体・数式・ソートはすべてWeb Workerに置く。サーバーは持たず、ブラウザだけで完結させる。
+### 画面側と Worker の分担
+
+- 画面側のメインスレッドは、描画と入力だけを担当する
+- データ本体・数式・ソートは、すべて Web Worker に置く
+- サーバーは持たず、ブラウザだけで完結させる
 
 ```mermaid
 flowchart LR
   subgraph Main["画面側（メインスレッド）"]
-    UI["UIの外枠（React）<br/>ツールバー・数式バー・型の設定"]
+    UI["UIの外枠（React）<br/>リボン・列の設定・一覧"]
     Grid["Canvasグリッド<br/>見えている範囲だけを描画"]
     Input["セル編集用の入力欄<br/>編集中のセルだけに重ねる（IME対応）"]
   end
   subgraph Worker["Web Worker（計算エンジン）"]
     Store["列ストア<br/>型付き配列で列ごとに保持"]
     Formula["数式エンジン<br/>構文解析→型チェック→列関数へ変換"]
-    Graph["依存グラフ<br/>変わった列から再計算順を決める"]
+    Graph["再計算<br/>使われる計算列から順に計算"]
     Query["クエリ<br/>ソート・フィルタ・検索（表示順の配列）"]
   end
   Files["ファイル<br/>.frogel・Excel・CSV・TSV"]
@@ -54,117 +58,304 @@ flowchart LR
   Files <-- "開く・保存" --> Worker
 ```
 
-画面側はスクロールや編集の操作をWorkerに送り、Workerは「今見えている行の値」だけを返す。100万行分のデータが画面側に渡ることはない。
+画面側は、スクロールや編集の操作を Worker に送る。Worker は「今見えている行の値」だけを返す。100万行分のデータが画面側に渡ることはない。
+
+### 採用した技術
 
 | 役割 | 採用するもの | 理由 |
 | --- | --- | --- |
-| 言語 | TypeScript（strict） | Worker側と画面側で型定義を共有できる |
-| ビルド | Vite | 起動が速く、Workerの読み込みも標準で扱える |
-| UIの外枠 | React | ツールバーや設定画面だけに使う。グリッドには使わない |
-| グリッド描画 | Canvas 2D（自作） | DOMを使わず、100万行でも描く量を一定に保てる |
-| Worker呼び出し | 自作（postMessage＋型付きのメッセージ） | 依存を増やさず、型付き配列の受け渡し方を自分で決められる。操作が増えて書きにくくなったら Comlink を検討する |
-| CSV解析 | 自作 | 行の配列を作らずに列へ直接書き込める（Papa Parse は行ごとの配列を作る）。UTF-8 と Shift_JIS を自動で判別する（BOM がなければファイルの先頭 64KB が UTF-8 として正しいかで決める。先頭 64KB では UTF-8 と決めたのに、その先で読めなくなったら、最初の ASCII でないバイトから4バイトを見る。UTF-8 として正しくなければ Shift_JIS とみなし、sink を作り直して先頭から読み直す。正しければ壊れた UTF-8 とみなし、読み直さずに読めないと知らせる。最後の文字が途中で切れたファイルも読めないと知らせる。BOM のあるファイルと CSV の書き方の誤りは読み直さない。csvLoader.ts の readCsvWithRetry。2026-12-11）。区切り文字も、拡張子で決まらなければ先頭 64KB の中の1行目で決める。ブラウザがファイルをどこで分けて渡してくるかで判定が変わらないよう、readBlocks で先頭から 64KB ずつに区切り直してから読む（ためるのは 64KB だけ）。割り切り：先頭 64KB の中で UTF-8 が壊れていれば、Shift_JIS として読める限り Shift_JIS で開く（文字化けすることがある。Shift_JIS にも UTF-8 として正しく見える並びがあり、完全には見分けられないため） |
-| 保存 | 手元のファイル（File System Access API。使えないブラウザでは .frogel のダウンロード） | 2026-12-09 にブラウザの中（IndexedDB）への保存をやめた。ブラウザの中のデータは消えることがあり、ほかのパソコンへも持ち出せないため |
-| テスト | Vitest、Playwright | 計算部分は単体テスト、画面はE2Eテスト。ブランチに push すると GitHub Actions（.github/workflows/ci.yml）が型チェック・単体テスト・E2E を Linux の Chromium で流す（2026-12-08。スマホ・タブレットの Claude Code から作業しても同じ条件で確かめられるように。公開のリポジトリなので無料）。性能の測定と説明の写真は、マシンとフォントで結果が変わるので Mac で行う |
+| 言語 | TypeScript の strict | Worker 側と画面側で型定義を共有できる |
+| ビルド | Vite | 起動が速く、Worker の読み込みも標準で扱える |
+| UI の外枠 | React | リボンや設定画面だけに使う。グリッドには使わない |
+| グリッド描画 | 自作。Canvas 2D | DOM を使わず、100万行でも描く量を一定に保てる |
+| Worker 呼び出し | 自作。postMessage と型付きのメッセージ | 依存を増やさず、型付き配列の受け渡し方を自分で決められる |
+| CSV 解析 | 自作 | 行の配列を作らずに、列へ直接書き込める。Papa Parse は行ごとの配列を作る |
+| 保存 | 手元のファイル。File System Access API を使う | ブラウザの中のデータは消えることがあり、ほかのパソコンへも持ち出せない。API が使えないブラウザでは、.frogel をダウンロードする |
+| テスト | Vitest と Playwright | 計算部分は単体テスト、画面は E2E テストで確かめる |
 
-**ディレクトリ構成**
+#### GitHub Actions
 
-一番上は人が見るもの（README・CLAUDE.md・docs・samples）と、VSCode でフォルダを開くための Frogel.code-workspace、ライセンスの LICENSE・NOTICE だけにし、コード・テスト・設定はすべて app/ に入れる（フォルダの一覧を開いたときに、人が見るものがすぐ見つかるように）。LICENSE と NOTICE を一番上に置くのは、GitHub が一番上のファイルしかライセンスと見なさないため（Frogel.code-workspace と同じく例外）。
+ブランチに push すると、.github/workflows/ci.yml が、型チェック・単体テスト・E2E を Linux の Chromium で流す。スマホ・タブレットの Claude Code から作業しても、同じ条件で確かめられるようにするため。公開のリポジトリなので無料で使える。
+
+性能の測定と説明の写真は、マシンとフォントで結果が変わるので、Mac で行う。
+
+### CSV の文字コードと区切り文字の判別
+
+src/engine/io/csvLoader.ts で行う。UTF-8 と Shift_JIS を自動で判別する。
+
+#### 読む単位
+
+readBlocks で、先頭から 64KB ずつに区切り直してから読む。ブラウザがファイルをどこで分けて渡してくるかで、判定が変わらないようにするため。ためるのは 64KB だけ。
+
+#### 文字コード
+
+1. BOM があれば、それに従う。読み直しはしない
+2. BOM がなければ、先頭 64KB が UTF-8 として正しいかで決める
+3. UTF-8 と決めたのに、その先で読めなくなったら、最初の ASCII でないバイトから4バイトを見る
+   - UTF-8 として正しくなければ、Shift_JIS とみなす。sink を作り直し、先頭から読み直す。この処理は readCsvWithRetry にある
+   - 正しければ、壊れた UTF-8 とみなす。読み直さずに、読めないと知らせる
+
+最後の文字が途中で切れたファイルも、読めないと知らせる。CSV の書き方の誤りでは、読み直さない。
+
+#### 区切り文字
+
+拡張子で決まらなければ、先頭 64KB の中の1行目で決める。
+
+#### 割り切り
+
+先頭 64KB の中で UTF-8 が壊れていれば、Shift_JIS として読める限り Shift_JIS で開く。そのため、文字化けすることがある。Shift_JIS にも UTF-8 として正しく見える並びがあり、完全には見分けられない。
+
+### フォルダの構成
+
+一番上には人が見るものを置き、コード・テスト・設定はすべて app/ に入れる。フォルダの一覧を開いたときに、人が見るものがすぐ見つかるようにするため。何を一番上に置くかの決まりは、CLAUDE.md にある。
+
+#### 一番上
+
+| 場所 | 中身 |
+| --- | --- |
+| README.md | フォルダの案内とアプリの URL、ライセンス |
+| CLAUDE.md | 開発ガイドライン。Claude Code への指示 |
+| AGENTS.md | ほかの AI の道具に、CLAUDE.md を読むよう案内する |
+| LICENSE | Apache License 2.0 の全文 |
+| NOTICE | 著作権の表示。Frogel、Copyright 2026 tomy5 |
+| Frogel.code-workspace | VSCode でこのフォルダを開くためのファイル |
+| package.json | app/ のコマンドを一番上から打つための中継 |
+| docs/ | 人向けの説明の HTML。ブラウザで index.html を開く。images/ に画面の写真 |
+| samples/ | 手で動きを確かめるためのデータ |
+| memo/ | 開発者のメモ。git に入れるのは TODO.md と NOT-TODO.md だけ |
+| app/ | 開発用 |
+
+#### samples/
+
+| 場所 | 中身 |
+| --- | --- |
+| csv/ | CSV のサンプル |
+| frogel/ | 計算列のブック |
+| macros/ | マクロの例と例のブック |
+| large/ | 計測用の大きな CSV。git には入れない |
+
+- UTF-8 の CSV は、Excel で開いても化けないよう BOM を付ける。例外は、Shift_JIS の 05・BOM なしを試す 06・空のファイルの 11。tests/unit/samples.test.ts が確かめる
+- frogel/ と macros/ のブックは、`npm run samples` で作る。もとは scripts/formulaSample.ts と scripts/macroSample.ts
+
+#### app/
 
 ```text
-README.md     フォルダの案内とアプリの URL、ライセンス
-CLAUDE.md     Claude Code への指示
-LICENSE       ライセンス（Apache License 2.0）の全文
-NOTICE        著作権の表示（Frogel、Copyright 2026 tomy5）
-Frogel.code-workspace  VSCode でこのフォルダを開くためのファイル
-docs/         人向けの説明（HTML。ブラウザで index.html を開く。images/ に画面の写真）
-samples/      手で動きを確かめるためのデータ。csv/ に CSV（UTF-8 は BOM 付き。Excel で開いても化けないように。05・06・11 を除く。tests/unit/samples.test.ts）、frogel/ に計算列のブック、macros/ にマクロの例と例のブック（scripts/macroSample.ts から npm run samples で作る）、large/ に計測用の大きな CSV（git には入れない）。2026-12-12 に種類ごとのフォルダに分けた
-memo/         開発者が Claude Code への次の指示や議事録を書いておくメモ（git には入れない。実装したら Claude Code が消す）
-package.json  app/ のコマンドを一番上から打つための中継
-app/          開発用
-  docs/         この設計書（Markdown）
-  src/
-    app/        UIの外枠（React）：ツールバー、数式バー、列の設定
-    grid/       Canvasグリッド、セル編集用の入力欄、選択範囲
-    engine/     Web Workerで動く部分（DOMを参照しない）
-      store/    列ストア、型ごとの配列、空値の管理
-      formula/  字句解析、構文解析、型チェック、列関数への変換、組み込み関数
-      graph/    依存グラフと再計算
-      query/    ソート、フィルタ、検索
-      io/       CSV・TSV の読み込み・書き出し
-      file/     ファイルの形式（.frogel・Excel）の読み書きと ZIP
-    macro/      マクロの API（Workbook の上に Book・Table・Column を作る）と型定義（DOM を参照しない）
-    cli/        マクロのコマンド（npm run macro。Node で動く。vite.cli.config.ts で dist-cli/frogel.js にまとめる）
-    vscode/     Frogel の VS Code 拡張（F5 でマクロを動かす。vite.vscode.config.ts と npm run vscode:package で .vsix に）
-    shared/     画面側とWorkerで共有する型定義
-  tests/e2e/    Playwrightのテスト（tests/fixtures/ にテストで使うデータ）
-  bench/        性能計測（npm run bench：Node での計測、npm run bench:browser：ブラウザでの読み込みとスクロール）
-  scripts/      テスト用の大きなCSVを作るスクリプト
-  tests/docs/   人向けの説明に載せる画面の写真を撮る（npm run docs:screenshots）
-  tests/video/  紹介ページの動画を撮る（npm run docs:video。playwright.video.config.ts と scripts/video.ts）
+docs/           この設計書
+src/
+  app/          UI の外枠。React で、リボン・列の設定・左の一覧など
+    actions/    表の操作
+    files/      ファイルの出し入れと、保存・読み込みの手順
+  grid/         Canvas グリッド、セル編集用の入力欄、選択範囲
+  engine/       Web Worker で動く部分。DOM を参照しない
+    store/      列ストア、型ごとの配列、空値の管理
+    types/      型ごとの値の読み方と見せ方、型の推定と変換
+    formula/    字句解析、構文解析、型チェック、列関数への変換、組み込み関数、再計算
+    query/      ソート、フィルタ、集計、重複
+    search/     検索と置換。正規表現は検索用の Worker で動かす
+    io/         CSV・TSV の読み込みと書き出し
+    file/       .frogel と Excel 形式の読み書き、ZIP
+  macro/        マクロの API と型定義。Workbook の上に Book・Table・Column を作る。DOM を参照しない
+  cli/          マクロのコマンド。Node で動く
+  vscode/       Frogel の VS Code 拡張。F5 でマクロを動かす
+  shared/       画面側と Worker で共有する型定義と文言
+  pwa/          Service Worker
+tests/
+  unit/         構成のテスト。engine などの単体テストは、コードと同じフォルダに置く
+  e2e/          画面のテスト
+  fixtures/     テストで使うデータ
+  perf/         ブラウザでの読み込みとスクロールの計測
+  docs/         人向けの説明に載せる画面の写真を撮る
+  video/        紹介ページの動画を撮る
+bench/          エンジンだけの性能計測
+scripts/        サンプル・アイコン・動画・配るファイルなどを作るスクリプト
+public/         アイコン、フォント、PWA の設定
 ```
 
-### 画面の外枠（src/app/App.tsx）の分け方
+#### コマンドと作るもの
 
-App.tsx は、1つの関数に機能が集まって3,700行になっていたので、4段階で分けた（2026-12-12。見た目と動きは変えていない）。段階1で、App の関数の外にあった部品を移した：
+| コマンド | すること | 設定・スクリプト |
+| --- | --- | --- |
+| `npm run bench` | Node での計測 | bench/ |
+| `npm run bench:browser` | ブラウザでの計測 | playwright.perf.config.ts |
+| `npm run docs:screenshots` | 説明書の写真を撮る | playwright.docs.config.ts |
+| `npm run docs:video` | 紹介動画を撮る | playwright.video.config.ts・scripts/video.ts |
+| `npm run macro` | マクロのコマンドを dist-cli/frogel.js にまとめて動かす | vite.cli.config.ts |
+| `npm run vscode:package` | VS Code 拡張の .vsix を作る | vite.vscode.config.ts・scripts/vscodePackage.ts |
 
-- Ribbon.tsx：リボンの枠（タブ・隠す・重ねて出す）とボタンのまとまり、クイックアクセスに入れられる操作の id
-- NameEditors.tsx：列の見出しとテーブルの一覧の、名前の入力欄
-- ZoomControl.tsx：右下の表示倍率
-- clipboard.ts：クリップボードへの書き込み
-- commandRules.ts：入れ替えた表示・読み取り専用のテーブルで止める操作と、検索の欄の中でも使える操作
-- appText.ts：App.tsx で使う短い文言の組み立て
+### 画面の外枠の分け方
 
-段階2で、表の操作を機能ごとに src/app/actions/ へ移した：
+src/app/App.tsx は、1つの関数に機能が集まって 3,700行になっていたので、役割ごとに分けた。App.tsx は約1,350行になった。
 
-- context.ts：操作が共通で使う材料（エンジン・表・開いているテーブル・選択範囲・結果の反映・知らせ）。選択範囲から決まる値は selectionInfo.ts
-- rowsColumns.tsx：行・列を足す・消す・移す、セルに入れる（今日の日付・続きを入れる・デコード・貼り付け）
-- sortDuplicates.ts：並べ替えと重複の削除／filter.ts：絞り込み／summary.ts：集計行／constants.ts：定数
-- columns.ts：列の設定と列名の変更／tables.tsx：テーブルの作成・移動・名前・コピー・貼り付け・読み取り専用・削除
+#### 小さな部品
 
-actions/ の関数は、材料を受け取って操作の組を返すだけで、状態も effect も持たない（App が持つ）。App が描き直すたびに作り直すので、中の activeTable・selection はいつもその描画の時点の値になる（hook にして覚えさせると、古い値を見る不具合が入りやすいため）。表（GridView）からの知らせは、これまでどおり App の ref（sortClicked など）を通して呼ぶ。
+| ファイル | 役割 |
+| --- | --- |
+| Ribbon.tsx | リボンの枠とボタンのまとまり。枠はタブ・隠す・重ねて出すを受け持つ。クイックアクセスに入れられる操作の id もここ |
+| NameEditors.tsx | 列の見出しとテーブルの一覧の、名前の入力欄 |
+| ZoomControl.tsx | 右下の表示倍率 |
+| clipboard.ts | クリップボードへの書き込み |
+| commandRules.ts | 入れ替えた表示・読み取り専用のテーブルで止める操作と、検索の欄の中でも使える操作 |
+| appText.ts | App.tsx で使う短い文言の組み立て |
 
-段階3で、操作の一覧とメニューを移した（どれも App が描き直すたびに作り直す）：
+#### 表の操作
 
-- commandList.ts（createCommands）：すべての操作の名前・キー・使えない理由・すること。「操作を探す」・ショートカットキー・リボンのもと。操作を足すときはここに書く
-- ribbonItems.ts（createRibbonItems）：リボンのボタンの定義（アイコン・短い名前・押された見た目）。ボタンを足すときは、ここと Ribbon.tsx の RIBBON_ITEM_IDS に書き、RibbonContent.tsx に並べる
-- menus.ts：表・クイックアクセスツールバー・テーブルの一覧の、右クリックのメニュー
+src/app/actions/ に、機能ごとに置く。
 
-段階4で、画面のまとまりを部品に分けた（できあがる要素の並びと名前は変えていない）：
+| ファイル | 役割 |
+| --- | --- |
+| context.ts | 操作が共通で使う材料。エンジン・表・開いているテーブル・選択範囲・結果の反映・知らせ |
+| selectionInfo.ts | 選択範囲から決まる値 |
+| rowsColumns.tsx | 行・列を足す・消す・移す。セルに入れる。入れるのは、今日の日付・続き・デコード・貼り付け |
+| sortDuplicates.ts | 並べ替えと重複の削除 |
+| filter.ts | 絞り込み |
+| summary.ts | 集計行 |
+| constants.ts | 定数 |
+| columns.ts | 列の設定と列名の変更 |
+| fitColumns.ts | 列の幅を中身に合わせる |
+| tables.tsx | テーブルの作成・移動・名前・コピー・貼り付け・読み取り専用・削除 |
 
-- TopBar.tsx：上の帯／RibbonContent.tsx：リボンのタブごとの中身（ボタンの並び）／Sidebar.tsx：左のテーブルと定数の一覧／StatusBar.tsx：下の欄
+- actions/ の関数は、材料を受け取って操作の組を返すだけ。状態も effect も持たず、App が持つ
+- App が描き直すたびに作り直す。中の activeTable・selection は、いつもその描画の時点の値になる
+- hook にして覚えさせることはしない。古い値を見る不具合が入りやすいため
+- 表の GridView からの知らせは、sortClicked などの App の ref を通して呼ぶ
 
-App.tsx（約1,350行）に残るのは、全体の状態・起動とブックの切り替え・キー操作・表（GridView）とのやり取り・部品のつなぎ。表の位置を戻す処理などは、effect の動く順番に頼っているので移さない。右のパネル・窓・メニューは、すでに別のファイルの部品を呼ぶだけなので、App.tsx に並べたままにする（分けても受け渡しが増えるだけのため）。
+#### 操作の一覧とメニュー
 
-### 表（src/grid/GridView.ts）の分け方
+どれも、App が描き直すたびに作り直す。
 
-GridView.ts（3,100行）も、App.tsx と同じく見た目と動きを変えずに、段階に分けて外へ出す（2026-12-12 に開発者が決めた）。出すのは「描く」と「位置を計算する」で、選択・マウスとキーの操作・入力・スクロールは GridView に残す（操作は選択・ドラッグ・入力欄を同時に書き換えるので、分けると受け渡しが増えるだけのため）。段階1で移したもの：
+| ファイル | 役割 |
+| --- | --- |
+| commandList.ts の createCommands | すべての操作の名前・キー・使えない理由・すること。「操作を探す」・ショートカットキー・リボンのもと |
+| ribbonItems.ts の createRibbonItems | リボンのボタンの定義。アイコン・短い名前・押された見た目 |
+| menus.ts | 表・クイックアクセスツールバー・テーブルの一覧の、右クリックのメニュー |
 
-- gridTypes.ts：型（App に頼む操作の GridActions、押した場所の Hit、ドラッグの Drag など）と寸法の定数、表示倍率の範囲。React の側も、GridView のクラスが要らなければここから読み込む
-- paintParts.ts：部品の絵（セルの値・チェック・選択肢の札・% のバー・計算できない印・見出しのボタン・型のアイコン）。描く先と場所と中身を受け取って描くだけで、状態は持たない
+操作を足すときは、commandList.ts に書く。リボンのボタンを足すときは、次の3か所に書く。
 
-段階2で、位置の計算を GridLayout.ts に移した：
+1. ribbonItems.ts に定義を書く
+2. Ribbon.tsx の RIBBON_ITEM_IDS に id を書く
+3. RibbonContent.tsx に並べる
 
-- 列の幅と位置・スクロールできる範囲・セルの四角・つまみの位置・画面のどこに何があるか（hitTest）を計算する。Canvas にも DOM にも触らない（文字の幅は GridView が測って渡す）ので、列の固定・表示倍率・入れ替えの組み合わせを単体テストで確かめる（GridLayout.test.ts。描いたセルの場所を押したら、どの組み合わせでもそのセルになること）
-- 位置を決める値（いまのテーブル・列の幅・表の広さ・スクロールの位置・表示倍率・入れ替え）は GridLayout だけが持つ。GridView は `Readonly<GridLayout>` として持ち、値を書き換えようとすると型チェックで止まる。変えるときは scrollTo・setTable・setColumnWidth などを呼ぶ（同じ値を2か所に持つと、片方だけ古くなる不具合が入りやすいため）
-- **固定する列の数**は、設定（TableInfo.frozenColumns）のうち表に入りきる分だけにする（GridLayout の fitFrozen。2026-12-12 に開発者が決めた）。固定した列だけで表が埋まると、ほかの列がどこにも見えず、スクロールしても出てこず、入力欄も画面の外に出て打った文字が見えなかったため。固定していない列のために、列1つ分（GHOST_WIDTH、120px）を残す。決め直すのは、表の広さ・表示倍率・行番号の欄の幅・テーブルの情報が変わったとき。列の幅をドラッグしているあいだは変えない。設定と .frogel の中身は変えないので、広くなれば元の数に戻る。入りきらない列の数（unfitFrozen）が変わったら、GridActions の unfitFrozenChanged で画面側に知らせ、列の設定に「いまは3列」のように出す。固定の入口は、列の設定と、リボンの「表示」→「列」→「列を固定」（「操作を探す」も。2026-12-12 に開発者が決めた）。どちらも左端から今の列まで。リボンのボタンは、今の列までを固定しているときに押された見た目になり、もう一度押すと解除する。列の設定を開いていなくても分かるように、固定した列の数と、入りきらないときに実際に固定できる数（GridLayout の fittingFrozen）を知らせに出す
+#### 画面のまとまり
 
-段階3で、表の絵を移した（描く関数は ctx と状態を受け取って描くだけで、状態は変えない）：
+| ファイル | 役割 |
+| --- | --- |
+| TopBar.tsx | 上の帯 |
+| RibbonContent.tsx | リボンのタブごとのボタンの並び |
+| Sidebar.tsx | 左のテーブルと定数の一覧 |
+| StatusBar.tsx | 下の欄 |
 
-- paintState.ts：描くのに使う状態（PaintState。選択・マウスの位置・検索の結果・選択肢の色・グループ化の順・ドラッグと、GridLayout・RowCache への参照）と、そこから決まること（どのボタンを見せるか・グループ化で隠す値・集計行に出すもの・右下のつまみの場所）。状態を変えるのは GridView だけで、描く関数は `Readonly<PaintState>` で受け取る
-- paintGrid.ts：絵の入口（paintGrid）と、本体（縞・値・罫線・選んだ範囲・行番号）・スクロールバー・列を移すときの影
-- paintHeaders.ts：見出しと集計行／paintTransposed.ts：行と列を入れ替えた表示
+#### App.tsx に残すもの
 
-GridView.ts（約1,500行）に残るのは、選択・マウスとキーの操作・入力欄・テーブルの差し替え・外（App とテスト）から呼ぶ窓口。表の描き方を変えるときは paint〜.ts、位置の計算を変えるときは GridLayout.ts を直す。
+全体の状態・起動とブックの切り替え・キー操作・GridView とのやり取り・部品のつなぎを残す。
 
-### セルの入力欄（src/grid/CellEditor.ts）の分け方
+- 表の位置を戻す処理などは、effect の動く順番に頼っているので移さない
+- 右のパネル・窓・メニューは、別のファイルの部品を呼ぶだけなので、App.tsx に並べたままにする。分けても受け渡しが増えるだけのため
 
-CellEditor.ts（696行）から、入力欄の下に出すものを3つの部品に分けた（2026-12-12 に開発者が決めた。見た目と動きは変えていない）：
+### 表の分け方
 
-- FormulaAssist.ts：「=」から数式を打っているときの手助け（一言・引数の説明・候補・色分け・表の列を押して列名を入れる操作）。入力欄の文字は書き換えるが、確定はしない。書き換えたら CellEditor に知らせ、打ったときと同じに扱ってもらう
-- ChoiceList.ts：選択肢の列で出す一覧／TextCounter.ts：長いテキストの文字数
+src/grid/GridView.ts は 3,100行あったので、「描く」と「位置を計算する」を外へ出した。GridView.ts は約1,500行になった。分け方は、開発者の決定。
 
-部品は自分の要素と状態だけを持ち、CellEditor の状態（入力中か・確定を待っているか）は見ない。CellEditor.ts（約440行）に残るのは、確定とそのあいだに打った分の続き（commit・queue・replay）・日本語入力・どのキーを先に使うか・入力欄と下に出すものの位置合わせ。互いの順番に頼っていて、分けると不具合が入りやすいため。DOM が要るので単体テストはなく、E2E（edit・formula-in-cell・formula-assist・formula-pick・formula-highlight・text-limit など）で確かめる
+選択・マウスとキーの操作・入力・スクロールは、GridView に残す。操作は選択・ドラッグ・入力欄を同時に書き換えるので、分けると受け渡しが増えるだけのため。テーブルの差し替えと、App やテストから呼ぶ窓口も残す。
+
+#### どこを直すか
+
+- 表の描き方を変えるときは、paint で始まるファイル
+- 位置の計算を変えるときは、GridLayout.ts
+
+#### 型と寸法
+
+gridTypes.ts に、型・寸法の定数・表示倍率の範囲を置く。React の側も、GridView のクラスが要らなければここから読み込む。主な型は次の3つ。
+
+- GridActions：App に頼む操作
+- Hit：押した場所
+- Drag：ドラッグ
+
+#### 位置の計算
+
+GridLayout.ts が、次のものを計算する。
+
+- 列の幅と位置、スクロールできる範囲
+- セルの四角、つまみの位置
+- 画面のどこに何があるか。hitTest で調べる
+
+Canvas にも DOM にも触らない。文字の幅は GridView が測って渡す。そのため、列の固定・表示倍率・入れ替えの組み合わせを、GridLayout.test.ts の単体テストで確かめられる。描いたセルの場所を押したら、どの組み合わせでもそのセルになることを見る。
+
+位置を決める値は、GridLayout だけが持つ。いまのテーブル・列の幅・表の広さ・スクロールの位置・表示倍率・入れ替えがこれに当たる。
+
+- GridView は `Readonly<GridLayout>` として持つ。値を書き換えようとすると、型チェックで止まる
+- 変えるときは、scrollTo・setTable・setColumnWidth などを呼ぶ
+- 同じ値を2か所に持つと、片方だけ古くなる不具合が入りやすいため、この形にした
+
+#### 固定する列の数
+
+設定の TableInfo.frozenColumns のうち、表に入りきる分だけを固定する。計算は GridLayout の fitFrozen。開発者の決定。
+
+固定した列だけで表が埋まると、次の不都合が起きたため。
+
+- ほかの列がどこにも見えず、スクロールしても出てこない
+- 入力欄も画面の外に出て、打った文字が見えない
+
+決め方は次のとおり。
+
+- 固定していない列のために、列1つ分の 120px を残す。定数は GHOST_WIDTH
+- 決め直すのは、表の広さ・表示倍率・行番号の欄の幅・テーブルの情報が変わったとき
+- 列の幅をドラッグしているあいだは変えない
+- 設定と .frogel の中身は変えない。表が広くなれば、元の数に戻る
+
+入りきらない列があることは、次のように伝える。
+
+- 入りきらない列の数の unfitFrozen が変わったら、GridActions の unfitFrozenChanged で画面側に知らせる。列の設定に「いまは3列」のように出す
+- 固定したときは、固定した列の数を知らせに出す。入りきらなければ、実際に固定できる数も出す。列の設定を開いていなくても分かるようにするため。数は GridLayout の fittingFrozen で求める
+
+固定の入口は2つあり、どちらも左端から今の列までを固定する。入口も、開発者の決定。
+
+- 列の設定
+- リボンの「表示」→「列」→「列を固定」。「操作を探す」からも使える。今の列までを固定しているときは押された見た目になり、もう一度押すと解除する
+
+#### 表の絵
+
+描く関数は、描く先の ctx と状態を受け取って描くだけで、状態は変えない。
+
+| ファイル | 役割 |
+| --- | --- |
+| paintState.ts | 描くのに使う状態の PaintState と、そこから決まること |
+| paintGrid.ts | 絵の入口の paintGrid。本体・スクロールバー・列を移すときの影。本体は、縞・値・罫線・選んだ範囲・行番号 |
+| paintHeaders.ts | 見出しと集計行 |
+| paintTransposed.ts | 行と列を入れ替えた表示 |
+| paintParts.ts | 部品の絵。セルの値・チェック・選択肢の札・% のバー・計算できない印・見出しのボタン・型のアイコン |
+
+PaintState が持つのは、次のもの。状態を変えるのは GridView だけで、描く関数は `Readonly<PaintState>` で受け取る。
+
+- 選択・マウスの位置・検索の結果・選択肢の色・グループ化の順・ドラッグ
+- GridLayout と RowCache への参照
+
+そこから決まることは、どのボタンを見せるか・グループ化で隠す値・集計行に出すもの・右下のつまみの場所。
+
+### セルの入力欄の分け方
+
+src/grid/CellEditor.ts は 696行あったので、入力欄の下に出すものを3つの部品に分けた。CellEditor.ts は約440行になった。分け方は、開発者の決定。
+
+| ファイル | 役割 |
+| --- | --- |
+| FormulaAssist.ts | 「=」から数式を打っているときの手助け。一言・引数の説明・候補・色分け・表の列を押して列名を入れる操作 |
+| ChoiceList.ts | 選択肢の列で出す一覧 |
+| TextCounter.ts | 長いテキストの文字数 |
+
+- 部品は、自分の要素と状態だけを持つ。入力中か、確定を待っているかといった CellEditor の状態は見ない
+- FormulaAssist は、入力欄の文字を書き換えるが、確定はしない。書き換えたら CellEditor に知らせ、打ったときと同じに扱ってもらう
+
+#### CellEditor.ts に残すもの
+
+互いの順番に頼っていて、分けると不具合が入りやすいものを残す。
+
+- 確定と、そのあいだに打った分の続き。commit・queue・replay
+- 日本語入力
+- どのキーを先に使うか
+- 入力欄と、下に出すものの位置合わせ
+
+#### 確かめ方
+
+DOM が要るので単体テストはなく、E2E で確かめる。主なものは、edit・formula-in-cell・formula-assist・formula-pick・formula-highlight・text-limit。
 
 ## 画面の構成とフォント
 
