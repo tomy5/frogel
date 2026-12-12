@@ -176,6 +176,11 @@ export class GridView {
     this.invalidate();
   }
 
+  /** 左から count 列を固定すると、今の広さで実際に固定できる列の数（入りきらなければ count より少ない） */
+  fittingFrozen(count: number): number {
+    return this.layout.fittingFrozen(count);
+  }
+
   /** 固定できている列の数が変わったら、画面側に知らせる（列の設定に出す） */
   private notifyUnfitFrozen(): void {
     const count = this.layout.unfitFrozen();

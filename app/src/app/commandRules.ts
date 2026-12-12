@@ -35,6 +35,7 @@ export const TRANSPOSED_BLOCKED = new Set([
   "columnSettings",
   "textPanel",
   "fitColumns",
+  "freezeColumns",
   "rowStripes",
   "columnStripes",
   "chooseSummary",

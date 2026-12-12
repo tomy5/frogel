@@ -100,13 +100,17 @@ export class GridLayout {
    * 固定していない列のために列1つ分（GHOST_WIDTH）を残して、入りきる列までを固定する（設定は変えない。広くなれば元の数に戻る）
    */
   private fitFrozen(): void {
-    let count = this.frozenSetting();
+    this.setFrozen(this.fittingFrozen(this.frozenSetting()));
+  }
+
+  /** 左から count 列を固定する設定にしたとき、今の広さで実際に固定できる列の数 */
+  fittingFrozen(count: number): number {
     // 広さがまだ決まっていないうちは減らさない
-    if (this.width > 0) {
-      const room = this.width - this.rowNumberWidth - theme.scrollbarSize - GHOST_WIDTH;
-      while (count > 0 && this.offsets[count]! > room) count--;
-    }
-    this.setFrozen(count);
+    if (this.width <= 0) return count;
+    const room = this.width - this.rowNumberWidth - theme.scrollbarSize - GHOST_WIDTH;
+    let fit = count;
+    while (fit > 0 && this.offsets[fit]! > room) fit--;
+    return fit;
   }
 
   private frozenSetting(): number {

@@ -485,6 +485,9 @@ export default {
     columnStripesKeywords: "stripes banded columns alternate color",
     fitColumns: "Fit column widths to content",
     fitColumnsKeywords: "column width autofit auto fit widen header values",
+    freezeColumns: "Freeze up to this column",
+    unfreezeColumns: "Unfreeze columns",
+    freezeColumnsKeywords: "freeze panes columns lock scroll left",
     chooseSummary: "Choose a summary for the selected column",
     chooseSummaryKeywords: "summary total sum average count max min SUM AVERAGE COUNT",
     reasons: {
@@ -516,6 +519,7 @@ export default {
       maxZoom: "Can’t zoom in any further",
       minZoom: "Can’t zoom out any further",
       summarySelect: "Select the column to summarize (the empty column at the right has no values)",
+      freezeSelect: "Select the last column to freeze",
     },
   },
   app: {
@@ -593,6 +597,9 @@ export default {
     fitRun: "Fit widths",
     fitting: "Checking column widths…",
     fitted: (columns: number) => `Fitted the width of ${columns === 1 ? "1 column" : `${columns} columns`}`,
+    froze: (count: number) => `Froze ${count} column(s) from the left`,
+    frozePartly: (count: number, shown: number) => `Froze ${count} column(s) from the left (${shown} for now, because the rest do not fit on the screen)`,
+    unfroze: "Columns are no longer frozen",
     shownRepeatsAll: "All columns are ungrouped",
     summaryNone: "None",
     summaryFormula: "Write a formula…",
@@ -732,6 +739,8 @@ export default {
     columnStripes: "Banded columns",
     fitColumns: "Fit widths",
     fitColumnsTitle: "Make columns wide enough for their names and all values (up to 400px). Applies to fully selected columns, or to every column if none is selected",
+    freezeColumns: "Freeze columns",
+    freezeColumnsTitle: "Keep the columns from the left edge to the selected one visible while scrolling (press again to unfreeze)",
     shortcutList: "Shortcuts",
   },
   engineCommon: {

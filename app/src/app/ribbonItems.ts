@@ -20,6 +20,7 @@ import {
   DeleteRowIcon,
   FilterIcon,
   FitColumnsIcon,
+  FreezeColumnsIcon,
   FormulaGuideIcon,
   HideRepeatsAllIcon,
   HideRepeatsIcon,
@@ -57,6 +58,7 @@ export function createRibbonItems(
     textPanelOpen,
     transposed,
     allHideRepeats,
+    frozenHere,
     toggleColumnSettings,
     insertColumns,
   }: {
@@ -67,6 +69,7 @@ export function createRibbonItems(
     textPanelOpen: boolean;
     transposed: boolean;
     allHideRepeats: boolean;
+    frozenHere: boolean;
     toggleColumnSettings: (focusPanel: boolean) => void;
     insertColumns: ReturnType<typeof rowColumnActions>["insertColumns"];
   },
@@ -149,6 +152,13 @@ export function createRibbonItems(
       pressed: allHideRepeats,
     },
     fitColumns: { command: cmd("fitColumns"), icon: FitColumnsIcon, label: msg.ribbon.fitColumns, title: msg.ribbon.fitColumnsTitle },
+    freezeColumns: {
+      command: cmd("freezeColumns"),
+      icon: FreezeColumnsIcon,
+      label: msg.ribbon.freezeColumns,
+      title: msg.ribbon.freezeColumnsTitle,
+      pressed: frozenHere,
+    },
     transpose: {
       command: cmd("transpose"),
       icon: TransposeIcon,

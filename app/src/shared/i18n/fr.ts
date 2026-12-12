@@ -485,6 +485,9 @@ export default {
     columnStripesKeywords: "bandes rayures colonnes alternées couleur",
     fitColumns: "Ajuster la largeur des colonnes au contenu",
     fitColumnsKeywords: "largeur colonne ajustement automatique élargir en-tête valeurs",
+    freezeColumns: "Figer jusqu’à cette colonne",
+    unfreezeColumns: "Libérer les colonnes",
+    freezeColumnsKeywords: "figer volets colonnes verrouiller défilement gauche",
     chooseSummary: "Choisir le calcul de la colonne sélectionnée",
     chooseSummaryKeywords: "total somme moyenne nombre max min SUM AVERAGE COUNT",
     reasons: {
@@ -516,6 +519,7 @@ export default {
       maxZoom: "Impossible de zoomer davantage",
       minZoom: "Impossible de dézoomer davantage",
       summarySelect: "Sélectionnez la colonne à totaliser (la colonne vide de droite n’a pas de valeurs)",
+      freezeSelect: "Sélectionnez la dernière colonne à figer",
     },
   },
   app: {
@@ -593,6 +597,9 @@ export default {
     fitRun: "Ajuster la largeur",
     fitting: "Examen de la largeur des colonnes…",
     fitted: (columns: number) => `Largeur ajustée pour ${columns === 1 ? "1 colonne" : `${columns} colonnes`}`,
+    froze: (count: number) => `${count} colonne(s) figée(s) à partir de la gauche`,
+    frozePartly: (count: number, shown: number) => `${count} colonne(s) figée(s) à partir de la gauche (${shown} pour l’instant, faute de place à l’écran)`,
+    unfroze: "Les colonnes ne sont plus figées",
     shownRepeatsAll: "Toutes les colonnes sont dissociées",
     summaryNone: "Aucun",
     summaryFormula: "Écrire une formule…",
@@ -732,6 +739,8 @@ export default {
     columnStripes: "Colonnes à bandes",
     fitColumns: "Ajuster la largeur",
     fitColumnsTitle: "Élargir les colonnes pour afficher leur nom et toutes leurs valeurs (400px au plus). S’applique aux colonnes entièrement sélectionnées, sinon à toutes",
+    freezeColumns: "Figer les colonnes",
+    freezeColumnsTitle: "Garder visibles, pendant le défilement, les colonnes de la gauche jusqu’à celle sélectionnée (appuyer à nouveau pour libérer)",
     shortcutList: "Raccourcis",
   },
   engineCommon: {

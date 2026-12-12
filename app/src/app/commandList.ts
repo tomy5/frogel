@@ -85,7 +85,7 @@ export function createCommands({ ctx, sorting, rowColumns, filtering, columnOps,
   const { sortRows, openSortDialog } = sorting;
   const { insertRows, deleteRows, insertColumns, deleteColumns, moveSelectedColumns, moveLeftReason, moveRightReason, insertNow, decodeUrls, pasteFromClipboard } = rowColumns;
   const { nothingToFilter, openFilter, filterByCell, clearFilter, reapplyFilter } = filtering;
-  const { toggleHideRepeats, toggleNumberFormat, allHideRepeats, toggleHideRepeatsAll } = columnOps;
+  const { toggleHideRepeats, toggleNumberFormat, allHideRepeats, toggleHideRepeatsAll, frozenHere, toggleFrozen } = columnOps;
   const { openSummaryMenu } = summaryOps;
   const { createTable, moveTable, startTableRename, duplicateTable, toggleReadOnly, deleteTable } = tableListOps;
   const { files, workbook, ready, save, startBook, fileTarget, downloaded, FILE_SAVE, newBook, undo, redo } = book;
@@ -402,6 +402,14 @@ export function createCommands({ ctx, sorting, rowColumns, filtering, columnOps,
       keywords: C.fitColumnsKeywords,
       disabledReason: noTable,
       run: fitting.fitSelectedColumns,
+    },
+    {
+      id: "freezeColumns",
+      group: G.column,
+      label: frozenHere ? C.unfreezeColumns : C.freezeColumns,
+      keywords: C.freezeColumnsKeywords,
+      disabledReason: noTable ?? (activeTable && !activeTable.columns[activeCol] ? WHY.freezeSelect : null),
+      run: () => void toggleFrozen(),
     },
     { id: "newTable", group: G.table, label: C.newTable, keywords: C.newTableKeywords, shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
     {

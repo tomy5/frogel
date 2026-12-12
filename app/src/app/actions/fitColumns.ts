@@ -6,8 +6,8 @@ import { nf, switchingMessage } from "../appText";
 import type { ConfirmRequest } from "../Modal";
 import type { ActionContext, Busy, Setter } from "./context";
 
-/** この行数からは、時間がかかることを先に伝えて、続けるかを聞く */
-export const FIT_WARN_ROWS = 100_000;
+/** この行数からは、時間がかかることを先に伝えて、続けるかを聞く（100万行×20列で1秒近くかかる） */
+export const FIT_WARN_ROWS = 1_000_000;
 
 export function fitColumnActions(
   ctx: ActionContext,

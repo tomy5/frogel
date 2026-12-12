@@ -506,6 +506,9 @@ export const ja = {
     columnStripesKeywords: "縞 しま ストライプ 交互 1列おき 色 見やすく",
     fitColumns: "列の幅を中身に合わせる",
     fitColumnsKeywords: "列幅 自動調整 オートフィット 最大 広げる 見出し 値",
+    freezeColumns: "この列まで固定",
+    unfreezeColumns: "列の固定を解除",
+    freezeColumnsKeywords: "列 固定 ウィンドウ枠 見出し スクロール 左",
     chooseSummary: "選んだ列の集計を選ぶ",
     chooseSummaryKeywords: "集計 合計 平均 件数 最大 最小 SUM AVERAGE COUNT",
     reasons: {
@@ -537,6 +540,7 @@ export const ja = {
       maxZoom: "これ以上は拡大できません",
       minZoom: "これ以上は縮小できません",
       summarySelect: "集計する列を選んでください（右端の空の列には値がありません）",
+      freezeSelect: "固定する最後の列を選んでください",
     },
   },
   /** 画面の外枠・知らせ・メニュー（app/App.tsx） */
@@ -615,6 +619,9 @@ export const ja = {
     fitRun: "幅を合わせる",
     fitting: "列の幅を調べています…",
     fitted: (columns: number) => `${columns}列の幅を中身に合わせました`,
+    froze: (count: number) => `左から${count}列を固定しました`,
+    frozePartly: (count: number, shown: number) => `左から${count}列を固定しました（画面に入りきらないので、いまは${shown}列）`,
+    unfroze: "列の固定を解除しました",
     shownRepeatsAll: "すべての列のグループ化を解除しました",
     summaryNone: "なし",
     summaryFormula: "式で書く…",
@@ -755,6 +762,8 @@ export const ja = {
     columnStripes: "列の縞",
     fitColumns: "幅を合わせる",
     fitColumnsTitle: "列名とすべての値が入る幅にする（広くても 400px まで）。列を丸ごと選んでいればその列、選んでいなければすべての列",
+    freezeColumns: "列を固定",
+    freezeColumnsTitle: "左端から選んでいる列までを、横にスクロールしても見えたままにする（もう一度押すと解除）",
     shortcutList: "ショートカットキー",
   },
   /** エンジンと画面の両方で使う文言（shared/ の readOnly・protocol・textLimit・formulaMessages・sort・formulaComplete） */

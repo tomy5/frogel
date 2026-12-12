@@ -807,7 +807,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const { closeFilter, setFilter, clearFilter, reapplyFilter } = filtering;
   const columnOps = columnActions(ctx, { deleteColumns, setFilter, typeMenu, setTypeMenu, setRenamingColumn });
   const fitting = fitColumnActions(ctx, { askConfirm, setBusy });
-  const { panelOps, allHideRepeats, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
+  const { panelOps, allHideRepeats, frozenHere, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
   const summaryOps = summaryActions(ctx, {
     panelOps,
     headerPicked,
@@ -1030,7 +1030,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const commandById = new Map(commands.map((c) => [c.id, c]));
   const cmd = (id: string): Command => commandById.get(id)!;
 
-  const ribbonItems = createRibbonItems(cmd, { ctx, workbook, FILE_SAVE, panelOpen, textPanelOpen, transposed, allHideRepeats, toggleColumnSettings, insertColumns });
+  const ribbonItems = createRibbonItems(cmd, { ctx, workbook, FILE_SAVE, panelOpen, textPanelOpen, transposed, allHideRepeats, frozenHere, toggleColumnSettings, insertColumns });
   const { moveQuick, quickMenuItems } = quickAccessMenu({ quickAccess, setQuickAccess, setError });
   const openQuickMenu: QuickAccessMenuOpener = (id, x, y, from) => setQuickMenu({ id, x, y, from });
   const commandsRef = useRef(commands);

@@ -183,6 +183,8 @@ describe("表に入りきる列までの固定", () => {
     expect(l.scrollViewWidth()).toBe(GHOST_WIDTH);
     l.resize(widthFor(4) - 1, 400);
     expect([l.frozen, l.unfitFrozen()]).toEqual([3, 1]);
+    // 設定を変える前にも、固定できる数が分かる
+    expect([l.fittingFrozen(2), l.fittingFrozen(5)]).toEqual([2, 3]);
     expect(l.frozenRight()).toBe(LEFT + 310);
     // 最初の列も入らなければ、固定しない
     l.resize(widthFor(1) - 1, 400);

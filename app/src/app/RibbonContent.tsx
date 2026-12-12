@@ -80,6 +80,7 @@ export function RibbonContent({
           </RibbonGroup>
           <RibbonGroup label={msg.ribbon.groups.column}>
             {R("fitColumns")}
+            {R("freezeColumns")}
           </RibbonGroup>
           <RibbonGroup label={msg.ribbon.groups.grouping}>
             {R("hideRepeats")}

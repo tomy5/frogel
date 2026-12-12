@@ -316,6 +316,32 @@ test("列の追加・固定・削除", async ({ page }) => {
   await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
 });
 
+test("リボンの「列を固定」で選んでいる列までを固定し、もう一度押すと解除する。別の列なら固定する列を変える", async ({ page }) => {
+  const notice = page.getByTestId("notice");
+  await clickCell(page, 0, 1, W);
+  const button = await ribbonButton(page, "列を固定");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(notice).toHaveText("左から2列を固定しました");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await clickCell(page, 0, 0, W);
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(notice).toHaveText("左から1列を固定しました");
+  await button.click();
+  await expect(notice).toHaveText("列の固定を解除しました");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+
+  // 画面に入りきらないときは、いま固定できている列の数も知らせる
+  await page.setViewportSize({ width: 820, height: 620 });
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 3 }, focus: { row: 0, col: 3 } }));
+  await button.click();
+  await expect(notice).toHaveText(/^左から4列を固定しました（画面に入りきらないので、いまは[123]列）$/);
+  // 右端の空の列では押せない
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 4 }, focus: { row: 0, col: 4 } }));
+  await expect(button).toBeDisabled();
+});
+
 test("固定した列が画面に入りきらないときは、入りきる列までを固定し、ほかの列に入力できる", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 620 });
   await clickCell(page, 0, 3, W);

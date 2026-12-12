@@ -72,12 +72,12 @@ test("リボンの「幅を合わせる」：列を丸ごと選んでいれば�
 });
 
 test("行が多い表では、時間がかかることを先に伝える。やめれば幅は変わらない", async ({ page }) => {
-  await importCsv(page, csv("多い.csv", `記号,数\n${"A,1\n".repeat(100_000)}`));
+  await importCsv(page, csv("多い.csv", `記号,数\n${"A,1\n".repeat(1_000_000)}`));
   await waitForGridDrawn(page);
   const before = await widthOf(page, 0);
   await (await ribbonButton(page, "幅を合わせる")).click();
   const dialog = page.getByRole("dialog", { name: "列の幅を中身に合わせますか？" });
-  await expect(dialog).toContainText("この表は100,000行あります。2列のすべての行の値を調べるので、時間がかかることがあります。");
+  await expect(dialog).toContainText("この表は1,000,000行あります。2列のすべての行の値を調べるので、時間がかかることがあります。");
   await dialog.getByRole("button", { name: "やめる" }).click();
   await expect(dialog).toHaveCount(0);
   expect(await widthOf(page, 0)).toBe(before);

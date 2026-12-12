@@ -292,6 +292,16 @@ export const FitColumnsIcon = (p: Props) => (
   </Icon>
 );
 
+/** 列を固定：左の列を塗り、その右に太い境目の線を引いた表 */
+export const FreezeColumnsIcon = (p: Props) => (
+  <Icon {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M4.5 7.5h3M4.5 10.5h3M4.5 13.5h3M4.5 16.5h3" strokeWidth={1.2} />
+    <path d="M9.5 4v16" strokeWidth={2.6} />
+    <path d="M15.5 4v16" strokeWidth={1.2} />
+  </Icon>
+);
+
 /** 行と列を入れ替え：縦から横へ曲がる、両端に矢じりの付いた矢印 */
 export const TransposeIcon = (p: Props) => (
   <Icon {...p}>

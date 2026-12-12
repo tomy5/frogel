@@ -485,6 +485,9 @@ export default {
     columnStripesKeywords: "镶边 条纹 隔列 颜色",
     fitColumns: "按内容调整列宽",
     fitColumnsKeywords: "列宽 自动调整 自适应 加宽 标题 值",
+    freezeColumns: "冻结到此列",
+    unfreezeColumns: "取消冻结列",
+    freezeColumnsKeywords: "冻结 列 窗格 固定 滚动 左",
     chooseSummary: "选择所选列的汇总方式",
     chooseSummaryKeywords: "汇总 求和 平均值 计数 最大值 最小值 SUM AVERAGE COUNT",
     reasons: {
@@ -516,6 +519,7 @@ export default {
       maxZoom: "无法再放大",
       minZoom: "无法再缩小",
       summarySelect: "请选择要汇总的列（最右侧的空列没有值）",
+      freezeSelect: "请选择要冻结的最后一列",
     },
   },
   app: {
@@ -593,6 +597,9 @@ export default {
     fitRun: "调整列宽",
     fitting: "正在检查列宽…",
     fitted: (columns: number) => `已按内容调整 ${columns} 列的宽度`,
+    froze: (count: number) => `已冻结左侧 ${count} 列`,
+    frozePartly: (count: number, shown: number) => `已冻结左侧 ${count} 列（屏幕放不下，目前为 ${shown} 列）`,
+    unfroze: "已取消冻结列",
     shownRepeatsAll: "已取消所有列的分组",
     summaryNone: "无",
     summaryFormula: "用公式编写…",
@@ -732,6 +739,8 @@ export default {
     columnStripes: "镶边列",
     fitColumns: "调整列宽",
     fitColumnsTitle: "将列宽调整到能容纳列名和所有值（最宽 400px）。如果选中了整列则只调整所选列，否则调整所有列",
+    freezeColumns: "冻结列",
+    freezeColumnsTitle: "横向滚动时，从最左列到所选列始终可见（再按一次取消）",
     shortcutList: "快捷键",
   },
   engineCommon: {
