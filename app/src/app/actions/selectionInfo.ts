@@ -1,6 +1,6 @@
 // 選択範囲から決まる値（どの行・列が対象か、消せるか）
 
-import type { Selection } from "../../grid/GridView";
+import type { Selection } from "../../grid/selection";
 import type { CellRange, TableInfo } from "../../shared/protocol";
 
 /** 選んでいる範囲から決まる値（開いているテーブルがなければ、範囲は null、数は 0） */

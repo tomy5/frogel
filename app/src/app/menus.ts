@@ -1,6 +1,6 @@
 // 右クリックのメニューの中身（表・クイックアクセスツールバー・左のテーブルの一覧）。App が描き直すたびに作り直す
 
-import type { ContextMenuKind } from "../grid/GridView";
+import type { ContextMenuKind } from "../grid/gridTypes";
 import { msg } from "../shared/i18n";
 import type { TableInfo } from "../shared/protocol";
 import type { ActionContext, Setter } from "./actions/context";

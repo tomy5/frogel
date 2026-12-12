@@ -1,11 +1,7 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
-import type { ConstantHint, TableHint } from "../shared/formulaComplete";
-import { percentRatio } from "./percentBar";
 import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
-  DEFAULT_FORMAT,
-  isRightAligned,
   summaryLabel,
   type ChoiceColor,
   type ColumnMeta,
@@ -26,184 +22,41 @@ import {
   type Thumb,
 } from "./geometry";
 import { linkTarget } from "../shared/links";
-import { RowCache, type FetchRows, type RowBlock } from "./rowCache";
+import {
+  AUTO_FIT_MAX_WIDTH,
+  AUTO_FIT_ROW_MARGIN,
+  FILL_HANDLE_HIT,
+  FILL_HANDLE_SIZE,
+  FILTER_BUTTON,
+  GHOST_META,
+  GHOST_WIDTH,
+  MOVE_THRESHOLD,
+  SORT_BUTTON,
+  SORT_MARGIN,
+  SORT_MIN_WIDTH,
+  TRANSPOSED_CELL_WIDTH,
+  TRANSPOSED_NAME_MAX,
+  TRANSPOSED_NAME_MIN,
+  TYPE_ICON,
+  TYPE_ICON_SPACE,
+  clampZoom,
+  pickableColumn,
+  type Drag,
+  type FindMarks,
+  type FrameInfo,
+  type GridActions,
+  type HeaderButton,
+  type Hit,
+} from "./gridTypes";
+import { drawCellValue, drawErrorMark, drawFilterButton, drawSortButton, drawTypeIcon, oneLine, roundRect } from "./paintParts";
+import { RowCache, type FetchRows } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
 import { TextFitter } from "./ellipsis";
-import { FONT_FAMILY, choiceColor, theme } from "./theme";
-import { textIconSize, typeIconLabel, typeIconSpec, type TypeIconKind } from "./typeIcons";
+import { FONT_FAMILY, theme } from "./theme";
+import { typeIconLabel, type TypeIconKind } from "./typeIcons";
 import { msg } from "../shared/i18n";
 
-export type FrameInfo = {
-  /** 描いた範囲のうち、まだ値が届いていないセルの数 */
-  missingCells: number;
-  /** 描画にかかった時間（ミリ秒） */
-  drawMs: number;
-};
-
-/** 表の中で改行の代わりに出す印 */
-export const NEWLINE_MARK = "↵";
-/** 1つのセルに描く文字の数の上限（一番広い列でも入りきらない数） */
-const DRAWN_TEXT_MAX = 2000;
-
-/** 選んだ範囲の右下のつまみの大きさ（px）と、押せる広さ（中心からの距離） */
-const FILL_HANDLE_SIZE = 7;
-const FILL_HANDLE_HIT = 6;
-
-/** 右端のいつも空いている列の幅 */
-const GHOST_WIDTH = 120;
-/** 右端の空の列に入力するときの列の定義（型は入力した値で決まる） */
-const GHOST_META: ColumnMeta = {
-  id: "",
-  name: "",
-  type: "text",
-  format: DEFAULT_FORMAT,
-  options: [],
-  width: GHOST_WIDTH,
-  autoType: true,
-};
-
-/** 見出しをつかんでこれだけ動かしたら、列を移すドラッグにする（px） */
-const MOVE_THRESHOLD = 4;
-
-/** 表示倍率の範囲 */
-export const ZOOM_MIN = 0.5;
-export const ZOOM_MAX = 2;
-
-export function clampZoom(zoom: number): number {
-  return Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) * 100) / 100;
-}
-
-/** 右クリックで出すメニューの種類（どこを押したか） */
-/** 検索で見つけたセル。rows・cols は行の順（同じ行では列の順）。current は今の1件の番号（なければ -1） */
-export type FindMarks = { rows: Uint32Array; cols: Uint32Array; current: number };
-
-export type ContextMenuKind = "cell" | "row" | "column";
-
-/** グリッドから画面（App）へ頼む操作 */
-export interface GridActions {
-  fetchRows(tableId: string, start: number, count: number): Promise<RowBlock>;
-  getEditText(tableId: string, row: number, columnId: string): Promise<string>;
-  /**
-   * 入力を確定する。成功したら表示用の文字列と、入力のあとの表の情報を返す。
-   * row が行数と同じなら一番下の空の行、columnId が null なら右端の空の列への入力
-   */
-  setCell(
-    tableId: string,
-    row: number,
-    columnId: string | null,
-    input: string,
-    addChoice: boolean,
-  ): Promise<{ ok: true; display: string; table: TableInfo | null } | { ok: false; message: string; notInChoices?: boolean }>;
-  clearCells(tableId: string, range: CellRange): void;
-  /** 選んだ範囲の値の続きを、その下から最後の行まで入れる（右下のつまみのダブルクリック） */
-  fillDown?(tableId: string, range: CellRange): void;
-  /** 最後の行（か一番下の「＋」の行）で Enter を押した：行番号 at（表の終わり）に空の行を1行足す（選ぶのは GridView が先にする） */
-  appendRow?(tableId: string, at: number): void;
-  /** transposed なら、行と列を入れ替えた並び（見えているとおり）でクリップボードへ入れる */
-  copyCells(tableId: string, range: CellRange, cut: boolean, transposed?: boolean): void;
-  pasteCells(tableId: string, row: number, col: number, values: string[][]): void;
-  resizeColumn(tableId: string, columnId: string, width: number): void;
-  undo(): void;
-  redo(): void;
-  selectionChanged?(selection: Selection): void;
-  headerClicked?(col: number): void;
-  /** 列の見出しのダブルクリック（列名をその場で変える） */
-  headerDoubleClicked?(col: number): void;
-  /** 見出しの並べ替えのボタン */
-  sortClicked?(col: number): void;
-  /** 見出しの絞り込みのボタン */
-  filterClicked?(col: number): void;
-  /**
-   * 右のパネルで全文を読み書きする（改行を含むセルを編集しようとしたときと、入力中の Alt+Enter）。
-   * draft はパネルで続ける文字（入力中の文字に改行を足したもの）、caret はそのカーソルの位置。null ならセルの今の値を出す
-   */
-  editInTextPanel?(draft: { text: string; caret: number } | null): void;
-  /** 見出しの型のアイコン（型を選ぶメニューを出す） */
-  typeIconClicked?(col: number): void;
-  /** 見出しのドラッグで列を移す（start 列目から count 列を、ほかの列のあいだの to 番目へ。to は移す列を除いて数える） */
-  moveColumns?(tableId: string, start: number, count: number, to: number): void;
-  /** 右クリック（またはメニューキー）。x, y は画面（ビューポート）上の位置 */
-  contextMenu?(kind: ContextMenuKind, x: number, y: number): void;
-  /** 表示倍率が変わった（Ctrl+ホイール、トラックパッドのピンチ） */
-  zoomChanged?(zoom: number): void;
-  /** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとした */
-  readOnlyBlocked?(): void;
-  /** 計算列のセルに入力しようとした（理由を出す） */
-  formulaBlocked?(columnName: string): void;
-  /** 集計行のセル（集計を選ぶメニューを出す） */
-  summaryClicked?(col: number): void;
-  /** 数式の候補に出す定数（ブックの定数） */
-  formulaConstants?(): ConstantHint[];
-  /** 数式の候補に出すテーブル（ブックのテーブルと列名） */
-  formulaTables?(): TableHint[];
-}
-
-type Drag =
-  | { kind: "scroll"; axis: "x" | "y"; pointerOffset: number }
-  | { kind: "cells" }
-  | { kind: "rows" }
-  | { kind: "columns" }
-  | { kind: "resize"; col: number; startX: number; startWidth: number }
-  /**
-   * 選んだ列の見出しをつかんで移す。動かすまで（active が false のあいだ）は、見出しを押しただけと同じに扱う。
-   * gap は落とす先の列の境目（0 は左端、n は右端。移す列も含めて数える）
-   */
-  | { kind: "move"; start: number; count: number; col: number; downX: number; grabOffset: number; x: number; gap: number; active: boolean };
-
-type Hit =
-  | { kind: "cell"; row: number; col: number }
-  | { kind: "rowHeader"; row: number }
-  | { kind: "header"; col: number }
-  | { kind: "sortButton"; col: number }
-  | { kind: "filterButton"; col: number }
-  | { kind: "typeIcon"; col: number }
-  | { kind: "resize"; col: number }
-  | { kind: "corner" }
-  /** 表の下の集計行（col は列。左端の「集計」の欄は -1） */
-  | { kind: "summary"; col: number }
-  | { kind: "none" };
-
-/** 押した場所の列（セル・見出しとそのボタン・集計行）。列でなければ null */
-function pickableColumn(hit: Hit): number | null {
-  switch (hit.kind) {
-    case "cell":
-    case "header":
-    case "sortButton":
-    case "filterButton":
-    case "typeIcon":
-      return hit.col;
-    case "summary":
-      return hit.col >= 0 ? hit.col : null;
-    default:
-      return null;
-  }
-}
-
-/** 見出しの並べ替えのボタンの大きさと、列の端からの余白 */
-const SORT_BUTTON = 16;
-const SORT_MARGIN = 4;
-
-/** 見出しのボタンの種類（filter は列番号の帯の左端、sort は右端に置き、列名の幅を減らさない） */
-type HeaderButton = "sort" | "filter" | "type";
-/** 型のアイコンの枠の大きさと、列名をアイコンの右へずらす幅 */
-const TYPE_ICON = 22;
-const TYPE_ICON_SPACE = 24;
-/** 絞り込みのボタンの大きさ */
-const FILTER_BUTTON = 16;
-/** これより狭い列にはボタンを置かない（列名がほとんど読めなくなるため） */
-const SORT_MIN_WIDTH = 72;
-/** 列の右端のダブルクリックで中身に合わせるときの、幅の上限（長い文章の列が広がりすぎないように。入りきらない値は「…」） */
-const AUTO_FIT_MAX_WIDTH = 400;
-/** 中身に合わせるときに測る、見えている行の前後の行数（読み込み済みの行だけを測る。全部の行は測らない） */
-const AUTO_FIT_ROW_MARGIN = 200;
-
 const noRows: FetchRows = async () => ({ columns: [] });
-
-/** 行と列を入れ替えた表示の、1件（元の1行）の横の幅。すべて同じ幅にする */
-export const TRANSPOSED_CELL_WIDTH = 120;
-/** 行と列を入れ替えた表示の、左の列名の欄の幅の下限と上限（いちばん長い列名に合わせる） */
-const TRANSPOSED_NAME_MIN = 96;
-const TRANSPOSED_NAME_MAX = 280;
 
 /**
  * Canvas に表を描くグリッド。DOM のセルは作らず、見えている範囲だけを毎フレーム描く。
@@ -570,6 +423,11 @@ export class GridView {
     if (col === this.hoverCol || col === this.sel.anchor.col) return true;
     if (button === "filter") return this.isFiltered(col);
     return button === "sort" ? sortKeyOf(this.table!.sorted, meta.id) !== null : !!meta.hideRepeats;
+  }
+
+  /** 見出しのボタンにマウスを乗せているか */
+  private isHovered(col: number, button: HeaderButton): boolean {
+    return this.hoverButton === button && this.hoverCol === col;
   }
 
   /** 列に絞り込みの条件があるか */
@@ -1380,7 +1238,7 @@ export class GridView {
     let missing = 0;
     const chips = this.chipColors[col] ?? null;
     const sticky = this.stickyRepeat(col);
-    const draw = (value: string, mid: number) => this.drawCellValue(meta, chips, value, x, w, mid);
+    const draw = (value: string, mid: number) => drawCellValue(ctx, this.fitter, meta, chips, value, x, w, mid);
     for (let r = rows.first; r < rows.last; r++) {
       const value = this.cache.getCell(r, col);
       const y = this.rowTop(r);
@@ -1391,7 +1249,7 @@ export class GridView {
         ctx.fillRect(x + pad, mid - 4, Math.min(48, w - pad * 2), 8);
         continue;
       }
-      if (meta.formula !== undefined && this.cache.getError(r, col) !== null) this.drawErrorMark(x, y);
+      if (meta.formula !== undefined && this.cache.getError(r, col) !== null) drawErrorMark(ctx, x, y);
       // 一番上にかかっている行の値は、あとで貼り付けた位置に描く
       if (sticky && (r === sticky.row || this.isRepeatHidden(r, col))) continue;
       draw(value, mid);
@@ -1452,7 +1310,7 @@ export class GridView {
       ctx.beginPath();
       ctx.rect(x, top, w, h);
       ctx.clip();
-      if (cell.excluded > 0 || cell.error !== undefined) this.drawErrorMark(x, top);
+      if (cell.excluded > 0 || cell.error !== undefined) drawErrorMark(ctx, x, top);
       ctx.font = theme.font;
       ctx.textAlign = "right";
       ctx.fillStyle = table.filter ? c.filteredRowNumber : c.text;
@@ -1547,73 +1405,6 @@ export class GridView {
     return lines.join("\n");
   }
 
-  /** 計算列で計算できなかったセルの印：左上の赤い三角（理由はマウスを乗せると出す）。x, y はセルの左上 */
-  private drawErrorMark(x: number, y: number): void {
-    const { ctx } = this;
-    const size = 7;
-    ctx.fillStyle = theme.colors.formulaError;
-    ctx.beginPath();
-    ctx.moveTo(x + 1, y + 1);
-    ctx.lineTo(x + 1 + size, y + 1);
-    ctx.lineTo(x + 1, y + 1 + size);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  /**
-   * % の列のバー：数字の後ろに、0% で長さ0・100% でセルの幅いっぱいの薄い帯を敷く（Excel のデータバーと同じ置き方）。
-   * 100% を超えたら幅いっぱいで止め、右の端に濃い印を付ける。マイナスは描かない（2026-12-09 に開発者が決めた）。
-   * 長さは表示の文字（12.5%）から求める（表には表示用の文字だけが届くため。桁を丸めた表示なら丸めた長さ）
-   */
-  private drawPercentBar(value: string, x: number, w: number, mid: number): void {
-    const ratio = percentRatio(value);
-    if (ratio === null || ratio <= 0) return;
-    const { ctx } = this;
-    const c = theme.colors;
-    const inset = 3;
-    const top = mid - theme.rowHeight / 2 + inset;
-    const height = theme.rowHeight - inset * 2;
-    const full = Math.max(0, w - inset * 2);
-    ctx.fillStyle = c.percentBar;
-    ctx.fillRect(x + inset, top, full * Math.min(ratio, 1), height);
-    if (ratio > 1) {
-      ctx.fillStyle = c.percentBarOver;
-      ctx.fillRect(x + inset + full - 3, top, 3, height);
-    }
-  }
-
-  /** セルの値を1つ描く（真偽値はチェックの四角、選択肢は札、ほかは文字）。x, w はセルの左端と幅、mid は縦の真ん中 */
-  private drawCellValue(meta: ColumnMeta, chips: Map<string, ChoiceColor> | null, value: string, x: number, w: number, mid: number): void {
-    const { ctx } = this;
-    const pad = theme.cellPaddingX;
-    if (meta.type === "boolean") {
-      if (value !== "") this.drawCheckbox(x + pad, mid, value === "TRUE");
-      return;
-    }
-    if (value === "") return;
-    if (chips) {
-      this.drawChip(value, x + pad, mid, w - pad * 2, chips.get(value));
-      return;
-    }
-    if (meta.type === "number" && meta.format.percent && meta.format.bar) this.drawPercentBar(value, x, w, mid);
-    const right = isRightAligned(meta.type);
-    ctx.textAlign = right ? "right" : "left";
-    // テキストの列で、値の全体がアドレスかメールアドレスなら、リンクの色と下線で描く（Ctrl+クリックで開ける）
-    // 入りきらない文字は「…」で省略する（数・通貨・日付の列も同じ。値は変えない）
-    const max = w - pad * 2;
-    if (meta.type === "text" && linkTarget(value) !== null) {
-      ctx.fillStyle = theme.colors.link;
-      const text = this.fitter.fit(ctx, oneLine(value), max);
-      ctx.fillText(text, x + pad, mid);
-      // 下線は文字の幅まで。13px の文字の下端のすぐ下
-      const underline = Math.min(ctx.measureText(text).width, max);
-      ctx.fillRect(x + pad, Math.round(mid) + 8, Math.max(0, underline), 1);
-      return;
-    }
-    ctx.fillStyle = theme.colors.text;
-    ctx.fillText(this.fitter.fit(ctx, oneLine(value), max), right ? x + w - pad : x + pad, mid);
-  }
-
   /**
    * 行と列を入れ替えた表示を描く。横に元の行（1件ずつ TRANSPOSED_CELL_WIDTH の同じ幅）、縦に元の列が並ぶ。
    * 上の帯に行番号（絞り込み中は絞り込む前の番号）、左の欄に型のアイコンと列名。
@@ -1690,8 +1481,8 @@ export class GridView {
             ctx.fillRect(x + pad, mid - 4, Math.min(48, cw - pad * 2), 8);
             continue;
           }
-          if (meta.formula !== undefined && this.cache.getError(r, col) !== null) this.drawErrorMark(x, yOf(col));
-          this.drawCellValue(meta, this.chipColors[col] ?? null, value, x, cw, mid);
+          if (meta.formula !== undefined && this.cache.getError(r, col) !== null) drawErrorMark(ctx, x, yOf(col));
+          drawCellValue(ctx, this.fitter, meta, this.chipColors[col] ?? null, value, x, cw, mid);
         }
         ctx.restore();
       }
@@ -1794,7 +1585,8 @@ export class GridView {
     ctx.textBaseline = "middle";
     for (let col = cols.first; col < cols.last; col++) {
       const y = yOf(col);
-      this.drawTypeIcon(col, { x: pad - 3, y: y + (rowH - TYPE_ICON) / 2, size: TYPE_ICON });
+      const iconRect = { x: pad - 3, y: y + (rowH - TYPE_ICON) / 2, size: TYPE_ICON };
+      drawTypeIcon(ctx, iconRect, this.isHovered(col, "type"), this.typeIconKind(col), table.columns[col]!.format.currency);
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
       ctx.textAlign = "left";
@@ -1821,47 +1613,6 @@ export class GridView {
     ctx.lineTo(left - 0.5, top + bodyH);
     ctx.stroke();
     return missing;
-  }
-
-  private drawCheckbox(x: number, mid: number, checked: boolean): void {
-    const { ctx } = this;
-    const s = theme.checkboxSize;
-    const y = mid - s / 2;
-    ctx.beginPath();
-    ctx.roundRect(x + 0.5, y + 0.5, s - 1, s - 1, 3);
-    if (checked) {
-      ctx.fillStyle = theme.colors.checkbox;
-      ctx.fill();
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x + 3.5, mid);
-      ctx.lineTo(x + 6, mid + 3);
-      ctx.lineTo(x + 10.5, mid - 3);
-      ctx.stroke();
-      ctx.lineWidth = 1;
-    } else {
-      ctx.strokeStyle = theme.colors.checkboxEmpty;
-      ctx.stroke();
-    }
-  }
-
-  private drawChip(label: string, x: number, mid: number, maxW: number, key: ChoiceColor | undefined): void {
-    const { ctx } = this;
-    const color = choiceColor(key ?? "gray");
-    ctx.font = theme.chipFont;
-    const h = theme.chipHeight;
-    // 札に入りきらない名前は「…」で省略する（札の左右の余白 8px ずつを除いた幅に収める）
-    label = this.fitter.fit(ctx, label, maxW - 16);
-    const w = Math.min(maxW, ctx.measureText(label).width + 16);
-    ctx.fillStyle = color.background;
-    ctx.beginPath();
-    ctx.roundRect(x, mid - h / 2, w, h, h / 2);
-    ctx.fill();
-    ctx.fillStyle = color.text;
-    ctx.textAlign = "left";
-    ctx.fillText(label, x + 8, mid);
-    ctx.font = theme.font;
   }
 
   private drawHeaders(cols: { first: number; last: number }, clipLeft: number, clipRight: number, range: CellRange, allRows: boolean): void {
@@ -1900,9 +1651,9 @@ export class GridView {
       ctx.textAlign = "center";
       ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
       const filterButton = this.headerButtonRect(col, "filter");
-      if (filterButton && this.headerButtonShown(col, "filter")) this.drawFilterButton(col, filterButton);
+      if (filterButton && this.headerButtonShown(col, "filter")) drawFilterButton(ctx, filterButton, this.isHovered(col, "filter"), this.isFiltered(col));
       const sortButton = this.headerButtonRect(col, "sort");
-      if (sortButton && this.headerButtonShown(col, "sort")) this.drawSortButton(col, sortButton);
+      if (sortButton && this.headerButtonShown(col, "sort")) drawSortButton(ctx, sortButton, this.isHovered(col, "sort"), table.sorted, meta.id);
       // ボタンはどちらも列番号の帯にあるので、列名は右端まで使える（ボタンが出ても列名の見え方は変わらない。2026-12-12）
       // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
       // 列名の左に型のアイコン（Power Query と同じ。言葉を使わず型を見せる）
@@ -1912,7 +1663,7 @@ export class GridView {
       ctx.beginPath();
       ctx.rect(x, 0, w - 1, headerH);
       ctx.clip();
-      this.drawTypeIcon(col, this.typeIconRect(col)!);
+      drawTypeIcon(ctx, this.typeIconRect(col)!, this.isHovered(col, "type"), this.typeIconKind(col), meta.format.currency);
       ctx.font = theme.headerFont;
       ctx.fillStyle = c.text;
       ctx.textBaseline = "middle";
@@ -1942,47 +1693,6 @@ export class GridView {
     return sortKeyOf(sorted, this.table!.columns[col]!.id)?.position ?? null;
   }
 
-  /** 並べ替えのボタン：上下の三角。並べ替えた列は、その向きの三角だけを濃く描く。複数の列なら右に順番（1・2・3…）を小さく添える */
-  private drawSortButton(col: number, rect: { x: number; y: number; size: number }): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    if (this.hoverButton === "sort" && this.hoverCol === col) {
-      ctx.fillStyle = c.sortButtonHover;
-      ctx.beginPath();
-      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
-      ctx.fill();
-    }
-    const sorted = this.table!.sorted;
-    const key = sortKeyOf(sorted, this.table!.columns[col]!.id);
-    const direction = key?.direction ?? null;
-    const numbered = key !== null && sorted!.length > 1;
-    const cx = rect.x + rect.size / 2 - (numbered ? 3 : 0);
-    const cy = rect.y + rect.size / 2;
-    // 三角は 16px の枠に合わせた大きさ（列番号の帯に置くので、前の 20px より少し小さい）
-    const triangle = (up: boolean, color: string) => {
-      const tip = up ? cy - 5.5 : cy + 5.5;
-      const base = up ? cy - 1.2 : cy + 1.2;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(cx - 3.5, base);
-      ctx.lineTo(cx + 3.5, base);
-      ctx.lineTo(cx, tip);
-      ctx.closePath();
-      ctx.fill();
-    };
-    triangle(true, direction === "asc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
-    triangle(false, direction === "desc" ? c.selectionLine : direction ? c.sortInactive : c.muted);
-    if (numbered) {
-      ctx.save();
-      ctx.fillStyle = c.selectionLine;
-      ctx.font = theme.sortNumberFont;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(key.position), cx + 6.5, cy + 1);
-      ctx.restore();
-    }
-  }
-
   /** 列の型のアイコンの種類（型がまだ決まっていない列は auto、計算列は formula） */
   private typeIconKind(col: number): TypeIconKind {
     const meta = this.table!.columns[col]!;
@@ -2009,42 +1719,6 @@ export class GridView {
     };
   }
 
-  /** 型のアイコン（形は typeIcons.ts）。マウスを乗せると背景を付け、押せることを見せる */
-  private drawTypeIcon(col: number, rect: { x: number; y: number; size: number }): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    if (this.hoverButton === "type" && this.hoverCol === col) {
-      ctx.fillStyle = c.sortButtonHover;
-      ctx.beginPath();
-      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 4);
-      ctx.fill();
-    }
-    const meta = this.table!.columns[col]!;
-    const spec = typeIconSpec(this.typeIconKind(col), meta.format.currency);
-    // 24×24 の枠で決めた形を、16px にして真ん中に置く
-    const inner = 16;
-    const scale = inner / 24;
-    ctx.save();
-    ctx.translate(rect.x + (rect.size - inner) / 2, rect.y + (rect.size - inner) / 2);
-    ctx.scale(scale, scale);
-    ctx.strokeStyle = c.muted;
-    ctx.fillStyle = c.muted;
-    if (spec.kind === "path") {
-      ctx.lineWidth = 2;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      for (const d of spec.paths) ctx.stroke(new Path2D(d));
-    } else {
-      const size = textIconSize(spec.lines);
-      ctx.font = `700 ${size}px ${FONT_FAMILY}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const gap = size * 1.05;
-      spec.lines.forEach((line, i) => ctx.fillText(line, 12, 12 + (i - (spec.lines.length - 1) / 2) * gap));
-    }
-    ctx.restore();
-  }
-
   /** 型のアイコンの位置（キャンバスの左上からの CSS px）。テスト用 */
   typeIconBox(col: number): { x: number; y: number; width: number; height: number } | null {
     const rect = this.typeIconRect(col);
@@ -2057,34 +1731,6 @@ export class GridView {
   typeIconName(col: number): string | null {
     const meta = this.table?.columns[col];
     return meta ? this.typeIconTitle(col) : null;
-  }
-
-  /** 絞り込みのボタン：じょうご。条件のある列は押した見た目（青い背景と青い線） */
-  private drawFilterButton(col: number, rect: { x: number; y: number; size: number }): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    const on = this.isFiltered(col);
-    const hover = this.hoverButton === "filter" && this.hoverCol === col;
-    if (on || hover) {
-      ctx.fillStyle = on ? c.toggleOnBackground : c.sortButtonHover;
-      ctx.beginPath();
-      ctx.roundRect(rect.x, rect.y, rect.size, rect.size, 3);
-      ctx.fill();
-    }
-    const left = rect.x + 3.5;
-    const right = rect.x + rect.size - 3.5;
-    const cx = rect.x + rect.size / 2;
-    const top = rect.y + 4;
-    ctx.fillStyle = on ? c.selectionLine : c.muted;
-    ctx.beginPath();
-    ctx.moveTo(left, top);
-    ctx.lineTo(right, top);
-    ctx.lineTo(cx + 1.25, top + 4.5);
-    ctx.lineTo(cx + 1.25, top + 8.5);
-    ctx.lineTo(cx - 1.25, top + 7.5);
-    ctx.lineTo(cx - 1.25, top + 4.5);
-    ctx.closePath();
-    ctx.fill();
   }
 
   private drawScrollbars(): void {
@@ -3083,19 +2729,4 @@ export class GridView {
   }
 }
 
-/** 表の中で見せる形：改行を「↵」の印にして1行に並べる。セルの幅より先は描かないので、長い値は先頭だけを使う */
 const IS_MAC_PLATFORM = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-
-export function oneLine(value: string): string {
-  const head = value.length > DRAWN_TEXT_MAX ? value.slice(0, DRAWN_TEXT_MAX) : value;
-  return head.includes("\n") || head.includes("\r") ? head.replaceAll(/\r?\n|\r/g, NEWLINE_MARK) : head;
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  if (w <= 0 || h <= 0) return;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.min(w, h) / 2);
-  ctx.fill();
-}
-
-export type { Selection } from "./selection";

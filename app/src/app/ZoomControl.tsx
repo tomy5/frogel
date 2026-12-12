@@ -1,6 +1,6 @@
 // 右下の表示倍率と、倍率を1段動かす計算
 
-import { ZOOM_MAX, ZOOM_MIN, clampZoom } from "../grid/GridView";
+import { ZOOM_MAX, ZOOM_MIN, clampZoom } from "../grid/gridTypes";
 import { msg } from "../shared/i18n";
 import { MinusIcon, PlusIcon } from "./icons";
 import { withShortcut } from "./shortcuts";

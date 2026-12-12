@@ -5,7 +5,8 @@
 // 待っているあいだに変わりうるもの（表・ブックの切り替え中か）は ref で受け取り、使うときに読む
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import type { GridView, Selection } from "../../grid/GridView";
+import type { GridView } from "../../grid/GridView";
+import type { Selection } from "../../grid/selection";
 import type { TableInfo, WorkbookInfo } from "../../shared/protocol";
 import type { EngineClient } from "../engineClient";
 import type { ConfirmRequest } from "../Modal";

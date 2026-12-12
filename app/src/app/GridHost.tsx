@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { TableInfo } from "../shared/protocol";
-import { GridView, type FrameInfo, type GridActions } from "../grid/GridView";
+import { GridView } from "../grid/GridView";
+import type { FrameInfo, GridActions } from "../grid/gridTypes";
 
 type Props = {
   table: TableInfo | null;

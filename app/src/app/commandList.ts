@@ -1,7 +1,7 @@
 // すべての操作の一覧。「操作を探す」・ショートカットキー・リボン・クイックアクセスツールバーのもと。
 // 名前・キー・使えない理由・することを1か所に書く。App が描き直すたびに作り直すので、使えない理由はいつも今の状態で決まる
 
-import { ZOOM_MAX, ZOOM_MIN } from "../grid/GridView";
+import { ZOOM_MAX, ZOOM_MIN } from "../grid/gridTypes";
 import { msg } from "../shared/i18n";
 import { nothingToSave as nothingToSaveMessage, type SaveStatus, type WorkbookInfo } from "../shared/protocol";
 import type { columnActions } from "./actions/columns";

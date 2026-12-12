@@ -2,7 +2,7 @@
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { single } from "../../grid/selection";
-import type { Selection } from "../../grid/GridView";
+import type { Selection } from "../../grid/selection";
 import { msg } from "../../shared/i18n";
 import { TABLE_COPY_WARN_ROWS, type TableInfo } from "../../shared/protocol";
 import { readOnlyMessage } from "../../shared/readOnly";
