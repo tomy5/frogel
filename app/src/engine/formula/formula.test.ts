@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../../shared/schema";
 import { createColumn, type Column } from "../store/column";
+import { randomInt, seededRandom } from "../testing";
 import { MS_PER_DAY, daysFromYmd, type CellRaw } from "../types/values";
 import { RowError, compileFormula, roundResult, typeName, type FormulaColumn } from "./compile";
 import { FormulaError, closeParens, parse, referencedNames, renameColumnInFormula } from "./parse";
@@ -249,6 +250,54 @@ describe("行ごとのエラー", () => {
     expect(value("CEILING(0.1 * 3, 0.1)")).toBe(0.3);
     expect(value("MOD(0.3, 0.1)")).toBe(0);
     expect(value("ROUND(1.005 * 1000 / 1000, 2)")).toBe(1.01);
+  });
+
+  it("ROUND は、境目のすぐ下なら切り捨て、境目とそのすぐ上なら切り上げる（負の数は絶対値で）", () => {
+    const cases: [string, number, number][] = [
+      // 数, 桁数, 結果
+      ["0.4999999999", 0, 0],
+      ["0.5", 0, 1],
+      ["0.5000000001", 0, 1],
+      ["1.4999999999", 0, 1],
+      ["36.4999999999999", 0, 36],
+      ["262144.0349999", 2, 262144.03],
+      ["262144.035", 2, 262144.04],
+      ["262144.0350001", 2, 262144.04],
+      ["9204.79345", 4, 9204.7935],
+      ["74270630.135135", 5, 74270630.13514],
+      ["149.999999999", -2, 100],
+      ["150", -2, 200],
+      ["999.995", 2, 1000],
+    ];
+    for (const [n, digits, expected] of cases) {
+      expect(value(`ROUND(${n}, ${digits})`), `ROUND(${n}, ${digits})`).toBe(expected);
+      // 0 は -0 にしない
+      expect(value(`ROUND(-${n}, ${digits})`), `ROUND(-${n}, ${digits})`).toBe(expected === 0 ? 0 : -expected);
+    }
+  });
+
+  it("ROUND は、有効数字15桁までのどの数でも、10進数で四捨五入した結果と同じ", () => {
+    const random = seededRandom(3);
+    const digitsOf = (length: number) => Array.from({ length }, () => randomInt(random, 10)).join("");
+    /** 10進数の文字のまま、整数の計算だけで四捨五入する */
+    const exact = (int: string, frac: string, digits: number): number => {
+      const units = BigInt(int + frac);
+      const shift = frac.length - digits;
+      const unit = 10n ** BigInt(Math.max(shift, 0));
+      const rounded = shift > 0 ? (units * 2n + unit) / (unit * 2n) : units * 10n ** BigInt(-shift);
+      return Number(`${rounded}e${-digits}`);
+    };
+    for (let i = 0; i < 3000; i++) {
+      const int = `${1 + randomInt(random, 9)}${digitsOf(randomInt(random, 8))}`;
+      const digits = randomInt(random, 9) - 3;
+      const kept = digitsOf(Math.max(digits, 0));
+      // 境目ちょうど（5）・すぐ下（4999…）・でたらめ
+      const room = 15 - int.length - kept.length;
+      const tail = [room >= 1 ? "5" : "", room >= 2 ? `4${"9".repeat(room - 1)}` : "", digitsOf(Math.max(room, 0))][i % 3]!;
+      const frac = kept + tail;
+      const source = `ROUND(${int}${frac && `.${frac}`}, ${digits})`;
+      expect(value(source), source).toBe(exact(int, frac, digits));
+    }
   });
 });
 

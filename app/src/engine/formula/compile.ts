@@ -974,9 +974,11 @@ const FUNCTIONS: Record<string, FunctionDef> = {
           const digits = y as number;
           if (!Number.isInteger(digits) || digits < -15 || digits > 10) return new RowError(msg.formulaCheck.roundDigits(String(digits)));
           const p = 10 ** digits;
-          // 四捨五入（負の数は絶対値で丸める。Excel と同じ）
+          // 四捨五入（負の数は絶対値で丸める。Excel と同じ）。
+          // 掛け算の誤差（262144.035 * 100 = 26214403.499999996）は、有効数字15桁に丸めて消す。
+          // 決まった小さな数を足して消すと、境目のすぐ下（0.4999999999）が切り上がり、大きな数では足りない
           const v = roundResult(x as number);
-          return finish((Math.sign(v) * Math.round(Math.abs(v) * p + 1e-9)) / p);
+          return finish((Math.sign(v) * Math.round(roundResult(Math.abs(v) * p))) / p);
         }),
       };
     },

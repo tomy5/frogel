@@ -79,4 +79,41 @@ describe("History", () => {
     h.push(add(1));
     expect(h.contentMark()).not.toBe(saved);
   });
+
+  it("上限を超えて捨てた操作も、中身を変えたものなら印に残る。中身を変えない操作を捨てても印は変わらない", () => {
+    const h = new History();
+    const { add } = counter();
+    const neutral = () => ({ ...add(0), neutral: true });
+    h.push(add(1));
+    const edited = h.contentMark();
+    // 記録の上限の前・ちょうど・後のどこでも、入れた値の印のまま
+    for (let i = 1; i <= HISTORY_LIMIT * 2 + 1; i++) {
+      h.push(neutral());
+      expect(h.contentMark()).toBe(edited);
+    }
+    while (h.undo());
+    expect(h.contentMark()).toBe(edited);
+    while (h.redo());
+    expect(h.contentMark()).toBe(edited);
+    h.clear();
+    expect(h.contentMark()).toBe(0);
+  });
+
+  it("上限を超えて編集してからすべて戻しても、捨てた操作の印が残る。戻したあとに別の操作をしても、前の印とは重ならない", () => {
+    const h = new History();
+    const { add } = counter();
+    const marks = [h.contentMark()];
+    for (let i = 0; i < HISTORY_LIMIT + 1; i++) {
+      h.push(add(1));
+      marks.push(h.contentMark());
+    }
+    while (h.undo());
+    // 最初の1つは戻せないので、1つ目の操作のあとの状態
+    expect(h.contentMark()).toBe(marks[1]);
+    h.redo();
+    expect(h.contentMark()).toBe(marks[2]);
+    h.undo();
+    h.push(add(5));
+    expect(marks).not.toContain(h.contentMark());
+  });
 });

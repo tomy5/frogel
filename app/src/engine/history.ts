@@ -20,12 +20,17 @@ export class History {
   /** 操作ごとに付ける番号（中身を変えた操作を見分けるため） */
   private ids = new WeakMap<Command, number>();
   private nextId = 1;
+  /** 上限を超えて捨てた操作のうち、中身を変えた、いちばん新しいものの番号（なければ 0）。捨てた操作はもう戻せないので、中身に残り続ける */
+  private droppedMark = 0;
 
   /** 操作をしたあとに呼ぶ。やり直しの記録は消える */
   push(command: Command): void {
     this.ids.set(command, this.nextId++);
     this.undoStack.push(command);
-    if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
+    if (this.undoStack.length > HISTORY_LIMIT) {
+      const dropped = this.undoStack.shift()!;
+      if (!dropped.neutral) this.droppedMark = this.ids.get(dropped)!;
+    }
     this.redoStack = [];
   }
 
@@ -65,6 +70,7 @@ export class History {
 
   /**
    * 今の状態までにした、中身を変えた操作のうち、いちばん新しいものの番号（なければ 0）。
+   * 記録に残っていなければ、上限を超えて捨てた操作の番号を返す（捨てた操作の変更も中身に残っているため）。
    * 記録は上から積む・取り出すだけなので、この番号が同じなら、中身を変えた操作の並びも同じ（中身が同じ）と言える
    */
   contentMark(): number {
@@ -72,11 +78,12 @@ export class History {
       const command = this.undoStack[i]!;
       if (!command.neutral) return this.ids.get(command)!;
     }
-    return 0;
+    return this.droppedMark;
   }
 
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
+    this.droppedMark = 0;
   }
 }

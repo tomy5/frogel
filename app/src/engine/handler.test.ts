@@ -462,6 +462,17 @@ describe("空のテーブル・行・列と保存", () => {
     ]);
   });
 
+  it("値を入れてから空の行を100回より多く足しても、「保存済み」の知らせを出さない", async () => {
+    const events: EngineEvent[] = [];
+    const { send } = setup({ onEvent: (e) => events.push(e) });
+    await send({ type: "open" });
+    const { tableId } = await importSales(send);
+    events.length = 0;
+    await send({ type: "setCell", tableId, row: 0, columnId: "c2", input: "5" });
+    for (let i = 0; i < 101; i++) await send({ type: "addRows", tableId, at: 2 });
+    expect(events).toEqual([{ type: "saveStatus", status: "unsaved" }]);
+  });
+
   it("ブックのすべてが空なら、保存もダウンロードもしない", async () => {
     const { send } = setup();
     const opened = await send({ type: "open" });

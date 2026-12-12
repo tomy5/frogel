@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_FORMAT, type ColumnMeta, type ColumnType } from "../shared/schema";
 import { createColumn } from "./store/column";
 import { Table } from "./store/table";
+import { HISTORY_LIMIT } from "./history";
 import { EditError, Workbook } from "./workbook";
 
 const ctx = () => ({ currentYear: 2026 });
@@ -791,6 +792,39 @@ describe("保存していない変更と、空のテーブル・行・列", () =
     expect(wb.contentChanged()).toBe(true);
     wb.markSaved();
     expect(wb.contentChanged()).toBe(false);
+  });
+
+  it.each([HISTORY_LIMIT - 1, HISTORY_LIMIT, HISTORY_LIMIT + 1])("値を入れてから空の行を%i回足しても、変わったまま。保存したあとなら、変わっていないまま", (times) => {
+    const addBlankRows = () => {
+      for (let i = 0; i < times; i++) wb.addRows("t1", wb.table("t1").rowCount, 1);
+    };
+    wb.markSaved();
+    wb.setCell("t1", 0, "c2", "42");
+    addBlankRows();
+    expect(cells(wb)[1]![0]).toBe("¥42");
+    expect(wb.contentChanged()).toBe(true);
+    wb.markSaved();
+    addBlankRows();
+    expect(wb.contentChanged()).toBe(false);
+    wb.setCell("t1", 0, "c2", "43");
+    expect(wb.contentChanged()).toBe(true);
+    wb.undo();
+    expect(wb.contentChanged()).toBe(false);
+  });
+
+  it.each([HISTORY_LIMIT - 1, HISTORY_LIMIT, HISTORY_LIMIT + 1])("%i回編集してから戻せるだけ戻すと、最初の値に戻れたときだけ変わっていないになる", (times) => {
+    wb.markSaved();
+    for (let i = 1; i <= times; i++) wb.setCell("t1", 0, "c2", String(1000 + i));
+    while (wb.undo());
+    const back = times <= HISTORY_LIMIT;
+    expect(cells(wb)[1]![0]).toBe(back ? "¥100" : "¥1,001");
+    expect(wb.contentChanged()).toBe(!back);
+    // やり直して、戻して、別の値を入れても、変わったまま
+    wb.redo();
+    expect(wb.contentChanged()).toBe(true);
+    wb.undo();
+    wb.setCell("t1", 0, "c2", "7");
+    expect(wb.contentChanged()).toBe(true);
   });
 
   it("空の行・列・テーブルを消すのは中身を変えない。値のある行・列・テーブルを消すと変わる", () => {

@@ -189,3 +189,20 @@ async function toBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Buffer));
   return Buffer.concat(chunks);
 }
+
+test("値を入れたあとに空の行を100回足しても「保存していない変更があります」のままで、閉じる前にブラウザが確かめる", async ({ page }) => {
+  await typeValue(page, "42");
+  const addRow = await ribbonButton(page, "下に行を追加");
+  const size = page.getByTestId("table-size");
+  const rows = parseInt((await size.textContent())!, 10);
+  for (let i = 1; i <= 100; i++) {
+    await addRow.click();
+    await expect(size).toContainText(`${rows + i}行`);
+  }
+  await expect(page.getByTestId("save-status")).toHaveText("保存していない変更があります");
+  const dialog = page.waitForEvent("dialog");
+  const reloaded = page.reload();
+  expect((await dialog).type()).toBe("beforeunload");
+  await (await dialog).accept();
+  await reloaded;
+});
