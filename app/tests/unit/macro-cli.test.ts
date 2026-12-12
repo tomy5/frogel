@@ -345,6 +345,36 @@ export default function (book: Book): void {
   }, 60_000);
 });
 
+describe("VS Code の拡張から使うもの（setup・FROGEL_TSC）", () => {
+  it("setup は型定義・tsconfig.json・package.json を書き、例のマクロと launch.json は書かない", () => {
+    const { code, out } = cli("setup", "macros", "売上.frogel");
+    expect(code).toBe(0);
+    expect(out).toContain("frogel.d.ts, book.d.ts, tsconfig.json, package.json");
+    for (const name of ["frogel.d.ts", "book.d.ts", "tsconfig.json", "package.json"]) expect(existsSync(join(dir, "macros", name))).toBe(true);
+    expect(existsSync(join(dir, "macros", "例.ts"))).toBe(false);
+    expect(existsSync(join(dir, "macros", ".vscode"))).toBe(false);
+  });
+
+  it("FROGEL_TSC で型を確かめる tsc を決められる。ないパスなら理由を出して動かさない", () => {
+    expect(cli("setup", "macros", "売上.frogel").code).toBe(0);
+    writeFileSync(join(dir, "macros", "誤り.ts"), `import type { Book } from "frogel";\nexport default function (book: Book): void {\n  const n: number = "a";\n  void n; void book;\n}\n`);
+    const tsc = join(APP, "node_modules", "typescript", "bin", "tsc");
+    const given = spawnSync(process.execPath, [CLI, "run", "macros/誤り.ts", "売上.frogel"], {
+      cwd: APP,
+      env: { ...process.env, INIT_CWD: dir, FROGEL_LANG: "ja", FROGEL_TSC: tsc },
+      encoding: "utf-8",
+    });
+    expect(`${given.stdout}${given.stderr}`).toContain("型の誤りがあるので、動かしません");
+    const missing = spawnSync(process.execPath, [CLI, "run", "macros/誤り.ts", "売上.frogel"], {
+      cwd: APP,
+      env: { ...process.env, INIT_CWD: dir, FROGEL_LANG: "ja", FROGEL_TSC: join(dir, "ない", "tsc") },
+      encoding: "utf-8",
+    });
+    expect(missing.status).toBe(1);
+    expect(`${missing.stdout}${missing.stderr}`).toContain("型を確かめる TypeScript");
+  }, 30_000);
+});
+
 // samples/macros/ のマクロを、フォルダごと一時フォルダに写して動かす（サンプルのブックは変えない）
 describe("サンプルのマクロ", () => {
   const sample = () => join(dir, "sample");

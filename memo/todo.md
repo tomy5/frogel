@@ -28,7 +28,8 @@
 ### マクロの続き
 
 - 100万行の列を読み書きしたときの速さ（bench/macro.bench.ts）を見て、遅ければ列を配列のまま渡すなどを考える
-- ターミナルから動かせるのは、このリポジトリを手元に置いた人だけ。ほかの人にも配るなら、配り方（npm に出すなど）を決める
+- VS Code の拡張（.vsix）は手で入れる形。マーケットプレイスに出すか、社内向けの Releases に載せるかを決める
+- VS Code に入っている TypeScript の場所（extensions/node_modules/typescript/lib/typescript.js）は VS Code の作りしだい。VS Code を新しくしたときに拡張で型を確かめられるか見る
 - 長く動き続けるマクロを止めるのは Ctrl+C だけ。時間の上限を設けるかを決める
 
 ### 自作関数

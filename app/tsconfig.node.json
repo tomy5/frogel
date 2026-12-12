@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
-    "types": ["node"]
+    "types": ["node", "vscode"]
   },
-  "include": ["vite.config.ts", "vite.cli.config.ts", "src/cli", "playwright*.config.ts", "tests", "bench", "scripts", "src/**/*.test.ts"]
+  "include": ["vite.config.ts", "vite.cli.config.ts", "vite.vscode.config.ts", "src/cli", "src/vscode", "playwright*.config.ts", "tests", "bench", "scripts", "src/**/*.test.ts"]
 }

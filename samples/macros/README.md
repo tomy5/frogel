@@ -4,7 +4,16 @@
 
 使うには、このリポジトリを手元に置き、Node 25 以上を入れておく。コマンドは `app/` の中で打つ。
 
-## 試し方
+## VS Code の拡張で試す（いちばん手軽）
+
+Frogel の VS Code 拡張を入れてあれば（`app/` の中で `npm run vscode:package`、`code --install-extension release/frogel-macro-<版>.vsix`）、フォルダをコピーして VS Code で開き、マクロを開いて F5 を押すだけで動く（初めてはデバッガーの選択で「Frogel マクロ」、ブックの一覧では同じフォルダの `売上.frogel`）。
+
+```sh
+cp -R samples/macros ~/frogel-macros     # 一番上のフォルダで、フォルダごとコピーする
+code ~/frogel-macros
+```
+
+## 試し方（ターミナルから）
 
 **マクロを動かすと、ブック（`売上.frogel`）が書き換わる。** 試す前に、フォルダごとコピーしてから使う（書き換わったときは、`git checkout -- samples/macros` で元に戻せる）。
 

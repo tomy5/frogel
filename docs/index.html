@@ -511,6 +511,7 @@
         <div class="table-wrap"><table>
           <thead><tr><th>機能</th><th>内容</th><th>状況</th></tr></thead>
           <tbody>
+            <tr><td>VS Code の拡張で F5</td><td>Frogel の VS Code 拡張を入れると、マクロの .ts を開いて F5 を押し、ブックを一覧から選ぶだけで動く。型定義も自動で書くので、テーブル名・列名が候補に出る。ブレークポイントで止められる（拡張は <code>npm run vscode:package</code> で作り、手で入れる）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>VS Code で書く</td><td>マクロは TypeScript で、VS Code で書く。ブックから作った型定義があるので、テーブル名・列名・値の型が候補に出て、間違いは書いているそばで赤線になる</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>ターミナルから動かす</td><td><code>npm run macro -- run 督促.ts 売上.frogel</code> で、型を確かめてから .frogel のブックに対して動かし、書き戻す。通信やほかのファイルへの書き込みはできない環境で動く。途中で止まったらブックは変えない（このリポジトリを手元に置き、Node 25 以上を入れた人向け）</td><td><span class="badge done">できた</span></td></tr>
             <tr><td>画面で1手ずつ見る</td><td>Chrome・Edge で開いている .frogel がほかで書き換えられたら、開いていた表のまま読み直す。<code>--slow 800</code> を付けて動かすと、マクロがブックを変えるたびに書き戻すので、画面が1手ずつ変わる</td><td><span class="badge done">できた</span></td></tr>
@@ -883,7 +884,16 @@
         </table></div>
 
         <h3 id="screens-macro">マクロ</h3>
-        <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、ターミナルから .frogel のブックに対して動かします。アプリから動かすのは、これから作ります。使うには、このリポジトリを手元に置き、Node 25 以上を入れておきます。コマンドは <code>app/</code> の中で打ち、ファイルの場所は打った場所から数えます。</p>
+        <p>決まった手順の操作（「未入金の行を督促リストに写す」など）を、TypeScript のプログラム（マクロ）に書いて動かせます。マクロは VS Code で書き、.frogel のブックに対して動かします。アプリから動かすのは、これから作ります。どちらのやり方でも、Node 25 以上が要ります。</p>
+        <p><strong>VS Code の拡張で動かす（おすすめ）</strong>：Frogel の拡張（<code>frogel-macro-（版）.vsix</code>）を入れておくと、マクロの .ts を開いて F5 を押すだけで動きます。拡張は、このリポジトリで <code>npm run vscode:package</code> を打つと <code>app/release/</code> にでき、<code>code --install-extension app/release/frogel-macro-（版）.vsix</code> で入れます。</p>
+        <ol>
+          <li><strong>書く</strong>：好きなフォルダを VS Code で開き、<code>督促.ts</code> などを作って、<code>import type { Book } from "frogel";</code> と <code>export default function (book: Book): void { … }</code> を書きます。</li>
+          <li><strong>F5 を押す</strong>：初めてのフォルダでは、デバッガーの選択で「Frogel マクロ」を選びます（そのフォルダに設定を書くので、次からは選ばなくてよくなります）。</li>
+          <li><strong>ブックを選ぶ</strong>：一覧に、このマクロで前に使ったブック・前に使ったブック・マクロと同じフォルダの .frogel が出ます。ないときは「ほかのファイルを選ぶ…」から選びます。アプリで開いているブックは、ブラウザがファイルの場所を教えないので一覧に出せませんが、同じファイルを選べば、アプリが読み直して画面が変わります。</li>
+          <li><strong>動く</strong>：選んだブックの型定義をフォルダに書き、型を確かめてから、1手ずつ書き戻しながら動きます。ブレークポイントで止まり、F10 で1行ずつ進められます。出力は「Frogel マクロ」のターミナルに出ます。一度動かすと、テーブル名・列名が候補に出るようになります。Ctrl+F5（デバッグなしで実行）なら、デバッガーなしで動かし、最後に1回だけ書き戻します。</li>
+        </ol>
+        <p>型の確かめには、VS Code に入っている TypeScript を使います。Node が PATH にないときは、VS Code の設定「frogel.nodePath」に Node の場所を書きます。</p>
+        <p><strong>ターミナルから動かす</strong>：このリポジトリを手元に置き、コマンドを <code>app/</code> の中で打ちます。ファイルの場所は打った場所から数えます。</p>
         <ol>
           <li><strong>マクロを書くフォルダを作る</strong>：<code>npm run macro -- init ~/macros 売上.frogel</code>。フォルダに、API の型定義（<code>frogel.d.ts</code>）、ブックの表と列の型（<code>book.d.ts</code>）、VS Code 用の <code>tsconfig.json</code>・<code>package.json</code>、例のマクロ（<code>例.ts</code>）を書きます。</li>
           <li><strong>VS Code で書く</strong>：フォルダを VS Code で開き、<code>.ts</code> のファイルにマクロを書きます。テーブル名・列名・値の型が候補に出て、存在しない列や型の合わない値は、書いているそばで赤線になります。
@@ -1312,6 +1322,11 @@ export default function (book: Book): void {
           <p class="decision-title">プログラムを書く機能は TypeScript だけにする</p>
           <p class="decision-why">理由：JavaScript は型がなく、数字と文字の取り違えを実行するまで見つけられないため</p>
           <p>型を確かめてからでないと動かさず、エラーは画面の言葉で出します。型の確かめを外す書き方（<code>@ts-ignore</code> など）も断ります。ブックの表と列から型定義を作るので、存在しない列や、数値の列への文字の書き込みは、動かす前に見つかります。</p>
+        </div>
+        <div class="decision">
+          <p class="decision-title">マクロを VS Code から F5 で動かすために、Frogel の VS Code 拡張を作る</p>
+          <p class="decision-why">理由：フォルダごとの準備やコマンドを打つ手間なしに、.ts を書いて F5 を押すだけで動かせるようにするため。拡張にコマンドを入れれば、このリポジトリを持たない人にも配れる</p>
+          <p>ブックは一覧から選びます。アプリで開いているブックそのものは一覧に出せません（ブラウザは、開いたファイルの名前はページに渡しますが、パソコンの中の場所は渡さないため。アプリも外と通信しません）。代わりに、前に使ったブックと、マクロと同じフォルダのブックを出します。型の確かめには VS Code に入っている TypeScript を使い、拡張には入れません（入れると、拡張が OS ごとに分かれて大きくなるため）。まずは手で入れる .vsix のファイルにし、マーケットプレイスには出していません。2026-12-12 に開発者が決めました。</p>
         </div>
         <div class="decision">
           <p class="decision-title">マクロは専用のエディタを作らず、VS Code で書く</p>
