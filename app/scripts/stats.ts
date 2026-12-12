@@ -1,18 +1,21 @@
 // コードの量の推移を数える。git の履歴から、その時点のファイル数と行数を分類ごとに数え、2つのファイル（git に入れない）に書く。
-//   memo/stats.csv       1日を1行（その日の最後のコミット）
-//   memo/stats-today.csv 今日の1時間を1行（その時間の最後のコミット）。打つたびに、その日の分で上書きする
+//   memo/stats.csv       1日ごと（その日の最後のコミット）
+//   memo/stats-today.csv 今日の1時間ごと（その時間の最後のコミット）。打つたびに、その日の分で上書きする
 // 作業中のファイルには触れず、git から直接読む（取り出し・ブランチの切り替えはしない）。
 //
 //   npm run stats
 //
-// 決めたこと（2026-12-10 に開発者が決めた）：
+// 決めたこと（開発者の決定）：
+// - 列は 日時・コミット・種類・ファイル数・行数 の5つだけにし、1つの種類を1行にして縦に並べる。種類ごとに列を分けると、横に長くて読めないため
+// - 日時は、数えたコミットの実際の時刻。ファイルが1つもない種類の行は作らない
 // - 行数は空行（空白だけの行も）を数えない
 // - *.test.ts(x) は置き場所によらず「単体テスト」に数え、engine などには入れない
 // - docs は docs/ と app/docs/ をまとめる。写真などの文字でないファイルは、どの分類でも数えない
 // - どの分類にも入らないファイル（app/src/main.tsx、app/src/pwa/、app/tests/perf など）は数えない
 // - 日付と時間はコミットした時刻（committer date）を、この PC の時刻で区切る。コミットのない日・時間の行は作らない
-// - 1コミットを1行にすると行が多すぎるので、日ごとと、今日の1時間ごとに分ける（2026-12-12 に開発者が決めた）
-// - 言語別の列も足す（拡張子で見分ける。.ts と .tsx はまとめて TypeScript）。数えるのは分類に入るファイルだけで、分類の合計と言語の合計は同じになる
+// - 1コミットを1行にすると行が多すぎるので、日ごとと、今日の1時間ごとに分ける
+// - 言語別の数も「言語：TypeScript」のような種類で入れる（拡張子で見分ける。.ts と .tsx はまとめて TypeScript）。数えるのは分類に入るファイルだけ。
+//   分類と言語は同じファイルを別の分け方で数えたもので、合計は同じになる。両方を足すと2倍になるので、合計するときは種類で絞り込む
 // - SVG は絵なので、分類でも言語でも数えない
 
 import { execFileSync, spawn } from "node:child_process";
@@ -20,7 +23,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 分類。CSV の列もこの順 */
+/** 分類。CSV の行もこの順 */
 export const CATEGORIES = [
   { id: "engine", label: "engine" },
   { id: "grid", label: "grid" },
@@ -36,7 +39,7 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number]["id"];
 
-/** 言語。CSV では分類の列の後ろに、この順で並べる。表にない拡張子の文字のファイルは「その他」 */
+/** 言語。CSV では分類の行の後ろに、この順で並べる。表にない拡張子の文字のファイルは「その他」 */
 export const LANGUAGES = [
   { id: "typescript", label: "TypeScript", extensions: ["ts", "tsx"] },
   { id: "javascript", label: "JavaScript", extensions: ["js", "mjs"] },
@@ -78,8 +81,6 @@ export function countLines(content: Uint8Array): number | null {
 
 /** コミットとその時刻（「2026-12-12 13:57:29」） */
 type Commit = { time: string; commit: string };
-/** 数えるコミットと、CSV の1列目に書く日付・日時 */
-type LabeledCommit = { label: string; commit: string };
 
 /** git log の「日付 時刻 コミット」の行（新しい順）を、古い順に並べる。同じ秒のコミットがあるので、日時では並べ替えず git の順を逆にする */
 export function parseCommits(log: string): Commit[] {
@@ -92,23 +93,23 @@ export function parseCommits(log: string): Commit[] {
 }
 
 /** 区切り（keyOf が返す文字）ごとに、最後のコミットを選び、区切りの順に並べる。keyOf が null を返したものは除く */
-function lastPer(commits: Commit[], keyOf: (time: string) => string | null): LabeledCommit[] {
-  const last = new Map<string, string>();
-  for (const { time, commit } of commits) {
-    const key = keyOf(time);
+function lastPer(commits: Commit[], keyOf: (time: string) => string | null): Commit[] {
+  const last = new Map<string, Commit>();
+  for (const commit of commits) {
+    const key = keyOf(commit.time);
     if (key !== null) last.set(key, commit);
   }
-  return [...last].map(([label, commit]) => ({ label, commit })).sort((a, b) => a.label.localeCompare(b.label));
+  return [...last].sort(([a], [b]) => a.localeCompare(b)).map(([, commit]) => commit);
 }
 
-/** 日ごとの、最後のコミット（label は「2026-12-12」） */
-export function lastPerDay(commits: Commit[]): LabeledCommit[] {
+/** 日ごとの、最後のコミット */
+export function lastPerDay(commits: Commit[]): Commit[] {
   return lastPer(commits, (time) => time.slice(0, 10));
 }
 
-/** today（「2026-12-12」）の1時間ごとの、最後のコミット（label は「2026-12-12 13:00」で、13時台の分） */
-export function lastPerHour(commits: Commit[], today: string): LabeledCommit[] {
-  return lastPer(commits, (time) => (time.startsWith(today) ? `${time.slice(0, 13)}:00` : null));
+/** today（「2026-12-12」）の1時間ごとの、最後のコミット */
+export function lastPerHour(commits: Commit[], today: string): Commit[] {
+  return lastPer(commits, (time) => (time.startsWith(today) ? time.slice(0, 13) : null));
 }
 
 /** この PC の時刻での日付（「2026-12-12」） */
@@ -118,15 +119,22 @@ export function localDate(now: Date): string {
 }
 
 type Count = { files: number; lines: number };
-/** 1行分（1つのコミットの時点）の数。分類ごとと言語ごと（数えるファイルは同じなので、合計は同じになる） */
-export type CommitCounts = LabeledCommit & { categories: Record<Category, Count>; languages: Record<Language, Count> };
+/** 1つのコミットの時点の数。分類ごとと言語ごと（数えるファイルは同じなので、合計は同じになる） */
+export type CommitCounts = Commit & { categories: Record<Category, Count>; languages: Record<Language, Count> };
 
-/** CSV の文字列（BOM 付き。Excel でも文字化けしないように）。first は1列目の名前。分類の列のあとに言語の列 */
-export function toCsv(first: "日付" | "日時", rows: CommitCounts[]): string {
-  const groups = [...CATEGORIES.map((c) => ({ label: c.label, get: (r: CommitCounts) => r.categories[c.id] })), ...LANGUAGES.map((l) => ({ label: l.label, get: (r: CommitCounts) => r.languages[l.id] }))];
-  const header = [first, "コミット", ...groups.flatMap((g) => [`${g.label} ファイル数`, `${g.label} 行数`])];
-  const body = rows.map((r) => [r.label, r.commit, ...groups.flatMap((g) => [String(g.get(r).files), String(g.get(r).lines)])]);
-  return "\uFEFF" + [header, ...body].map((cells) => cells.join(",")).join("\r\n") + "\r\n";
+/** CSV の文字列（BOM 付き。Excel でも文字化けしないように）。1つの種類が1行で、分類のあとに言語。ファイルのない種類は書かない */
+export function toCsv(commits: CommitCounts[]): string {
+  const rows = [["日時", "コミット", "種類", "ファイル数", "行数"]];
+  for (const c of commits) {
+    const counts = [
+      ...CATEGORIES.map(({ id, label }) => ({ label, count: c.categories[id] })),
+      ...LANGUAGES.map(({ id, label }) => ({ label: `言語：${label}`, count: c.languages[id] })),
+    ];
+    for (const { label, count } of counts) {
+      if (count.files > 0) rows.push([c.time, c.commit, label, String(count.files), String(count.lines)]);
+    }
+  }
+  return "\uFEFF" + rows.map((cells) => cells.join(",")).join("\r\n") + "\r\n";
 }
 
 /** git cat-file --batch で中身を読み、ファイルごとの行数（文字でなければ null）を返す */
@@ -162,8 +170,8 @@ async function main(): Promise<void> {
   const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30 });
   const commits = parseCommits(git("log", "--format=%cd %h", "--date=format-local:%Y-%m-%d %H:%M:%S"));
   const lineCounts = new Map<string, number | null>();
-  const count = async ({ label, commit }: LabeledCommit): Promise<CommitCounts> => {
-    process.stdout.write(`\r${label} を数えています…`);
+  const count = async ({ time, commit }: Commit): Promise<CommitCounts> => {
+    process.stdout.write(`\r${time} を数えています…`);
     const files: { blob: string; category: Category; language: Language }[] = [];
     for (const entry of git("ls-tree", "-r", "-z", commit).split("\0")) {
       // 「<mode> <type> <sha>\t<path>」
@@ -186,9 +194,9 @@ async function main(): Promise<void> {
         count.lines += lines;
       }
     }
-    return { label, commit, categories, languages };
+    return { time, commit, categories, languages };
   };
-  const countAll = async (targets: LabeledCommit[]): Promise<CommitCounts[]> => {
+  const countAll = async (targets: Commit[]): Promise<CommitCounts[]> => {
     const rows: CommitCounts[] = [];
     for (const target of targets) rows.push(await count(target));
     return rows;
@@ -196,14 +204,14 @@ async function main(): Promise<void> {
   const days = await countAll(lastPerDay(commits));
   const hours = await countAll(lastPerHour(commits, localDate(new Date())));
   mkdirSync(`${root}/memo`, { recursive: true });
-  writeFileSync(`${root}/memo/stats.csv`, toCsv("日付", days));
-  writeFileSync(`${root}/memo/stats-today.csv`, toCsv("日時", hours));
+  writeFileSync(`${root}/memo/stats.csv`, toCsv(days));
+  writeFileSync(`${root}/memo/stats-today.csv`, toCsv(hours));
   process.stdout.write(`\r${days.length}日分を ${root}/memo/stats.csv に書きました\n`);
   console.log(hours.length > 0 ? `今日の${hours.length}時間分を ${root}/memo/stats-today.csv に書きました` : `今日のコミットはまだないので、${root}/memo/stats-today.csv は見出しだけです`);
   const last = days.at(-1);
   if (last) {
     const show = (label: string, c: Count) => `${label} ${c.files}ファイル・${c.lines}行`;
-    console.log(`${last.label}：` + CATEGORIES.map((c) => show(c.label, last.categories[c.id])).join("、"));
+    console.log(`${last.time}：` + CATEGORIES.map((c) => show(c.label, last.categories[c.id])).join("、"));
     console.log(`言語別：` + LANGUAGES.map((l) => show(l.label, last.languages[l.id])).join("、"));
   }
 }

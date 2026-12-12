@@ -65,16 +65,16 @@ describe("stats", () => {
 
   it("日ごとに、その日の最後のコミットを選ぶ。今日も1行で、コミットのない日は作らない", () => {
     expect(lastPerDay(commits)).toEqual([
-      { label: "2026-12-10", commit: "aaa" },
-      { label: "2026-12-12", commit: "fff" },
+      { time: "2026-12-10 23:59:59", commit: "aaa" },
+      { time: "2026-12-12 14:00:00", commit: "fff" },
     ]);
   });
 
   it("今日の1時間ごとに、その時間の最後のコミットを選ぶ。ほかの日と、コミットのない時間は作らない", () => {
     expect(lastPerHour(commits, "2026-12-12")).toEqual([
-      { label: "2026-12-12 00:00", commit: "bbb" },
-      { label: "2026-12-12 13:00", commit: "eee" },
-      { label: "2026-12-12 14:00", commit: "fff" },
+      { time: "2026-12-12 00:00:00", commit: "bbb" },
+      { time: "2026-12-12 13:59:59", commit: "eee" },
+      { time: "2026-12-12 14:00:00", commit: "fff" },
     ]);
     expect(lastPerHour(commits, "2026-12-13")).toEqual([]);
   });
@@ -84,22 +84,37 @@ describe("stats", () => {
     expect(localDate(new Date(2026, 11, 12, 23, 59, 59))).toBe("2026-12-12");
   });
 
-  it("CSV は BOM 付きで、日付（日時）・コミット・分類ごとのファイル数と行数のあとに、言語ごとのファイル数と行数", () => {
+  it("CSV は BOM 付きで、1つの種類が1行。分類のあとに言語を並べ、ファイルのない種類は書かない", () => {
     const row: CommitCounts = {
-      label: "2026-12-10",
+      time: "2026-12-10 18:05:09",
       commit: "abc1234",
       categories: Object.fromEntries(CATEGORIES.map((c, i) => [c.id, { files: i, lines: i * 10 }])) as CommitCounts["categories"],
-      languages: Object.fromEntries(LANGUAGES.map((l, i) => [l.id, { files: i + 1, lines: (i + 1) * 100 }])) as CommitCounts["languages"],
+      languages: Object.fromEntries(LANGUAGES.map((l, i) => [l.id, { files: i, lines: i * 100 }])) as CommitCounts["languages"],
     };
-    const csv = toCsv("日付", [row]);
+    const header = "日時,コミット,種類,ファイル数,行数";
+    const csv = toCsv([row]);
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    const [header, line] = csv.slice(1).split("\r\n");
-    expect(header).toBe(
-      "日付,コミット,engine ファイル数,engine 行数,grid ファイル数,grid 行数,app ファイル数,app 行数,shared ファイル数,shared 行数,cli ファイル数,cli 行数,vscode ファイル数,vscode 行数,macro ファイル数,macro 行数,単体テスト ファイル数,単体テスト 行数,E2E ファイル数,E2E 行数,docs ファイル数,docs 行数," +
-        "TypeScript ファイル数,TypeScript 行数,JavaScript ファイル数,JavaScript 行数,CSS ファイル数,CSS 行数,HTML ファイル数,HTML 行数,Markdown ファイル数,Markdown 行数,その他 ファイル数,その他 行数",
-    );
-    expect(line).toBe("2026-12-10,abc1234,0,0,1,10,2,20,3,30,4,40,5,50,6,60,7,70,8,80,9,90,1,100,2,200,3,300,4,400,5,500,6,600");
-    // 今日の1時間ごとの方は、1列目の名前だけが違う。行がなければ見出しだけ
-    expect(toCsv("日時", [])).toBe("\uFEFF" + header!.replace("日付", "日時") + "\r\n");
+    const at = "2026-12-10 18:05:09,abc1234";
+    expect(csv.slice(1).split("\r\n")).toEqual([
+      header,
+      // 0 ファイルの engine と TypeScript は書かない
+      `${at},grid,1,10`,
+      `${at},app,2,20`,
+      `${at},shared,3,30`,
+      `${at},cli,4,40`,
+      `${at},vscode,5,50`,
+      `${at},macro,6,60`,
+      `${at},単体テスト,7,70`,
+      `${at},E2E,8,80`,
+      `${at},docs,9,90`,
+      `${at},言語：JavaScript,1,100`,
+      `${at},言語：CSS,2,200`,
+      `${at},言語：HTML,3,300`,
+      `${at},言語：Markdown,4,400`,
+      `${at},言語：その他,5,500`,
+      "",
+    ]);
+    // コミットがなければ見出しだけ
+    expect(toCsv([])).toBe(`\uFEFF${header}\r\n`);
   });
 });
