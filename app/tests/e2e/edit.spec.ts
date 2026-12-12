@@ -153,6 +153,36 @@ test("コピーして貼り付けると、型に合う値だけが入り、は�
   expect(await cellText(page, 1, 3)).toBe("13200");
 });
 
+test("空のセルで終わる1列や、空のセル1つをコピーして貼ると、貼り付け先のセルも空になる", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // 商品の2行目を空にして、1・2行目をコピー
+  await clickCell(page, 1, 2, W);
+  await page.keyboard.press("Delete");
+  await expect.poll(() => cellText(page, 1, 2)).toBe("");
+  await clickCell(page, 0, 2, W);
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByTestId("notice")).toHaveText("2セルをコピーしました");
+
+  // 4・5行目に貼ると、5行目も空になる
+  expect(await cellText(page, 4, 2)).not.toBe("");
+  await clickCell(page, 3, 2, W);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => cellText(page, 3, 2)).toBe("コピー用紙 A4");
+  await expect.poll(() => cellText(page, 4, 2)).toBe("");
+  expect(await selection(page)).toEqual({ anchor: { row: 3, col: 2 }, focus: { row: 4, col: 2 } });
+
+  // 空のセル1つをコピーして貼ると、そのセルだけが空になる
+  await clickCell(page, 1, 2, W);
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(page.getByTestId("notice")).toHaveText("1セルをコピーしました");
+  await clickCell(page, 2, 2, W);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => cellText(page, 2, 2)).toBe("");
+  expect(await cellText(page, 3, 2)).toBe("コピー用紙 A4");
+  await expect(page.getByTestId("table-size")).toHaveText("5行 × 4列");
+});
+
 test("行の追加と削除。何行選んでいても、足すのは1行だけ", async ({ page }) => {
   await clickCell(page, 0, 0, W);
   await page.keyboard.press("Shift+ArrowDown");

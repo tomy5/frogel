@@ -6,6 +6,14 @@ describe("toTsv", () => {
     expect(toTsv([["a", "b"], ["1", ""]])).toBe("a\tb\n1\t");
     expect(toTsv([["タブ\tあり", "改行\nあり", 'say "hi"']])).toBe('"タブ\tあり"\t"改行\nあり"\t"say ""hi"""');
   });
+
+  it("最後の行が空のセル1つだけなら、末尾に改行を足す（2列以上や、最後に値があるときは足さない）", () => {
+    expect(toTsv([["a"], ["b"], [""]])).toBe("a\nb\n\n");
+    expect(toTsv([[""]])).toBe("\n");
+    expect(toTsv([["a"], [""], ["b"]])).toBe("a\n\nb");
+    expect(toTsv([["a", ""], ["", ""]])).toBe("a\t\n\t");
+    expect(toTsv([])).toBe("");
+  });
 });
 
 describe("parseTsv", () => {
@@ -40,6 +48,12 @@ describe("parseTsv", () => {
     ];
     expect(parseTsv(toTsv(rows))).toEqual(rows);
   });
+
+  it("空のセルで終わる1列・空のセル1つも、toTsv と往復して行が減らない", () => {
+    for (const rows of [[["a"], ["b"], [""]], [["a"], [""], [""]], [[""], [""]], [[""]], [["", ""]]]) {
+      expect(parseTsv(toTsv(rows))).toEqual(rows);
+    }
+  });
 });
 
 describe("transposeTsv", () => {
@@ -54,6 +68,10 @@ describe("transposeTsv", () => {
   });
   it("短い行は空の値で埋める", () => {
     expect(transposeTsv("a\tb\nc")).toBe("a\tc\nb\t");
+  });
+  it("最後が空の1行を入れ替えても、空のセルが抜けない", () => {
+    expect(parseTsv(transposeTsv(toTsv([["a", "b", ""]])))).toEqual([["a"], ["b"], [""]]);
+    expect(parseTsv(transposeTsv(toTsv([["a"], ["b"], [""]])))).toEqual([["a", "b", ""]]);
   });
   it("空なら空", () => {
     expect(transposeTsv("")).toBe("");

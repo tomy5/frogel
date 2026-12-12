@@ -5,10 +5,16 @@ function needsQuote(value: string): boolean {
   return /[\t\r\n"]/.test(value);
 }
 
+/**
+ * 行と列の値をタブ区切りテキストにする。末尾には改行を付けない。
+ * ただし最後の行が空のセル1つだけなら、改行を1つ足す（貼り付ける側は末尾の改行を無視するので、足さないとその行が抜ける）
+ */
 export function toTsv(rows: readonly (readonly string[])[]): string {
-  return rows
+  const text = rows
     .map((row) => row.map((v) => (needsQuote(v) ? `"${v.replaceAll('"', '""')}"` : v)).join("\t"))
     .join("\n");
+  const last = rows.at(-1);
+  return last?.length === 1 && last[0] === "" ? `${text}\n` : text;
 }
 
 /** タブ区切りテキストを行と列に分ける。末尾の改行は無視する */
