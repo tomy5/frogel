@@ -69,9 +69,9 @@ function unique(base: string, max: number, used: Set<string>): string {
   return name;
 }
 
-/** シート名にする。31文字まで、: \ / ? * [ ] は使えない、' で始まり・終わらない、History は使えない */
+/** シート名にする。31文字まで、: \ / ? * [ ] と XML に書けない文字は使えない、' で始まり・終わらない、History は使えない */
 export function sheetNameFor(name: string, used: Set<string>): string {
-  let s = name.replace(/[:\\/?*[\]\u0000-\u001f]/g, "_").replace(/^'|'$/g, "_");
+  let s = name.replace(/[:\\/?*[\]\u0000-\u001f\ufffe\uffff\ud800-\udfff]/gu, "_").replace(/^'|'$/g, "_");
   if (s === "") s = "Sheet";
   if (fold(s) === "HISTORY") s = `${s}_`;
   return unique(s, MAX_SHEET_NAME, used);
@@ -103,11 +103,15 @@ export function columnLetters(index: number): string {
 /**
  * 元の文字にある _ のうち、_xHHHH_ の始まりに見えるもの（読むときに別の文字になってしまう）。_ だけに一致させ、後ろは先読みで見る。
  * - 後ろの _ まで取ると、次の _xHHHH_ と _ を共有する形（_x0041_x0042_）の2つ目を見落とす
- * - 制御文字は _xHHHH_ と書くので、_x0041 のすぐ後に制御文字がある形も、書いたあとで _x0041_ に見える
+ * - 制御文字などは _xHHHH_ と書くので、_x0041 のすぐ後に制御文字がある形も、書いたあとで _x0041_ に見える
+ *
+ * XML に書けない文字は、制御文字・U+FFFE・U+FFFF と、対になっていないサロゲート（壊れた絵文字の片割れ。そのままでは UTF-8 にするときに � になる）。
+ * u を付けた正規表現の \ud800-\udfff は、対になっていないものだけに一致する（ふつうの絵文字には一致しない）
  */
-const TEXT_ESCAPES = /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u0008\u000b-\u001f])|[&<>]|[\u0000-\u0008\u000b-\u001f]/g;
+const TEXT_ESCAPES =
+  /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u0008\u000b-\u001f\ufffe\uffff\ud800-\udfff])|[&<>]|[\u0000-\u0008\u000b-\u001f\ufffe\uffff\ud800-\udfff]/gu;
 /** 属性の値では、" と、空白に変わってしまうタブ・改行も書き換える */
-const ATTR_ESCAPES = /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u001f])|[&<>"]|[\u0000-\u001f]/g;
+const ATTR_ESCAPES = /_(?=x[0-9A-Fa-f]{4}[_\u0000-\u001f\ufffe\uffff\ud800-\udfff])|[&<>"]|[\u0000-\u001f\ufffe\uffff\ud800-\udfff]/gu;
 
 function escapeXml(m: string): string {
   switch (m) {
@@ -126,7 +130,7 @@ function escapeXml(m: string): string {
 }
 
 /**
- * セルの文字（要素の中身）にする。& < > を実体参照に、XML に書けない制御文字は Excel の _xHHHH_ にする。
+ * セルの文字（要素の中身）にする。& < > を実体参照に、XML に書けない文字は Excel の _xHHHH_ にする。
  * 元の文字に _xHHHH_ の形があれば、そのまま読まれるよう、始まりの _ を _x005F_ にする（戻すのは xml.ts の decodeExcelEscapes）
  */
 export function xmlText(s: string): string {

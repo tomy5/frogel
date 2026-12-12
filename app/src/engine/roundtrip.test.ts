@@ -140,6 +140,8 @@ describe("Excel の _xHHHH_ に見える文字", () => {
     "_x0041_", "_x005F_", "_x000D_", "_x0041_x0042_", "_x0041__x0042_", "_x005F_x0041_", "_x0041_x0042_x0043_", "_x00e9_",
     // すぐ後の制御文字・改行・タブを _xHHHH_ と書くと、_x0041_ の形ができてしまう値
     "_x0041\u0001", "_x0041\r\n", "_x0041\n", "_x0041\t", "\u0001x0041_", "東京_x0041_x0042_😀𠮷", "<&>\"']]>", " 前後 ", "1行目\r\n2行目\t値",
+    // XML に書けない文字（U+FFFE・U+FFFF と、対になっていないサロゲート）
+    "a\ufffeb", "\uffff", "a\ud83d", "\ude00b", "\ude00\ud83d", "\ud83d😀\ude00", "_x0041\ufffe", "_x0041\ud83d",
   ];
   const decodeText = (s: string) => decodeExcelEscapes(decodeXml(s));
   const decodeAttr = (s: string) => decodeExcelEscapes(attr(` name="${s}"`, "name")!);

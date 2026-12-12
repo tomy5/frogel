@@ -55,6 +55,8 @@ describe("Excel の名前", () => {
     expect(sheetNameFor("あ".repeat(40), used)).toBe("あ".repeat(31));
     expect(sheetNameFor("あ".repeat(35), used)).toBe(`${"あ".repeat(29)}_2`);
     expect(sheetNameFor("SALES-SMALL", used)).toBe("SALES-SMALL_2");
+    // XML に書けない文字は _ に。ふつうの絵文字はそのまま
+    expect(sheetNameFor("表\ufffe\uffff\ud83d😀", used)).toBe("表___😀");
   });
 
   it("列の記号", () => {
@@ -69,6 +71,17 @@ describe("XML の文字", () => {
     expect(xmlText("ベル\u0007")).toBe("ベル_x0007_");
     expect(xmlText("_x0041_")).toBe("_x005F_x0041_");
     expect(xmlAttr('"引用"\n')).toBe("&quot;引用&quot;_x000A_");
+  });
+
+  it("U+FFFE・U+FFFF と、対になっていないサロゲートも _xHHHH_ にし、ふつうの絵文字はそのまま書く", () => {
+    for (const write of [xmlText, xmlAttr]) {
+      expect(write("a\ufffeb\uffff")).toBe("a_xFFFE_b_xFFFF_");
+      expect(write("a\ud83d")).toBe("a_xD83D_");
+      expect(write("\ude00b")).toBe("_xDE00_b");
+      expect(write("\ud83d😀\ude00")).toBe("_xD83D_😀_xDE00_");
+      expect(write("_x0041\ufffe")).toBe("_x005F_x0041_xFFFE_");
+      expect(write("😀𠮷")).toBe("😀𠮷");
+    }
   });
 });
 
