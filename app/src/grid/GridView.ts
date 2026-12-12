@@ -1,25 +1,21 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
-import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, summaryLabel, type ChoiceColor, type ColumnMeta } from "../shared/schema";
+import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from "../shared/schema";
 import { parseTsv } from "../shared/tsv";
 import { nextSortDirection, sortKeyOf } from "../shared/sort";
 import { CellEditor, type AfterCommit, type CommitResult } from "./CellEditor";
-import { clamp, moveTarget, visibleColumns, visibleRows, type Thumb } from "./geometry";
+import { clamp, moveTarget, type Thumb } from "./geometry";
 import { linkTarget } from "../shared/links";
 import {
   AUTO_FIT_MAX_WIDTH,
   AUTO_FIT_ROW_MARGIN,
   FILL_HANDLE_HIT,
-  FILL_HANDLE_SIZE,
   GHOST_META,
   MOVE_THRESHOLD,
-  TRANSPOSED_CELL_WIDTH,
   TRANSPOSED_NAME_MAX,
   TRANSPOSED_NAME_MIN,
-  TYPE_ICON,
   TYPE_ICON_SPACE,
   clampZoom,
   pickableColumn,
-  type Drag,
   type FindMarks,
   type FrameInfo,
   type GridActions,
@@ -27,12 +23,27 @@ import {
   type Hit,
 } from "./gridTypes";
 import { GridLayout } from "./GridLayout";
-import { drawCellValue, drawErrorMark, drawFilterButton, drawSortButton, drawTypeIcon, oneLine, roundRect } from "./paintParts";
+import { oneLine } from "./paintParts";
+import { paintGrid } from "./paintGrid";
+import {
+  createPaintState,
+  fillHandleAt,
+  fillRange,
+  headerButtonShown,
+  isFiltered,
+  isLocked,
+  isRepeatHidden,
+  rowLabel,
+  stickyRepeat,
+  summaryCell,
+  typeIconKind,
+  type PaintState,
+  type SummaryCell,
+} from "./paintState";
 import { RowCache, type FetchRows } from "./rowCache";
 import { clampSelection, contains, extendTo, move, rangeOf, single, type Cell, type Selection } from "./selection";
-import { TextFitter } from "./ellipsis";
-import { FONT_FAMILY, theme } from "./theme";
-import { typeIconLabel, type TypeIconKind } from "./typeIcons";
+import { theme } from "./theme";
+import { typeIconLabel } from "./typeIcons";
 import { msg } from "../shared/i18n";
 
 const noRows: FetchRows = async () => ({ columns: [] });
@@ -57,31 +68,20 @@ export class GridView {
    * ここからは値を読むだけにし（Readonly）、変えるときは GridLayout の操作を呼ぶ
    */
   private readonly layout: Readonly<GridLayout> = new GridLayout();
-  /** マウスを乗せている見出しの列（なければ -1）と、並べ替えのボタンの上か */
-  private hoverCol = -1;
-  private hoverButton: HeaderButton | null = null;
-  /** 列の幅に入りきらない文字を「…」で省略する（結果を覚えておく） */
-  private fitter = new TextFitter();
+  /** 描くのに使う状態（選択・マウスの位置・検索の結果など）。描く関数にはこれを渡し、描く関数は読むだけ */
+  private readonly view: PaintState;
   /**
    * 右のパネルの数式の欄で打っている途中に、表の列（col）を押したときに呼ぶ。列名を入れたら（押したことを使ったら）true。
    * false なら、ふつうに押したことにする。数式の欄にカーソルがないときは null
    */
   columnPicker: ((col: number) => boolean) | null = null;
-  /** マウスを乗せている集計行の列（なければ -1）。集計を選んでいない列なら、薄く「集計」と出す */
-  private summaryHoverCol = -1;
   /** マウスを乗せているセルに出している説明（リンクの行き先か、計算できない理由） */
   private hoverLink: string | null = null;
   /** 選んだ範囲の右下のつまみの中心（入れ物の中の座標）。描いていなければ null */
   private fillHandle: { x: number; y: number } | null = null;
   /** Mac の Ctrl+クリックでリンクを開いたとき、続けて来る右クリックのメニューを出さない */
   private suppressMenu = false;
-  /** 選択肢の列の、選択肢の名前 → 色の名前（実際の色は描くときに今の画面の色から取る） */
-  private chipColors: (Map<string, ChoiceColor> | null)[] = [];
-  /** 「グループ化」列が、その設定の列の中で左から何番目か（設定していない列は -1） */
-  private repeatRank: number[] = [];
   private frame = 0;
-  private drag: Drag | null = null;
-  private sel: Selection = single(0, 0);
   /** Tab で右へ入力していったときの、始めの列（Enter で次の行のその列へ戻る） */
   private tabRun: { originCol: number; at: Cell } | null = null;
   /**
@@ -90,8 +90,7 @@ export class GridView {
    */
   private appendedRows = 0;
   private readonly frameListeners = new Set<(info: FrameInfo) => void>();
-  /** 検索で見つけたセル（行の順）と、今の1件の番号（なければ -1） */
-  private found: FindMarks | null = null;
+
   constructor(
     private readonly container: HTMLElement,
     private readonly actions: GridActions,
@@ -105,6 +104,7 @@ export class GridView {
     if (!ctx) throw new Error(msg.grid.noCanvas);
     this.ctx = ctx;
     this.cache = new RowCache(noRows, () => this.invalidate());
+    this.view = createPaintState(this.layout, this.cache);
     this.overlay = document.createElement("div");
     this.overlay.className = "grid-overlay";
     container.appendChild(this.overlay);
@@ -144,9 +144,9 @@ export class GridView {
     this.layout.setTable(table);
     const fetch: FetchRows = table ? (start, count) => this.actions.fetchRows(table.id, start, count) : noRows;
     if (!sameTable) {
-      this.found = null;
+      this.view.found = null;
       this.layout.resetScroll();
-      this.sel = single(0, 0);
+      this.view.sel = single(0, 0);
       this.editor.cancel();
       this.cache.reset(fetch);
     } else {
@@ -159,8 +159,8 @@ export class GridView {
       else this.cache.reset(fetch);
       // 入力中の列が消えたり入れ替わったりしたら入力をやめる
       // （右端の空の列への入力で、その位置に列ができたときは続ける）
-      const active = prev.columns[this.sel.anchor.col];
-      if (this.editor.isEditing && active && active.id !== table.columns[this.sel.anchor.col]?.id) this.editor.cancel();
+      const active = prev.columns[this.view.sel.anchor.col];
+      if (this.editor.isEditing && active && active.id !== table.columns[this.view.sel.anchor.col]?.id) this.editor.cancel();
     }
     this.prepareColumns();
     this.measureRowNumbers();
@@ -168,7 +168,7 @@ export class GridView {
     if (!sameTable || !table || table.rowCount >= this.appendedRows) this.appendedRows = 0;
     if (table) {
       const [rows, cols] = this.selectableSize();
-      this.setSelection(clampSelection(this.sel, Math.max(rows, this.appendedRows), cols), sameTable);
+      this.setSelection(clampSelection(this.view.sel, Math.max(rows, this.appendedRows), cols), sameTable);
     }
     this.scrollTo(this.layout.scrollX, this.layout.scrollY);
     this.invalidate();
@@ -191,7 +191,7 @@ export class GridView {
 
   /** 検索で見つけたセルを塗る（null なら消す）。rows は行の順に並んでいること */
   setFindMarks(marks: FindMarks | null): void {
-    this.found = marks;
+    this.view.found = marks;
     this.invalidate();
   }
 
@@ -210,12 +210,12 @@ export class GridView {
   }
 
   get selection(): Selection {
-    return this.sel;
+    return this.view.sel;
   }
 
   /** 選択中の範囲（終わりは含まない） */
   get selectedRange(): CellRange {
-    return rangeOf(this.sel);
+    return rangeOf(this.view.sel);
   }
 
   select(selection: Selection): void {
@@ -223,7 +223,7 @@ export class GridView {
     this.appendedRows = 0;
     const [rows, cols] = this.selectableSize();
     this.setSelection(clampSelection(selection, rows, cols));
-    this.reveal(this.sel.focus);
+    this.reveal(this.view.sel.focus);
   }
 
   /**
@@ -243,12 +243,12 @@ export class GridView {
       this.actions.readOnlyBlocked?.();
       return;
     }
-    this.actions.copyCells(this.table.id, rangeOf(this.sel), cut, this.layout.transposed);
+    this.actions.copyCells(this.table.id, rangeOf(this.view.sel), cut, this.layout.transposed);
   }
 
   /** 値を変えられないか（行と列を入れ替えた表示か、読み取り専用のテーブル） */
   private get locked(): boolean {
-    return this.layout.transposed || this.table?.readOnly === true;
+    return isLocked(this.view);
   }
 
   /** 行と列を入れ替えた表示か */
@@ -272,16 +272,16 @@ export class GridView {
     if (on === this.layout.transposed) return;
     this.editor.cancel();
     this.layout.setTransposed(on);
-    this.drag = null;
-    this.hoverCol = -1;
-    this.hoverButton = null;
+    this.view.drag = null;
+    this.view.hoverCol = -1;
+    this.view.hoverButton = null;
     this.canvas.removeAttribute("title");
     this.canvas.style.cursor = "default";
     this.canvas.setAttribute("aria-label", on ? msg.grid.tableTransposed : msg.grid.table);
     if (this.table) {
       const [rows, cols] = this.selectableSize();
-      this.setSelection(clampSelection(this.sel, rows, cols));
-      this.reveal(this.sel.focus);
+      this.setSelection(clampSelection(this.view.sel, rows, cols));
+      this.reveal(this.view.sel.focus);
     }
     this.invalidate();
   }
@@ -334,43 +334,18 @@ export class GridView {
     const w = this.layout.widths[col];
     if (value === undefined || w === undefined) return undefined;
     this.ctx.font = theme.font;
-    return this.fitter.fit(this.ctx, oneLine(value), w - theme.cellPaddingX * 2);
+    return this.view.fitter.fit(this.ctx, oneLine(value), w - theme.cellPaddingX * 2);
   }
 
-  /**
-   * 見出しのボタンを見せるか：マウスを乗せた列と選んでいるセルの列はどちらも。ほかに、並べ替えは最後に並べ替えた列。
-   */
-  private headerButtonShown(col: number, button: HeaderButton): boolean {
-    const meta = this.table?.columns[col];
-    if (!meta) return false;
-    if (col === this.hoverCol || col === this.sel.anchor.col) return true;
-    if (button === "filter") return this.isFiltered(col);
-    return button === "sort" ? sortKeyOf(this.table!.sorted, meta.id) !== null : !!meta.hideRepeats;
-  }
-
-  /** 見出しのボタンにマウスを乗せているか */
-  private isHovered(col: number, button: HeaderButton): boolean {
-    return this.hoverButton === button && this.hoverCol === col;
-  }
-
-  /** 列に絞り込みの条件があるか */
-  private isFiltered(col: number): boolean {
-    const id = this.table?.columns[col]?.id;
-    return !!id && !!this.table!.filter?.conditions.some((f) => f.columnId === id);
-  }
-
-  /** 左の行番号に出す文字（絞り込み中は絞り込む前の番号）。まだ届いていなければ空。テスト用 */
+  /** 左の行番号に出す文字。テスト用 */
   rowLabel(row: number): string {
-    const table = this.table;
-    if (!table || row >= table.rowCount) return "+";
-    const n = table.filter ? this.cache.getRowNumber(row) : row + 1;
-    return n === undefined ? "" : n.toLocaleString("ja-JP");
+    return rowLabel(this.view, row);
   }
 
   /** 絞り込みのボタンの表示：hidden（見せない）・off・on（条件がある）。テスト用 */
   filterButtonState(col: number): "hidden" | "off" | "on" {
     if (!this.headerButtonBox(col, "filter")) return "hidden";
-    return this.isFiltered(col) ? "on" : "off";
+    return isFiltered(this.view, col) ? "on" : "off";
   }
 
   /** 列の見出しの、画面（ビューポート）上の位置。絞り込みの欄を出す場所に使う。見えていなければ null */
@@ -388,7 +363,7 @@ export class GridView {
   /** 見出しのボタンの位置（キャンバスの左上からの CSS px）。見えていなければ null。テスト用 */
   headerButtonBox(col: number, button: HeaderButton): { x: number; y: number; width: number; height: number } | null {
     const rect = this.layout.headerButtonRect(col, button);
-    if (!rect || !this.headerButtonShown(col, button)) return null;
+    if (!rect || !headerButtonShown(this.view, col, button)) return null;
     const z = this.layout.zoom;
     return { x: rect.x * z, y: rect.y * z, width: rect.size * z, height: rect.size * z };
   }
@@ -405,44 +380,20 @@ export class GridView {
   }
 
 
-  /**
-   * 「グループ化」列で、このセルの値をその行に描かないか（上の行と同じ値で、選んでいるセルでもない）。
-   * 画面の一番上にかかっているまとまりの値は、stickyRepeat の位置に1つだけ描く
-   */
+  /** 「グループ化」列で、このセルの値をその行に描かないか。テスト用 */
   isRepeatHidden(row: number, col: number): boolean {
-    const rank = this.repeatRank[col] ?? -1;
-    if (rank < 0 || !this.cache.isRepeat(row, rank)) return false;
-    return !(row === this.sel.anchor.row && col === this.sel.anchor.col);
+    return isRepeatHidden(this.view, row, col);
   }
 
   /** 「グループ化」列で、この行の上の横線を引かないか（上の行と同じ値のまとまりの途中）。テスト用 */
   isRowLineMerged(row: number, col: number): boolean {
-    const rank = this.repeatRank[col] ?? -1;
+    const rank = this.view.repeatRank[col] ?? -1;
     return rank >= 0 && row > 0 && row < (this.table?.rowCount ?? 0) && this.cache.isRepeat(row, rank);
   }
 
-  /**
-   * 「グループ化」列で、画面の一番上にかかっている行（その行の値は、まとまりの値と同じ）と、
-   * その値を描く位置（行の上端の y）。値はまとまりの上の端に貼り付き、まとまりの最後の行が上へ抜けるときは一緒に押し上げられる
-   * （スマートフォンの連絡先の「あ」「か」の見出しと同じ動き。一番上の行が入れ替わるたびに値が飛び移らないように）。
-   * 隠す列でなければ null
-   */
+  /** 「グループ化」列で、画面の一番上にかかっている行と、その値を描く位置。テスト用 */
   stickyRepeat(col: number): { row: number; y: number } | null {
-    const rank = this.repeatRank[col] ?? -1;
-    if (rank < 0 || this.layout.rows === 0) return null;
-    const rowH = theme.rowHeight;
-    const row = Math.min(Math.floor(this.layout.scrollY / rowH), this.layout.rows - 1);
-    // まとまりの最後の行：下へ見ていき、上の行と値が変わる行の1つ手前（画面の外まで続くなら、押し上げない）
-    const lastVisible = Math.min(this.layout.rows, row + Math.ceil(this.layout.bodyHeight() / rowH) + 1);
-    let end = -1;
-    for (let r = row + 1; r < lastVisible; r++) {
-      if (!this.cache.isRepeat(r, rank)) {
-        end = r - 1;
-        break;
-      }
-    }
-    const top = theme.headerHeight;
-    return { row, y: end < 0 ? top : Math.min(top, this.layout.rowTop(end)) };
+    return stickyRepeat(this.view, col);
   }
 
   get zoomLevel(): number {
@@ -461,7 +412,6 @@ export class GridView {
     this.actions.zoomChanged?.(next);
   }
 
-  /** 入力中のセルがあれば確定する。型に合わず確定できなければ false（入力欄に理由が出る） */
   /**
    * 列名を描いている場所の、画面（ビューポート）上の位置。列名をその場で変える入力欄を重ねるのに使う。
    * 列が見えていなければ（横にスクロールして外れた、固定した列の下に隠れたなど）null
@@ -489,7 +439,7 @@ export class GridView {
 
   /** 列が見えるように横にスクロールする */
   revealColumn(col: number): void {
-    if (this.layout.transposed) this.reveal({ row: Math.min(this.sel.anchor.row, Math.max(0, (this.table?.rowCount ?? 1) - 1)), col });
+    if (this.layout.transposed) this.reveal({ row: Math.min(this.view.sel.anchor.row, Math.max(0, (this.table?.rowCount ?? 1) - 1)), col });
     else this.scrollTo(this.layout.revealX(col), this.layout.scrollY);
   }
 
@@ -509,6 +459,7 @@ export class GridView {
     return { ok: true };
   }
 
+  /** 入力中のセルがあれば確定する。型に合わず確定できなければ false（入力欄に理由が出る） */
   commitEdit(): Promise<boolean> {
     return this.editor.commit("none");
   }
@@ -548,11 +499,11 @@ export class GridView {
   /** 列ごとの見せ方（選択肢の色・グループ化の順）を取り直し、入れ替えた表示の列名の欄の幅を測る */
   private prepareColumns(): void {
     const columns = this.table?.columns ?? [];
-    this.chipColors = columns.map((c) =>
+    this.view.chipColors = columns.map((c) =>
       c.type === "choice" ? new Map(c.options.map((o) => [o.label, o.color])) : null,
     );
     let rank = 0;
-    this.repeatRank = columns.map((c) => (c.hideRepeats ? rank++ : -1));
+    this.view.repeatRank = columns.map((c) => (c.hideRepeats ? rank++ : -1));
     // 入れ替えた表示の、左の列名の欄の幅（型のアイコンと、いちばん長い列名が入る幅）
     this.ctx.font = theme.headerFont;
     let longest = 0;
@@ -563,8 +514,8 @@ export class GridView {
 
   /** 集計行のマウスを乗せている列を変える（変わったら描き直す） */
   private setSummaryHover(col: number): void {
-    if (col === this.summaryHoverCol) return;
-    this.summaryHoverCol = col;
+    if (col === this.view.summaryHoverCol) return;
+    this.view.summaryHoverCol = col;
     this.invalidate();
   }
 
@@ -572,7 +523,7 @@ export class GridView {
     const rect = this.container.getBoundingClientRect();
     // 狭くなる前に選んだセルが見えていたか（狭くなって右に隠れたら、見えるところまでスクロールする）
     const { layout } = this;
-    const col = this.sel.anchor.col;
+    const col = this.view.sel.anchor.col;
     const wasShown = !layout.transposed && this.table !== null && layout.isColumnShown(col);
     const before = layout.width;
     const dpr = window.devicePixelRatio || 1;
@@ -584,7 +535,7 @@ export class GridView {
     this.ctx.setTransform(dpr * layout.zoom, 0, 0, dpr * layout.zoom, 0, 0);
     this.scrollTo(layout.scrollX, layout.scrollY);
     // 狭くなって選んだセルが右に隠れたら（右のパネルを開いたときなど）、見えるところまでスクロールする
-    if (wasShown && layout.width < before && !layout.isColumnShown(col)) this.reveal(this.sel.anchor);
+    if (wasShown && layout.width < before && !layout.isColumnShown(col)) this.reveal(this.view.sel.anchor);
     this.invalidate(true);
   }
 
@@ -592,11 +543,11 @@ export class GridView {
 
   private setSelection(selection: Selection, notify = true): void {
     const changed =
-      selection.anchor.row !== this.sel.anchor.row ||
-      selection.anchor.col !== this.sel.anchor.col ||
-      selection.focus.row !== this.sel.focus.row ||
-      selection.focus.col !== this.sel.focus.col;
-    this.sel = selection;
+      selection.anchor.row !== this.view.sel.anchor.row ||
+      selection.anchor.col !== this.view.sel.anchor.col ||
+      selection.focus.row !== this.view.sel.focus.row ||
+      selection.focus.col !== this.view.sel.focus.col;
+    this.view.sel = selection;
     if (changed && notify) this.actions.selectionChanged?.(selection);
     this.invalidate();
   }
@@ -614,27 +565,27 @@ export class GridView {
     if (this.layout.transposed) toData = true;
     const rows = toData ? Math.max(1, table.rowCount) : this.layout.rows;
     const cols = toData ? Math.max(1, table.columns.length) : this.layout.cols;
-    this.setSelection(move(this.sel, dRow, dCol, extend, rows, cols));
-    this.reveal(this.sel.focus);
+    this.setSelection(move(this.view.sel, dRow, dCol, extend, rows, cols));
+    this.reveal(this.view.sel.focus);
   }
 
   /** Tab で横へ動く。続けて Tab で動いているあいだは、始めの列を覚えておく */
   private tabMove(dCol: number): void {
-    const { anchor } = this.sel;
+    const { anchor } = this.view.sel;
     const continuing = this.tabRun !== null && this.tabRun.at.row === anchor.row && this.tabRun.at.col === anchor.col;
     const originCol = continuing ? this.tabRun!.originCol : anchor.col;
     this.moveSelection(0, dCol, false);
-    this.tabRun = { originCol, at: { ...this.sel.anchor } };
+    this.tabRun = { originCol, at: { ...this.view.sel.anchor } };
   }
 
   /** Tab で横へ入力してきたあとの Enter なら、次の行の始めの列へ移る。移ったら true */
   private returnFromTabRun(): boolean {
     const run = this.tabRun;
     this.tabRun = null;
-    const { anchor } = this.sel;
+    const { anchor } = this.view.sel;
     if (!run || run.at.row !== anchor.row || run.at.col !== anchor.col) return false;
     this.setSelection(single(Math.min(anchor.row + 1, this.layout.rows - 1), run.originCol));
-    this.reveal(this.sel.anchor);
+    this.reveal(this.view.sel.anchor);
     return true;
   }
 
@@ -665,288 +616,13 @@ export class GridView {
 
   private draw(): void {
     const started = performance.now();
-    const { ctx } = this;
-    const { width, height } = this.layout;
-    const c = theme.colors;
-    ctx.fillStyle = c.background;
-    ctx.fillRect(0, 0, width, height);
-    // つまみの位置はここで1回だけ消す（固定した列とスクロールする列を分けて描くので、描くごとに消すと、先に描いた側の位置がなくなる）
-    this.fillHandle = null;
-    const table = this.table;
-    if (!table || width === 0 || height === 0) {
-      this.editor.reposition();
-      return;
-    }
-    if (this.layout.transposed) {
-      const missing = this.drawTransposed();
-      this.drawScrollbars();
-      this.editor.reposition();
-      const info: FrameInfo = { missingCells: missing, drawMs: performance.now() - started };
-      for (const listener of this.frameListeners) listener(info);
-      return;
-    }
-
-    const headerH = theme.headerHeight;
-    const left = this.layout.rowNumberWidth;
-    const bodyW = this.layout.bodyWidth();
-    const bodyH = this.layout.bodyHeight();
-    const rows = this.layout.visibleRows();
-    const scrolled = visibleColumns(this.layout.scrollOffsets, this.layout.scrollX, this.layout.scrollViewWidth());
-    const scrollCols = { first: scrolled.first + this.layout.frozen, last: scrolled.last + this.layout.frozen };
-    const frozenCols = { first: 0, last: this.layout.frozen };
-    this.cache.prefetch(rows.first, rows.last, table.rowCount);
-    const range = rangeOf(this.sel);
-    const frozenRight = left + Math.min(this.layout.frozenWidth, bodyW);
-
-    let missing = 0;
-    // 横にスクロールする部分、固定した部分の順に描く
-    missing += this.drawRegion(scrollCols, rows, frozenRight, left + bodyW, range);
-    if (this.layout.frozen > 0) {
-      ctx.fillStyle = c.background;
-      ctx.fillRect(left, headerH, frozenRight - left, bodyH);
-      missing += this.drawRegion(frozenCols, rows, left, frozenRight, range);
-    }
-
-    // 行番号（左に固定）
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(0, headerH, left, bodyH);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, headerH, left, bodyH);
-    ctx.clip();
-    const allColumns = range.colStart === 0 && range.colEnd >= table.columns.length;
-    for (let r = Math.max(rows.first, range.rowStart); r < Math.min(rows.last, range.rowEnd); r++) {
-      ctx.fillStyle = allColumns ? c.headerSelected : c.selection;
-      ctx.fillRect(0, this.layout.rowTop(r), left, theme.rowHeight);
-    }
-    ctx.font = theme.font;
-    ctx.textBaseline = "middle";
-    // 絞り込み中は、絞り込む前の行番号（1, 4, 9… と飛ぶ）を色を変えて出し、隠れた行があると分かるようにする
-    ctx.fillStyle = table.filter ? c.filteredRowNumber : c.muted;
-    ctx.textAlign = "right";
-    for (let r = rows.first; r < rows.last; r++) {
-      // 一番下の空の行は、番号の代わりに「+」
-      const number = table.filter ? this.cache.getRowNumber(r) : r + 1;
-      const label = r >= table.rowCount ? "+" : number === undefined ? "" : number.toLocaleString("ja-JP");
-      ctx.fillText(label, left - theme.cellPaddingX, this.layout.rowTop(r) + theme.rowHeight / 2);
-    }
-    ctx.restore();
-
-    if (!this.layout.transposed) {
-      this.drawSummary(scrollCols, frozenRight, left + bodyW);
-      if (this.layout.frozen > 0) this.drawSummary(frozenCols, left, frozenRight);
-      this.drawSummaryLabel();
-    }
-
-    // 見出し（上に固定）：列番号、列名と型
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(0, 0, width, headerH);
-    const allRows = range.rowStart === 0 && range.rowEnd >= table.rowCount;
-    this.drawHeaders(scrollCols, frozenRight, left + bodyW, range, allRows);
-    if (this.layout.frozen > 0) this.drawHeaders(frozenCols, left, frozenRight, range, allRows);
-
-    // 見出しと行番号の境界線、固定した列の境界線
-    ctx.strokeStyle = c.headerLine;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, headerH - 0.5);
-    ctx.lineTo(width, headerH - 0.5);
-    ctx.moveTo(left - 0.5, 0);
-    ctx.lineTo(left - 0.5, headerH + bodyH + this.layout.summaryHeight());
-    ctx.stroke();
-    if (this.layout.frozen > 0) {
-      ctx.strokeStyle = c.frozenLine;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(frozenRight - 1, 0);
-      ctx.lineTo(frozenRight - 1, headerH + bodyH + this.layout.summaryHeight());
-      ctx.stroke();
-      ctx.lineWidth = 1;
-    }
-
-    if (this.drag?.kind === "move" && this.drag.active) this.drawMoveOverlay(this.drag);
-
-    this.drawScrollbars();
+    const missingCells = paintGrid(this.ctx, this.view);
+    // つまみは描いた場所でだけ押せるように、描くたびに覚え直す
+    this.fillHandle = fillHandleAt(this.view);
     this.editor.reposition();
-
-    const info: FrameInfo = { missingCells: missing, drawMs: performance.now() - started };
+    if (missingCells === null) return;
+    const info: FrameInfo = { missingCells, drawMs: performance.now() - started };
     for (const listener of this.frameListeners) listener(info);
-  }
-
-  /** 列の範囲 cols を、画面の clipLeft から clipRight のあいだに描く。値が届いていないセルの数を返す */
-  private drawRegion(
-    cols: { first: number; last: number },
-    rows: { first: number; last: number },
-    clipLeft: number,
-    clipRight: number,
-    range: CellRange,
-  ): number {
-    const table = this.table!;
-    const { ctx } = this;
-    const c = theme.colors;
-    const rowH = theme.rowHeight;
-    const headerH = theme.headerHeight;
-    const bodyH = this.layout.bodyHeight();
-    if (clipRight <= clipLeft || cols.last <= cols.first) return 0;
-    let missing = 0;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(clipLeft, headerH, clipRight - clipLeft, bodyH);
-    ctx.clip();
-
-    this.drawStripes(cols, rows);
-    this.drawFindMarks(cols, rows);
-
-    // セルの値
-    ctx.font = theme.font;
-    ctx.textBaseline = "middle";
-    // 一番下の空の行は値がない
-    const dataRows = { first: rows.first, last: Math.min(rows.last, table.rowCount) };
-    for (let col = cols.first; col < cols.last; col++) {
-      const meta = table.columns[col];
-      if (!meta) continue; // 右端の空の列
-      const x = this.layout.columnX(col);
-      const w = this.layout.widths[col]!;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, headerH, w, bodyH);
-      ctx.clip();
-      missing += this.drawColumnCells(meta, col, x, w, dataRows);
-      ctx.restore();
-    }
-
-    // 罫線
-    ctx.strokeStyle = c.line;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const lastX = Math.min(clipRight, this.layout.columnX(cols.last - 1) + this.layout.widths[cols.last - 1]!);
-    const bottom = Math.min(headerH + bodyH, this.layout.rowTop(rows.last));
-    // 「グループ化」列では、隠している行（上の行と同じ値）の上の横線を引かない（結合したセルのように見せる）
-    const merged: { col: number; rank: number; x0: number; x1: number }[] = [];
-    for (let col = cols.first; col < cols.last; col++) {
-      const rank = this.repeatRank[col] ?? -1;
-      if (rank >= 0) merged.push({ col, rank, x0: this.layout.columnX(col), x1: this.layout.columnX(col) + this.layout.widths[col]! });
-    }
-    for (let r = rows.first; r <= rows.last; r++) {
-      const y = Math.round(this.layout.rowTop(r)) + 0.5;
-      if (y < headerH || y > headerH + bodyH) continue;
-      let from = clipLeft;
-      if (merged.length > 0 && r > 0 && r < table.rowCount) {
-        for (const m of merged) {
-          if (!this.cache.isRepeat(r, m.rank)) continue;
-          if (m.x0 > from) {
-            ctx.moveTo(from, y);
-            ctx.lineTo(Math.min(m.x0, lastX), y);
-          }
-          from = Math.max(from, m.x1);
-        }
-      }
-      if (from < lastX) {
-        ctx.moveTo(from, y);
-        ctx.lineTo(lastX, y);
-      }
-    }
-    for (let col = cols.first; col < cols.last; col++) {
-      const x = Math.round(this.layout.columnX(col) + this.layout.widths[col]!) - 0.5;
-      ctx.moveTo(x, headerH);
-      ctx.lineTo(x, bottom);
-    }
-    ctx.stroke();
-
-    // 選択した範囲
-    const c0 = Math.max(cols.first, range.colStart);
-    const c1 = Math.min(cols.last, range.colEnd);
-    const r0 = Math.max(rows.first, range.rowStart);
-    const r1 = Math.min(rows.last, range.rowEnd);
-    if (c0 < c1 && r0 < r1) {
-      const x0 = this.layout.columnX(c0);
-      const x1 = this.layout.columnX(c1 - 1) + this.layout.widths[c1 - 1]!;
-      const y0 = this.layout.rowTop(r0);
-      const y1 = this.layout.rowTop(r1);
-      ctx.fillStyle = c.selection;
-      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      // 範囲の外枠（見えている辺だけ）
-      ctx.strokeStyle = c.selectionLine;
-      ctx.beginPath();
-      if (r0 === range.rowStart) {
-        ctx.moveTo(x0, Math.round(y0) + 0.5);
-        ctx.lineTo(x1, Math.round(y0) + 0.5);
-      }
-      if (r1 === range.rowEnd) {
-        ctx.moveTo(x0, Math.round(y1) - 0.5);
-        ctx.lineTo(x1, Math.round(y1) - 0.5);
-      }
-      if (c0 === range.colStart) {
-        ctx.moveTo(Math.round(x0) + 0.5, y0);
-        ctx.lineTo(Math.round(x0) + 0.5, y1);
-      }
-      if (c1 === range.colEnd) {
-        ctx.moveTo(Math.round(x1) - 0.5, y0);
-        ctx.lineTo(Math.round(x1) - 0.5, y1);
-      }
-      ctx.stroke();
-    }
-    // 選択中のセル
-    const { row, col } = this.sel.anchor;
-    if (col >= cols.first && col < cols.last && row >= rows.first && row < rows.last) {
-      ctx.strokeStyle = c.selectionLine;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(this.layout.columnX(col) + 1, this.layout.rowTop(row) + 1, this.layout.widths[col]! - 2, rowH - 2);
-      ctx.lineWidth = 1;
-    }
-    // 右下のつまみ（ダブルクリックで、最後の行まで続きを入れる）。範囲の右下の角が見えていて、下に行があるときだけ
-    const handleRange = this.fillRange();
-    if (handleRange && handleRange.rowEnd > rows.first && handleRange.rowEnd <= rows.last && handleRange.colEnd > cols.first && handleRange.colEnd <= cols.last) {
-      const hx = Math.round(this.layout.columnX(handleRange.colEnd - 1) + this.layout.widths[handleRange.colEnd - 1]!) - 1;
-      const hy = Math.round(this.layout.rowTop(handleRange.rowEnd)) - 1;
-      const half = FILL_HANDLE_SIZE / 2;
-      ctx.fillStyle = c.background;
-      ctx.fillRect(hx - half - 1, hy - half - 1, FILL_HANDLE_SIZE + 2, FILL_HANDLE_SIZE + 2);
-      ctx.fillStyle = c.selectionLine;
-      ctx.fillRect(hx - half, hy - half, FILL_HANDLE_SIZE, FILL_HANDLE_SIZE);
-      this.fillHandle = { x: hx, y: hy };
-    }
-    ctx.restore();
-    return missing;
-  }
-
-  /**
-   * 行の縞（見えている並びで2行目・4行目…）と列の縞（2列目・4列目…）を塗る。両方オンなら重なったところが少し濃くなる。
-   * 表の下の空の行と右端の空の列には付けない。「グループ化」列には行の縞を付けない（結合したような見た目を保つ）。
-   * 検索で見つけたセル・選んだ範囲・選択肢の札は、この上に描く
-   */
-  private drawStripes(cols: { first: number; last: number }, rows: { first: number; last: number }): void {
-    const table = this.table!;
-    if (!table.rowStripes && !table.columnStripes) return;
-    const { ctx } = this;
-    const rowH = theme.rowHeight;
-    const lastCol = Math.min(cols.last, table.columns.length);
-    const lastRow = Math.min(rows.last, table.rowCount);
-    if (lastCol <= cols.first || lastRow <= rows.first) return;
-    ctx.fillStyle = theme.colors.stripe;
-    if (table.columnStripes) {
-      const top = this.layout.rowTop(rows.first);
-      const bottom = this.layout.rowTop(lastRow);
-      for (let col = cols.first; col < lastCol; col++) {
-        if (col % 2 === 1) ctx.fillRect(this.layout.columnX(col), top, this.layout.widths[col]!, bottom - top);
-      }
-    }
-    if (table.rowStripes) {
-      // 隠す列を飛ばした、続いた列の範囲ごとに1つの四角で塗る
-      const spans: [number, number][] = [];
-      for (let col = cols.first; col < lastCol; col++) {
-        if ((this.repeatRank[col] ?? -1) >= 0) continue;
-        const x0 = this.layout.columnX(col);
-        const x1 = x0 + this.layout.widths[col]!;
-        const last = spans.at(-1);
-        if (last && Math.abs(last[1] - x0) < 0.5) last[1] = x1;
-        else spans.push([x0, x1]);
-      }
-      for (let r = rows.first + (rows.first % 2 === 0 ? 1 : 0); r < lastRow; r += 2) {
-        const y = this.layout.rowTop(r);
-        for (const [x0, x1] of spans) ctx.fillRect(x0, y, x1 - x0, rowH);
-      }
-    }
   }
 
   /** 縞を塗っているか（テスト用）。kind が "row" なら行の縞、"column" なら列の縞 */
@@ -954,169 +630,19 @@ export class GridView {
     const table = this.table;
     if (!table || row >= table.rowCount || col >= table.columns.length) return false;
     if (kind === "column") return table.columnStripes && col % 2 === 1;
-    return table.rowStripes && row % 2 === 1 && (this.repeatRank[col] ?? -1) < 0;
-  }
-
-  /** 検索で見つけたセルの背景を塗る（見えている行だけ。行の順に並んでいるので、始まりは二分探索で探す） */
-  private drawFindMarks(cols: { first: number; last: number }, rows: { first: number; last: number }): void {
-    const found = this.found;
-    if (!found || found.rows.length === 0) return;
-    const { ctx } = this;
-    let lo = 0;
-    let hi = found.rows.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (found.rows[mid]! < rows.first) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let i = lo; i < found.rows.length && found.rows[i]! < rows.last; i++) {
-      const col = found.cols[i]!;
-      if (col < cols.first || col >= cols.last) continue;
-      ctx.fillStyle = i === found.current ? theme.colors.findCurrent : theme.colors.findMatch;
-      ctx.fillRect(this.layout.columnX(col), this.layout.rowTop(found.rows[i]!), this.layout.widths[col]!, theme.rowHeight);
-    }
-  }
-
-  private drawColumnCells(meta: ColumnMeta, col: number, x: number, w: number, rows: { first: number; last: number }): number {
-    const { ctx } = this;
-    const c = theme.colors;
-    const rowH = theme.rowHeight;
-    const pad = theme.cellPaddingX;
-    let missing = 0;
-    const chips = this.chipColors[col] ?? null;
-    const sticky = this.stickyRepeat(col);
-    const draw = (value: string, mid: number) => drawCellValue(ctx, this.fitter, meta, chips, value, x, w, mid);
-    for (let r = rows.first; r < rows.last; r++) {
-      const value = this.cache.getCell(r, col);
-      const y = this.layout.rowTop(r);
-      const mid = y + rowH / 2;
-      if (value === undefined) {
-        missing++;
-        ctx.fillStyle = c.placeholder;
-        ctx.fillRect(x + pad, mid - 4, Math.min(48, w - pad * 2), 8);
-        continue;
-      }
-      if (meta.formula !== undefined && this.cache.getError(r, col) !== null) drawErrorMark(ctx, x, y);
-      // 一番上にかかっている行の値は、あとで貼り付けた位置に描く
-      if (sticky && (r === sticky.row || this.isRepeatHidden(r, col))) continue;
-      draw(value, mid);
-    }
-    if (sticky) {
-      const value = this.cache.getCell(sticky.row, col);
-      if (value !== undefined) draw(value, sticky.y + rowH / 2);
-    }
-    return missing;
+    return table.rowStripes && row % 2 === 1 && (this.view.repeatRank[col] ?? -1) < 0;
   }
 
   // ---- 集計行 ----
 
-  /** 集計行の列 cols を、画面の clipLeft から clipRight のあいだに描く。左に集計の名前、右に結果 */
-  private drawSummary(cols: { first: number; last: number }, clipLeft: number, clipRight: number): void {
-    const table = this.table!;
-    const { ctx } = this;
-    const c = theme.colors;
-    const top = this.layout.summaryTop();
-    const h = theme.rowHeight;
-    const pad = theme.cellPaddingX;
-    if (clipRight <= clipLeft) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(clipLeft, top, clipRight - clipLeft, h);
-    ctx.clip();
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(clipLeft, top, clipRight - clipLeft, h);
-    ctx.textBaseline = "middle";
-    const mid = top + h / 2;
-    ctx.strokeStyle = c.line;
-    ctx.beginPath();
-    for (let col = cols.first; col < cols.last; col++) {
-      const meta = table.columns[col];
-      if (!meta) continue;
-      const x = this.layout.columnX(col);
-      const w = this.layout.widths[col]!;
-      const xr = Math.round(x + w) - 0.5;
-      ctx.moveTo(xr, top);
-      ctx.lineTo(xr, top + h);
-      const cell = this.summaryCell(col);
-      if (!cell) {
-        // 集計を選んでいない列は、マウスを乗せたときだけ薄く「集計」と出す（押せることが分かるように）
-        if (col === this.summaryHoverCol) {
-          ctx.font = `12px ${FONT_FAMILY}`;
-          ctx.textAlign = "left";
-          ctx.fillStyle = c.muted;
-          ctx.fillText(msg.grid.summaryRow, x + pad, mid);
-        }
-        continue;
-      }
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, top, w, h);
-      ctx.clip();
-      if (cell.excluded > 0 || cell.error !== undefined) drawErrorMark(ctx, x, top);
-      ctx.font = theme.font;
-      ctx.textAlign = "right";
-      ctx.fillStyle = table.filter ? c.filteredRowNumber : c.text;
-      ctx.fillText(this.fitter.fit(ctx, cell.text, w - pad * 2), x + w - pad, mid);
-      // 集計の名前は、結果と重ならないときだけ出す
-      ctx.font = `12px ${FONT_FAMILY}`;
-      const labelW = ctx.measureText(cell.label).width;
-      const textW = cell.text === "" ? 0 : (ctx.font = theme.font, ctx.measureText(cell.text).width);
-      if (pad + labelW + 8 + textW <= w - pad) {
-        ctx.font = `12px ${FONT_FAMILY}`;
-        ctx.textAlign = "left";
-        ctx.fillStyle = c.muted;
-        ctx.fillText(cell.label, x + pad, mid);
-      }
-      ctx.restore();
-    }
-    ctx.stroke();
-    // 表との境目は、見出しの下と同じ線
-    ctx.strokeStyle = c.headerLine;
-    ctx.beginPath();
-    ctx.moveTo(clipLeft, top + 0.5);
-    ctx.lineTo(clipRight, top + 0.5);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  /** 集計行の左端（行番号の欄）の「集計」。絞り込み中は絞り込んだ行番号と同じ色にする */
-  private drawSummaryLabel(): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    const top = this.layout.summaryTop();
-    const h = theme.rowHeight;
-    const left = this.layout.rowNumberWidth;
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(0, top, left, h);
-    // 縦のスクロールバーの下（集計行の右端）も同じ色にする
-    ctx.fillRect(this.layout.width - theme.scrollbarSize, top, theme.scrollbarSize, h);
-    ctx.strokeStyle = c.headerLine;
-    ctx.beginPath();
-    ctx.moveTo(0, top + 0.5);
-    ctx.lineTo(left, top + 0.5);
-    ctx.stroke();
-    ctx.font = `12px ${FONT_FAMILY}`;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
-    ctx.fillStyle = this.table!.filter ? c.filteredRowNumber : c.muted;
-    ctx.fillText(msg.grid.summaryRow, left - theme.cellPaddingX, top + h / 2);
-  }
-
   /** 薄く「集計」と出している集計行の列（マウスを乗せている、集計を選んでいない列。なければ -1）。テストから使う */
   get summaryHintColumn(): number {
-    return this.summaryHoverCol >= 0 && !this.summaryCell(this.summaryHoverCol) ? this.summaryHoverCol : -1;
+    return this.view.summaryHoverCol >= 0 && !this.summaryCell(this.view.summaryHoverCol) ? this.view.summaryHoverCol : -1;
   }
 
-  /** 集計行の列 col に出すもの（集計を選んでいなければ null）。テストからも使う */
-  summaryCell(col: number): { label: string; text: string; excluded: number; error?: string } | null {
-    const table = this.table;
-    const meta = table?.columns[col];
-    if (!table || !meta || (!meta.summary && meta.summaryFormula === undefined)) return null;
-    const result = table.summary?.[meta.id];
-    if (!result) return null;
-    // 式で書いた集計は「式」と出す（式はマウスを乗せると出す）
-    const label = meta.summaryFormula !== undefined ? msg.grid.summaryFormula : summaryLabel(meta.summary!, meta.type);
-    return { label, text: result.text, excluded: result.excluded ?? 0, ...(result.error !== undefined && { error: result.error }) };
+  /** 集計行の列 col に出すもの（集計を選んでいなければ null）。テスト用 */
+  summaryCell(col: number): SummaryCell | null {
+    return summaryCell(this.view, col);
   }
 
   /** 集計行の列 col のセルの画面（ビューポート）上の位置（メニューを出す場所）。見えていなければ null */
@@ -1147,288 +673,6 @@ export class GridView {
     return lines.join("\n");
   }
 
-  /**
-   * 行と列を入れ替えた表示を描く。横に元の行（1件ずつ TRANSPOSED_CELL_WIDTH の同じ幅）、縦に元の列が並ぶ。
-   * 上の帯に行番号（絞り込み中は絞り込む前の番号）、左の欄に型のアイコンと列名。
-   * 「グループ化」は使わず、すべての値を出す（横に並ぶと「上と同じ」の意味がなくなるため）。値が届いていないセルの数を返す
-   */
-  private drawTransposed(): number {
-    const table = this.table!;
-    const { ctx } = this;
-    const { width } = this.layout;
-    const c = theme.colors;
-    const cw = TRANSPOSED_CELL_WIDTH;
-    const rowH = theme.rowHeight;
-    const pad = theme.cellPaddingX;
-    const top = this.layout.topHeight();
-    const left = this.layout.nameWidth;
-    const bodyW = this.layout.bodyWidth();
-    const bodyH = this.layout.bodyHeight();
-    const nRows = table.rowCount;
-    const nCols = table.columns.length;
-    // 見えている元の行（横）と元の列（縦）
-    const rows = visibleRows(this.layout.scrollX, bodyW, cw, nRows);
-    const cols = visibleRows(this.layout.scrollY, bodyH, rowH, nCols);
-    this.cache.prefetch(rows.first, rows.last, nRows);
-    const range = rangeOf(this.sel);
-    const xOf = (r: number) => this.layout.transposedX(r);
-    const yOf = (col: number) => this.layout.transposedY(col);
-    let missing = 0;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, top, bodyW, bodyH);
-    ctx.clip();
-    if (rows.last > rows.first && cols.last > cols.first) {
-      const x0 = xOf(rows.first);
-      const x1 = xOf(rows.last);
-      const y0 = yOf(cols.first);
-      const y1 = yOf(cols.last);
-      // 縞模様：行の縞は元の行（縦の帯）、列の縞は元の列（横の帯）に付ける
-      ctx.fillStyle = c.stripe;
-      if (table.rowStripes) for (let r = rows.first + (rows.first % 2 === 0 ? 1 : 0); r < rows.last; r += 2) ctx.fillRect(xOf(r), y0, cw, y1 - y0);
-      if (table.columnStripes) for (let col = cols.first + (cols.first % 2 === 0 ? 1 : 0); col < cols.last; col += 2) ctx.fillRect(x0, yOf(col), x1 - x0, rowH);
-      // 検索で見つけたセル
-      const found = this.found;
-      if (found && found.rows.length > 0) {
-        let lo = 0;
-        let hi = found.rows.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          if (found.rows[mid]! < rows.first) lo = mid + 1;
-          else hi = mid;
-        }
-        for (let i = lo; i < found.rows.length && found.rows[i]! < rows.last; i++) {
-          const col = found.cols[i]!;
-          if (col < cols.first || col >= cols.last) continue;
-          ctx.fillStyle = i === found.current ? c.findCurrent : c.findMatch;
-          ctx.fillRect(xOf(found.rows[i]!), yOf(col), cw, rowH);
-        }
-      }
-      // 値（元の行ごとに縦の帯で切り、長い値が隣の件にはみ出さないようにする）
-      ctx.font = theme.font;
-      ctx.textBaseline = "middle";
-      for (let r = rows.first; r < rows.last; r++) {
-        const x = xOf(r);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y0, cw, y1 - y0);
-        ctx.clip();
-        for (let col = cols.first; col < cols.last; col++) {
-          const meta = table.columns[col]!;
-          const mid = yOf(col) + rowH / 2;
-          const value = this.cache.getCell(r, col);
-          if (value === undefined) {
-            missing++;
-            ctx.fillStyle = c.placeholder;
-            ctx.fillRect(x + pad, mid - 4, Math.min(48, cw - pad * 2), 8);
-            continue;
-          }
-          if (meta.formula !== undefined && this.cache.getError(r, col) !== null) drawErrorMark(ctx, x, yOf(col));
-          drawCellValue(ctx, this.fitter, meta, this.chipColors[col] ?? null, value, x, cw, mid);
-        }
-        ctx.restore();
-      }
-      // 罫線
-      ctx.strokeStyle = c.line;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let col = cols.first; col <= cols.last; col++) {
-        const y = Math.round(yOf(col)) + 0.5;
-        ctx.moveTo(x0, y);
-        ctx.lineTo(x1, y);
-      }
-      for (let r = rows.first; r < rows.last; r++) {
-        const x = Math.round(xOf(r + 1)) - 0.5;
-        ctx.moveTo(x, y0);
-        ctx.lineTo(x, y1);
-      }
-      ctx.stroke();
-      // 選んだ範囲（元の行は横、元の列は縦）
-      const r0 = Math.max(rows.first, range.rowStart);
-      const r1 = Math.min(rows.last, range.rowEnd, nRows);
-      const c0 = Math.max(cols.first, range.colStart);
-      const c1 = Math.min(cols.last, range.colEnd, nCols);
-      if (r0 < r1 && c0 < c1) {
-        const sx0 = xOf(r0);
-        const sx1 = xOf(r1);
-        const sy0 = yOf(c0);
-        const sy1 = yOf(c1);
-        ctx.fillStyle = c.selection;
-        ctx.fillRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
-        ctx.strokeStyle = c.selectionLine;
-        ctx.beginPath();
-        if (c0 === range.colStart) {
-          ctx.moveTo(sx0, Math.round(sy0) + 0.5);
-          ctx.lineTo(sx1, Math.round(sy0) + 0.5);
-        }
-        if (c1 === Math.min(range.colEnd, nCols)) {
-          ctx.moveTo(sx0, Math.round(sy1) - 0.5);
-          ctx.lineTo(sx1, Math.round(sy1) - 0.5);
-        }
-        if (r0 === range.rowStart) {
-          ctx.moveTo(Math.round(sx0) + 0.5, sy0);
-          ctx.lineTo(Math.round(sx0) + 0.5, sy1);
-        }
-        if (r1 === Math.min(range.rowEnd, nRows)) {
-          ctx.moveTo(Math.round(sx1) - 0.5, sy0);
-          ctx.lineTo(Math.round(sx1) - 0.5, sy1);
-        }
-        ctx.stroke();
-      }
-      const { row, col } = this.sel.anchor;
-      if (row >= rows.first && row < rows.last && col >= cols.first && col < cols.last) {
-        ctx.strokeStyle = c.selectionLine;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(xOf(row) + 1, yOf(col) + 1, cw - 2, rowH - 2);
-        ctx.lineWidth = 1;
-      }
-    }
-    ctx.restore();
-
-    // 上の帯：行番号
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(0, 0, width, top);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, 0, bodyW, top);
-    ctx.clip();
-    const allColumns = range.colStart === 0 && range.colEnd >= nCols;
-    for (let r = Math.max(rows.first, range.rowStart); r < Math.min(rows.last, range.rowEnd, nRows); r++) {
-      ctx.fillStyle = allColumns ? c.headerSelected : c.selection;
-      ctx.fillRect(xOf(r), 0, cw, top);
-    }
-    ctx.font = theme.font;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "center";
-    ctx.fillStyle = table.filter ? c.filteredRowNumber : c.muted;
-    for (let r = rows.first; r < rows.last; r++) ctx.fillText(this.rowLabel(r), xOf(r) + cw / 2, top / 2);
-    ctx.strokeStyle = c.headerLine;
-    ctx.beginPath();
-    for (let r = rows.first; r < rows.last; r++) {
-      const x = Math.round(xOf(r + 1)) - 0.5;
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, top);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // 左の欄：型のアイコンと列名
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(0, top, left, bodyH);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, left - 1, bodyH);
-    ctx.clip();
-    const allRows = range.rowStart === 0 && range.rowEnd >= nRows;
-    for (let col = Math.max(cols.first, range.colStart); col < Math.min(cols.last, range.colEnd, nCols); col++) {
-      ctx.fillStyle = allRows ? c.headerSelected : c.selection;
-      ctx.fillRect(0, yOf(col), left, rowH);
-    }
-    ctx.textBaseline = "middle";
-    for (let col = cols.first; col < cols.last; col++) {
-      const y = yOf(col);
-      const iconRect = { x: pad - 3, y: y + (rowH - TYPE_ICON) / 2, size: TYPE_ICON };
-      drawTypeIcon(ctx, iconRect, this.isHovered(col, "type"), this.typeIconKind(col), table.columns[col]!.format.currency);
-      ctx.font = theme.headerFont;
-      ctx.fillStyle = c.text;
-      ctx.textAlign = "left";
-      ctx.fillText(this.fitter.fit(ctx, table.columns[col]!.name, left - pad - TYPE_ICON_SPACE - pad), pad + TYPE_ICON_SPACE, y + rowH / 2);
-    }
-    ctx.strokeStyle = c.headerLine;
-    ctx.beginPath();
-    for (let col = cols.first; col < cols.last; col++) {
-      const y = Math.round(yOf(col + 1)) - 0.5;
-      ctx.moveTo(0, y);
-      ctx.lineTo(left, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-    ctx.font = theme.font;
-
-    // 見出しの境界線
-    ctx.strokeStyle = c.headerLine;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, top - 0.5);
-    ctx.lineTo(width, top - 0.5);
-    ctx.moveTo(left - 0.5, 0);
-    ctx.lineTo(left - 0.5, top + bodyH);
-    ctx.stroke();
-    return missing;
-  }
-
-  private drawHeaders(cols: { first: number; last: number }, clipLeft: number, clipRight: number, range: CellRange, allRows: boolean): void {
-    const table = this.table!;
-    const { ctx } = this;
-    const c = theme.colors;
-    const headerH = theme.headerHeight;
-    const bandH = theme.columnNumberHeight;
-    if (clipRight <= clipLeft) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(clipLeft, 0, clipRight - clipLeft, headerH);
-    ctx.clip();
-    ctx.fillStyle = c.headerBackground;
-    ctx.fillRect(clipLeft, 0, clipRight - clipLeft, headerH);
-    ctx.textBaseline = "middle";
-    for (let col = cols.first; col < cols.last; col++) {
-      const meta = table.columns[col];
-      const x = this.layout.columnX(col);
-      const w = this.layout.widths[col]!;
-      if (col >= range.colStart && col < range.colEnd) {
-        ctx.fillStyle = allRows ? c.headerSelected : c.selection;
-        ctx.fillRect(x, 0, w, headerH);
-      }
-      if (!meta) {
-        // 右端の空の列は、番号を付けず、名前の代わりに「+」
-        ctx.font = theme.headerFont;
-        ctx.fillStyle = c.muted;
-        ctx.textAlign = "left";
-        ctx.fillText("+", x + theme.cellPaddingX, bandH + (headerH - bandH) / 2);
-        continue;
-      }
-      // 列番号（1から。Excel の A, B, C の代わり）
-      ctx.font = theme.columnNumberFont;
-      ctx.fillStyle = c.muted;
-      ctx.textAlign = "center";
-      ctx.fillText((col + 1).toLocaleString("ja-JP"), x + w / 2, bandH / 2);
-      const filterButton = this.layout.headerButtonRect(col, "filter");
-      if (filterButton && this.headerButtonShown(col, "filter")) drawFilterButton(ctx, filterButton, this.isHovered(col, "filter"), this.isFiltered(col));
-      const sortButton = this.layout.headerButtonRect(col, "sort");
-      if (sortButton && this.headerButtonShown(col, "sort")) drawSortButton(ctx, sortButton, this.isHovered(col, "sort"), table.sorted, meta.id);
-      // ボタンはどちらも列番号の帯にあるので、列名は右端まで使える（ボタンが出ても列名の見え方は変わらない。2026-12-12）
-      // 列名と型は、値の揃え方によらずすべて左揃え（読み始めの位置をそろえ、右端のボタンとぶつからないように）
-      // 列名の左に型のアイコン（Power Query と同じ。言葉を使わず型を見せる）
-      ctx.textAlign = "left";
-      const textX = x + theme.cellPaddingX + TYPE_ICON_SPACE;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, 0, w - 1, headerH);
-      ctx.clip();
-      drawTypeIcon(ctx, this.layout.typeIconRect(col)!, this.isHovered(col, "type"), this.typeIconKind(col), meta.format.currency);
-      ctx.font = theme.headerFont;
-      ctx.fillStyle = c.text;
-      ctx.textBaseline = "middle";
-      // 入りきらない列名は「…」で省略する（右端の余白 4px を除いた幅）
-      ctx.fillText(this.fitter.fit(ctx, meta.name, x + w - 1 - 4 - textX), textX, bandH + (headerH - bandH) / 2);
-      ctx.restore();
-    }
-    ctx.strokeStyle = c.headerLine;
-    ctx.beginPath();
-    for (let col = cols.first; col < cols.last; col++) {
-      const x = Math.round(this.layout.columnX(col) + this.layout.widths[col]!) - 0.5;
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, headerH);
-    }
-    // 列番号の帯と列名の境目
-    ctx.moveTo(clipLeft, bandH - 0.5);
-    ctx.lineTo(clipRight, bandH - 0.5);
-    ctx.stroke();
-    ctx.restore();
-    ctx.font = theme.font;
-  }
-
   /** 複数の列で並べ替えたときの、この列の順番（1 から）。1列だけ・並べ替えていない列は null。テスト用 */
   sortButtonPosition(col: number): number | null {
     const sorted = this.table?.sorted;
@@ -1436,17 +680,10 @@ export class GridView {
     return sortKeyOf(sorted, this.table!.columns[col]!.id)?.position ?? null;
   }
 
-  /** 列の型のアイコンの種類（型がまだ決まっていない列は auto、計算列は formula） */
-  private typeIconKind(col: number): TypeIconKind {
-    const meta = this.table!.columns[col]!;
-    if (meta.formula !== undefined) return "formula";
-    return this.table!.undecided.includes(meta.id) ? "auto" : meta.type;
-  }
-
   /** 型のアイコンの名前。計算列は結果の型を添える（「数式（通貨（¥））」） */
   private typeIconTitle(col: number): string {
     const meta = this.table!.columns[col]!;
-    const name = typeIconLabel(this.typeIconKind(col), meta.format.currency);
+    const name = typeIconLabel(typeIconKind(this.view, col), meta.format.currency);
     return meta.formula !== undefined ? msg.grid.formulaResult(name, typeIconLabel(meta.type, meta.format.currency)) : name;
   }
 
@@ -1464,31 +701,6 @@ export class GridView {
     return meta ? this.typeIconTitle(col) : null;
   }
 
-  private drawScrollbars(): void {
-    const { ctx } = this;
-    const c = theme.colors;
-    const size = theme.scrollbarSize;
-    const v = this.layout.verticalTrack();
-    const h = this.layout.horizontalTrack();
-    const vx = this.layout.width - size;
-    const hy = this.layout.height - size;
-    ctx.fillStyle = c.scrollTrack;
-    ctx.fillRect(vx, v.start, size, v.length);
-    ctx.fillRect(0, hy, this.layout.width, size);
-
-    const vt = this.layout.verticalThumb();
-    const dragAxis = this.drag?.kind === "scroll" ? this.drag.axis : null;
-    if (vt) {
-      ctx.fillStyle = dragAxis === "y" ? c.scrollThumbActive : c.scrollThumb;
-      roundRect(ctx, vx + 3, v.start + vt.start + 2, size - 6, vt.length - 4);
-    }
-    const ht = this.layout.horizontalThumb();
-    if (ht) {
-      ctx.fillStyle = dragAxis === "x" ? c.scrollThumbActive : c.scrollThumb;
-      roundRect(ctx, h.start + ht.start + 2, hy + 3, ht.length - 4, size - 6);
-    }
-  }
-
   // ---- 位置から何があるかを調べる ----
 
   private hitTest(x: number, y: number): Hit {
@@ -1496,13 +708,13 @@ export class GridView {
   }
 
   /** 見出しのボタンを押せるか。マウスを乗せれば見えるので、見えていなくても押せる（タッチでは、見えているボタンだけ） */
-  private readonly headerButtonActive = (col: number, button: HeaderButton): boolean => col === this.hoverCol || this.headerButtonShown(col, button);
+  private readonly headerButtonActive = (col: number, button: HeaderButton): boolean => col === this.view.hoverCol || headerButtonShown(this.view, col, button);
 
   /** 列 col の見出しをつかむと、選んである列を移せるか（列全体を選んでいて、col がその中にあるとき。右端の空の列は移せない） */
   private movableSelection(col: number): boolean {
     const table = this.table;
     if (!table) return false;
-    const range = rangeOf(this.sel);
+    const range = rangeOf(this.view.sel);
     const n = table.columns.length;
     return (
       range.rowStart === 0 &&
@@ -1518,7 +730,7 @@ export class GridView {
   private autoScrollFrame = 0;
   private readonly autoScroll = (): void => {
     this.autoScrollFrame = 0;
-    const drag = this.drag;
+    const drag = this.view.drag;
     if (drag?.kind !== "move" || !drag.active) return;
     const left = this.layout.frozenRight();
     const right = this.layout.rowNumberWidth + this.layout.bodyWidth();
@@ -1534,42 +746,6 @@ export class GridView {
     this.invalidate();
     this.autoScrollFrame = requestAnimationFrame(this.autoScroll);
   };
-
-  /** 列を移すドラッグ中の、つかんだ列の影と、落とす先の線 */
-  private drawMoveOverlay(drag: Extract<Drag, { kind: "move" }>): void {
-    const table = this.table!;
-    const { ctx } = this;
-    const c = theme.colors;
-    const headerH = theme.headerHeight;
-    const bottom = headerH + this.layout.bodyHeight();
-    // 落とす先（今と同じ位置なら出さない）
-    if (moveTarget(drag.start, drag.count, drag.gap) !== null) {
-      ctx.fillStyle = c.selectionLine;
-      ctx.fillRect(Math.round(this.layout.gapX(drag.gap)) - 1, 0, 3, bottom);
-    }
-    // つかんだ列の影（見出しと、下へ薄く）
-    let w = 0;
-    for (let i = drag.start; i < drag.start + drag.count; i++) w += this.layout.widths[i]!;
-    const x = drag.x - drag.grabOffset;
-    ctx.save();
-    ctx.fillStyle = c.headerSelected;
-    ctx.fillRect(x, 0, w, headerH);
-    ctx.fillStyle = c.selection;
-    ctx.fillRect(x, headerH, w, bottom - headerH);
-    ctx.strokeStyle = c.selectionLine;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, 0.5, w - 1, bottom - 1);
-    ctx.beginPath();
-    ctx.rect(x, 0, w, headerH);
-    ctx.clip();
-    ctx.font = theme.headerFont;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.fillStyle = c.text;
-    const names = table.columns.slice(drag.start, drag.start + drag.count).map((m) => m.name);
-    ctx.fillText(names.join("、"), x + theme.cellPaddingX, theme.columnNumberHeight + (headerH - theme.columnNumberHeight) / 2);
-    ctx.restore();
-  }
 
   // ---- 入力 ----
 
@@ -1624,7 +800,7 @@ export class GridView {
     const pickCol = this.layout.transposed ? null : pickableColumn(hit);
     if (pickCol !== null) {
       if (this.editor.isEditing) {
-        if (this.editor.pickColumn(table.columns[pickCol]?.name ?? null, pickCol === this.sel.anchor.col)) return;
+        if (this.editor.pickColumn(table.columns[pickCol]?.name ?? null, pickCol === this.view.sel.anchor.col)) return;
       } else if (this.columnPicker?.(pickCol)) {
         return;
       }
@@ -1649,7 +825,7 @@ export class GridView {
     if (this.layout.transposed) {
       this.selectHit(hit, event.shiftKey);
       if (hit.kind === "corner") return;
-      this.drag = hit.kind === "header" ? { kind: "columns" } : hit.kind === "rowHeader" ? { kind: "rows" } : { kind: "cells" };
+      this.view.drag = hit.kind === "header" ? { kind: "columns" } : hit.kind === "rowHeader" ? { kind: "rows" } : { kind: "cells" };
       this.canvas.setPointerCapture(event.pointerId);
       return;
     }
@@ -1671,8 +847,8 @@ export class GridView {
     }
     // 選んである列の見出しをつかんだら、列を移すドラッグを始める
     if (hit.kind === "header" && !event.shiftKey && !this.locked && this.movableSelection(hit.col)) {
-      const range = rangeOf(this.sel);
-      this.drag = {
+      const range = rangeOf(this.view.sel);
+      this.view.drag = {
         kind: "move",
         start: range.colStart,
         count: range.colEnd - range.colStart,
@@ -1689,17 +865,17 @@ export class GridView {
     this.selectHit(hit, event.shiftKey);
     switch (hit.kind) {
       case "resize":
-        this.drag = { kind: "resize", col: hit.col, startX: x, startWidth: this.layout.widths[hit.col]! };
+        this.view.drag = { kind: "resize", col: hit.col, startX: x, startWidth: this.layout.widths[hit.col]! };
         break;
       case "corner":
         return;
       case "header": {
         if (hit.col < table.columns.length) this.actions.headerClicked?.(hit.col);
-        this.drag = { kind: "columns" };
+        this.view.drag = { kind: "columns" };
         break;
       }
       case "rowHeader": {
-        this.drag = { kind: "rows" };
+        this.view.drag = { kind: "rows" };
         break;
       }
       case "cell": {
@@ -1708,7 +884,7 @@ export class GridView {
           else this.toggleBoolean(hit);
           return;
         }
-        this.drag = { kind: "cells" };
+        this.view.drag = { kind: "cells" };
         break;
       }
     }
@@ -1726,19 +902,19 @@ export class GridView {
       case "header":
         this.setSelection(
           extend
-            ? { anchor: { row: 0, col: this.sel.anchor.col }, focus: { row: lastRow, col: hit.col } }
+            ? { anchor: { row: 0, col: this.view.sel.anchor.col }, focus: { row: lastRow, col: hit.col } }
             : { anchor: { row: 0, col: hit.col }, focus: { row: lastRow, col: hit.col } },
         );
         return;
       case "rowHeader":
         this.setSelection(
           extend
-            ? { anchor: { row: this.sel.anchor.row, col: 0 }, focus: { row: hit.row, col: lastCol } }
+            ? { anchor: { row: this.view.sel.anchor.row, col: 0 }, focus: { row: hit.row, col: lastCol } }
             : { anchor: { row: hit.row, col: 0 }, focus: { row: hit.row, col: lastCol } },
         );
         return;
       case "cell":
-        this.setSelection(extend ? extendTo(this.sel, hit) : single(hit.row, hit.col));
+        this.setSelection(extend ? extendTo(this.view.sel, hit) : single(hit.row, hit.col));
         return;
       default:
         return;
@@ -1752,13 +928,13 @@ export class GridView {
       return;
     }
     // 入れ替えた表示では、右クリックのメニュー（ほとんどが値を変える操作）は出さない
-    if (!this.table || this.drag || this.layout.transposed) return;
+    if (!this.table || this.view.drag || this.layout.transposed) return;
     const { x, y } = this.localPoint(event);
     const hit = this.hitTest(x, y);
     if (hit.kind !== "cell" && hit.kind !== "rowHeader" && hit.kind !== "header") return;
     const open = () => {
       // 選んだ範囲の外を押したら、押したところを選び直す（中なら範囲のまま）
-      const range = rangeOf(this.sel);
+      const range = rangeOf(this.view.sel);
       const inside =
         hit.kind === "cell"
           ? contains(range, hit.row, hit.col)
@@ -1775,7 +951,7 @@ export class GridView {
 
   /** キーボード（メニューキー・Shift+F10）で、選んだセルのところにメニューを出す */
   private openMenuAtActive(): void {
-    const rect = this.layout.cellRect(this.sel.anchor.row, this.sel.anchor.col);
+    const rect = this.layout.cellRect(this.view.sel.anchor.row, this.view.sel.anchor.col);
     const box = this.canvas.getBoundingClientRect();
     const x = box.left + (rect ? rect.x + rect.w / 2 : this.layout.rowNumberWidth) * this.layout.zoom;
     const y = box.top + (rect ? rect.y + rect.h : theme.headerHeight) * this.layout.zoom;
@@ -1813,20 +989,20 @@ export class GridView {
     // つまみの外を押したら、そこへつまみの中心を動かす
     const onThumb = position >= thumb.start && position <= thumb.start + thumb.length;
     const pointerOffset = onThumb ? position - thumb.start : thumb.length / 2;
-    this.drag = { kind: "scroll", axis, pointerOffset };
+    this.view.drag = { kind: "scroll", axis, pointerOffset };
     this.scrollDragTo(position);
   }
 
   private readonly onPointerMove = (event: PointerEvent): void => {
     const { x, y } = this.localPoint(event);
-    const drag = this.drag;
+    const drag = this.view.drag;
     if (!drag) {
       if (this.layout.transposed) {
         this.setLinkHover(this.hitTest(x, y), event);
         return;
       }
       if (this.onFillHandle(x, y)) {
-        if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+        if (this.view.hoverButton !== null || this.view.hoverCol !== -1) this.setHover({ kind: "none" });
         const title = msg.grid.fillHandle;
         this.hoverLink = title;
         this.canvas.title = title;
@@ -1836,7 +1012,7 @@ export class GridView {
       const hit = this.hitTest(x, y);
       this.setSummaryHover(hit.kind === "summary" ? hit.col : -1);
       if (hit.kind === "summary") {
-        if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+        if (this.view.hoverButton !== null || this.view.hoverCol !== -1) this.setHover({ kind: "none" });
         const title = this.summaryTitle(hit.col);
         this.hoverLink = title;
         this.canvas.title = title;
@@ -1887,7 +1063,7 @@ export class GridView {
             : drag.kind === "rows"
               ? { row: cell.row, col: this.lastDataCol() }
               : { row: this.lastDataRow(), col: cell.col };
-        this.setSelection(extendTo(this.sel, focus));
+        this.setSelection(extendTo(this.view.sel, focus));
         this.reveal(cell);
         return;
       }
@@ -1895,8 +1071,8 @@ export class GridView {
   };
 
   private scrollDragTo(position: number): void {
-    if (this.drag?.kind !== "scroll") return;
-    const { axis, pointerOffset } = this.drag;
+    if (this.view.drag?.kind !== "scroll") return;
+    const { axis, pointerOffset } = this.view.drag;
     const to = this.layout.scrollFromThumb(axis, position - pointerOffset);
     if (to === null) return;
     if (axis === "y") this.scrollTo(this.layout.scrollX, to);
@@ -1905,10 +1081,10 @@ export class GridView {
   }
 
   private readonly onPointerUp = (event: PointerEvent): void => {
-    const drag = this.drag;
+    const drag = this.view.drag;
     if (!drag) return;
     if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId);
-    this.drag = null;
+    this.view.drag = null;
     if (drag.kind === "move" && this.table) {
       this.canvas.style.cursor = "default";
       if (!drag.active) {
@@ -1962,7 +1138,7 @@ export class GridView {
       }
       return false;
     }
-    if (this.hoverButton !== null || this.hoverCol !== -1) this.setHover({ kind: "none" });
+    if (this.view.hoverButton !== null || this.view.hoverCol !== -1) this.setHover({ kind: "none" });
     if (title !== this.hoverLink) {
       this.hoverLink = title;
       this.canvas.title = title;
@@ -1989,31 +1165,18 @@ export class GridView {
           : hit.kind === "typeIcon"
             ? "type"
             : null;
-    if (col === this.hoverCol && button === this.hoverButton) return;
-    this.hoverCol = col;
-    this.hoverButton = button;
+    if (col === this.view.hoverCol && button === this.view.hoverButton) return;
+    this.view.hoverCol = col;
+    this.view.hoverButton = button;
     const meta = button ? this.table!.columns[col]! : null;
     if (meta && button === "sort") {
       this.canvas.title = nextSortDirection(this.table!.sorted, meta.id) === "asc" ? msg.grid.sortAsc(meta.name) : msg.grid.sortDesc(meta.name);
     } else if (meta && button === "type") {
       this.canvas.title = msg.grid.typeButton(this.typeIconTitle(col));
     } else if (meta && button === "filter") {
-      this.canvas.title = this.isFiltered(col) ? msg.grid.filterChange(meta.name) : msg.grid.filterBy(meta.name);
+      this.canvas.title = isFiltered(this.view, col) ? msg.grid.filterChange(meta.name) : msg.grid.filterBy(meta.name);
     } else this.canvas.removeAttribute("title");
     this.invalidate();
-  }
-
-  /**
-   * 右下のつまみで続きを入れる範囲：選んだ範囲を表の中（下の空の行・右端の空の列を除く）に縮めたもの。
-   * 入れ替えた表示のとき・下に行がないとき・範囲が表の外のときは null
-   */
-  private fillRange(): CellRange | null {
-    const table = this.table;
-    if (!table || this.locked) return null;
-    const r = rangeOf(this.sel);
-    const range = { rowStart: r.rowStart, rowEnd: Math.min(r.rowEnd, table.rowCount), colStart: r.colStart, colEnd: Math.min(r.colEnd, table.columns.length) };
-    if (range.rowEnd <= range.rowStart || range.colEnd <= range.colStart || range.rowEnd >= table.rowCount) return null;
-    return range;
   }
 
   /** (x, y) が右下のつまみの上か */
@@ -2029,7 +1192,7 @@ export class GridView {
       if (hit.kind === "cell" || hit.kind === "header") this.actions.readOnlyBlocked?.();
       return;
     }
-    const range = this.onFillHandle(x, y) ? this.fillRange() : null;
+    const range = this.onFillHandle(x, y) ? fillRange(this.view) : null;
     if (range && this.table) {
       this.actions.fillDown?.(this.table.id, range);
       return;
@@ -2050,7 +1213,7 @@ export class GridView {
   private autoFitColumns(col: number): void {
     const table = this.table;
     if (!table || col >= table.columns.length) return;
-    const range = rangeOf(this.sel);
+    const range = rangeOf(this.view.sel);
     const wholeColumns = range.rowStart === 0 && range.rowEnd >= table.rowCount;
     const cols = wholeColumns && col >= range.colStart && col < range.colEnd ? range.colEnd - range.colStart : 1;
     const start = cols > 1 ? range.colStart : col;
@@ -2143,15 +1306,15 @@ export class GridView {
         if (mod || e.altKey) return true;
         // 最後の行（か「＋」の行）では、空の行を1行足してそこへ移る（必要な行を先に用意してから入力するため。2026-12-09 に開発者が決めた）
         const rowsNow = Math.max(table.rowCount, this.appendedRows);
-        if (!e.shiftKey && !this.locked && this.sel.anchor.row >= rowsNow - 1) {
+        if (!e.shiftKey && !this.locked && this.view.sel.anchor.row >= rowsNow - 1) {
           const run = this.tabRun;
-          const { anchor } = this.sel;
+          const { anchor } = this.view.sel;
           const col = run && run.at.row === anchor.row && run.at.col === anchor.col ? run.originCol : anchor.col;
           this.tabRun = null;
           this.appendedRows = rowsNow + 1;
           this.actions.appendRow?.(table.id, rowsNow);
           this.setSelection(single(rowsNow, col));
-          this.reveal(this.sel.anchor);
+          this.reveal(this.view.sel.anchor);
           return true;
         }
         if (!e.shiftKey && this.returnFromTabRun()) return true;
@@ -2173,12 +1336,12 @@ export class GridView {
       case "Delete":
       case "Backspace":
         if (this.locked) this.actions.readOnlyBlocked?.();
-        else this.actions.clearCells(table.id, rangeOf(this.sel));
+        else this.actions.clearCells(table.id, rangeOf(this.view.sel));
         return true;
       case " ":
-        if (table.columns[this.sel.anchor.col]?.type === "boolean" && !mod) {
+        if (table.columns[this.view.sel.anchor.col]?.type === "boolean" && !mod) {
           if (this.locked) this.actions.readOnlyBlocked?.();
-          else this.toggleBoolean(this.sel.anchor);
+          else this.toggleBoolean(this.view.sel.anchor);
           return true;
         }
         return false;
@@ -2251,7 +1414,7 @@ export class GridView {
         this.actions.readOnlyBlocked?.();
         return true;
       case " ":
-        if (table.columns[this.sel.anchor.col]?.type === "boolean" && !mod) {
+        if (table.columns[this.view.sel.anchor.col]?.type === "boolean" && !mod) {
           this.actions.readOnlyBlocked?.();
           return true;
         }
@@ -2262,16 +1425,16 @@ export class GridView {
   }
 
   private readonly editorHost = {
-    activeRect: () => this.layout.cellRect(this.sel.anchor.row, this.sel.anchor.col),
+    activeRect: () => this.layout.cellRect(this.view.sel.anchor.row, this.view.sel.anchor.col),
     activeColumn: () => {
       const table = this.table;
       if (!table) return null;
-      return table.columns[this.sel.anchor.col] ?? (this.sel.anchor.col === table.columns.length ? GHOST_META : null);
+      return table.columns[this.view.sel.anchor.col] ?? (this.view.sel.anchor.col === table.columns.length ? GHOST_META : null);
     },
     formulaColumns: () => {
       const table = this.table;
       if (!table) return null;
-      const col = this.sel.anchor.col;
+      const col = this.view.sel.anchor.col;
       const meta = table.columns[col];
       // 型がまだ決まっていない空の列と、右端の空の列は「=」で計算列になる。計算列は「=」から数式を直せる
       if (meta ? meta.formula === undefined && !table.undecided.includes(meta.id) : col !== table.columns.length) return null;
@@ -2279,17 +1442,17 @@ export class GridView {
     },
     formulaConstants: () => this.actions.formulaConstants?.() ?? [],
     formulaTables: () => this.actions.formulaTables?.() ?? [],
-    revealActive: () => this.reveal(this.sel.anchor),
+    revealActive: () => this.reveal(this.view.sel.anchor),
     loadText: async () => {
       const table = this.table;
-      const meta = table?.columns[this.sel.anchor.col];
+      const meta = table?.columns[this.view.sel.anchor.col];
       // 空の行・列はいつも空
-      if (!table || !meta || this.sel.anchor.row >= table.rowCount) return "";
-      return this.actions.getEditText(table.id, this.sel.anchor.row, meta.id);
+      if (!table || !meta || this.view.sel.anchor.row >= table.rowCount) return "";
+      return this.actions.getEditText(table.id, this.view.sel.anchor.row, meta.id);
     },
     commit: async (text: string, addChoice: boolean): Promise<CommitResult> => {
       const table = this.table;
-      const { row, col } = this.sel.anchor;
+      const { row, col } = this.view.sel.anchor;
       if (!table || row > table.rowCount || col > table.columns.length) return { ok: true };
       const meta = table.columns[col];
       const result = await this.actions.setCell(table.id, row, meta?.id ?? null, text, addChoice);
@@ -2313,9 +1476,9 @@ export class GridView {
     idleKey: (e: KeyboardEvent) => this.idleKey(e),
     editInTextPanel: (draft: { text: string; caret: number } | null) => this.actions.editInTextPanel?.(draft),
     readOnly: () => this.locked,
-    formulaColumn: () => this.table?.columns[this.sel.anchor.col]?.formula !== undefined,
+    formulaColumn: () => this.table?.columns[this.view.sel.anchor.col]?.formula !== undefined,
     blocked: () => {
-      const formula = this.table?.columns[this.sel.anchor.col];
+      const formula = this.table?.columns[this.view.sel.anchor.col];
       if (!this.locked && formula?.formula !== undefined) this.actions.formulaBlocked?.(formula.name);
       else this.actions.readOnlyBlocked?.();
     },
@@ -2328,12 +1491,12 @@ export class GridView {
       }
       const values = parseTsv(text);
       if (values.length === 0) return;
-      const { row, col } = this.sel.anchor;
+      const { row, col } = this.view.sel.anchor;
       this.actions.pasteCells(table.id, row, col, values);
       // 貼り付けた範囲を選ぶ（行が増えた分は、新しい表の情報が届いたときに収まる）
       const width = values.reduce((w, r) => Math.max(w, r.length), 0);
-      this.sel = { anchor: { row, col }, focus: { row: row + values.length - 1, col: col + width - 1 } };
-      this.actions.selectionChanged?.(this.sel);
+      this.view.sel = { anchor: { row, col }, focus: { row: row + values.length - 1, col: col + width - 1 } };
+      this.actions.selectionChanged?.(this.view.sel);
       this.invalidate();
     },
   };

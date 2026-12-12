@@ -12,6 +12,7 @@ import {
   maxScroll,
   scrollbarThumb,
   scrollFromThumb,
+  visibleColumns,
   visibleRows,
   type Range,
   type Rect,
@@ -61,7 +62,7 @@ export class GridLayout {
    */
   transposed = false;
   /** 横にスクロールする列だけの位置（先頭を 0 にしたもの） */
-  scrollOffsets: Float64Array = new Float64Array(1);
+  private scrollOffsets: Float64Array = new Float64Array(1);
   private offsets: Float64Array = new Float64Array(1);
   /** 表が広くなったときに残した、右の端より先のスクロール位置（0 ならない）。左へスクロールすると詰まる */
   private slackX = 0;
@@ -236,6 +237,12 @@ export class GridLayout {
   /** 一部でも見えている行の範囲（一番下の空の行を含む。入れ替えていない表示） */
   visibleRows(): Range {
     return visibleRows(this.scrollY, this.bodyHeight(), theme.rowHeight, this.rows);
+  }
+
+  /** 横にスクロールする部分で、一部でも見えている列の範囲（固定した列は除く。入れ替えていない表示） */
+  visibleScrollColumns(): Range {
+    const { first, last } = visibleColumns(this.scrollOffsets, this.scrollX, this.scrollViewWidth());
+    return { first: first + this.frozen, last: last + this.frozen };
   }
 
   // ---- スクロールバー ----
