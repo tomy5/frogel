@@ -1,5 +1,5 @@
 import type { CellRange, TableInfo } from "../shared/protocol";
-import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from "../shared/schema";
+import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH, type ColumnMeta } from "../shared/schema";
 import { parseTsv } from "../shared/tsv";
 import { nextSortDirection, sortKeyOf } from "../shared/sort";
 import { CellEditor, type AfterCommit, type CommitResult } from "./CellEditor";
@@ -7,7 +7,6 @@ import { clamp, moveTarget, type Thumb } from "./geometry";
 import { linkTarget } from "../shared/links";
 import {
   AUTO_FIT_MAX_WIDTH,
-  AUTO_FIT_ROW_MARGIN,
   FILL_HANDLE_HIT,
   GHOST_META,
   MOVE_THRESHOLD,
@@ -1221,47 +1220,29 @@ export class GridView {
   };
 
   /**
-   * 列の右端のダブルクリック：列の幅を、列名と値がちょうど入る幅にする（上限 AUTO_FIT_MAX_WIDTH）。
-   * 列を丸ごと選んでいて、その中の列の右端なら、選んだ列をそれぞれ合わせる。
-   * 値は、見えている行とその前後の読み込み済みの行だけを測る（100万行でも止まらないように。2026-12-12 に開発者が決めた）
+   * 列の右端のダブルクリック：列の幅を中身に合わせる。列を丸ごと選んでいて、その中の列の右端なら、選んだ列をそれぞれ合わせる。
+   * すべての行の値を見るのは Worker なので、App に頼む（actions/fitColumns.ts）
    */
   private autoFitColumns(col: number): void {
     const table = this.table;
     if (!table || col >= table.columns.length) return;
     const range = rangeOf(this.view.sel);
     const wholeColumns = range.rowStart === 0 && range.rowEnd >= table.rowCount;
-    const cols = wholeColumns && col >= range.colStart && col < range.colEnd ? range.colEnd - range.colStart : 1;
-    const start = cols > 1 ? range.colStart : col;
-    for (let c = start; c < start + cols && c < table.columns.length; c++) {
-      const meta = table.columns[c]!;
-      const w = this.fitWidth(c);
-      if (w === this.layout.widths[c]) continue;
-      this.layout.setColumnWidth(c, w);
-      this.actions.resizeColumn(table.id, meta.id, w);
-    }
-    this.invalidate();
+    const many = wholeColumns && col >= range.colStart && col < range.colEnd;
+    const targets = many ? table.columns.slice(range.colStart, range.colEnd) : [table.columns[col]!];
+    this.actions.fitColumns?.(targets.map((c) => c.id));
   }
 
-  /** 列名と、読み込み済みの行の値がちょうど入る列の幅（倍率 1 のときの px） */
-  private fitWidth(col: number): number {
-    const table = this.table!;
-    const meta = table.columns[col]!;
+  /** 列名と、値の文字 texts がちょうど入る列の幅（倍率 1 のときの px。上限 AUTO_FIT_MAX_WIDTH） */
+  fitWidth(meta: ColumnMeta, texts: readonly string[]): number {
     const { ctx } = this;
     ctx.font = theme.headerFont;
     // 列名：左の余白・型のアイコン・列名・右の余白 4px と線
     let need = theme.cellPaddingX + TYPE_ICON_SPACE + ctx.measureText(meta.name).width + 4 + 1;
-    const rows = this.layout.visibleRows();
-    const first = Math.max(0, rows.first - AUTO_FIT_ROW_MARGIN);
-    const last = Math.min(table.rowCount, rows.last + AUTO_FIT_ROW_MARGIN);
     // 選択肢は札の中に描くので、札の左右の余白（16px）を足す
     const extra = meta.type === "choice" ? 16 : 0;
     ctx.font = meta.type === "choice" ? theme.chipFont : theme.font;
-    for (let row = first; row < last; row++) {
-      const value = this.cache.getCell(row, col);
-      if (value === undefined || value === "") continue;
-      need = Math.max(need, ctx.measureText(oneLine(value)).width + extra + theme.cellPaddingX * 2 + 1);
-      if (need >= AUTO_FIT_MAX_WIDTH) break;
-    }
+    for (const text of texts) need = Math.max(need, ctx.measureText(oneLine(text)).width + extra + theme.cellPaddingX * 2 + 1);
     return clamp(Math.ceil(need), MIN_COLUMN_WIDTH, AUTO_FIT_MAX_WIDTH);
   }
 

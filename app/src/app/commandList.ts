@@ -7,6 +7,7 @@ import { nothingToSave as nothingToSaveMessage, type SaveStatus, type WorkbookIn
 import type { columnActions } from "./actions/columns";
 import type { ActionContext, Setter } from "./actions/context";
 import type { filterActions } from "./actions/filter";
+import type { fitColumnActions } from "./actions/fitColumns";
 import type { rowColumnActions } from "./actions/rowsColumns";
 import type { sortDuplicateActions } from "./actions/sortDuplicates";
 import type { summaryActions } from "./actions/summary";
@@ -31,6 +32,7 @@ export type CommandInput = {
   rowColumns: ReturnType<typeof rowColumnActions>;
   filtering: ReturnType<typeof filterActions>;
   columnOps: ReturnType<typeof columnActions>;
+  fitting: ReturnType<typeof fitColumnActions>;
   summaryOps: ReturnType<typeof summaryActions>;
   tableListOps: ReturnType<typeof tableActions>;
   fillDown: ReturnType<typeof rowColumnActions>["fillDown"];
@@ -77,7 +79,7 @@ export type CommandInput = {
   };
 };
 
-export function createCommands({ ctx, sorting, rowColumns, filtering, columnOps, summaryOps, tableListOps, fillDown, startColumnRename, book, view }: CommandInput): Command[] {
+export function createCommands({ ctx, sorting, rowColumns, filtering, columnOps, fitting, summaryOps, tableListOps, fillDown, startColumnRename, book, view }: CommandInput): Command[] {
   const { engine, grid, busy, tables, activeTable, lockMessage, selection, dataRange, activeCol, selectedRows, selectedCols, canDeleteRows, canDeleteColumns } = ctx;
   const { tableOp, selectedColumnIds } = ctx;
   const { sortRows, openSortDialog } = sorting;
@@ -392,6 +394,14 @@ export function createCommands({ ctx, sorting, rowColumns, filtering, columnOps,
       shortcut: "columnSettings",
       disabledReason: noTable,
       run: () => toggleColumnSettings(true),
+    },
+    {
+      id: "fitColumns",
+      group: G.column,
+      label: C.fitColumns,
+      keywords: C.fitColumnsKeywords,
+      disabledReason: noTable,
+      run: fitting.fitSelectedColumns,
     },
     { id: "newTable", group: G.table, label: C.newTable, keywords: C.newTableKeywords, shortcut: "newTable", disabledReason: noBook, run: () => void createTable() },
     {

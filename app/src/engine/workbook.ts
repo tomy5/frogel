@@ -2,7 +2,7 @@
 // 操作はすべてここを通り、元に戻す記録（History）と、保存が必要な印（変更のあったチャンク・メタ情報）を残す。
 
 import { formulaCellMessage, formulaInCellMessage, FORMULA_START } from "../shared/formulaMessages";
-import type { CellRange, ColumnChanges, ConstantChanges, ConstantInfo, ConstantType, NowText, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
+import type { CellRange, ColumnChanges, ColumnWidth, ConstantChanges, ConstantInfo, ConstantType, NowText, PasteResult, SummaryResult, TableInfo, TypeChangePreview, WorkbookInfo } from "../shared/protocol";
 import { CONSTANT_TYPES, nowFor } from "../shared/protocol";
 import {
   CHOICE_COLOR_ORDER,
@@ -42,7 +42,13 @@ import { makeSeries, SeriesError } from "./types/series";
 import { readOnlyUnlock, readOnlyMessage } from "../shared/readOnly";
 import { decodeWebAddress } from "../shared/links";
 import { duplicatePositions } from "./query/duplicates";
+import { widestTexts } from "./query/widest";
 import { copiedTableName, defaultColumnName, defaultConstantName, defaultTableName, isDefaultTableName, msg } from "../shared/i18n";
+
+/** 列の幅を、決まった範囲の整数に収める */
+function clampWidth(width: number): number {
+  return Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, width)));
+}
 
 /** 画面に出せる日本語のメッセージを持つ、操作のエラー */
 export class EditError extends Error {
@@ -1215,7 +1221,7 @@ export class Workbook {
       after.name = name;
     }
     if (changes.width !== undefined) {
-      after.width = Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(MAX_COLUMN_WIDTH, changes.width)));
+      after.width = clampWidth(changes.width);
     }
     if (changes.hideRepeats !== undefined) {
       if (changes.hideRepeats) after.hideRepeats = true;
@@ -1314,6 +1320,22 @@ export class Workbook {
       if (!column.data.isNull(slot) && column.data.get(slot) === optionId) count++;
     }
     return count;
+  }
+
+  /** 列の中で、見た目の幅が広そうな値（query/widest.ts） */
+  widestTexts(tableId: string, columnId: string): string[] {
+    const table = this.table(tableId);
+    return widestTexts(table, this.column(table, columnId).column);
+  }
+
+  /** 列の幅をまとめて変える。見た目だけの設定なので、読み取り専用のテーブルでも変えられ、元に戻す記録にも残さない */
+  setColumnWidths(tableId: string, widths: readonly ColumnWidth[]): void {
+    const table = this.table(tableId);
+    for (const { columnId, width } of widths) {
+      const column = table.columns.find((c) => c.meta.id === columnId);
+      // 測っているあいだに消えた列は飛ばす
+      if (column) column.meta = { ...column.meta, width: clampWidth(width) };
+    }
   }
 
   previewTypeChange(tableId: string, columnId: string, type: ColumnType): TypeChangePreview {

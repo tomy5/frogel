@@ -8,7 +8,7 @@ import { msg } from "./i18n";
 
 export type { ColumnType } from "./schema";
 
-export const ENGINE_PROTOCOL_VERSION = 47;
+export const ENGINE_PROTOCOL_VERSION = 48;
 
 // ---- 絞り込み ----
 
@@ -51,6 +51,8 @@ export type FilterInfo = {
   /** 絞り込み直すたびに増える番号（画面は、変わったら取り置いた行を捨てて取り直す） */
   version: number;
 };
+
+export type ColumnWidth = { columnId: string; width: number };
 
 /** 集計行の1列分の結果 */
 export type SummaryResult = {
@@ -311,6 +313,10 @@ export type EngineRequestBody =
   /** 左から start 番目から count 列を、ほかの列のあいだの to 番目へ移す（移す列を除いて数えた位置） */
   | { type: "moveColumns"; tableId: string; start: number; count: number; to: number }
   | { type: "updateColumn"; tableId: string; columnId: string; changes: ColumnChanges }
+  /** 列の中で、見た目の幅が広そうな値（幅を中身に合わせるときに、画面側で測る） */
+  | { type: "widestTexts"; tableId: string; columnId: string }
+  /** 列の幅をまとめて変える（なくなった列は飛ばす） */
+  | { type: "setColumnWidths"; tableId: string; widths: ColumnWidth[] }
   | { type: "countChoiceUse"; tableId: string; columnId: string; optionId: number }
   /** 列の、選べる集計すべての結果（集計の一覧に、選んだら出る値を並べるため。絞り込み中は見えている行だけ） */
   | { type: "summaryPreview"; tableId: string; columnId: string }
@@ -443,6 +449,8 @@ export type EngineResultMap = {
   deleteColumns: EditResult;
   moveColumns: { workbook: WorkbookInfo };
   updateColumn: EditResult;
+  widestTexts: { texts: string[] };
+  setColumnWidths: { workbook: WorkbookInfo };
   countChoiceUse: { count: number };
   summaryPreview: { results: Partial<Record<SummaryKind, SummaryResult>> };
   previewTypeChange: TypeChangePreview;

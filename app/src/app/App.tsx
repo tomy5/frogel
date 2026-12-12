@@ -42,6 +42,7 @@ import { columnActions } from "./actions/columns";
 import { constantActions, type SidePanel } from "./actions/constants";
 import { actionContext, type Busy } from "./actions/context";
 import { filterActions, type ColumnPopover } from "./actions/filter";
+import { fitColumnActions } from "./actions/fitColumns";
 import { rowColumnActions } from "./actions/rowsColumns";
 import { sortDuplicateActions } from "./actions/sortDuplicates";
 import { summaryActions, type SummaryPreview } from "./actions/summary";
@@ -175,6 +176,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   /** 見出しの「グループ化」のボタン（その列だけを切り替える） */
   const filterClicked = useRef<(col: number) => void>(() => {});
   const typeIconClicked = useRef<(col: number) => void>(() => {});
+  const columnEdgeDoubleClicked = useRef<(columnIds: string[]) => void>(() => {});
   /** 見出しのドラッグで列を移す */
   const columnsDropped = useRef<(start: number, count: number, to: number) => void>(() => {});
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>("home");
@@ -736,6 +738,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
           .request({ type: "updateColumn", tableId, columnId, changes: { width } })
           .then((r) => (r.ok ? apply(r.workbook) : setError(r.message)), fail);
       },
+      fitColumns: (columnIds) => columnEdgeDoubleClicked.current(columnIds),
       undo: () => void undo(),
       redo: () => void redo(),
       selectionChanged: (s) => setSelection(s),
@@ -803,6 +806,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   const filtering = filterActions(ctx, { filterOpen, setFilterOpen });
   const { closeFilter, setFilter, clearFilter, reapplyFilter } = filtering;
   const columnOps = columnActions(ctx, { deleteColumns, setFilter, typeMenu, setTypeMenu, setRenamingColumn });
+  const fitting = fitColumnActions(ctx, { askConfirm, setBusy });
   const { panelOps, allHideRepeats, closeTypeMenu, finishColumnRename, tabColumnRename } = columnOps;
   const summaryOps = summaryActions(ctx, {
     panelOps,
@@ -832,13 +836,14 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
   sortClicked.current = sorting.clickSort;
   filterClicked.current = filtering.clickFilter;
   typeIconClicked.current = columnOps.clickTypeIcon;
+  columnEdgeDoubleClicked.current = (columnIds) => void fitting.fitColumns(columnIds);
   summaryClicked.current = (col: number) => summaryOps.openSummaryMenu(col);
   startColumnRename.current = columnOps.startColumnRename;
   columnsDropped.current = rowColumns.dropColumns;
   fillDown.current = rowColumns.fillDown;
   appendRow.current = rowColumns.appendRow;
 
-  const menuItems = gridMenu(ctx, { sorting, rowColumns, filtering, columnOps, startColumnRename: (col) => startColumnRename.current(col) });
+  const menuItems = gridMenu(ctx, { sorting, rowColumns, filtering, columnOps, fitting, startColumnRename: (col) => startColumnRename.current(col) });
 
   const openedConstant = sidePanel === "constant" ? workbook.constants.find((c) => c.id === constantId) : undefined;
   // 元に戻すなどで開いている定数がなくなったら、定数の設定を閉じる
@@ -992,6 +997,7 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     rowColumns,
     filtering,
     columnOps,
+    fitting,
     summaryOps,
     tableListOps,
     fillDown: (tableId, cells) => fillDown.current(tableId, cells),

@@ -19,6 +19,7 @@ import {
   DeleteColumnIcon,
   DeleteRowIcon,
   FilterIcon,
+  FitColumnsIcon,
   FormulaGuideIcon,
   HideRepeatsAllIcon,
   HideRepeatsIcon,
@@ -147,6 +148,7 @@ export function createRibbonItems(
       title: msg.ribbon.hideRepeatsAllTitle,
       pressed: allHideRepeats,
     },
+    fitColumns: { command: cmd("fitColumns"), icon: FitColumnsIcon, label: msg.ribbon.fitColumns, title: msg.ribbon.fitColumnsTitle },
     transpose: {
       command: cmd("transpose"),
       icon: TransposeIcon,

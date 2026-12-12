@@ -71,6 +71,8 @@ export interface GridActions {
   copyCells(tableId: string, range: CellRange, cut: boolean, transposed?: boolean): void;
   pasteCells(tableId: string, row: number, col: number, values: string[][]): void;
   resizeColumn(tableId: string, columnId: string, width: number): void;
+  /** 列の右端がダブルクリックされた（columnIds の列の幅を、中身に合わせる） */
+  fitColumns?(columnIds: string[]): void;
   undo(): void;
   redo(): void;
   selectionChanged?(selection: Selection): void;
@@ -164,8 +166,6 @@ export const FILTER_BUTTON = 16;
 export const SORT_MIN_WIDTH = 72;
 /** 列の右端のダブルクリックで中身に合わせるときの、幅の上限（長い文章の列が広がりすぎないように。入りきらない値は「…」） */
 export const AUTO_FIT_MAX_WIDTH = 400;
-/** 中身に合わせるときに測る、見えている行の前後の行数（読み込み済みの行だけを測る。全部の行は測らない） */
-export const AUTO_FIT_ROW_MARGIN = 200;
 
 /** 行と列を入れ替えた表示の、1件（元の1行）の横の幅。すべて同じ幅にする */
 export const TRANSPOSED_CELL_WIDTH = 120;

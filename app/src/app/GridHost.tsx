@@ -34,6 +34,7 @@ export function GridHost({ table, transposed = false, actions, onFrame, onReady 
       copyCells: (...a) => latest().copyCells(...a),
       pasteCells: (...a) => latest().pasteCells(...a),
       resizeColumn: (...a) => latest().resizeColumn(...a),
+      fitColumns: (ids) => latest().fitColumns?.(ids),
       undo: () => latest().undo(),
       redo: () => latest().redo(),
       selectionChanged: (s) => latest().selectionChanged?.(s),

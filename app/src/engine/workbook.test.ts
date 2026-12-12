@@ -307,11 +307,23 @@ describe("列", () => {
     wb.updateColumn("t1", "c1", { width: 200 });
     wb.updateColumn("t1", "c1", { hideRepeats: true });
     wb.setFrozen("t1", 1);
+    wb.setColumnWidths("t1", [{ columnId: "c1", width: 90 }]);
     expect(changes).toBe(before);
     expect(wb.history.undoLabel).toBeNull();
     // 名前を変えるのはデータの変更
     wb.updateColumn("t1", "c1", { name: "品名" });
     expect(changes).toBe(before + 1);
+  });
+
+  it("列の幅をまとめて変える。決まった範囲に収め、なくなった列は飛ばす。読み取り専用のテーブルでも変えられる", () => {
+    wb.setReadOnly("t1", true);
+    wb.setColumnWidths("t1", [
+      { columnId: "c1", width: 95.6 },
+      { columnId: "なくなった列", width: 100 },
+      { columnId: "c2", width: 5 },
+      { columnId: "c3", width: 9999 },
+    ]);
+    expect(wb.tableInfo("t1").columns.map((c) => c.width)).toEqual([96, 48, 1200]);
   });
 
   it("列を足すと重ならない名前が付き、固定列の数も合わせる", () => {

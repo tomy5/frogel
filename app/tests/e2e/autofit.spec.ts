@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { csv, importCsv, openApp, waitForGridDrawn } from "./helpers";
+import { csv, importCsv, openApp, ribbonButton, waitForGridDrawn } from "./helpers";
 
-// 列の右端のダブルクリックで、列の幅を中身（列名と値）に合わせる。広すぎる列は 400px で止める
+// 列の右端のダブルクリックとリボンの「幅を合わせる」で、列の幅を中身（列名とすべての行の値）に合わせる。広すぎる列は 400px で止める
 const LONG = "とても長い説明の文です。".repeat(20);
 const DATA = `記号,説明,数\nA,${LONG},1\nB,短い,22\n`;
 
@@ -48,4 +48,42 @@ test("列を丸ごと選んでいるときは、選んだ列をそれぞれ合�
   await dblclickEdge(page, 0);
   await expect.poll(() => widthOf(page, 1)).toBe(400);
   expect(await widthOf(page, 0)).toBeLessThan(120);
+});
+
+test("リボンの「幅を合わせる」：列を丸ごと選んでいなければ、すべての列を合わせる。離れた行の値も入る", async ({ page }) => {
+  const rows = Array.from({ length: 3000 }, (_, i) => `A,${i === 2800 ? "離れた行にある、少し長い値" : "短い"}`);
+  await importCsv(page, csv("離れた行.csv", `記号,説明\n${rows.join("\n")}\n`));
+  await waitForGridDrawn(page);
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } }));
+  await (await ribbonButton(page, "幅を合わせる")).click();
+  await expect(page.getByTestId("notice")).toHaveText("2列の幅を中身に合わせました");
+  expect(await widthOf(page, 0)).toBeLessThan(120);
+  // 全角13字（169px）と左右の余白が入る幅
+  expect(await widthOf(page, 1)).toBeGreaterThanOrEqual(169 + 20);
+  expect(await widthOf(page, 1)).toBeLessThan(220);
+});
+
+test("リボンの「幅を合わせる」：列を丸ごと選んでいれば、その列だけを合わせる", async ({ page }) => {
+  const before = await widthOf(page, 0);
+  await page.evaluate(() => window.__frogel!.grid!.select({ anchor: { row: 0, col: 1 }, focus: { row: 1, col: 1 } }));
+  await (await ribbonButton(page, "幅を合わせる")).click();
+  await expect.poll(() => widthOf(page, 1)).toBe(400);
+  expect(await widthOf(page, 0)).toBe(before);
+});
+
+test("行が多い表では、時間がかかることを先に伝える。やめれば幅は変わらない", async ({ page }) => {
+  await importCsv(page, csv("多い.csv", `記号,数\n${"A,1\n".repeat(100_000)}`));
+  await waitForGridDrawn(page);
+  const before = await widthOf(page, 0);
+  await (await ribbonButton(page, "幅を合わせる")).click();
+  const dialog = page.getByRole("dialog", { name: "列の幅を中身に合わせますか？" });
+  await expect(dialog).toContainText("この表は100,000行あります。2列のすべての行の値を調べるので、時間がかかることがあります。");
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await widthOf(page, 0)).toBe(before);
+  await (await ribbonButton(page, "幅を合わせる")).click();
+  await dialog.getByRole("button", { name: "幅を合わせる" }).click();
+  await expect(page.getByTestId("notice")).toHaveText("2列の幅を中身に合わせました");
+  expect(await widthOf(page, 0)).toBeLessThan(before);
+  await expect(page.getByTestId("cell-editor")).toBeFocused();
 });

@@ -6,6 +6,7 @@ import type { TableInfo } from "../shared/protocol";
 import type { ActionContext, Setter } from "./actions/context";
 import type { columnActions } from "./actions/columns";
 import type { filterActions } from "./actions/filter";
+import type { fitColumnActions } from "./actions/fitColumns";
 import type { rowColumnActions } from "./actions/rowsColumns";
 import type { sortDuplicateActions } from "./actions/sortDuplicates";
 import type { tableActions } from "./actions/tables";
@@ -22,12 +23,14 @@ export function gridMenu(
     rowColumns,
     filtering,
     columnOps,
+    fitting,
     startColumnRename,
   }: {
     sorting: ReturnType<typeof sortDuplicateActions>;
     rowColumns: ReturnType<typeof rowColumnActions>;
     filtering: ReturnType<typeof filterActions>;
     columnOps: ReturnType<typeof columnActions>;
+    fitting: ReturnType<typeof fitColumnActions>;
     startColumnRename: (col: number) => void;
   },
 ) {
@@ -41,7 +44,7 @@ export function gridMenu(
   const menuItems = (kind: ContextMenuKind): MenuItem[] => {
     const items = allMenuItems(kind);
     if (!lockMessage) return items;
-    const allowed = new Set([msg.commands.copy, msg.commands.filterByCell, msg.commands.filter, msg.app.clearFilterMenu, msg.commands.hideRepeats, msg.commands.showRepeats]);
+    const allowed = new Set([msg.commands.copy, msg.commands.filterByCell, msg.commands.filter, msg.app.clearFilterMenu, msg.commands.hideRepeats, msg.commands.showRepeats, ...(ctx.activeTable?.readOnly ? [msg.commands.fitColumns] : [])]);
     return items.map((item) => (item.kind === "item" && !allowed.has(item.label) ? { ...item, disabled: true } : item));
   };
   const allMenuItems = (kind: ContextMenuKind): MenuItem[] => {
@@ -92,6 +95,7 @@ export function gridMenu(
             disabled: activeCol >= (activeTable?.columns.length ?? 0),
             onSelect: () => void toggleHideRepeats(),
           },
+          { kind: "item", label: msg.commands.fitColumns, disabled: selectedCols === 0, onSelect: fitting.fitSelectedColumns },
           { kind: "item", label: msg.commands.columnSettings, disabled: selectedCols === 0, onSelect: () => setPanelOpen(true) },
           decodeItem,
           { kind: "separator" },

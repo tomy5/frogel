@@ -283,6 +283,15 @@ export const ColumnStripesIcon = (p: Props) => (
   </Icon>
 );
 
+/** 列の幅を合わせる：左右の線のあいだを、両端まで届く矢印 */
+export const FitColumnsIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 4v16M20 4v16" />
+    <path d="M7.5 12h9" />
+    <path d="M10 9l-3 3 3 3M14 9l3 3-3 3" />
+  </Icon>
+);
+
 /** 行と列を入れ替え：縦から横へ曲がる、両端に矢じりの付いた矢印 */
 export const TransposeIcon = (p: Props) => (
   <Icon {...p}>

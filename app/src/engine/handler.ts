@@ -652,6 +652,11 @@ export function createEngine(options: EngineOptions = {}) {
         return tryEdit(() => wb.updateColumn(request.tableId, request.columnId, request.changes));
       case "summaryPreview":
         return { results: wb.summaryPreview(request.tableId, request.columnId) };
+      case "widestTexts":
+        return { texts: wb.widestTexts(request.tableId, request.columnId) };
+      case "setColumnWidths":
+        wb.setColumnWidths(request.tableId, request.widths);
+        return { workbook: wb.info() };
       case "countChoiceUse":
         return { count: wb.countChoiceUse(request.tableId, request.columnId, request.optionId) };
       case "previewTypeChange":

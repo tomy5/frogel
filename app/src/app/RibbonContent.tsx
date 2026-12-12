@@ -78,6 +78,9 @@ export function RibbonContent({
             {R("thousands")}
             {R("percent")}
           </RibbonGroup>
+          <RibbonGroup label={msg.ribbon.groups.column}>
+            {R("fitColumns")}
+          </RibbonGroup>
           <RibbonGroup label={msg.ribbon.groups.grouping}>
             {R("hideRepeats")}
             {R("hideRepeatsAll")}
