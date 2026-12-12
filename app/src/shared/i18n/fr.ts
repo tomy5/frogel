@@ -1948,6 +1948,10 @@ export default {
     oldNode: (version: string) => `Les macros ne peuvent pas s’exécuter avec Node ${version} (Node 25 ou plus est nécessaire pour les exécuter sans accès au réseau). Mettez Node à jour, ou indiquez le chemin d’un Node 25 ou plus dans le paramètre « frogel.nodePath ».`,
     noTypeScript: "Le TypeScript fourni avec VS Code est introuvable : les types ne peuvent pas être vérifiés. Mettez VS Code à jour.",
     failed: "La macro n’a pas pu être exécutée. La raison est affichée dans le terminal « Macro Frogel ».",
+    partlyChanged: (book: string) => `${book} n’est que partiellement modifié, car une exécution précédente de macro a été arrêtée en cours de route. D’où voulez-vous repartir ?`,
+    partlyChangedDetail: "« Restaurer, puis exécuter » remplace le classeur par la copie faite avant cette exécution. Les modifications apportées depuis au classeur sont aussi perdues. « Exécuter depuis l’état actuel » supprime cette copie et enregistre l’état actuel comme nouvelle copie.",
+    restoreAndRun: "Restaurer, puis exécuter",
+    runFromCurrent: "Exécuter depuis l’état actuel",
     ended: (code: number | null) => `— La commande de macro est terminée (code de sortie ${code ?? "aucun"}) —`,
   },
   formulaAliases: {

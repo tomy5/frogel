@@ -14,14 +14,16 @@
 // 型の確かめには、VS Code に入っている TypeScript（JavaScript のライブラリ typescript.js）を使う（拡張に TypeScript を入れると、OS ごとに分かれて大きくなるため）。
 // エンジンは import しない（ブックを読むのも、型定義を書くのも、拡張の中のコマンド frogel.js が行う）
 
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import * as vscode from "vscode";
 import { detectLocale, msg, setLocale, type Locale } from "../shared/i18n";
+import { dropBackup, hasBackup, restoreBackup } from "../cli/backup";
 import { DEBUG_PORT } from "../macro/frogelTypes";
 import { bookChoices, MIN_NODE_MAJOR, nodeMajor, rememberBook, type BookChoice } from "./bookPicker";
+import { Session } from "./commands";
 
 const DEBUG_TYPE = "frogel";
 const RECENT_KEY = "frogel.recentBooks";
@@ -39,8 +41,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider(DEBUG_TYPE, new MacroConfigurationProvider()));
 }
 
-export function deactivate(): void {
-  running?.kill();
+export async function deactivate(): Promise<void> {
+  await current?.session.stop();
 }
 
 type MacroConfig = vscode.DebugConfiguration & { program?: string; book?: string; slow?: number };
@@ -83,25 +85,37 @@ async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroCo
   await state.update(LAST_KEY, { ...state.get<Record<string, string>>(LAST_KEY, {}), [program]: book });
   if (folder) writeLaunchJson(folder);
 
-  const terminal = macroTerminal();
-  const env = { ...process.env, FROGEL_LANG: locale, FROGEL_TSC: tsc, INIT_CWD: dirname(program) };
-  const cli = join(extensionPath, "frogel.js");
-  // マクロのフォルダに型定義を書く（VS Code の候補のもと。確かめるときは、コマンドがいつも今のブックの型を使う）
-  const setup = await terminal.run(node, [cli, "setup", dirname(program), book], env);
-  if (setup !== 0) throw new ShownError(msg.vscode.failed);
-
+  // 前のマクロを止めて片付けさせてから、写しが残っているかを見る
+  await stopCurrent();
   const debug = !config.noDebug;
   const slow = typeof config.slow === "number" ? ["--slow", String(config.slow)] : [];
-  const finished = terminal.run(node, [cli, debug ? "debug" : "run", program, book, ...slow], env);
+  const live = debug || slow.length > 0;
+  if (live && !(await settleBackup(realOrSame(book)))) return undefined;
+
+  const { session, out } = await macroTerminal();
+  const cwd = dirname(program);
+  const env = { ...process.env, FROGEL_LANG: locale, FROGEL_TSC: tsc, INIT_CWD: cwd };
+  const cli = join(extensionPath, "frogel.js");
+  // マクロのフォルダに型定義を書く（VS Code の候補のもと。確かめるときは、コマンドがいつも今のブックの型を使う）
+  const setup = await session.run(node, [cli, "setup", cwd, book], { cwd, env });
+  // 使う人が止めたとき（ターミナルを閉じた・動かし直した）は、失敗ではないので知らせない
+  if (setup === "stopped") return undefined;
+  if (setup !== 0) throw new ShownError(msg.vscode.failed);
+
+  const finished = session.run(node, [cli, debug ? "debug" : "run", program, book, ...slow], { cwd, env }).then((ended) => {
+    if (ended !== "stopped") out(`\n${msg.vscode.ended(ended)}\n`);
+    return ended;
+  });
   if (!debug) {
-    void finished.then((code) => {
-      if (code !== 0) void vscode.window.showErrorMessage(msg.vscode.failed);
+    void finished.then((ended) => {
+      if (ended !== 0 && ended !== "stopped") void vscode.window.showErrorMessage(msg.vscode.failed);
     });
     return undefined;
   }
   // デバッガーの口が開くのを待つ。先にコマンドが終わったら（型の誤りなど）、つながない
-  const opened = await Promise.race([waitForPort(), finished.then(() => false)]);
-  if (!opened) {
+  const opened = await Promise.race([waitForPort(), finished]);
+  if (opened === "stopped") return undefined;
+  if (opened !== true) {
     void vscode.window.showErrorMessage(msg.vscode.failed);
     return undefined;
   }
@@ -116,6 +130,20 @@ async function start(folder: vscode.WorkspaceFolder | undefined, config: MacroCo
     skipFiles: ["<node_internals>/**", `${extensionPath}/**`],
   });
   return undefined;
+}
+
+/**
+ * 前に途中で止めたときの写しが残っていれば、元に戻すか、今の状態から続けるかを聞いて片付ける
+ * （残ったままだと、コマンドは黙って上書きしないように止まる）。やめたら false
+ */
+async function settleBackup(book: string): Promise<boolean> {
+  if (!hasBackup(book)) return true;
+  const { restoreAndRun, runFromCurrent } = msg.vscode;
+  const picked = await vscode.window.showWarningMessage(msg.vscode.partlyChanged(basename(book)), { modal: true, detail: msg.vscode.partlyChangedDetail }, restoreAndRun, runFromCurrent);
+  if (picked === restoreAndRun) restoreBackup(book);
+  else if (picked === runFromCurrent) dropBackup(book);
+  else return false;
+  return true;
 }
 
 /** リンクをたどった本当の場所（同じファイルを見分ける）。読めなければそのまま */
@@ -200,45 +228,37 @@ function writeLaunchJson(folder: vscode.WorkspaceFolder): void {
   }
 }
 
-/** いま動かしているコマンド（1つだけ。新しく動かすときと、拡張を止めるときに止める） */
-let running: ChildProcess | null = null;
-let shownTerminal: vscode.Terminal | null = null;
+/** いまのターミナルと、その中で動かすコマンド（1つだけ。新しく動かすときと、拡張を止めるときに止める） */
+let current: { session: Session; terminal: vscode.Terminal } | null = null;
 
-/** 「Frogel マクロ」のターミナル。拡張が起こしたコマンドの出力を流す（前のものは閉じる） */
-function macroTerminal(): { run(node: string, args: string[], env: NodeJS.ProcessEnv): Promise<number | null> } {
-  running?.kill();
-  shownTerminal?.dispose();
+/** 前のコマンドを止め、終わるのを待ってからターミナルを閉じる */
+async function stopCurrent(): Promise<void> {
+  while (current) {
+    const before = current;
+    await before.session.stop();
+    before.terminal.dispose();
+    if (current === before) current = null;
+  }
+}
+
+/** 「Frogel マクロ」のターミナル。拡張が起こしたコマンドの出力を流す */
+async function macroTerminal(): Promise<{ session: Session; out: (text: string) => void }> {
+  await stopCurrent();
   const write = new vscode.EventEmitter<string>();
   let ready: () => void = () => {};
   const opened = new Promise<void>((done) => (ready = done));
+  const out = (text: string) => void opened.then(() => write.fire(text.replace(/\r?\n/g, "\r\n")));
+  const session = new Session(out);
   const pty: vscode.Pseudoterminal = {
     onDidWrite: write.event,
     open: () => ready(),
-    // 使う人がターミナルを閉じたら、動いているコマンドも止める
-    close: () => running?.kill(),
+    // 使う人がターミナルを閉じたら、その中で動いているコマンドも止める
+    close: () => void session.stop(),
   };
   const terminal = vscode.window.createTerminal({ name: msg.vscode.terminalName, pty });
-  shownTerminal = terminal;
+  current = { session, terminal };
   terminal.show(true);
-  const out = (text: string) => void opened.then(() => write.fire(text.replace(/\r?\n/g, "\r\n")));
-  return {
-    run: (node, args, env) =>
-      new Promise((done) => {
-        const child = spawn(node, args, { cwd: env["INIT_CWD"], env });
-        running = child;
-        child.stdout.on("data", (chunk: Buffer) => out(chunk.toString("utf-8")));
-        child.stderr.on("data", (chunk: Buffer) => out(chunk.toString("utf-8")));
-        child.on("error", (e) => {
-          out(`${e.message}\n`);
-          done(null);
-        });
-        child.on("close", (code) => {
-          if (running === child) running = null;
-          if (args[1] !== "setup") out(`\n${msg.vscode.ended(code)}\n`);
-          done(code);
-        });
-      }),
-  };
+  return { session, out };
 }
 
 /** デバッガーの口が開くまで待つ（1分まで）。開いたら true */

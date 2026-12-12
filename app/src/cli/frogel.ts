@@ -19,7 +19,7 @@
 // debug は子に --allow-inspector と --inspect-brk を足す（デバッガーの口が開くので、デバッグのあいだは守りが弱くなる）。
 // Vite で dist-cli/frogel.js にまとめてから動かす（vite.cli.config.ts）
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, openAsBlob, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -29,6 +29,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { detectLocale, isLocale, msg, setLocale, type Locale } from "../shared/i18n";
 import { Workbook } from "../engine/workbook";
 import { FileFormatError, FILE_EXTENSION, readFrogelInto, writeFrogel, writeFrogelSync } from "../engine/file/frogel";
+import { backupOf } from "./backup";
 import { defaultContext } from "../engine/types/values";
 import { emptyStats, macroBook, type MacroStats } from "../macro/api";
 import { MacroError } from "../macro/values";
@@ -173,6 +174,7 @@ async function typeCheck(macro: string, wb: Workbook, work: string): Promise<voi
   const args = basename(tsc) === "typescript.js" ? ["-e", TSC_FROM_LIBRARY, tsc, ...tscArgs] : [tsc, ...tscArgs];
   const { code, output } = await new Promise<{ code: number | null; output: string }>((done, fail) => {
     const child = spawn(process.execPath, args, { cwd: work, env: childEnv() });
+    activeChild = child;
     let output = "";
     child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString("utf-8")));
@@ -234,9 +236,6 @@ function runArgs(rest: string[], debug: boolean): { macro: string; book: string;
   return { macro: plain[0]!, book: plain[1]!, mode };
 }
 
-/** 動かす前の写しの場所（同じフォルダの「<名前>.before.frogel」） */
-const backupOf = (book: string) => join(dirname(book), `${basename(book, extname(book))}.before${FILE_EXTENSION}`);
-
 /** ポートが空いているか（デバッガーの口を開く前に確かめる。使われていれば、子を起こす前に理由を出して止める） */
 function portFree(port: number): Promise<boolean> {
   return new Promise((done) => {
@@ -253,6 +252,11 @@ function childEnv(): NodeJS.ProcessEnv {
   delete env["VSCODE_INSPECTOR_OPTIONS"];
   return env;
 }
+
+/** いま動かしている子のプロセス（型の確かめ・マクロ） */
+let activeChild: ChildProcess | null = null;
+
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 async function run(macroArg: string, bookArg: string, mode: RunMode = { live: false }): Promise<void> {
   const major = Number(process.versions.node.split(".")[0]);
@@ -280,9 +284,23 @@ async function run(macroArg: string, bookArg: string, mode: RunMode = { live: fa
 
   const work = realpathSync(mkdtempSync(join(tmpdir(), "frogel-macro-")));
   let backedUp = false;
+  // 止める合図を受けたら、子のプロセスも止め、終わるのを待って片付ける
+  // （何もしないと子だけが残り、ブレークポイントで止まったままデバッガーの口を開き続ける）
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    activeChild?.kill();
+  };
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
   try {
     console.log(msg.macro.checking(basename(macro)));
-    await typeCheck(macro, wb, work);
+    try {
+      await typeCheck(macro, wb, work);
+    } catch (e) {
+      // 確かめの途中で止めたときは、型の誤りとは言わない
+      if (!stopped) throw e;
+    }
+    if (stopped) throw new CliError(msg.macro.notSaved(shown(book)));
     if (mode.live) {
       copyFileSync(book, backup);
       backedUp = true;
@@ -316,6 +334,7 @@ async function run(macroArg: string, bookArg: string, mode: RunMode = { live: fa
     ];
     const code = await new Promise<number | null>((done, fail) => {
       const child = spawn(process.execPath, args, { stdio: "inherit", env: childEnv() });
+      activeChild = child;
       child.on("error", fail);
       child.on("close", done);
     });
@@ -323,6 +342,14 @@ async function run(macroArg: string, bookArg: string, mode: RunMode = { live: fa
     if (code !== 0 || !existsSync(resultPath)) {
       // 1手ずつのときは、止まった所まで書き戻してある。写しを残して戻し方を出す
       if (mode.live) {
+        // 書きかけで止められたときの残り
+        rmSync(`${book}.macro-step`, { force: true });
+        // 1手も書き戻さないうちに止めたなら、ブックは変わっていないので、写しも要らない
+        if (stopped && readFileSync(book).equals(readFileSync(backup))) {
+          rmSync(backup, { force: true });
+          backedUp = false;
+          throw new CliError(msg.macro.notSaved(shown(book)));
+        }
         backedUp = false;
         throw new CliError(msg.macro.livePartial(shown(book), shown(backup)));
       }
@@ -339,6 +366,7 @@ async function run(macroArg: string, bookArg: string, mode: RunMode = { live: fa
     renameSync(next, book);
     console.log(msg.macro.done(shown(book), stats.cellsChanged, stats.rowsAdded, stats.rowsDeleted, stats.tablesAdded, stats.sorted));
   } finally {
+    for (const signal of STOP_SIGNALS) process.off(signal, stop);
     rmSync(work, { recursive: true, force: true });
     // 最後まで動いたか、動かす前に止まった（型の誤りなど）なら、写しは要らない
     if (backedUp) {

@@ -343,6 +343,49 @@ export default function (book: Book): void {
     expect(macroBook(await open()).table("売上").column("金額").values()).toEqual([7, 8, 9]);
     expect(existsSync(backup())).toBe(false);
   }, 60_000);
+
+  // Windows には止める合図がない（拡張は taskkill で子ごと止める）
+  it.skipIf(process.platform === "win32")("debug を途中で止めると、子のプロセスも止めてデバッガーの口を閉じる。変える前なら写しも残さない", async () => {
+    write("待つ.ts", `import type { Book } from "frogel";\nexport default function (book: Book): void {\n  book.table("売上").addRows(1);\n}\n`);
+    const child = spawn(process.execPath, [CLI, "debug", "macros/待つ.ts", "売上.frogel"], {
+      cwd: APP,
+      env: { ...process.env, INIT_CWD: dir, FROGEL_LANG: "ja" },
+    });
+    const closed = new Promise<number | null>((done) => child.on("close", done));
+    const answers = () =>
+      fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)
+        .then((r) => r.ok)
+        .catch(() => false);
+    let opened = false;
+    for (let i = 0; i < 200 && !opened; i++) {
+      opened = await answers();
+      if (!opened) await new Promise((r) => setTimeout(r, 100));
+    }
+    child.kill();
+    expect(await closed).toBe(1);
+    expect(opened).toBe(true);
+    expect(await answers()).toBe(false);
+    expect(existsSync(backup())).toBe(false);
+    expect(macroBook(await open()).table("売上").rowCount).toBe(3);
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")("1手書き戻したあとで止めると、動かす前の写しを残す", async () => {
+    write("二手.ts", `import type { Book } from "frogel";\nexport default function (book: Book): void {\n  book.table("売上").addRows(1);\n  book.table("売上").addRows(1);\n}\n`);
+    const child = spawn(process.execPath, [CLI, "run", "macros/二手.ts", "売上.frogel", "--slow", "60000"], {
+      cwd: APP,
+      env: { ...process.env, INIT_CWD: dir, FROGEL_LANG: "ja" },
+    });
+    const closed = new Promise<number | null>((done) => child.on("close", done));
+    let rows = 3;
+    for (let i = 0; i < 200 && rows === 3; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      rows = macroBook(await open()).table("売上").rowCount;
+    }
+    child.kill();
+    expect(await closed).toBe(1);
+    expect(rows).toBe(4);
+    expect(existsSync(backup())).toBe(true);
+  }, 60_000);
 });
 
 describe("VS Code の拡張から使うもの（setup・FROGEL_TSC）", () => {

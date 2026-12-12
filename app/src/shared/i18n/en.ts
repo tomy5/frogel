@@ -1948,6 +1948,10 @@ export default {
     oldNode: (version: string) => `Macros cannot run on Node ${version} (Node 25 or later is needed to run them without network access). Update Node, or set the path of Node 25 or later in the “frogel.nodePath” setting.`,
     noTypeScript: "The TypeScript bundled with VS Code was not found, so types cannot be checked. Update VS Code.",
     failed: "The macro could not be run. The reason is shown in the “Frogel Macro” terminal.",
+    partlyChanged: (book: string) => `${book} is partly changed because a previous macro run was stopped midway. Where do you want to start from?`,
+    partlyChangedDetail: "“Restore, then run” replaces the book with the copy saved before that run. Any changes made to the book since then are lost too. “Run from the current state” deletes that copy and saves the current state as the new one.",
+    restoreAndRun: "Restore, then run",
+    runFromCurrent: "Run from the current state",
     ended: (code: number | null) => `— The macro command ended (exit code ${code ?? "none"}) —`,
   },
   formulaAliases: {

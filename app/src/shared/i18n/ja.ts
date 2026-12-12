@@ -1984,6 +1984,10 @@ export const ja = {
     oldNode: (version: string) => `Node ${version} ではマクロを動かせません（通信のできない環境で動かすには 25 以上が要ります）。Node を新しくするか、設定「frogel.nodePath」に 25 以上の Node の場所を書いてください。`,
     noTypeScript: "VS Code に入っている TypeScript が見つからないので、型を確かめられません。VS Code を新しくしてください。",
     failed: "マクロを動かせませんでした。理由は「Frogel マクロ」のターミナルに出しています。",
+    partlyChanged: (book: string) => `${book} は、前にマクロを途中で止めたときの、変わりかけの状態です。どこから動かしますか？`,
+    partlyChangedDetail: "「元に戻してから動かす」は、前にマクロを動かす前の写しでブックを置き換えます。そのあとブックに加えた変更も消えます。「今の状態から動かす」は、その写しを消し、今の状態を新しい写しにします。",
+    restoreAndRun: "元に戻してから動かす",
+    runFromCurrent: "今の状態から動かす",
     ended: (code: number | null) => `― マクロのコマンドが終わりました（終了コード ${code ?? "なし"}）―`,
   },
   /** よくある別の名前の関数を書いたときの案内（engine/formula/compile.ts） */

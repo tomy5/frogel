@@ -1948,6 +1948,10 @@ export default {
     oldNode: (version: string) => `Node ${version} 无法运行宏（在禁止通信的环境中运行需要 25 或更高版本）。请更新 Node，或在设置“frogel.nodePath”中写入 25 或更高版本 Node 的路径。`,
     noTypeScript: "找不到 VS Code 自带的 TypeScript，无法检查类型。请更新 VS Code。",
     failed: "无法运行宏。原因显示在“Frogel 宏”终端中。",
+    partlyChanged: (book: string) => `${book} 因上次运行宏时中途停止，只修改了一部分。要从哪里开始运行？`,
+    partlyChangedDetail: "“恢复后运行”会用上次运行宏之前保存的副本替换工作簿，之后对工作簿所做的更改也会丢失。“从当前状态运行”会删除该副本，并把当前状态保存为新的副本。",
+    restoreAndRun: "恢复后运行",
+    runFromCurrent: "从当前状态运行",
     ended: (code: number | null) => `— 宏命令已结束（退出代码 ${code ?? "无"}）—`,
   },
   formulaAliases: {
