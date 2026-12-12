@@ -6,7 +6,7 @@
 
 **紹介ページ：[https://tomy5.github.io/frogel/about/](https://tomy5.github.io/frogel/about/)**（英語版：[https://tomy5.github.io/frogel/about/en/](https://tomy5.github.io/frogel/about/en/)）
 
-**説明書：[https://tomy5.github.io/frogel/docs/](https://tomy5.github.io/frogel/docs/)**
+**ハンドブック：[https://tomy5.github.io/frogel/docs/](https://tomy5.github.io/frogel/docs/)**
 
 ブラウザの「インストール」でアプリとして入れられ、一度開けばオフラインでも使える。main に push すると GitHub Actions でビルドし、この URL に公開する。
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | [README.md](README.md) | この案内 | 人 |
 | [CLAUDE.md](CLAUDE.md) | Claude Code への指示（方針・構成・開発の約束） | 人が書き、Claude Code が読む |
-| [docs/](docs/index.html) | 説明書（考え方・機能と進み具合・画面と操作・決めたこと・性能を1枚にまとめたもの）。`docs/index.html` をダブルクリックするとブラウザで開く。`docs/about/` は人に紹介するためのページ（日本語・英語。ビルドで公開の場所の `about/` に載る）。`docs/CHANGELOG.md` は版ごとの変更の履歴 | 人 |
+| [docs/](docs/index.html) | ハンドブック（考え方・機能と進み具合・画面と操作・決めたこと・性能を1枚にまとめたもの）。`docs/index.html` をダブルクリックするとブラウザで開く。`docs/about/` は人に紹介するためのページ（日本語・英語。ビルドで公開の場所の `about/` に載る）。`docs/CHANGELOG.md` は版ごとの変更の履歴 | 人 |
 | [samples/](samples/README.md) | 手で動きを確かめるためのデータ（`csv/` に CSV、`frogel/` に計算列の入った .frogel、`macros/` にマクロの例）と、その開き方・期待される結果 | 人 |
 | [app/](app/README.md) | アプリのコード・テスト・設定と、技術の設計書（`app/docs/DESIGN.md`）。開発用 | 主に Claude Code |
 | [LICENSE](LICENSE)・[NOTICE](NOTICE) | ライセンス（Apache License 2.0）の全文と、著作権の表示 | 人 |

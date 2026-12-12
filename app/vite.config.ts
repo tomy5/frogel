@@ -60,7 +60,7 @@ function introSite(): Plugin {
       cpSync("../docs/images", join(outDir, "images"), { recursive: true });
       // 動画（mp4）は git に入れず、GitHub の Releases の media に置く。公開版のビルド（pages.yml）が先に取ってくる。手元になければ写さない
       cpSync("../docs/videos", join(outDir, "videos"), { recursive: true });
-      // 説明書（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
+      // ハンドブック（docs/index.html）も docs/ に載せる（情シスなどにリンク1つで渡せるように）。写真は紹介ページと同じ images/ を使う
       mkdirSync(join(outDir, "docs"), { recursive: true });
       writeFileSync(join(outDir, "docs", "index.html"), readFileSync("../docs/index.html", "utf-8").replaceAll('src="images/', 'src="../images/').replaceAll('href="images/', 'href="../images/'));
       // 紹介ページからダウンロードして試せるサンプル（同じ場所から配ると、押しただけでダウンロードになる）。

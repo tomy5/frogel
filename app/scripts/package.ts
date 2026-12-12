@@ -1,6 +1,6 @@
 // 社内のサーバーに置くための zip（npm run package）を作る。ビルドした dist/ のうち、アプリのファイルだけを
 // frogel/ のフォルダに入れ、LICENSE・NOTICE と置き方の短い説明（README.txt）を添える。
-// 紹介ページ・説明書・写真・動画・サンプル（about/・docs/・images/・videos/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
+// 紹介ページ・ハンドブック・写真・動画・サンプル（about/・docs/・images/・videos/・samples/）は公開の場所（GitHub Pages）のためのものなので入れない。
 // 作ったものは app/release/frogel-<版>.zip。依存ライブラリを増やさないよう、ZIP は Node の zlib（deflate・crc32）で自前で書く
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -27,7 +27,7 @@ export const README = `Frogel
   .woff2 は font/woff2、.svg は image/svg+xml（ほかはふつうの設定で足ります）
 - 更新するときは、フォルダの中身をすべて入れ替えてください（古いファイルは消してかまいません）
 - アプリは、置いた場所以外へ通信しません。データはサーバーにも送りません
-- くわしい手順：説明書 https://tomy5.github.io/frogel/docs/#screens-intranet
+- くわしい手順：ハンドブック https://tomy5.github.io/frogel/docs/#screens-intranet
 
 [English]
 Put the contents of this folder (frogel/) on your internal web server as they are.

@@ -47,7 +47,7 @@ test("一度開けば、ネットにつながっていなくても開いて使�
   await context.setOffline(false);
 });
 
-test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
+test("紹介ページ（about/・英語版 about/en/）とハンドブック（docs/）を一緒に載せる。開いても、オフライン用のアプリの画面は置き換わらない", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.locator('[data-engine-status="ready"]')).toBeAttached();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -71,7 +71,7 @@ test("紹介ページ（about/・英語版 about/en/）と説明書（docs/）�
     const local = `/${href.slice(PUBLIC.length)}`;
     expect((await request.get(local)).ok(), local).toBe(true);
   }
-  // 説明書（docs/index.html）も docs/ に載り、写真が届く
+  // ハンドブック（docs/index.html）も docs/ に載り、写真が届く
   await page.goto("/docs/");
   await expect(page.locator("h2#performance")).toBeVisible();
   const favicon = await page.locator('link[rel="icon"]').evaluate((el: HTMLLinkElement) => el.href);

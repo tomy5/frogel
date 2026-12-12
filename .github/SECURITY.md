@@ -30,4 +30,4 @@ Only the latest version receives fixes. The public site (https://tomy5.github.io
 - **No business data stored in the browser**: data is saved only to local files (not to IndexedDB or similar).
 - **Few runtime dependencies**: the shipped app contains only React (react, react-dom, scheduler) and the Noto Sans Mono font.
 
-くわしくは説明書の「企業で使うとき」（https://tomy5.github.io/frogel/docs/#enterprise ）をご覧ください。
+くわしくはハンドブックの「企業で使うとき」（https://tomy5.github.io/frogel/docs/#enterprise ）をご覧ください。

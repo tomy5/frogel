@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEV_LICENSES, RUNTIME_LICENSES, dependencies, toMarkdown } from "../../scripts/licenses";
 
-// 依存ライブラリとライセンス（npm run licenses）。配るアプリに入るものが変わったら、説明書・NOTICE・SECURITY.md を直す合図
+// 依存ライブラリとライセンス（npm run licenses）。配るアプリに入るものが変わったら、ハンドブック・NOTICE・SECURITY.md を直す合図
 const deps = dependencies(JSON.parse(readFileSync("package-lock.json", "utf8")));
 
 describe("licenses", () => {
-  it("配るアプリに入るのは React の3つだけ（変わったら、説明書の「企業で使うとき」・NOTICE・.github/SECURITY.md も直す）", () => {
+  it("配るアプリに入るのは React の3つだけ（変わったら、ハンドブックの「企業で使うとき」・NOTICE・.github/SECURITY.md も直す）", () => {
     expect(deps.filter((d) => d.runtime).map((d) => d.name)).toEqual(["react", "react-dom", "scheduler"]);
   });
 

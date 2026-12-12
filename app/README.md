@@ -1,6 +1,6 @@
 # app（開発用）
 
-Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/DESIGN.md](docs/DESIGN.md)（どう作ってあるか。何ができるか・なぜ・性能の数字は、一番上の [docs/](../docs/index.html) の説明書）。
+Frogel のコード・テスト・設定。方針と開発の約束は一番上の [CLAUDE.md](../CLAUDE.md)、設計は [docs/DESIGN.md](docs/DESIGN.md)（どう作ってあるか。何ができるか・なぜ・性能の数字は、一番上の [docs/](../docs/index.html) のハンドブック）。
 
 コマンドはこのフォルダの中で打つ。一番上の場所で使えるのは、`../package.json` に書いてあるもの（起動・テスト・計測など、よく使うもの）だけで、マクロ・動画・配布のコマンドなどは使えない。
 
