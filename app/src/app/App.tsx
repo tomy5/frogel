@@ -6,8 +6,6 @@ import {
   AddColumnIcon,
   AddColumnLeftIcon,
   AddRowAboveIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
   AddRowIcon,
   CloseIcon,
   CopyIcon,
@@ -22,7 +20,6 @@ import {
   KeyboardIcon,
   ThousandsIcon,
   FormulaGuideIcon,
-  MinusIcon,
   NewBookIcon,
   OpenIcon,
   PasteIcon,
@@ -46,16 +43,13 @@ import {
   SunIcon,
   MoonIcon,
   CodeIcon,
-  SortAscendingIcon,
   SortMultiIcon,
-  SortDescendingIcon,
   FilterIcon,
-  FilterOffIcon,
 } from "./icons";
 import type { BookInfo, CellRange, FilterCondition, NowText, SaveStatus, SummaryResult, TableInfo, WorkbookInfo } from "../shared/protocol";
 import { nothingToSave as nothingToSaveMessage, nowFor, TABLE_COPY_WARN_ROWS } from "../shared/protocol";
-import { summaryKindsFor, summaryLabel, type ColumnType, type SummaryKind } from "../shared/schema";
-import { ZOOM_MAX, ZOOM_MIN, clampZoom, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
+import { summaryKindsFor, summaryLabel, type SummaryKind } from "../shared/schema";
+import { ZOOM_MAX, ZOOM_MIN, type ContextMenuKind, type FrameInfo, type GridActions, type GridView, type Selection } from "../grid/GridView";
 import { single } from "../grid/selection";
 import { ConstantPanel, type ConstantOps } from "./ConstantPanel";
 import { ColumnPanel, type PanelOps } from "./ColumnPanel";
@@ -92,55 +86,23 @@ import { nextSortDirection, sortLabel, type SortKey } from "../shared/sort";
 import { FindBar, type FindBarHandle } from "./FindBar";
 import { FilterPopover } from "./FilterPopover";
 import { TypeMenu } from "./TypeIcon";
-import { formatOfName } from "./localFile";
 import { browserFileAccess } from "./files/fileAccess";
 import { BookFiles, type UnsavedChoice } from "./files/bookFiles";
+import { many, message, nf, saveLabel, switchingMessage, tooLongMessage, transposedMessage } from "./appText";
+import { writeClipboard, writeClipboardTable } from "./clipboard";
+import { FIND_COMMANDS, READ_ONLY_BLOCKED, TRANSPOSED_BLOCKED } from "./commandRules";
+import { ColumnNameEditor, NEW_COLUMN, TableNameEditor } from "./NameEditors";
+import { RIBBON_ITEM_IDS, Ribbon, RibbonGroup, type RibbonTab } from "./Ribbon";
+import { ZoomControl, stepZoom } from "./ZoomControl";
 
 type EngineStatus = { kind: "connecting" } | { kind: "ready" } | { kind: "failed"; message: string };
 
 type Busy = { label: string; loaded: number; total: number };
 
-/** まっさらなブックで「新規」を使えない理由 */
-
 /** 読み込みを始めてから、表の見えている範囲がすべて描けるまでの時間を測る */
 type LoadTiming = { tableId: string; startedAt: number };
 
-const nf = new Intl.NumberFormat("ja-JP");
 const EMPTY_WORKBOOK: WorkbookInfo = { tables: [], constants: [], undoLabel: null, redoLabel: null, blank: true };
-
-const saveLabel = (status: SaveStatus): string => (status === "saved" ? msg.app.saved : msg.app.unsaved);
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-/** クリップボードに書く。値の用意を待つあいだも、操作の直後として扱われるよう ClipboardItem を使う */
-async function writeClipboard(text: Promise<string>): Promise<void> {
-  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-    try {
-      const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
-      return;
-    } catch {
-      // 下の方法で試す
-    }
-  }
-  await navigator.clipboard.writeText(await text);
-}
-
-/** テーブルをまるごとクリップボードに書く（タブ区切りのテキストと、Frogel のテーブルを埋めた HTML） */
-async function writeClipboardTable(data: Promise<{ text: string; html: string }>): Promise<void> {
-  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
-    await navigator.clipboard.writeText((await data).text);
-    return;
-  }
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      "text/plain": data.then((d) => new Blob([d.text], { type: "text/plain" })),
-      "text/html": data.then((d) => new Blob([d.html], { type: "text/html" })),
-    }),
-  ]);
-}
 
 declare global {
   interface Window {
@@ -153,101 +115,11 @@ const debug = new URLSearchParams(location.search).has("debug");
 
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
-/** 表示倍率を10%の区切りに合わせて1段動かす（112% から拡大なら 120%） */
-function stepZoom(zoom: number, dir: 1 | -1): number {
-  const percent = Math.round(zoom * 100);
-  const tens = dir > 0 ? Math.floor(percent / 10) + 1 : Math.ceil(percent / 10) - 1;
-  return clampZoom(tens / 10);
-}
-
-/** 「3行」「1列」のような数え方。1つなら数を付けない（「行を削除」） */
 /** 表の入力欄のほかの入力欄（検索の欄・列の設定など）にフォーカスがある */
 const typingElsewhere = () => !!document.activeElement?.closest("input, select, textarea:not(.cell-editor), [contenteditable]");
 
-/** 10万字を超えるため入れなかったセルの知らせ（「2セルは100,000字を超えるため貼り付けませんでした（3行目の「メモ」：123,456字）」） */
-const tooLongMessage = (count: number, first: string | null, what: "paste" | "replace") =>
-  (what === "paste" ? msg.app.tooLongPaste : msg.app.tooLongReplace)(nf.format(count), nf.format(MAX_TEXT_LENGTH), first ?? "");
-
-/** 2つ以上なら数（「3行を削除」の 3）。1つなら null（「行を削除」） */
-const many = (n: number): string | null => (n > 1 ? nf.format(n) : null);
-/** 検索の欄の中でも使える操作 */
-const FIND_COMMANDS: ReadonlySet<string> = new Set(["find", "replace", "findNext", "findPrevious"]);
-
 /** ソースコードを公開している GitHub のページ */
 const GITHUB_URL = "https://github.com/tomy5/frogel";
-/** 行と列を入れ替えた表示（読み取りのみ）で、値を変える操作をしようとしたときの理由と戻し方 */
-const transposedMessage = (): string => msg.app.transposed;
-/** 行と列を入れ替えた表示のあいだ止める操作（値・列・並び・絞り込みの条件・表の設定を変えるもの） */
-const TRANSPOSED_BLOCKED = new Set([
-  "undo",
-  "redo",
-  "cut",
-  "paste",
-  "insertToday",
-  "insertNow",
-  "fillDown",
-  "decodeUrls",
-  "addRows",
-  "addRowsAbove",
-  "deleteRows",
-  "removeDuplicates",
-  "addColumns",
-  "addColumnsLeft",
-  "deleteColumns",
-  "moveColumnsLeft",
-  "moveColumnsRight",
-  "renameColumn",
-  "hideRepeats",
-  "hideRepeatsAll",
-  "thousands",
-  "percent",
-  "sortAscending",
-  "sortDescending",
-  "sortMulti",
-  "filter",
-  "filterByCell",
-  "clearFilter",
-  "reapplyFilter",
-  "replace",
-  "columnSettings",
-  "textPanel",
-  "rowStripes",
-  "columnStripes",
-  "chooseSummary",
-]);
-/**
- * 読み取り専用のテーブルで止める操作（値・行・列・並びを変えるもの）。見た目だけの操作（絞り込み・グループ化・縞模様・集計行）と、
- * 元に戻す・やり直す（エンジンが、読み取り専用のテーブルを変える操作だけを止める）は止めない
- */
-const READ_ONLY_BLOCKED = new Set([
-  "cut",
-  "paste",
-  "insertToday",
-  "insertNow",
-  "fillDown",
-  "decodeUrls",
-  "addRows",
-  "addRowsAbove",
-  "deleteRows",
-  "removeDuplicates",
-  "addColumns",
-  "addColumnsLeft",
-  "deleteColumns",
-  "moveColumnsLeft",
-  "moveColumnsRight",
-  "renameColumn",
-  "thousands",
-  "percent",
-  "sortAscending",
-  "sortDescending",
-  "sortMulti",
-  "replace",
-  "columnSettings",
-  "textPanel",
-]);
-/** 「デコード」の説明（マウスを乗せたときに出す） */
-const savingMessage = (): string => msg.app.saving;
-const switchingMessage = (): string => msg.app.switching;
 
 export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Locale[] }) {
   const [engine, setEngine] = useState<EngineClient | null>(null);
@@ -3367,334 +3239,3 @@ export function App({ localeChoices = ["ja"] }: { localeChoices?: readonly Local
     </div>
   );
 }
-
-/** リボンのまとまり。ボタンを横に並べ、下にまとまりの名前を出す */
-function RibbonGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="ribbon-group" role="group" aria-label={label}>
-      <div className="ribbon-buttons">{children}</div>
-      <div className="ribbon-group-label" aria-hidden="true">
-        {label}
-      </div>
-    </div>
-  );
-}
-
-type RibbonTab = "file" | "home" | "actions" | "view" | "help";
-
-/** クイックアクセスツールバーに入れられる操作（リボンのボタンの id。ダウンロードとテーマのスイッチは作りが違うので入れない） */
-const RIBBON_ITEM_IDS = new Set([
-  "newBook", "open", "save", "saveAs", "undo", "redo", "paste", "cut", "copy", "find",
-  "deleteRows", "removeDuplicates", "deleteColumns", "sortMulti", "columnSettings", "addRowsAbove", "addRows",
-  "addColumnsLeft", "addColumns", "zoomIn", "zoomOut", "zoomReset", "hideRepeats", "hideRepeatsAll", "thousands", "percent", "transpose",
-  "textPanel", "rowStripes", "columnStripes", "about", "version", "formulaGuide", "shortcutList", "commandPalette", "github",
-]);
-
-const RIBBON_TAB_IDS: readonly RibbonTab[] = ["file", "home", "actions", "view", "help"];
-/** リボンのタブ（名前は今の言語で） */
-const ribbonTabs = () => RIBBON_TAB_IDS.map((id) => ({ id, label: msg.ribbon.tabs[id] }));
-
-/**
- * リボン。上にタブ（ファイル／ホーム／操作／表示／ヘルプ）を並べ、選んだタブのボタンだけを下に出す。
- * タブは ←→ で移り、Home・End で端へ（選ぶとすぐ切り替わる）。
- * 隠しているとき（collapsed）はタブの行だけを出し、タブを押すとそのタブのボタンを表の上に重ねて一時的に出す
- * （ボタンを押す・外を押す・Esc で、また隠れる。表は動かない）。右端の ∧∨ のボタンで、隠す・戻すを切り替える
- */
-function Ribbon({
-  tab,
-  onTab,
-  collapsed,
-  onToggleCollapsed,
-  onContextMenu,
-  children,
-}: {
-  tab: RibbonTab;
-  onTab: (tab: RibbonTab) => void;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
-  children: ReactNode;
-}) {
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const area = useRef<HTMLDivElement>(null);
-  const tabRow = useRef<HTMLDivElement>(null);
-  /** 隠しているときに、重ねて出しているか */
-  const [peek, setPeek] = useState(false);
-  const shown = !collapsed || peek;
-  useEffect(() => {
-    if (!collapsed) setPeek(false);
-  }, [collapsed]);
-  // 重ねて出しているあいだ：外を押すか Esc で隠す
-  useEffect(() => {
-    if (!peek) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (area.current?.contains(t) || tabRow.current?.contains(t)) return;
-      // 右クリックのメニュー（クイックアクセスツールバーに追加など）の中は除く
-      if ((t as HTMLElement).closest?.("[role=menu]")) return;
-      setPeek(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setPeek(false);
-      tabs.current[RIBBON_TAB_IDS.findIndex((t) => t === tab)]?.focus();
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [peek, tab]);
-  const choose = (next: RibbonTab) => {
-    if (collapsed) setPeek(next === tab ? !peek : true);
-    onTab(next);
-  };
-  const move = (index: number) => {
-    const next = (index + RIBBON_TAB_IDS.length) % RIBBON_TAB_IDS.length;
-    onTab(RIBBON_TAB_IDS[next]!);
-    tabs.current[next]?.focus();
-  };
-  const current = RIBBON_TAB_IDS.findIndex((t) => t === tab);
-  const toggleLabel = collapsed ? msg.commands.ribbonShow : msg.commands.ribbonHide;
-  return (
-    <>
-      <div className="ribbon-tabs" ref={tabRow}>
-        <div className="ribbon-tab-list" role="tablist" aria-label={msg.app.ribbonTabs}>
-          {ribbonTabs().map((t, i) => (
-            <button
-              key={t.id}
-              ref={(el) => {
-                tabs.current[i] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`ribbon-tab-${t.id}`}
-              aria-selected={t.id === tab}
-              aria-controls="ribbon-panel"
-              tabIndex={t.id === tab ? 0 : -1}
-              className={`ribbon-tab${t.id === tab && shown ? " active" : ""}`}
-              onClick={() => choose(t.id)}
-              onKeyDown={(e) => {
-                const to = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: RIBBON_TAB_IDS.length - 1 }[e.key];
-                if (to === undefined) return;
-                e.preventDefault();
-                move(to);
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <span className="spacer" />
-        <button
-          type="button"
-          className="ribbon-collapse"
-          aria-label={toggleLabel}
-          aria-expanded={!collapsed}
-          title={`${toggleLabel}（${formatShortcut(SHORTCUTS.toggleRibbon)}）`}
-          onClick={onToggleCollapsed}
-        >
-          {collapsed ? <ChevronDownIcon size={16} /> : <ChevronUpIcon size={16} />}
-        </button>
-      </div>
-      <div className={`ribbon-area${collapsed ? " collapsed" : ""}`} ref={area}>
-        <div
-          id="ribbon-panel"
-          className={`ribbon${collapsed ? " overlay" : ""}`}
-          role="tabpanel"
-          aria-labelledby={`ribbon-tab-${tab}`}
-          hidden={!shown}
-          onContextMenu={onContextMenu}
-          onClick={(e) => {
-            // 重ねて出しているときは、ボタンを押したら隠す（メニューを開くボタンは除く）
-            const button = (e.target as HTMLElement).closest("button");
-            if (collapsed && button && !button.hasAttribute("aria-haspopup")) setPeek(false);
-          }}
-        >
-          <div className="ribbon-toolbar" role="toolbar" aria-label={msg.app.menu}>
-            {children}
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** 右下の表示倍率。「−」「＋」で10%ずつ、つまみで自由に変える。倍率を押すと100%に戻す */
-function ZoomControl({ zoom, onChange }: { zoom: number; onChange: (zoom: number) => void }) {
-  const percent = Math.round(zoom * 100);
-  const step = (dir: 1 | -1) => onChange(stepZoom(zoom, dir));
-  return (
-    <div className="zoom-control" role="group" aria-label={msg.app.zoom}>
-      <button type="button" className="btn" aria-label={msg.commands.zoomOut} title={withShortcut(msg.commands.zoomOut, "zoomOut")} disabled={zoom <= ZOOM_MIN} onClick={() => step(-1)}>
-        <MinusIcon size={14} />
-      </button>
-      <input
-        type="range"
-        aria-label={msg.app.zoom}
-        aria-valuetext={`${percent}%`}
-        min={ZOOM_MIN * 100}
-        max={ZOOM_MAX * 100}
-        step={10}
-        value={percent}
-        onChange={(e) => onChange(Number(e.target.value) / 100)}
-      />
-      <button type="button" className="btn" aria-label={msg.commands.zoomIn} title={withShortcut(msg.commands.zoomIn, "zoomIn")} disabled={zoom >= ZOOM_MAX} onClick={() => step(1)}>
-        <PlusIcon size={14} />
-      </button>
-      <button type="button" className="btn zoom-value" title={withShortcut(msg.app.zoomResetShort, "zoomReset")} data-testid="zoom-value" onClick={() => onChange(1)}>
-        {percent}%
-      </button>
-    </div>
-  );
-}
-
-type NameRect = { left: number; top: number; width: number; height: number; zoom: number };
-
-/** 見出しの入力欄を、右端の空の列に開いているときの印（列の id の代わり） */
-const NEW_COLUMN = "\u0000new-column";
-
-/**
- * 列の見出しの上に重ねて出す、列名の入力欄。Enter で決め、Esc でやめる。ほかを押すと（フォーカスが外れると）決める。
- * 表をスクロールしても列名の上にあるよう、描くたびに位置を取り直す。列が見えなくなったら決めて閉じる
- */
-function ColumnNameEditor({
-  name,
-  locate,
-  onDone,
-  onTab,
-}: {
-  name: string;
-  locate: () => NameRect | null;
-  onDone: (name: string | null, backToGrid: boolean) => void;
-  /** Tab・Shift+Tab で隣の列へ移る。移れなかったら false（入力欄を開いたままにする） */
-  onTab: (name: string, back: boolean) => Promise<boolean>;
-}) {
-  const [value, setValue] = useState(name);
-  const [rect, setRect] = useState<NameRect | null>(() => locate());
-  const input = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  /** Tab で隣へ移っているあいだ（フォーカスが外れても決めない） */
-  const moving = useRef(false);
-  const focused = useRef(false);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const finish = (result: string | null, backToGrid: boolean) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(result, backToGrid);
-  };
-  const locateRef = useRef(locate);
-  locateRef.current = locate;
-  const finishRef = useRef(finish);
-  finishRef.current = finish;
-  useEffect(() => {
-    // メニューやパレットを閉じたあとに表へフォーカスが戻るので、そのあとで入力欄へ移す。
-    // 足したばかりの列は表に届くまで位置が分からないので、出せたときに移す
-    if (!rect || focused.current) return;
-    focused.current = true;
-    input.current?.focus();
-    // カーソルは名前の右端（全部は選ばない。打った文字が名前の後ろに足される）。足したばかりの列の仮の名前も同じ
-    const end = input.current?.value.length ?? 0;
-    input.current?.setSelectionRange(end, end);
-  }, [rect]);
-  useEffect(() => {
-    let frame = 0;
-    // 一度も見えないまま 60 回（約1秒）続いたら、出せないので決めて閉じる。見えていた列が見えなくなったら、すぐ決めて閉じる
-    let seen = false;
-    let misses = 0;
-    const follow = () => {
-      const next = locateRef.current();
-      if (!next) {
-        if (seen || ++misses > 60) {
-          finishRef.current(valueRef.current, false);
-          return;
-        }
-        frame = requestAnimationFrame(follow);
-        return;
-      }
-      seen = true;
-      setRect((prev) =>
-        prev && prev.left === next.left && prev.top === next.top && prev.width === next.width && prev.zoom === next.zoom ? prev : next,
-      );
-      frame = requestAnimationFrame(follow);
-    };
-    frame = requestAnimationFrame(follow);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-  if (!rect) return null;
-  return (
-    <input
-      ref={input}
-      className="column-name-input"
-      aria-label={msg.app.renameColumn}
-      value={value}
-      style={{
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-        fontSize: 13 * rect.zoom,
-        paddingInline: 9 * rect.zoom,
-        // 列の型によらず、いつも左揃え（見出しの列名も左揃えで描いている。数値の列で右揃えだと打ちにくかった）
-        textAlign: "left",
-      }}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => {
-        if (!moving.current) finish(value, false);
-      }}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Tab") {
-          e.preventDefault();
-          if (moving.current || done.current) return;
-          moving.current = true;
-          void onTab(value, e.shiftKey).then((moved) => {
-            if (moved) done.current = true;
-            else input.current?.focus();
-            moving.current = false;
-          });
-        } else if (e.key === "Enter") {
-          e.preventDefault();
-          finish(value, true);
-        } else if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          finish(null, true);
-        }
-      }}
-    />
-  );
-}
-
-function TableNameEditor({ name, active, onDone }: { name: string; active: boolean; onDone: (name: string | null) => void }) {
-  const [value, setValue] = useState(name);
-  const done = useRef(false);
-  const finish = (result: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(result === null || result.trim() === "" || result === name ? null : result);
-  };
-  return (
-    <input
-      className={`table-item-input${active ? " active" : ""}`}
-      aria-label={msg.app.renameTable}
-      value={value}
-      autoFocus
-      onFocus={(e) => {
-        // カーソルは名前の右端（列名の入力欄と同じ。全部は選ばない）
-        const end = e.currentTarget.value.length;
-        e.currentTarget.setSelectionRange(end, end);
-      }}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={() => finish(value)}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") finish(value);
-        if (e.key === "Escape") finish(null);
-      }}
-    />
-  );
-}
-
