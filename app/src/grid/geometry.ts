@@ -2,6 +2,9 @@
 
 export type Range = { first: number; last: number }; // first 以上 last 未満
 
+/** 画面上の四角（左上と、幅・高さ） */
+export type Rect = { x: number; y: number; w: number; h: number };
+
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }

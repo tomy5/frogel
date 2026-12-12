@@ -7,9 +7,9 @@ import type { ChoiceOption, ColumnMeta } from "../shared/schema";
 import { applyColumnPick, applySuggestion, argumentHint, columnPickRange, formulaSuggestions, type ColumnPick, type ConstantHint, type FormulaSuggestions, type TableHint } from "../shared/formulaComplete";
 import { FORMULA_START } from "../shared/formulaMessages";
 import { renderFormulaHighlight } from "./formulaHighlightDom";
+import type { Rect } from "./geometry";
 import { msg } from "../shared/i18n";
 
-export type Rect = { x: number; y: number; w: number; h: number };
 export type CommitResult = { ok: true } | { ok: false; message: string; notInChoices?: boolean };
 export type AfterCommit = "down" | "up" | "right" | "left" | "none";
 

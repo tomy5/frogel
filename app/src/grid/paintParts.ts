@@ -5,12 +5,10 @@ import { linkTarget } from "../shared/links";
 import { isRightAligned, type ChoiceColor, type ColumnMeta } from "../shared/schema";
 import { sortKeyOf, type SortKey } from "../shared/sort";
 import type { TextFitter } from "./ellipsis";
+import type { ButtonRect } from "./GridLayout";
 import { percentRatio } from "./percentBar";
 import { FONT_FAMILY, choiceColor, theme } from "./theme";
 import { textIconSize, typeIconSpec, type TypeIconKind } from "./typeIcons";
-
-/** 見出しのボタンの場所（左上と、正方形の一辺） */
-export type ButtonRect = { x: number; y: number; size: number };
 
 /** 表の中で改行の代わりに出す印 */
 export const NEWLINE_MARK = "↵";

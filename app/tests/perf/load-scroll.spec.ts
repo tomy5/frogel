@@ -232,7 +232,7 @@ test("100万行×20列の読み込みとスクロール、編集・書き出し�
   // 前の測定で下のほう（入れ替えると右端）までスクロールしているので、左端（1件目）から回す
   await page.evaluate(() => (window.__frogel!.grid as unknown as { scrollTo(x: number, y: number): void }).scrollTo(0, 0));
   const transposedNormal = await measureScroll(page, 0, 3000, 120); // 毎秒約60件
-  const scrollXOf = () => page.evaluate(() => (window.__frogel!.grid as unknown as { scrollX: number }).scrollX);
+  const scrollXOf = () => page.evaluate(() => window.__frogel!.grid!.scrollPosition.x);
   const beforeFast = await scrollXOf();
   const transposedFast = await measureScroll(page, 0, 3000, 2000); // 毎秒約1,000件
   // 横に動いたことを確かめる（入れ替えた表示では、横が元の行）
