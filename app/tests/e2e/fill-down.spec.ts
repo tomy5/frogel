@@ -47,6 +47,19 @@ test("2つの数値を選んでつまみをダブルクリックすると、同�
   await expect.poll(() => column(page, 0, 5)).toEqual(["1", "2", "", "", ""]);
 });
 
+test("列を固定していても、固定していない列・固定した列のどちらでもつまみが使える", async ({ page }) => {
+  await clickCell(page, 0, 0, W);
+  await (await ribbonButton(page, "列の設定")).click();
+  const panel = page.getByRole("complementary", { name: "列の設定" });
+  await panel.getByRole("button", { name: "この列まで固定" }).click();
+  await expect(panel).toContainText("左から1列を固定しています");
+
+  await fillByHandle(page, 0, 0, 1, 1);
+  await expect.poll(() => column(page, 1, 5)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
+  await fillByHandle(page, 0, 1, 0, 0);
+  await expect.poll(() => column(page, 0, 5)).toEqual(["1", "2", "3", "4", "5"]);
+});
+
 test("日付は1日ずつ、末尾が数字の文字は桁をそろえて1つずつ増える。2列まとめて入れられる", async ({ page }) => {
   await fillByHandle(page, 0, 0, 1, 2);
   await expect.poll(() => column(page, 1, 5)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);

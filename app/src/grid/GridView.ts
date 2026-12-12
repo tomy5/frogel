@@ -1065,6 +1065,8 @@ export class GridView {
     const c = theme.colors;
     ctx.fillStyle = c.background;
     ctx.fillRect(0, 0, width, height);
+    // つまみの位置はここで1回だけ消す（固定した列とスクロールする列を分けて描くので、描くごとに消すと、先に描いた側の位置がなくなる）
+    this.fillHandle = null;
     const table = this.table;
     if (!table || width === 0 || height === 0) {
       this.editor.reposition();
@@ -1288,7 +1290,6 @@ export class GridView {
       ctx.lineWidth = 1;
     }
     // 右下のつまみ（ダブルクリックで、最後の行まで続きを入れる）。範囲の右下の角が見えていて、下に行があるときだけ
-    this.fillHandle = null;
     const handleRange = this.fillRange();
     if (handleRange && handleRange.rowEnd > rows.first && handleRange.rowEnd <= rows.last && handleRange.colEnd > cols.first && handleRange.colEnd <= cols.last) {
       const hx = Math.round(this.columnX(handleRange.colEnd - 1) + this.widths[handleRange.colEnd - 1]!) - 1;
